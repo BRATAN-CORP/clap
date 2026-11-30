@@ -88,6 +88,94 @@ def prepare_file_api_query(build_dir: Path) -> None:
     (query / "codemodel-v2").touch()
 
 
+def _cache_entries(build_dir: Path) -> dict:
+    cache = build_dir / "CMakeCache.txt"
+    entries = {}
+    if not cache.is_file():
+        return entries
+    try:
+        lines = cache.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return entries
+    for line in lines:
+        if not line or line.startswith(("//", "#")) or "=" not in line:
+            continue
+        key_type, value = line.split("=", 1)
+        key = key_type.split(":", 1)[0]
+        entries[key] = value
+    return entries
+
+
+def _normalized_path(value: str) -> str:
+    return os.path.normcase(os.path.abspath(os.path.expanduser(value)))
+
+
+def _cmake_overrides(cmake_args: Optional[Sequence[str]]) -> dict:
+    overrides = {}
+    values = list(cmake_args or [])
+    for index, argument in enumerate(values):
+        if argument == "-G" and index + 1 < len(values):
+            overrides["generator"] = values[index + 1]
+        elif argument.startswith("-G") and len(argument) > 2:
+            overrides["generator"] = argument[2:]
+        if argument == "-D" and index + 1 < len(values):
+            definition = values[index + 1]
+        elif argument.startswith("-D"):
+            definition = argument[2:]
+        else:
+            continue
+        if "=" not in definition:
+            continue
+        key, value = definition.split("=", 1)
+        key = key.split(":", 1)[0]
+        if key in {"CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER"}:
+            overrides[key] = value
+    return overrides
+
+
+def _cache_needs_reset(
+    build_dir: Path, compiler: Toolchain, cmake_args: Optional[Sequence[str]] = None
+) -> bool:
+    entries = _cache_entries(build_dir)
+    if not entries:
+        return False
+    overrides = _cmake_overrides(cmake_args)
+    generator = entries.get("CMAKE_GENERATOR")
+    wanted_generator = overrides.get("generator", "Ninja")
+    if generator and generator != wanted_generator:
+        return True
+    c_compiler = overrides.get(
+        "CMAKE_C_COMPILER", toolchain_for_language(compiler, cpp=False).compiler
+    )
+    cxx_compiler = overrides.get(
+        "CMAKE_CXX_COMPILER", toolchain_for_language(compiler, cpp=True).compiler
+    )
+    expected = {
+        "CMAKE_C_COMPILER": c_compiler,
+        "CMAKE_CXX_COMPILER": cxx_compiler,
+    }
+    for key, wanted in expected.items():
+        cached = entries.get(key)
+        if cached and _normalized_path(cached) != _normalized_path(wanted):
+            return True
+    if compiler.name == "zig":
+        arguments = {"CMAKE_C_COMPILER_ARG1": "cc", "CMAKE_CXX_COMPILER_ARG1": "c++"}
+        for key, wanted in arguments.items():
+            cached = entries.get(key)
+            if cached and cached != wanted:
+                return True
+    return False
+
+
+def _reset_cmake_cache(build_dir: Path) -> None:
+    for relative in ("CMakeCache.txt", "CMakeFiles"):
+        path = build_dir / relative
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.exists():
+            path.unlink()
+
+
 def build_cmake(
     source: Path,
     build_dir: Optional[Path],
@@ -114,6 +202,8 @@ def build_cmake(
         return _error(message, build_dir, compiler)
 
     prepare_file_api_query(build_dir)
+    if _cache_needs_reset(build_dir, compiler, cmake_args):
+        _reset_cmake_cache(build_dir)
     configure = [
         cmake,
         "-S",
