@@ -1,146 +1,193 @@
-# CLAP
+# 👏 CLAP
 
-CLAP is a zero-setup C/C++ compiler frontend for Windows, Linux, and macOS. It is designed for students, small projects, and automation that need `clap build` to work without first installing MinGW, Visual Studio Build Tools, Xcode Command Line Tools, or configuring `PATH`.
+**C Like A Python — simple as clap.**
 
-CLAP is not a new compiler implementation and it is not a Python-like programming language. It is a predictable build entry point. On first use it installs a pinned, checksum-verified Zig toolchain into the user cache and invokes `zig cc` or `zig c++`. Zig supplies the Clang frontend, linker, C/C++ runtimes, and cross-compilation machinery. If the private toolchain is unavailable, CLAP can fall back to an installed system compiler.
+English | [Русский](https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md)
+
+[![CI](https://github.com/BRATAN-CORP/clap/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/BRATAN-CORP/clap/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE)
+[![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-lightgrey.svg)](#platform-support)
+[![PyPI](https://img.shields.io/badge/PyPI-planned-yellow.svg)](https://pypi.org/project/clap-compiler/)
+
+CLAP is a zero-setup C/C++ compiler frontend for people who just want the thing to build.
+
+No afternoon lost to MinGW mirrors. No “please install Visual Studio Build Tools and restart your machine”. No lecture about `PATH`. Install the Python package, run `clap build`, and get a binary.
+
+CLAP does **not** try to turn C into Python. It only makes compiling C feel almost as uneventful as running Python. The mascot logic is equally simple: 👏 for clap, 🐍 for the Python-like lack of ceremony. Under the hood it uses a pinned, checksum-verified Zig/Clang toolchain; Python is the installer, dispatcher, and boring glue.
+
+![CLAP terminal demo](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/terminal-demo.svg)
+
+## What it does
+
+- compiles C as C and C++ as C++ — a small detail that many “simple” tools still manage to break;
+- handles mixed C/C++ projects by compiling each file in the right mode and linking with the C++ driver;
+- bootstraps a private toolchain on Windows, Linux, and macOS;
+- can cross-compile Windows executables from Linux or macOS;
+- builds ordinary CMake projects with pinned `cmake` and `ninja` Python packages;
+- prints human output by default and structured JSON for editors, scripts, and agents;
+- falls back to a system compiler only when you ask for it or when the private toolchain is unavailable.
 
 ## Install
 
-From this repository:
+### Today: install from GitHub
 
-```text
+With [pipx](https://pipx.pypa.io/) — recommended for a CLI tool:
+
+```bash
+pipx install git+https://github.com/BRATAN-CORP/clap.git
+```
+
+Or with plain pip:
+
+```bash
 python -m pip install git+https://github.com/BRATAN-CORP/clap.git
 ```
 
-After the package is published to PyPI, the intended command is:
+Python 3.9+ is required. The first private toolchain bootstrap needs internet access; after that `--offline` builds work.
 
-```text
-python -m pip install clap-compiler
-```
+### Planned package homes
 
-Python 3.9 or newer is required. Internet access is required once for the automatic toolchain download unless the cache is pre-populated.
+These links are placeholders until the first release is published. They are listed here so the packaging shape is explicit instead of tribal knowledge.
+
+| Package manager | Planned package | Status |
+| --- | --- | --- |
+| PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | planned for the first release |
+| npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | wrapper placeholder |
+| Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | placeholder |
+| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | placeholder |
+| Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | placeholder |
+| GitHub Releases | [releases](https://github.com/BRATAN-CORP/clap/releases) | release artifacts land here |
 
 ## Quick start
 
-```text
-clap doctor
+```bash
 clap init hello
 cd hello
 clap run
 ```
 
-Explicit files also work:
+Or compile a file directly:
 
-```text
-clap build main.c -o hello
+```bash
 clap run main.c
-clap run main.c -- argument-for-the-program
-clap build main.cpp --release
+clap run main.cpp
+clap build main.c -o hello
+clap run main.c -- arguments for the program
 ```
 
-Machine-readable output for editors and agents:
+Useful commands:
 
-```text
-clap build main.c --json
-clap run main.c --json
+```bash
+clap doctor       # show the active toolchain and cache
+clap bootstrap    # download and verify the private toolchain now
+clap build        # build without running
+clap cmake .      # configure and build a CMake project
 ```
 
-The JSON result contains the command, output path, toolchain identity, compiler diagnostics, stdout/stderr, and the child program result for `run`.
-
-## Windows without a preinstalled compiler
+## Windows, minus the setup ritual
 
 On a Windows machine with only Python installed:
 
-```text
+```powershell
 python -m pip install git+https://github.com/BRATAN-CORP/clap.git
 clap bootstrap
 clap run main.c
 ```
 
-`clap bootstrap` downloads the pinned Zig distribution for the current Windows architecture. After that, builds work offline:
+CLAP downloads a pinned Zig archive, checks its SHA-256 digest and exact size, extracts it into the user cache, and invokes it without touching global system state.
 
-```text
-clap build main.c --offline
-```
+A Windows executable can also be produced from Linux or macOS:
 
-CLAP can also cross-compile a Windows executable from Linux or macOS:
-
-```text
+```bash
 clap build main.c --target x86_64-windows-gnu
 ```
 
-The default output name receives an `.exe` suffix for Windows targets.
+Windows outputs automatically receive `.exe` when the target is Windows.
 
 ## CMake projects
 
-A directory containing `CMakeLists.txt` can be built directly:
+If a directory has `CMakeLists.txt`, CLAP can treat it as a project:
 
-```text
+```bash
 clap build .
-clap cmake .
-clap cmake . --cmake-target tests
-clap cmake . --cmake-arg=-DCMAKE_BUILD_TYPE=Release
-clap cmake . --build-dir out/build
+clap build . --release
+clap cmake . --cmake-target install --cmake-arg -DENABLE_TESTS=OFF
 ```
 
-CLAP uses pinned pip-provided CMake 4.4.5 and Ninja 1.13.2 binaries, so CMake projects do not require a separate manual tool installation. `clap run` does not infer which CMake target is the executable; build the project first and run the produced binary explicitly.
-
+The CMake path uses the same compiler selection logic as direct compilation. `cmake` and `ninja` come from pinned Python package dependencies, so CLAP does not download a random “latest” archive in the background.
 
 ## Project configuration
 
-`clap init` creates a small `clap.toml`:
+`clap.toml` keeps small projects small:
 
 ```toml
 [project]
-name = "hello-clap"
-sources = ["main.c"]
-flags = ["-Wall", "-Wextra"]
+name = "hello"
+sources = ["src/main.c", "src/util.c"]
+output = "hello"
+flags = ["-Wall"]
+std = "c11"
 ```
 
-Optional fields:
+Then:
 
-```toml
-std = "c17"
-target = "x86_64-windows-gnu"
-output = "bin/hello"
+```bash
+clap build
+clap run
 ```
 
-CLAP searches upward from the current directory for `clap.toml`. Relative source and output paths are resolved from the project root. Command-line files, output, flags, `--std`, and `--target` override or extend project defaults.
+Explicit files on the command line still win over config defaults. That is intentional: automation should be able to override a project without editing it.
 
-## Compiler selection
+## Machine-readable output
 
-The selection order is intentionally reproducible:
+```bash
+clap build main.c --json
+clap run main.c --json
+```
 
-1. `--compiler NAME_OR_PATH`, when explicitly supplied.
-2. The pinned private Zig toolchain in the CLAP cache.
-3. A freshly downloaded pinned Zig toolchain, unless `--offline` is set.
-4. A system compiler as a fallback when Zig cannot be installed.
-5. With `--system`, installed compilers are preferred before the private toolchain.
+The JSON report includes the exact compiler command, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON.
 
-C sources are compiled with a C driver and C++ sources with a C++ driver. Mixed C/C++ projects are compiled one source at a time in the correct language mode, then linked with the C++ linker driver.
+## How the toolchain works
 
-## Toolchain cache and verification
+CLAP pins Zig `0.17.1` per platform and verifies every downloaded archive before extraction. Archive entries are checked for path traversal and links are rejected. The toolchain lives in the user cache:
 
-The pinned toolchain is currently Zig 0.17.1. CLAP verifies the archive size and SHA-256 before extraction and extracts archives defensively. The cache is stored in:
+| Platform | Cache location |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\\CLAP` |
+| macOS | `~/Library/Caches/CLAP` |
+| Linux | `${XDG_CACHE_HOME:-~/.cache}/clap` |
 
-- Windows: `%LOCALAPPDATA%\CLAP`
-- macOS: `~/Library/Caches/CLAP`
-- Linux: `${XDG_CACHE_HOME:-~/.cache}/clap`
+Set `CLAP_CACHE` to use a different location. Use `--system` to prefer an installed compiler, or `--offline` to forbid downloads.
 
-Set `CLAP_CACHE` to override the cache root, for example in a classroom image or CI job. `clap doctor` reports the cache and selected compiler without downloading anything.
+This design is deliberately unglamorous. A compiler is not the sort of thing that should depend on whatever happened to be in `PATH` today.
 
-## Scope and limitations
+## Platform support
 
-CLAP removes manual compiler installation for ordinary C and C++ programs. It does not reproduce the entire Visual Studio ecosystem. Projects that require the official Windows SDK exactly as installed by Visual Studio, MSVC-specific ABI details, MFC, ATL, or vendor build systems may still need Visual Studio Build Tools or another project-specific setup.
+| Platform | Native build | Windows cross-build | CMake |
+| --- | ---: | ---: | ---: |
+| Windows | yes | native `.exe` | yes |
+| Linux | yes | yes | yes |
+| macOS | yes | yes | yes |
 
-CLAP is also not a replacement for a large build system. It deliberately handles direct compile-and-link invocations for small projects, education, generated code, and agent workflows.
+The GitHub Actions matrix runs unit tests on Windows, Linux, and macOS, plus separate native Windows and Linux-to-Windows smoke builds.
+
+## Honest limitations
+
+CLAP is not a full replacement for Visual Studio or the Windows SDK. Projects that require MSVC-specific extensions, MFC/ATL, proprietary SDK pieces, or exotic linker setups may still need the real Microsoft toolchain.
+
+CLAP is also not a new programming language. The “Python” part is about the installation experience, not syntax.
 
 ## Development
 
-```text
+```bash
 python -m pip install -e '.[dev]'
+python -m ruff check src tests
 python -m pytest -q
-clap doctor --json
 ```
 
-MIT License.
+Please keep changes small enough to explain in one commit message. CLAP itself should stay small too. Release notes live in the [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) and on the [releases page](https://github.com/BRATAN-CORP/clap/releases).
+
+## License
+
+[MIT](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE). Use it, teach with it, automate with it, improve it.
