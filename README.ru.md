@@ -117,9 +117,10 @@ Windows-исполняемый файл можно собрать даже с Li
 
 ```bash
 clap build main.c --target x86_64-windows-gnu
+clap cmake . --target x86_64-windows-gnu  # CMake-проекты тоже умеют кросс-сборку
 ```
 
-Для Windows-целей `.exe` добавляется автоматически.
+Для Windows-целей `.exe` добавляется автоматически. CMake-кросс-сборки используют target triple в стиле Zig/Clang, выставляют правильные CMake system name и processor и не пытаются запускать try-compile executables на хосте.
 
 ## CMake-проекты
 
