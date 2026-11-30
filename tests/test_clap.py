@@ -469,3 +469,27 @@ def test_cmake_test_command_runs_ctest(tmp_path, monkeypatch, capsys):
     assert result["success"] is True
     assert "ctest" in Path(result["command"][0]).name.lower()
     assert "100% tests passed" in result["stdout"]
+
+
+def test_clean_removes_clap_build_directories(tmp_path, monkeypatch, capsys):
+    ninja_dir = tmp_path / ".clap-ninja"
+    build_dir = tmp_path / "build"
+    ninja_dir.mkdir()
+    build_dir.mkdir()
+    (ninja_dir / "build.ninja").write_text("", encoding="utf-8")
+    (build_dir / "artifact").write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["clean", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert len(result["removed"]) == 2
+    assert not ninja_dir.exists()
+    assert not build_dir.exists()
+
+
+def test_doctor_reports_build_tool_paths(capsys):
+    assert main(["doctor", "--json"]) in {0, 1}
+    result = json.loads(capsys.readouterr().out)
+    assert "cmake" in result
+    assert "ctest" in result
+    assert "ninja" in result

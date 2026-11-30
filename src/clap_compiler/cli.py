@@ -3,6 +3,7 @@ import json
 import os
 import platform
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -10,7 +11,7 @@ from typing import Optional
 
 from . import __version__
 from .builder import build, is_cpp_file, write_compilation_database
-from .cmake_backend import build_cmake, test_cmake
+from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
 from .project import ProjectError, load_project
 from .sbom import SbomError, write_cmake_sbom, write_direct_sbom
 from .toolchains import (
@@ -137,6 +138,16 @@ def _parser() -> argparse.ArgumentParser:
     )
     test.add_argument("--cmake-arg", action="append", default=[])
     test.add_argument("--cmake-target", help="CMake target to build")
+    clean = sub.add_parser("clean", help="remove CLAP-generated build directories")
+    clean.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    clean.add_argument(
+        "--build-dir",
+        type=Path,
+        help="CMake build directory, relative to the project unless absolute",
+    )
+    clean.add_argument(
+        "--json", action="store_true", help="machine-readable result for agents"
+    )
     doctor = sub.add_parser("doctor", help="explain the local compiler setup")
     doctor.add_argument("--json", action="store_true", help="machine-readable output")
     bootstrap = sub.add_parser(
@@ -257,6 +268,9 @@ def _doctor_json():
         "cache": str(cache_root()),
         "private_toolchain": cached,
         "selected_toolchain": _toolchain_json(selected),
+        "cmake": find_cmake(),
+        "ctest": find_ctest(),
+        "ninja": find_ninja(),
     }
 
 
@@ -282,6 +296,8 @@ def _doctor(use_json) -> int:
             print(f"version: {selected['version']}")
         else:
             print("selected compiler: none")
+        for tool in ("cmake", "ctest", "ninja"):
+            print(f"{tool}: {data[tool] or 'not found'}")
     return 0 if data["selected_toolchain"] or data["private_toolchain"] else 1
 
 
@@ -328,6 +344,38 @@ def _init(directory: Path) -> int:
         encoding="utf-8",
     )
     print(f"Created {source} and {config}")
+    return 0
+
+
+def _remove_tree(path: Path):
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def _clean(args) -> int:
+    root = args.directory.resolve()
+    if not root.is_dir():
+        _print_error(f"Not a directory: {root}", args.json)
+        return 2
+    build_dir = args.build_dir if args.build_dir is not None else Path("build")
+    if not build_dir.is_absolute():
+        build_dir = root / build_dir
+    candidates = [root / ".clap-ninja", build_dir.resolve()]
+    removed = []
+    for candidate in candidates:
+        if candidate.exists():
+            _remove_tree(candidate)
+            removed.append(str(candidate))
+    result = {"success": True, "removed": removed}
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    elif removed:
+        for path in removed:
+            print(f"Removed {path}")
+    else:
+        print("Nothing to clean")
     return 0
 
 
@@ -583,6 +631,8 @@ def main(argv=None) -> int:
         return _bootstrap(args.json)
     if args.action == "init":
         return _init(args.directory)
+    if args.action == "clean":
+        return _clean(args)
     cmake_source = _cmake_input(args)
     if (
         args.action == "run"
