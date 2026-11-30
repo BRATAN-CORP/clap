@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+### Added
+
+- `clap doctor --probe` now performs real compile health checks by building minimal C and C++ programs with the selected toolchain in a temporary directory.
+- doctor output now includes CMake, CTest, and Ninja versions alongside their paths, in both human and JSON modes.
+
 ## 0.4.9
 
 ### Fixed
