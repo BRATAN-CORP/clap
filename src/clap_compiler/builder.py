@@ -1,9 +1,11 @@
 import os
+import shlex
 import subprocess
 import tempfile
 from pathlib import Path
 from typing import List, Optional, Sequence
 
+from .cmake_backend import find_ninja
 from .diagnostics import parse
 from .models import BuildResult, Diagnostic, Toolchain
 from .toolchains import toolchain_for_language
@@ -133,6 +135,133 @@ def _compile_object(
     return _completed_result(completed, command, object_file, toolchain)
 
 
+def _shell_command(command: Sequence[str]) -> str:
+    values = [str(part) for part in command]
+    if os.name == "nt":
+        return subprocess.list2cmdline(values)
+    return shlex.join(values)
+
+
+def _ninja_path(path: Path, build_dir: Path) -> str:
+    relative = Path(os.path.relpath(path, build_dir)).as_posix()
+    return relative.replace("$", "$$").replace(" ", "$ ").replace(":", "$:")
+
+
+def _ninja_value(value: str) -> str:
+    return value.replace("$", "$$")
+
+
+def _compile_command(
+    source: Path,
+    object_file: Path,
+    cpp: bool,
+    toolchain: Toolchain,
+    flags: Sequence[str],
+    target: Optional[str],
+    std: Optional[str],
+) -> List[str]:
+    command = _base_command(toolchain, cpp, target)
+    if toolchain.name == "msvc":
+        return [
+            *command,
+            str(source),
+            "/c",
+            f"/Fo:{object_file}",
+            *_std_flag(toolchain, std),
+            *flags,
+        ]
+    return [
+        *command,
+        *_std_flag(toolchain, std),
+        str(source),
+        "-c",
+        "-o",
+        str(object_file),
+        *flags,
+    ]
+
+
+def _link_command(
+    objects: Sequence[Path],
+    output: Path,
+    cpp: bool,
+    toolchain: Toolchain,
+    flags: Sequence[str],
+    target: Optional[str],
+) -> List[str]:
+    command = _base_command(toolchain, cpp, target)
+    if toolchain.name == "msvc":
+        return [*command, *map(str, objects), f"/Fe:{output}", *flags]
+    return [*command, *map(str, objects), "-o", str(output), *flags]
+
+
+def _build_with_ninja(
+    files: Sequence[Path],
+    output: Path,
+    toolchain: Toolchain,
+    flags: Sequence[str],
+    target: Optional[str],
+    std: Optional[str],
+    cpp: bool,
+) -> BuildResult:
+    ninja = find_ninja()
+    if not ninja:
+        return _error(
+            "Ninja is not available. Reinstall clap-compiler with its pip dependencies.",
+            output,
+            toolchain,
+        )
+    build_dir = output.parent / ".clap-ninja"
+    object_dir = build_dir / "obj"
+    object_dir.mkdir(parents=True, exist_ok=True)
+    object_suffix = ".obj" if os.name == "nt" else ".o"
+    lines = ["ninja_required_version = 1.5", "", "rule clap", "  command = false", ""]
+    objects = []
+    try:
+        for index, source in enumerate(files):
+            object_file = object_dir / f"{index}-{source.stem}{object_suffix}"
+            compile_command = _compile_command(
+                source,
+                object_file,
+                is_cpp_file(source),
+                toolchain,
+                flags,
+                target,
+                std,
+            )
+            objects.append(object_file)
+            lines.extend(
+                [
+                    f"build {_ninja_path(object_file, build_dir)}: clap {_ninja_path(source, build_dir)}",
+                    "  command = " + _ninja_value(_shell_command(compile_command)),
+                    "",
+                ]
+            )
+        link_command = _link_command(objects, output, cpp, toolchain, flags, target)
+    except ValueError as exc:
+        return _error(str(exc), output, toolchain)
+    output_name = _ninja_path(output, build_dir)
+    lines.extend(
+        [
+            f"build {output_name}: clap "
+            + " ".join(_ninja_path(item, build_dir) for item in objects),
+            "  command = " + _ninja_value(_shell_command(link_command)),
+            "",
+            f"build clap-output: phony {output_name}",
+            "default clap-output",
+            "",
+        ]
+    )
+    ninja_file = build_dir / "build.ninja"
+    ninja_file.write_text("\n".join(lines), encoding="utf-8")
+    command = [ninja, "-f", str(ninja_file), "clap-output"]
+    try:
+        completed = _run(command, build_dir, toolchain.environment)
+    except OSError as exc:
+        return _error(str(exc), output, toolchain)
+    return _completed_result(completed, command, output, toolchain)
+
+
 def build(
     files: Sequence[Path],
     output: Path,
@@ -140,6 +269,7 @@ def build(
     flags: Optional[Sequence[str]] = None,
     target: Optional[str] = None,
     std: Optional[str] = None,
+    use_ninja: bool = False,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -161,6 +291,9 @@ def build(
     mixed = cpp and any(is_c_file(path) for path in files)
     output.parent.mkdir(parents=True, exist_ok=True)
     cwd = Path.cwd()
+
+    if use_ninja:
+        return _build_with_ninja(files, output, toolchain, flags, target, std, cpp)
 
     if mixed and toolchain.name != "msvc":
         object_suffix = ".obj" if os.name == "nt" else ".o"

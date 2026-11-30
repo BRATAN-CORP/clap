@@ -407,3 +407,36 @@ def test_real_cmake_static_install_export_and_find_package(
     )
     assert completed.returncode == 0
     assert completed.stdout.strip() == "16"
+
+
+def test_direct_mixed_build_with_ninja(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc", "g++")
+    pytest.importorskip("ninja")
+    (tmp_path / "main.c").write_text(
+        "extern int answer(void); int main(void){return answer() == 42 ? 0 : 1;}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "answer.cpp").write_text(
+        'extern "C" int answer(){return 42;}\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "answer.cpp",
+                "--offline",
+                "--json",
+                "--ninja",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "ninja" in Path(result["command"][0]).name.lower()
+    assert (tmp_path / ".clap-ninja" / "build.ninja").is_file()
+    executable = Path(result["output"])
+    completed = subprocess.run([str(executable)], capture_output=True, check=False)
+    assert completed.returncode == 0

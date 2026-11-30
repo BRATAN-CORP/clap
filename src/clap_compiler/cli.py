@@ -66,6 +66,11 @@ def _parser() -> argparse.ArgumentParser:
         )
         command.add_argument("--cmake-target", help="CMake target to build")
         command.add_argument(
+            "--ninja",
+            action="store_true",
+            help="generate build.ninja and use Ninja for direct builds",
+        )
+        command.add_argument(
             "--sbom", action="store_true", help="write an SPDX SBOM for the build"
         )
         command.add_argument(
@@ -431,6 +436,7 @@ def _build_or_run(args, program_args) -> int:
         flags,
         target=target,
         std=args.std or (project.std if project else None),
+        use_ninja=args.ninja,
     )
     sbom_path = None
     if result.success and (args.sbom or args.sbom_output):
