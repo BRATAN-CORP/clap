@@ -1,8 +1,8 @@
 # CLAP
 
-CLAP is a small, predictable C/C++ build entry point for Windows, Linux, and macOS. Its first release removes the setup guessing that makes C and C++ difficult for an AI agent or a beginner. It finds an installed compiler, builds with an argument list instead of a shell command, preserves source diagnostics, and can return JSON.
+CLAP is a small, predictable C/C++ build entry point for Windows, Linux, and macOS. It bootstraps a private, self-contained Zig C/C++ toolchain on first build, so a user does not need to install MinGW, Visual Studio, LLVM, or configure PATH. It builds with an argument list instead of a shell command, preserves source diagnostics, and can return JSON.
 
-The package is a build frontend. It uses a real C/C++ toolchain such as LLVM/Clang, MinGW, Visual Studio Build Tools, or Zig. This gives students standard C/C++ behavior and lets existing projects compile without rewriting source code.
+The package is a build frontend. It prefers an existing compiler when one is available and otherwise downloads Zig into the per-user CLAP cache. Zig supplies the C/C++ frontend, linker, and standard cross-compilation targets in one portable distribution. This gives students standard C/C++ behavior and lets existing projects compile without rewriting source code.
 
 ## Install
 
@@ -10,12 +10,13 @@ The package is a build frontend. It uses a real C/C++ toolchain such as LLVM/Cla
 python -m pip install clap-compiler
 ```
 
-On Windows, install one compiler once. LLVM is a good classroom default. Visual Studio Build Tools and MinGW are also supported. Zig can act as a portable C/C++ toolchain.
+On the first build, CLAP downloads the matching Zig archive automatically. The archive is stored in the user cache and reused by later builds. Internet access is only required for that first bootstrap. Use `--offline` when the cache has already been populated.
 
 ## Commands
 
 ```text
 clap doctor
+clap doctor --offline
 clap init hello
 cd hello
 clap run main.c
@@ -42,7 +43,7 @@ fn main():
 
 Save this as `main.clap`. CLAP translates it to C in a temporary directory and invokes the discovered C compiler. Unsupported syntax produces a file and line diagnostic so the language can grow without silently changing the meaning of a program.
 
-For a school or university, distribute a pinned Python environment and one approved toolchain image or installer. Lessons can then use the same `clap init`, `clap build`, and `clap run` commands on every supported operating system.
+For a school or university, distribute only Python and CLAP. The first run provisions the same compiler family for every student, while an administrator can pre-populate the CLAP cache for a network-free classroom.
 
 ## Development
 

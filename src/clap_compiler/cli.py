@@ -21,9 +21,11 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("files", nargs="+", type=Path)
         command.add_argument("-o", "--output", type=Path)
         command.add_argument("--compiler", help="compiler executable or name")
+        command.add_argument("--offline", action="store_true", help="never download a toolchain")
         command.add_argument("--json", action="store_true", help="machine-readable result for agents")
         command.add_argument("--flag", action="append", default=[], help="forward a compiler flag")
-    sub.add_parser("doctor", help="explain the local compiler setup")
+    doctor = sub.add_parser("doctor", help="explain the local compiler setup")
+    doctor.add_argument("--offline", action="store_true", help="never download a toolchain")
     init = sub.add_parser("init", help="create a minimal CLAP project")
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     return parser
@@ -42,9 +44,10 @@ def _result_json(result):
 def main() -> int:
     args = _parser().parse_args()
     if args.action == "doctor":
-        toolchain = discover()
+        toolchain = discover(allow_download=not args.offline)
         if not toolchain:
-            print("No compiler found. Install LLVM, MinGW, Visual Studio Build Tools, or Zig.")
+            print("No compiler is available and CLAP could not download its portable toolchain.")
+            print("Check internet access or run without --offline to bootstrap Zig automatically.")
             return 1
         print(f"CLAP {__version__}")
         print(f"compiler: {toolchain.name}")
@@ -61,9 +64,9 @@ def main() -> int:
         print(f"Created {directory / 'main.c'} and {directory / 'clap.toml'}")
         return 0
 
-    toolchain = discover(args.compiler)
+    toolchain = discover(args.compiler, allow_download=not args.offline)
     if not toolchain:
-        message = "No C/C++ compiler found. Run `clap doctor` for setup guidance."
+        message = "No compiler is available. CLAP could not bootstrap its portable toolchain."
         print(json.dumps({"success": False, "error": message}) if args.json else message, file=sys.stderr)
         return 2
     output = args.output or (Path("main.exe") if os.name == "nt" else Path("main"))
