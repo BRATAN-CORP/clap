@@ -54,6 +54,7 @@ python -m pip install git+https://github.com/BRATAN-CORP/clap.git
 | --- | --- | --- |
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | планируется к первому релизу |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | заготовка wrapper |
+| Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | заготовка `.deb` |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | заготовка |
 | AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | заготовка |
 | Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | заготовка |
@@ -85,6 +86,19 @@ clap build        # собрать без запуска
 clap cmake .      # сконфигурировать и собрать CMake-проект
 ```
 
+
+## Примеры
+
+Маленькие запускаемые примеры лежат в [`examples/`](https://github.com/BRATAN-CORP/clap/tree/main/examples):
+
+```bash
+clap run examples/hello/main.c
+clap run examples/mixed/answer.c examples/mixed/main.cpp
+clap cmake examples/cmake
+```
+
+Смешанный пример здесь самый важный: `answer.c` компилируется как C, `main.cpp` как C++, а финальная линковка идёт через C++ driver.
+
 ## Windows без танцев с установкой
 
 На Windows-машине, где есть только Python:
@@ -112,7 +126,7 @@ clap build main.c --target x86_64-windows-gnu
 ```bash
 clap build .
 clap build . --release
-clap cmake . --cmake-target install --cmake-arg -DENABLE_TESTS=OFF
+clap cmake . --cmake-target all --cmake-arg -DENABLE_TESTS=OFF
 ```
 
 CMake использует ту же логику выбора компилятора, что и обычная сборка. `cmake` и `ninja` приходят из закреплённых зависимостей Python-пакета, поэтому CLAP не качает случайный latest-архив фоном.
@@ -154,7 +168,7 @@ CLAP закрепляет Zig `0.17.1` для каждой платформы и
 
 | Платформа | Кэш |
 | --- | --- |
-| Windows | `%LOCALAPPDATA%\\CLAP` |
+| Windows | `%LOCALAPPDATA%\CLAP` |
 | macOS | `~/Library/Caches/CLAP` |
 | Linux | `${XDG_CACHE_HOME:-~/.cache}/clap` |
 

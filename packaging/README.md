@@ -8,6 +8,7 @@ Current state:
 | --- | --- | --- |
 | PyPI | planned | canonical install: `python -m pip install clap-compiler` |
 | npm | placeholder | wrapper idea only; npm must not pretend Node can compile C by itself |
+| Debian/Ubuntu `.deb` | placeholder | should be generated from the Python wheel rather than a manually copied binary |
 | Snap | placeholder | strict confinement needs a real compiler-workspace story before publishing |
 | AUR | placeholder | package can reuse system `cmake`/`ninja`, with Python package metadata intact |
 | Nix/NixOS | placeholder | should pin Python dependencies and respect `CLAP_CACHE` |

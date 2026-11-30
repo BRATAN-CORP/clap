@@ -54,6 +54,7 @@ These links are placeholders until the first release is published. They are list
 | --- | --- | --- |
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | planned for the first release |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | wrapper placeholder |
+| Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | `.deb` placeholder |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | placeholder |
 | AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | placeholder |
 | Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | placeholder |
@@ -85,6 +86,19 @@ clap build        # build without running
 clap cmake .      # configure and build a CMake project
 ```
 
+
+## Examples
+
+Small runnable examples live in [`examples/`](https://github.com/BRATAN-CORP/clap/tree/main/examples):
+
+```bash
+clap run examples/hello/main.c
+clap run examples/mixed/answer.c examples/mixed/main.cpp
+clap cmake examples/cmake
+```
+
+The mixed example is the important one: `answer.c` is compiled as C, `main.cpp` as C++, and the final link uses the C++ driver.
+
 ## Windows, minus the setup ritual
 
 On a Windows machine with only Python installed:
@@ -112,7 +126,7 @@ If a directory has `CMakeLists.txt`, CLAP can treat it as a project:
 ```bash
 clap build .
 clap build . --release
-clap cmake . --cmake-target install --cmake-arg -DENABLE_TESTS=OFF
+clap cmake . --cmake-target all --cmake-arg -DENABLE_TESTS=OFF
 ```
 
 The CMake path uses the same compiler selection logic as direct compilation. `cmake` and `ninja` come from pinned Python package dependencies, so CLAP does not download a random “latest” archive in the background.
@@ -154,7 +168,7 @@ CLAP pins Zig `0.17.1` per platform and verifies every downloaded archive before
 
 | Platform | Cache location |
 | --- | --- |
-| Windows | `%LOCALAPPDATA%\\CLAP` |
+| Windows | `%LOCALAPPDATA%\CLAP` |
 | macOS | `~/Library/Caches/CLAP` |
 | Linux | `${XDG_CACHE_HOME:-~/.cache}/clap` |
 
