@@ -1,3 +1,4 @@
+import json
 import os
 import shlex
 import subprocess
@@ -193,6 +194,46 @@ def _link_command(
     if toolchain.name == "msvc":
         return [*command, *map(str, objects), f"/Fe:{output}", *flags]
     return [*command, *map(str, objects), "-o", str(output), *flags]
+
+
+def write_compilation_database(
+    files: Sequence[Path],
+    output: Path,
+    toolchain: Toolchain,
+    flags: Optional[Sequence[str]] = None,
+    target: Optional[str] = None,
+    std: Optional[str] = None,
+    destination: Optional[Path] = None,
+) -> Path:
+    files = [Path(file).resolve() for file in files]
+    output = Path(output).resolve()
+    destination = Path(destination or output.parent / "compile_commands.json")
+    object_suffix = ".obj" if os.name == "nt" else ".o"
+    object_dir = output.parent / ".clap-ninja" / "obj"
+    entries = []
+    for index, source in enumerate(files):
+        object_file = object_dir / f"{index}-{source.stem}{object_suffix}"
+        arguments = _compile_command(
+            source,
+            object_file,
+            is_cpp_file(source),
+            toolchain,
+            list(flags or []),
+            target,
+            std,
+        )
+        entries.append(
+            {
+                "directory": str(source.parent),
+                "file": str(source),
+                "output": str(object_file),
+                "arguments": [str(argument) for argument in arguments],
+            }
+        )
+    destination.write_text(
+        json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return destination
 
 
 def _build_with_ninja(
