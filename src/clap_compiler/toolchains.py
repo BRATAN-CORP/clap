@@ -274,7 +274,10 @@ def system_toolchain(cpp: bool = False) -> Optional[Toolchain]:
         cl = shutil.which("cl.exe") or shutil.which("cl")
         if cl:
             return toolchain_from_executable(cl, "system")
-    names = ("clang++", "g++", "c++") if cpp else ("clang", "gcc", "cc")
+    if os.name == "nt":
+        names = ("g++", "clang++", "c++") if cpp else ("gcc", "clang", "cc")
+    else:
+        names = ("clang++", "g++", "c++") if cpp else ("clang", "gcc", "cc")
     for name in names:
         executable = shutil.which(name)
         if executable:
