@@ -24,6 +24,7 @@ from clap_compiler.toolchains import (
     _download_archive,
     _safe_extract_tar,
     _safe_extract_zip,
+    cached_zig,
     platform_key,
 )
 
@@ -83,6 +84,31 @@ def test_tar_extraction_rejects_symlink_entries(tmp_path):
         archive.addfile(member)
     with pytest.raises(ToolchainError, match="links"):
         _safe_extract_tar(archive_path, tmp_path / "out")
+
+
+def test_cached_zig_must_execute_the_pinned_version(tmp_path, monkeypatch):
+    key = platform_key()
+    directory = tmp_path / "cache" / "toolchains" / "0.17.1" / key
+    directory.mkdir(parents=True)
+    executable = directory / ("zig.exe" if os.name == "nt" else "zig")
+    executable.write_text("not a compiler", encoding="utf-8")
+    (directory / ".clap-complete").write_text(
+        "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e"
+        if key == "x86_64-windows"
+        else {
+            "x86_64-linux": "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+            "aarch64-linux": "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795",
+            "x86_64-macos": "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7",
+            "aarch64-macos": "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d",
+            "aarch64-windows": "4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15",
+        }[key],
+        encoding="utf-8",
+    )
+    assert cached_zig() is None
+    monkeypatch.setattr(
+        "clap_compiler.toolchains._run_version", lambda *_args, **_kwargs: "0.17.1"
+    )
+    assert cached_zig() == str(executable)
 
 
 def test_project_config_resolution(tmp_path, monkeypatch):
