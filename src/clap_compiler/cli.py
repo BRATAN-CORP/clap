@@ -12,6 +12,7 @@ from . import __version__
 from .builder import build, is_cpp_file
 from .cmake_backend import build_cmake
 from .project import ProjectError, load_project
+from .sbom import SbomError, write_cmake_sbom, write_direct_sbom
 from .toolchains import (
     ZIG_VERSION,
     system_toolchain,
@@ -65,6 +66,12 @@ def _parser() -> argparse.ArgumentParser:
         )
         command.add_argument("--cmake-target", help="CMake target to build")
         command.add_argument(
+            "--sbom", action="store_true", help="write an SPDX SBOM for the build"
+        )
+        command.add_argument(
+            "--sbom-output", type=Path, help="explicit SPDX SBOM output path"
+        )
+        command.add_argument(
             "--build-dir",
             type=Path,
             help="CMake build directory, relative to the project unless absolute",
@@ -95,6 +102,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     cmake.add_argument("--cmake-arg", action="append", default=[])
     cmake.add_argument("--cmake-target", help="CMake target to build")
+    cmake.add_argument(
+        "--sbom", action="store_true", help="write an SPDX SBOM for the CMake project"
+    )
+    cmake.add_argument(
+        "--sbom-output", type=Path, help="explicit SPDX SBOM output path"
+    )
     doctor = sub.add_parser("doctor", help="explain the local compiler setup")
     doctor.add_argument("--json", action="store_true", help="machine-readable output")
     bootstrap = sub.add_parser(
@@ -123,7 +136,7 @@ def _toolchain_json(toolchain):
     }
 
 
-def _result_json(result, warning=None, run_result=None):
+def _result_json(result, warning=None, run_result=None, sbom=None):
     return json.dumps(
         {
             "success": result.success,
@@ -138,6 +151,7 @@ def _result_json(result, warning=None, run_result=None):
             "error": result.error,
             "warning": warning,
             "run": run_result,
+            "sbom": str(sbom) if sbom else None,
         },
         ensure_ascii=False,
         indent=2,
@@ -329,8 +343,16 @@ def _cmake(args) -> int:
     warning = None
     if toolchain.source == "system" and bootstrap_error and not args.system:
         warning = "Using a system compiler because the pinned Zig toolchain could not be installed."
+    sbom_path = None
+    if result.success and (args.sbom or args.sbom_output):
+        sbom_path = args.sbom_output or result.output / "clap.spdx.json"
+        try:
+            sbom_path = write_cmake_sbom(result.output, sbom_path, toolchain)
+        except (OSError, SbomError, ValueError, KeyError) as exc:
+            result.success = False
+            result.error = f"SBOM generation failed: {exc}"
     if args.json:
-        print(_result_json(result, warning))
+        print(_result_json(result, warning, sbom=sbom_path))
     else:
         if warning:
             print(warning, file=sys.stderr)
@@ -338,6 +360,8 @@ def _cmake(args) -> int:
             print(
                 f"Built CMake project in {result.output} with {toolchain.name} ({toolchain.source})"
             )
+            if sbom_path:
+                print(f"SBOM written to {sbom_path}")
         else:
             print(
                 result.stderr or result.error or "CMake build failed", file=sys.stderr
@@ -408,6 +432,22 @@ def _build_or_run(args, program_args) -> int:
         target=target,
         std=args.std or (project.std if project else None),
     )
+    sbom_path = None
+    if result.success and (args.sbom or args.sbom_output):
+        sbom_path = args.sbom_output or output.parent / (output.name + ".spdx.json")
+        try:
+            sbom_path = write_direct_sbom(
+                sources,
+                output,
+                toolchain,
+                sbom_path,
+                flags=flags,
+                target=target,
+                std=args.std or (project.std if project else None),
+            )
+        except (OSError, SbomError, ValueError, KeyError) as exc:
+            result.success = False
+            result.error = f"SBOM generation failed: {exc}"
     run_result = None
     cannot_run = (
         args.action == "run" and result.success and not _target_matches_host(target)
@@ -447,12 +487,14 @@ def _build_or_run(args, program_args) -> int:
                 return 1
 
     if args.json:
-        print(_result_json(result, warning, run_result))
+        print(_result_json(result, warning, run_result, sbom=sbom_path))
     else:
         if warning:
             print(warning, file=sys.stderr)
         if result.success:
             print(f"Built {result.output} with {toolchain.name} ({toolchain.source})")
+            if sbom_path:
+                print(f"SBOM written to {sbom_path}")
         else:
             print(result.stderr or result.error or "Build failed", file=sys.stderr)
     return 0 if result.success else 1
