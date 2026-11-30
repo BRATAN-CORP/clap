@@ -798,6 +798,28 @@ def test_jobs_are_forwarded_to_ninja_and_cmake(tmp_path, monkeypatch, capsys):
     assert "--parallel" in result["command"]
 
 
+def test_cmake_install_uses_requested_prefix(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(demo C)\n"
+        "add_executable(demo main.c)\n"
+        "install(TARGETS demo RUNTIME DESTINATION bin)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(["cmake", ".", "--offline", "--json", "--install", "--prefix", "out"]) == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    executable = "demo.exe" if os.name == "nt" else "demo"
+    assert (tmp_path / "out" / "bin" / executable).is_file()
+
+
 def test_cmake_run_executes_single_executable_target(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     pytest.importorskip("cmake")
