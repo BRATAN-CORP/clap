@@ -1,135 +1,355 @@
+import hashlib
 import os
+import platform
 import shutil
 import subprocess
-import json
-import platform
-import tempfile
-import urllib.request
-import urllib.error
-import zipfile
 import tarfile
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Iterable, Optional, Tuple
 
 from .models import Toolchain
 
-_ZIG_INDEX = "https://ziglang.org/download/index.json"
-_CACHE = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".cache")) / "CLAP" / "toolchains"
+ZIG_VERSION = "0.17.1"
+
+ZIG_ARTIFACTS = {
+    "x86_64-windows": (
+        "https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip",
+        "b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e",
+        100343666,
+    ),
+    "aarch64-windows": (
+        "https://ziglang.org/download/0.17.1/zig-aarch64-windows-0.17.1.zip",
+        "4789895bdb1e312a2ea73b2a7c0a0cc8d2ab62ba6976e834a7c54cf443377c15",
+        96063469,
+    ),
+    "x86_64-linux": (
+        "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
+        "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+        57411036,
+    ),
+    "aarch64-linux": (
+        "https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz",
+        "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795",
+        52977364,
+    ),
+    "x86_64-macos": (
+        "https://ziglang.org/download/0.17.1/zig-x86_64-macos-0.17.1.tar.xz",
+        "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7",
+        59496824,
+    ),
+    "aarch64-macos": (
+        "https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz",
+        "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d",
+        54001240,
+    ),
+}
 
 
-def _version(executable: str) -> str:
+class ToolchainError(RuntimeError):
+    pass
+
+
+def cache_root() -> Path:
+    override = os.environ.get("CLAP_CACHE")
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA")
+        return (Path(base) if base else Path.home() / "AppData" / "Local") / "CLAP"
+    if platform.system().lower() == "darwin":
+        return Path.home() / "Library" / "Caches" / "CLAP"
+    return Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "clap"
+
+
+def platform_key(system: Optional[str] = None, machine: Optional[str] = None) -> str:
+    system_name = (system or platform.system()).lower()
+    machine_name = (machine or platform.machine()).lower()
+    if machine_name in {"amd64", "x86_64"}:
+        arch = "x86_64"
+    elif machine_name in {"arm64", "aarch64"}:
+        arch = "aarch64"
+    else:
+        raise ToolchainError(f"unsupported processor architecture: {machine_name}")
+    if system_name == "windows":
+        return f"{arch}-windows"
+    if system_name == "darwin":
+        return f"{arch}-macos"
+    if system_name == "linux":
+        return f"{arch}-linux"
+    raise ToolchainError(f"unsupported operating system: {system_name}")
+
+
+def _toolchain_directory(key: Optional[str] = None) -> Path:
+    return cache_root() / "toolchains" / ZIG_VERSION / (key or platform_key())
+
+
+def _zig_executable(directory: Path) -> Path:
+    return directory / ("zig.exe" if os.name == "nt" else "zig")
+
+
+def _complete_marker(directory: Path) -> Path:
+    return directory / ".clap-complete"
+
+
+def cached_zig() -> Optional[str]:
+    directory = _toolchain_directory()
+    executable = _zig_executable(directory)
+    marker = _complete_marker(directory)
+    artifact = ZIG_ARTIFACTS.get(platform_key())
+    if not artifact or not executable.is_file() or not marker.is_file():
+        return None
+    if marker.read_text(encoding="utf-8").strip() != artifact[1]:
+        return None
+    return str(executable)
+
+
+def _download_archive(
+    url: str, destination: Path, expected_sha256: str, expected_size: int
+) -> None:
+    digest = hashlib.sha256()
+    size = 0
+    request = urllib.request.Request(
+        url, headers={"User-Agent": f"clap-compiler/{ZIG_VERSION}"}
+    )
+    with (
+        urllib.request.urlopen(request, timeout=30) as response,
+        destination.open("wb") as output,
+    ):
+        while True:
+            chunk = response.read(1024 * 1024)
+            if not chunk:
+                break
+            output.write(chunk)
+            digest.update(chunk)
+            size += len(chunk)
+    if size != expected_size:
+        raise ToolchainError(
+            f"downloaded Zig archive has size {size}, expected {expected_size}"
+        )
+    actual = digest.hexdigest()
+    if actual != expected_sha256:
+        raise ToolchainError(
+            f"downloaded Zig archive has sha256 {actual}, expected {expected_sha256}"
+        )
+
+
+def _ensure_inside(base: Path, target: Path) -> None:
+    base_resolved = str(base.resolve())
+    target_resolved = str(target.resolve(strict=False))
+    if os.path.commonpath([base_resolved, target_resolved]) != base_resolved:
+        raise ToolchainError(f"archive member escapes extraction directory: {target}")
+
+
+def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
+    with zipfile.ZipFile(archive_path) as archive:
+        for member in archive.infolist():
+            _ensure_inside(destination, destination / member.filename)
+        archive.extractall(destination)
+
+
+def _safe_extract_tar(archive_path: Path, destination: Path) -> None:
+    with tarfile.open(archive_path, "r:xz") as archive:
+        for member in archive.getmembers():
+            member_path = destination / member.name
+            _ensure_inside(destination, member_path)
+            if member.issym() or member.islnk():
+                raise ToolchainError(f"archive links are not supported: {member.name}")
+        archive.extractall(destination)
+
+
+def _verified_cached(directory: Path) -> Optional[str]:
+    executable = _zig_executable(directory)
+    marker = _complete_marker(directory)
+    artifact = ZIG_ARTIFACTS.get(platform_key())
+    if not artifact or not executable.is_file() or not marker.is_file():
+        return None
+    if marker.read_text(encoding="utf-8").strip() != artifact[1]:
+        return None
+    return str(executable)
+
+
+def download_zig() -> str:
+    key = platform_key()
+    artifact = ZIG_ARTIFACTS.get(key)
+    if not artifact:
+        raise ToolchainError(f"CLAP has no automatic Zig toolchain for {key}")
+    url, expected_sha256, expected_size = artifact
+    directory = _toolchain_directory(key)
+    cached = _verified_cached(directory)
+    if cached and _complete_marker(directory).is_file():
+        return cached
+
+    parent = directory.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        prefix="clap-download-", dir=str(parent)
+    ) as temporary:
+        archive_path = Path(temporary) / (
+            "zig.zip" if url.endswith(".zip") else "zig.tar.xz"
+        )
+        try:
+            _download_archive(url, archive_path, expected_sha256, expected_size)
+        except (OSError, urllib.error.URLError) as exc:
+            raise ToolchainError(f"could not download Zig toolchain: {exc}") from exc
+
+        extract_parent = Path(tempfile.mkdtemp(prefix="clap-extract-", dir=str(parent)))
+        try:
+            if archive_path.suffix == ".zip":
+                _safe_extract_zip(archive_path, extract_parent)
+            else:
+                _safe_extract_tar(archive_path, extract_parent)
+            roots = list(extract_parent.iterdir())
+            if len(roots) != 1 or not roots[0].is_dir():
+                raise ToolchainError("Zig archive has an unexpected directory layout")
+            extracted = roots[0]
+            if not _zig_executable(extracted).is_file():
+                raise ToolchainError(
+                    "downloaded Zig archive does not contain its executable"
+                )
+            _complete_marker(extracted).write_text(expected_sha256, encoding="utf-8")
+            if directory.exists():
+                shutil.rmtree(directory)
+            os.replace(str(extracted), str(directory))
+        finally:
+            shutil.rmtree(extract_parent, ignore_errors=True)
+    return str(_zig_executable(directory))
+
+
+def _run_version(command: Iterable[str]) -> str:
     try:
         completed = subprocess.run(
-            [executable, "--version"], capture_output=True, text=True,
-            timeout=5, check=False,
+            list(command),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
         )
-        text = (completed.stdout or completed.stderr).splitlines()
-        return text[0].strip() if text else "unknown"
+        lines = (completed.stdout or completed.stderr).splitlines()
+        return lines[0].strip() if lines else "unknown"
     except (OSError, subprocess.SubprocessError):
         return "unknown"
 
 
-def _find(names: Iterable[str]) -> Optional[str]:
+def _version(executable: str, family: str) -> str:
+    if family == "zig":
+        return _run_version([executable, "version"])
+    if family == "msvc":
+        return _run_version([executable])
+    return _run_version([executable, "--version"])
+
+
+def _classify(executable: str) -> str:
+    name = Path(executable).name.lower().replace(".exe", "")
+    if name == "zig":
+        return "zig"
+    if name == "cl":
+        return "msvc"
+    if "clang" in name:
+        return "clang"
+    if name in {"gcc", "g++"} or name.startswith("gcc") or name.startswith("g++"):
+        return "gcc"
+    return "generic"
+
+
+def _which(candidate: str) -> Optional[str]:
+    if os.path.sep in candidate or (os.path.altsep and os.path.altsep in candidate):
+        path = Path(candidate).expanduser()
+        return str(path) if path.is_file() else None
+    return shutil.which(candidate)
+
+
+def toolchain_from_executable(executable: str, source: str) -> Toolchain:
+    family = _classify(executable)
+    return Toolchain(
+        family, executable, version=_version(executable, family), source=source
+    )
+
+
+def system_toolchain(cpp: bool = False) -> Optional[Toolchain]:
+    if os.name == "nt":
+        cl = shutil.which("cl.exe") or shutil.which("cl")
+        if cl:
+            return toolchain_from_executable(cl, "system")
+    names = ("clang++", "g++", "c++") if cpp else ("clang", "gcc", "cc")
     for name in names:
-        found = shutil.which(name)
-        if found:
-            return found
+        executable = shutil.which(name)
+        if executable:
+            return toolchain_from_executable(executable, "system")
     return None
 
 
-def _platform_key() -> str:
-    system = platform.system().lower()
-    machine = platform.machine().lower()
-    arch = "x86_64" if machine in {"amd64", "x86_64"} else "aarch64"
-    if system == "windows":
-        return f"{arch}-windows"
-    if system == "darwin":
-        return f"{arch}-macos"
-    return f"{arch}-linux"
+def toolchain_for_language(toolchain: Toolchain, cpp: bool) -> Toolchain:
+    if toolchain.name not in {"gcc", "clang"}:
+        return toolchain
+    path = Path(toolchain.compiler)
+    name = path.name.lower().replace(".exe", "")
+    c_name = "gcc" if toolchain.name == "gcc" else "clang"
+    cpp_name = "g++" if toolchain.name == "gcc" else "clang++"
+    wanted = cpp_name if cpp else c_name
+    other = c_name if cpp else cpp_name
+    if name == wanted or name.startswith(wanted + "-"):
+        return toolchain
 
-
-def _cached_zig() -> Optional[str]:
-    candidates = list(_CACHE.glob("**/zig.exe" if os.name == "nt" else "**/zig"))
-    return str(candidates[0]) if candidates else None
-
-
-def _download_zig() -> str:
-    """Download the self-contained Zig toolchain once per user account."""
-    target = _platform_key()
-    with urllib.request.urlopen(_ZIG_INDEX, timeout=20) as response:
-        releases = json.load(response)
-    version = releases.get("master", {}).get(target)
-    if not version:
-        raise RuntimeError(f"CLAP has no automatic toolchain for {target}")
-    url = version["tarball"]
-    archive_name = url.rsplit("/", 1)[-1]
-    destination = _CACHE / archive_name.removesuffix(".zip").removesuffix(".tar.xz")
-    executable = destination / ("zig.exe" if os.name == "nt" else "zig")
-    if executable.exists():
-        return str(executable)
-
-    _CACHE.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(prefix="clap-zig-", suffix=".archive", delete=False) as temporary:
-        archive_path = Path(temporary.name)
-    try:
-        urllib.request.urlretrieve(url, archive_path)
-        destination.mkdir(parents=True, exist_ok=True)
-        if archive_name.endswith(".zip"):
-            with zipfile.ZipFile(archive_path) as archive:
-                archive.extractall(destination)
-        else:
-            with tarfile.open(archive_path, "r:xz") as archive:
-                archive.extractall(destination)
-        nested = next(destination.glob("zig-*/"), None)
-        if nested:
-            executable = nested / executable.name
-        if not executable.exists():
-            raise RuntimeError("Downloaded Zig archive does not contain its executable")
-        return str(executable)
-    finally:
-        archive_path.unlink(missing_ok=True)
-
-
-def discover(preferred: Optional[str] = None, allow_download: bool = True) -> Optional[Toolchain]:
-    """Find a compiler, bootstrapping a private Zig toolchain when needed."""
-    candidates = [preferred] if preferred else []
-    candidates.extend(["clang++", "g++", "c++", "zig"])
-
+    candidates = []
+    if name == other or name.startswith(other + "-"):
+        swapped = wanted + name[len(other) :]
+        candidates.append(
+            path.with_name(swapped + (".exe" if path.suffix.lower() == ".exe" else ""))
+        )
+    found_in_path = shutil.which(wanted)
+    if found_in_path:
+        candidates.append(Path(found_in_path))
     for candidate in candidates:
-        if not candidate:
-            continue
-        executable = shutil.which(candidate)
-        if not executable:
-            continue
-        name = Path(executable).name.lower()
-        if name in {"cl", "cl.exe"}:
-            return Toolchain("msvc", executable, version=_msvc_version(executable))
-        if name == "zig":
-            return Toolchain("zig", executable, version=_version(executable))
-        return Toolchain("clang" if "clang" in name else "gcc", executable,
-                         version=_version(executable))
+        if candidate.is_file():
+            executable = str(candidate)
+            return Toolchain(
+                toolchain.name,
+                executable,
+                version=_version(executable, toolchain.name),
+                source=toolchain.source,
+            )
+    return toolchain
 
-    if os.name == "nt":
-        cl = _find(["cl.exe", "cl"])
-        if cl:
-            return Toolchain("msvc", cl, version=_msvc_version(cl))
-    cached = _cached_zig()
+
+def discover(
+    preferred: Optional[str] = None,
+    allow_download: bool = True,
+    cpp: bool = False,
+    prefer_system: bool = False,
+) -> Tuple[Optional[Toolchain], Optional[str]]:
+    """Find a compiler, preferring CLAP's pinned private Zig toolchain.
+
+    Returns (toolchain, bootstrap_error). An explicit compiler is authoritative:
+    if it cannot be found, no fallback is selected.
+    """
+    if preferred:
+        executable = _which(preferred)
+        if executable:
+            return toolchain_from_executable(executable, "explicit"), None
+        return None, f"compiler not found: {preferred}"
+
+    if prefer_system:
+        system = system_toolchain(cpp)
+        if system:
+            return system, None
+
+    cached = cached_zig()
     if cached:
-        return Toolchain("zig", cached, version=_version(cached))
+        return toolchain_from_executable(cached, "private"), None
+
+    bootstrap_error = None
     if allow_download:
         try:
-            downloaded = _download_zig()
-            return Toolchain("zig", downloaded, version=_version(downloaded))
-        except (OSError, RuntimeError, ValueError, urllib.error.URLError):
-            return None
-    return None
+            downloaded = download_zig()
+            return toolchain_from_executable(downloaded, "private"), None
+        except (OSError, ToolchainError) as exc:
+            bootstrap_error = str(exc)
 
-
-def _msvc_version(executable: str) -> str:
-    try:
-        completed = subprocess.run([executable], capture_output=True, text=True,
-                                   timeout=5, check=False)
-        text = (completed.stdout or completed.stderr).splitlines()
-        return text[0].strip() if text else "unknown"
-    except (OSError, subprocess.SubprocessError):
-        return "unknown"
+    system = system_toolchain(cpp)
+    if system:
+        return system, bootstrap_error
+    return None, bootstrap_error
