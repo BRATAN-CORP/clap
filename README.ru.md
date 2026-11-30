@@ -162,6 +162,20 @@ clap run main.c --json
 
 JSON содержит точную команду компилятора, путь к результату, имя/версию/источник toolchain, разобранные диагностики, warnings, stdout/stderr и результат дочернего процесса для `run`. Это не JSON ради JSON, а нормальный интерфейс для редакторов и агентов.
 
+## SPDX SBOM
+
+CLAP умеет записывать SPDX 2.3 software bill of materials после успешной сборки:
+
+```bash
+clap build main.c --sbom
+clap cmake . --sbom
+clap cmake . --sbom --sbom-output sbom.spdx.json
+```
+
+При прямой сборке в SBOM попадают исходники, checksum результата, компилятор, библиотеки из linker flags и нестандартные include'ы. В CMake CLAP использует CMake File API, поэтому имена target'ов, артефакты, исходники, зависимости target'ов и библиотеки из link line приходят из модели самого CMake, а не из парсинга текста на коленке.
+
+Честная граница: CLAP может сказать, что target линкуется с `openssl` или `z`, но не может магически узнать, из какого именно upstream-пакета взялась библиотека, если проект этого не сообщает. Provenance из Conan/vcpkg/system package manager всё равно должен приходить оттуда.
+
 ## Как устроен toolchain
 
 CLAP закрепляет Zig `0.17.1` для каждой платформы и проверяет скачанный архив перед распаковкой. Пути внутри архива проверяются на traversal, ссылки в архиве отклоняются. Toolchain лежит в пользовательском кэше:
@@ -188,7 +202,7 @@ GitHub Actions прогоняет unit-тесты на Windows, Linux и macOS, 
 
 ## Честные ограничения
 
-CLAP не заменяет Visual Studio и Windows SDK целиком. Если проекту нужны MSVC-специфичные расширения, MFC/ATL, proprietary SDK или экзотическая линковка, настоящий Microsoft toolchain всё ещё может понадобиться.
+CLAP не заменяет Visual Studio и Windows SDK целиком. Если проекту нужны MSVC-специфичные расширения, MFC/ATL, proprietary SDK или экзотическая линковка, соответствующие компоненты Microsoft всё равно должны быть установлены. Когда они установлены, `clap --system` умеет находить MSVC через `vswhere` и подхватывать правильное окружение `vcvars` даже вне Developer PowerShell; `--compiler cl` запрашивает этот toolchain явно.
 
 CLAP также не является новым языком программирования. “Python” здесь — про опыт установки и запуска, а не про синтаксис.
 

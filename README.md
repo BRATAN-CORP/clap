@@ -162,6 +162,20 @@ clap run main.c --json
 
 The JSON report includes the exact compiler command, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON.
 
+## SPDX SBOMs
+
+CLAP can write an SPDX 2.3 software bill of materials after a successful build:
+
+```bash
+clap build main.c --sbom
+clap cmake . --sbom
+clap cmake . --sbom --sbom-output sbom.spdx.json
+```
+
+Direct builds record source files, output checksums, compiler identity, linker libraries, and non-standard includes. CMake builds use the CMake File API, so target names, artifacts, sources, target dependencies, and link-line libraries come from CMake's own model instead of a text scan.
+
+One honest boundary: CLAP can report that a target links `openssl` or `z`, but it cannot magically know which upstream package supplied that library if the project does not say so. Conan/vcpkg/system package provenance still has to come from the project or package manager.
+
 ## How the toolchain works
 
 CLAP pins Zig `0.17.1` per platform and verifies every downloaded archive before extraction. Archive entries are checked for path traversal and links are rejected. The toolchain lives in the user cache:
@@ -188,7 +202,7 @@ The GitHub Actions matrix runs unit tests on Windows, Linux, and macOS, plus sep
 
 ## Honest limitations
 
-CLAP is not a full replacement for Visual Studio or the Windows SDK. Projects that require MSVC-specific extensions, MFC/ATL, proprietary SDK pieces, or exotic linker setups may still need the real Microsoft toolchain.
+CLAP is not a full replacement for Visual Studio or the Windows SDK. Projects that require MSVC-specific extensions, MFC/ATL, proprietary SDK pieces, or exotic linker setups still need those Microsoft components installed. When they are installed, `clap --system` can discover MSVC through `vswhere` and use the correct `vcvars` environment even outside a Developer PowerShell; `--compiler cl` asks for that toolchain explicitly.
 
 CLAP is also not a new programming language. The “Python” part is about the installation experience, not syntax.
 
