@@ -85,6 +85,7 @@ clap doctor --probe  # compile tiny C and C++ health checks
 clap bootstrap    # download and verify the private toolchain now
 clap build        # build without running
 clap cmake .      # configure and build a CMake project
+clap cmake . -j 8  # parallel CMake build
 clap cmake . --release  # CMake Release configuration
 ```
 
