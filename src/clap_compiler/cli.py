@@ -62,7 +62,7 @@ def _parser() -> argparse.ArgumentParser:
             "--cmake-arg",
             action="append",
             default=[],
-            help="forward an argument to CMake when building a CMake project",
+            help="forward one exact argument to CMake when building a CMake project",
         )
         command.add_argument("--cmake-target", help="CMake target to build")
         command.add_argument(
@@ -337,7 +337,7 @@ def _cmake(args) -> int:
         source,
         args.build_dir,
         toolchain,
-        cmake_args=_plain_flags(args.cmake_arg),
+        cmake_args=list(args.cmake_arg or []),
         cmake_target=args.cmake_target,
     )
     warning = None
