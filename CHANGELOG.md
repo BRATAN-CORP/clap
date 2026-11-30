@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.8
+
+### Fixed
+
+- CMake build directories are now reconfigured when the selected compiler, compiler driver mode, or generator no longer matches the existing CMake cache, instead of silently reusing stale configuration. Explicit CMake compiler and generator overrides passed with `--cmake-arg` are respected.
+
 ## 0.4.7
 
 ### Added
