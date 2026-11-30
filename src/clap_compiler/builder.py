@@ -248,6 +248,7 @@ def _build_with_ninja(
     target: Optional[str],
     std: Optional[str],
     cpp: bool,
+    link_flags: Optional[Sequence[str]] = None,
 ) -> BuildResult:
     ninja = find_ninja()
     if not ninja:
@@ -296,7 +297,9 @@ def _build_with_ninja(
                     "",
                 ]
             )
-        link_command = _link_command(objects, output, cpp, toolchain, flags, target)
+        link_command = _link_command(
+            objects, output, cpp, toolchain, [*flags, *(link_flags or [])], target
+        )
     except ValueError as exc:
         return _error(str(exc), output, toolchain)
     output_name = _ninja_path(output, build_dir)
@@ -330,6 +333,7 @@ def build(
     std: Optional[str] = None,
     use_ninja: bool = False,
     cwd: Optional[Path] = None,
+    link_flags: Optional[Sequence[str]] = None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -347,13 +351,16 @@ def build(
         )
 
     flags = list(flags or [])
+    link_flags = list(link_flags or [])
     cpp = any(is_cpp_file(path) for path in files)
     mixed = cpp and any(is_c_file(path) for path in files)
     output.parent.mkdir(parents=True, exist_ok=True)
     cwd = Path.cwd() if cwd is None else Path(cwd)
 
     if use_ninja:
-        return _build_with_ninja(files, output, toolchain, flags, target, std, cpp)
+        return _build_with_ninja(
+            files, output, toolchain, flags, target, std, cpp, link_flags
+        )
 
     if mixed and toolchain.name != "msvc":
         object_suffix = ".obj" if os.name == "nt" else ".o"
@@ -393,7 +400,7 @@ def build(
                 command = _base_command(toolchain, True, target)
             except ValueError as exc:
                 return _error(str(exc), output, toolchain)
-            command.extend([*map(str, objects), "-o", str(output), *flags])
+            command.extend([*map(str, objects), "-o", str(output), *flags, *link_flags])
             try:
                 completed = _run(command, cwd, toolchain.environment)
             except OSError as exc:
@@ -410,11 +417,24 @@ def build(
         return _error(str(exc), output, toolchain)
     if toolchain.name == "msvc":
         command.extend(
-            [*map(str, files), f"/Fe:{output}", *_std_flag(toolchain, std), *flags]
+            [
+                *map(str, files),
+                f"/Fe:{output}",
+                *_std_flag(toolchain, std),
+                *flags,
+                *link_flags,
+            ]
         )
     else:
         command.extend(
-            [*_std_flag(toolchain, std), *map(str, files), "-o", str(output), *flags]
+            [
+                *_std_flag(toolchain, std),
+                *map(str, files),
+                "-o",
+                str(output),
+                *flags,
+                *link_flags,
+            ]
         )
 
     try:

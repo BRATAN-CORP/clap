@@ -61,6 +61,12 @@ def _parser() -> argparse.ArgumentParser:
             help="forward compiler/linker flags; repeat or quote as one shell-like string",
         )
         command.add_argument(
+            "--link-flag",
+            action="append",
+            default=[],
+            help="forward linker-only flags; repeat or quote as one shell-like string",
+        )
+        command.add_argument(
             "--std", help="C/C++ language standard, for example c17 or c++20"
         )
         command.add_argument(
@@ -685,9 +691,12 @@ def _build_or_run(args, program_args) -> int:
     if toolchain.source == "system" and bootstrap_error and not args.system:
         warning = "Using a system compiler because the pinned Zig toolchain could not be installed."
     flags = []
+    link_flags = []
     if project:
         flags.extend(project.flags)
+        link_flags.extend(project.link_flags)
     flags.extend(_plain_flags(args.flag))
+    link_flags.extend(_plain_flags(args.link_flag))
     if toolchain.name == "msvc":
         if args.release:
             flags.extend(["/O2", "/DNDEBUG"])
@@ -707,6 +716,7 @@ def _build_or_run(args, program_args) -> int:
         target=target,
         std=args.std or (project.std if project else None),
         use_ninja=args.ninja,
+        link_flags=link_flags,
     )
     sbom_path = None
     if result.success and (
@@ -719,7 +729,7 @@ def _build_or_run(args, program_args) -> int:
                 output,
                 toolchain,
                 sbom_path,
-                flags=flags,
+                flags=[*flags, *link_flags],
                 target=target,
                 std=args.std or (project.std if project else None),
             )

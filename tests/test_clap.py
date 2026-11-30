@@ -116,7 +116,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     source = tmp_path / "src" / "main.c"
     source.write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(
-        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nstd = "c17"\n',
+        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nstd = "c17"\n',
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path / "src")
@@ -126,6 +126,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     assert project.sources == [source]
     assert project.output == tmp_path / "demo"
     assert project.flags == ["-Wall"]
+    assert project.link_flags == ["-lm"]
     assert project.std == "c17"
 
 
@@ -644,6 +645,37 @@ def test_ninja_rebuilds_objects_when_headers_change(tmp_path, monkeypatch, capsy
     second = json.loads(capsys.readouterr().out)
     assert second["success"] is True
     assert "[1/2]" in second["stdout"]
+
+
+def test_ninja_link_flags_are_not_compile_flags(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "main.c").write_text(
+        "#include <math.h>\n#include <stdio.h>\n"
+        'int main(void){printf("%.0f\\n", sqrt(4.0));return 0;}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--json",
+                "--ninja",
+                "--compiler",
+                "gcc",
+                "--link-flag=-lm",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    lines = result["stdout"].splitlines()
+    assert "-lm" not in lines[0]
+    assert "-lm" in lines[1]
 
 
 def test_cmake_run_executes_single_executable_target(tmp_path, monkeypatch, capsys):
