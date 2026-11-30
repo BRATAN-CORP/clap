@@ -58,13 +58,16 @@ def _std_flag(toolchain: Toolchain, std: Optional[str]) -> List[str]:
     return [f"-std={std}"]
 
 
-def _run(command: Sequence[str], cwd: Path) -> subprocess.CompletedProcess:
+def _run(
+    command: Sequence[str], cwd: Path, environment: Optional[dict] = None
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         list(command),
         capture_output=True,
         text=True,
         cwd=str(cwd),
         check=False,
+        env=environment,
     )
 
 
@@ -124,7 +127,7 @@ def _compile_object(
             ]
         )
     try:
-        completed = _run(command, cwd)
+        completed = _run(command, cwd, toolchain.environment)
     except OSError as exc:
         return _error(str(exc), object_file, toolchain)
     return _completed_result(completed, command, object_file, toolchain)
@@ -199,7 +202,7 @@ def build(
                 return _error(str(exc), output, toolchain)
             command.extend([*map(str, objects), "-o", str(output), *flags])
             try:
-                completed = _run(command, cwd)
+                completed = _run(command, cwd, toolchain.environment)
             except OSError as exc:
                 return _error(str(exc), output, toolchain)
             result = _completed_result(completed, command, output, toolchain)
@@ -222,7 +225,7 @@ def build(
         )
 
     try:
-        completed = _run(command, cwd)
+        completed = _run(command, cwd, toolchain.environment)
     except OSError as exc:
         return _error(str(exc), output, toolchain)
     return _completed_result(completed, command, output, toolchain)

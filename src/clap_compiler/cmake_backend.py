@@ -47,13 +47,16 @@ def _error(message: str, build_dir: Path, toolchain: Toolchain) -> BuildResult:
     )
 
 
-def _run(command: Sequence[str], cwd: Path) -> subprocess.CompletedProcess:
+def _run(
+    command: Sequence[str], cwd: Path, environment: Optional[dict] = None
+) -> subprocess.CompletedProcess:
     return subprocess.run(
         list(command),
         capture_output=True,
         text=True,
         cwd=str(cwd),
         check=False,
+        env=environment,
     )
 
 
@@ -73,6 +76,12 @@ def _compiler_definitions(toolchain: Toolchain) -> List[str]:
     ]
 
 
+def prepare_file_api_query(build_dir: Path) -> None:
+    query = build_dir / ".cmake" / "api" / "v1" / "query"
+    query.mkdir(parents=True, exist_ok=True)
+    (query / "codemodel-v2").touch()
+
+
 def build_cmake(
     source: Path,
     build_dir: Optional[Path],
@@ -89,7 +98,7 @@ def build_cmake(
 
     cmake = find_cmake()
     ninja = find_ninja()
-    build_dir = (build_dir if build_dir is not None else Path("build"))
+    build_dir = build_dir if build_dir is not None else Path("build")
     if not build_dir.is_absolute():
         build_dir = source / build_dir
     build_dir = build_dir.resolve()
@@ -97,6 +106,7 @@ def build_cmake(
         message = "CMake or Ninja is not available. Reinstall clap-compiler with its pip dependencies."
         return _error(message, build_dir, compiler)
 
+    prepare_file_api_query(build_dir)
     configure = [
         cmake,
         "-S",
@@ -118,7 +128,7 @@ def build_cmake(
     diagnostics = []
     for command in (configure, build_command):
         try:
-            completed = _run(command, source)
+            completed = _run(command, source, compiler.environment)
         except OSError as exc:
             return _error(str(exc), build_dir, compiler)
         stdout_parts.append(completed.stdout or "")
