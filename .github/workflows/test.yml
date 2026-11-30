@@ -58,3 +58,10 @@ jobs:
       - run: python -c "import base64,pathlib; pathlib.Path('CMakeLists.txt').write_bytes(base64.b64decode('Y21ha2VfbWluaW11bV9yZXF1aXJlZChWRVJTSU9OIDMuMjApCnByb2plY3QoY3Jvc3MtY21ha2UgQykKYWRkX2V4ZWN1dGFibGUoY3Jvc3MgbWFpbi5jKQo='))"
       - run: clap cmake . --offline --target x86_64-windows-gnu --build-dir build-cross --json
       - run: test -f build-cross/cross.exe
+      - run: |
+          set +e
+          clap run . --offline --target x86_64-windows-gnu --build-dir build-cross --json > run-cross.json
+          code=$?
+          set -e
+          test "$code" -ne 0
+          python -c "import json; result=json.load(open('run-cross.json')); assert 'cannot run on this host' in result['error']"
