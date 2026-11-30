@@ -329,6 +329,7 @@ def build(
     target: Optional[str] = None,
     std: Optional[str] = None,
     use_ninja: bool = False,
+    cwd: Optional[Path] = None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -349,7 +350,7 @@ def build(
     cpp = any(is_cpp_file(path) for path in files)
     mixed = cpp and any(is_c_file(path) for path in files)
     output.parent.mkdir(parents=True, exist_ok=True)
-    cwd = Path.cwd()
+    cwd = Path.cwd() if cwd is None else Path(cwd)
 
     if use_ninja:
         return _build_with_ninja(files, output, toolchain, flags, target, std, cpp)

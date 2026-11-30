@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Optional
 
@@ -170,6 +171,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     doctor = sub.add_parser("doctor", help="explain the local compiler setup")
     doctor.add_argument("--json", action="store_true", help="machine-readable output")
+    doctor.add_argument(
+        "--probe",
+        action="store_true",
+        help="compile minimal C and C++ programs with the selected toolchain",
+    )
     bootstrap = sub.add_parser(
         "bootstrap", help="download the pinned private Zig toolchain"
     )
@@ -272,7 +278,62 @@ def _target_matches_host(target):
     return True
 
 
-def _doctor_json():
+def _command_version(executable: Optional[str]) -> Optional[str]:
+    if not executable:
+        return None
+    try:
+        completed = subprocess.run(
+            [executable, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = (completed.stdout or completed.stderr or "").splitlines()
+    return lines[0].strip() if lines else None
+
+
+def _probe_compiler(toolchain):
+    if not toolchain:
+        return None
+    samples = {
+        "c": ("probe.c", "int main(void){return 0;}\n"),
+        "cpp": ("probe.cpp", "int main(){return 0;}\n"),
+    }
+    results = {}
+    with tempfile.TemporaryDirectory(prefix="clap-doctor-") as temporary:
+        temporary_path = Path(temporary)
+        for language, (filename, source) in samples.items():
+            source_path = temporary_path / filename
+            source_path.write_text(source, encoding="utf-8")
+            suffix = ".exe" if os.name == "nt" else ""
+            output = temporary_path / f"probe-{language}{suffix}"
+            result = build(
+                [source_path],
+                output,
+                toolchain,
+                cwd=temporary_path,
+            )
+            error = result.error
+            if not error and not result.success:
+                errors = [
+                    item.message
+                    for item in result.diagnostics
+                    if item.severity == "error"
+                ]
+                error = (
+                    errors[0] if errors else (result.stderr or result.stdout).strip()
+                )
+            results[language] = {
+                "success": result.success and output.is_file(),
+                "error": error or None,
+            }
+    return results
+
+
+def _doctor_json(probe=False):
     cached = cached_zig()
     cpp_toolchain = system_toolchain(cpp=True)
     c_toolchain = system_toolchain(cpp=False)
@@ -281,7 +342,7 @@ def _doctor_json():
         if cached
         else (c_toolchain or cpp_toolchain)
     )
-    return {
+    data = {
         "clap": __version__,
         "pinned_zig": ZIG_VERSION,
         "platform": platform_key(),
@@ -292,10 +353,15 @@ def _doctor_json():
         "ctest": find_ctest(),
         "ninja": find_ninja(),
     }
+    data["cmake_version"] = _command_version(data["cmake"])
+    data["ctest_version"] = _command_version(data["ctest"])
+    data["ninja_version"] = _command_version(data["ninja"])
+    data["probe"] = _probe_compiler(selected) if probe else None
+    return data
 
 
-def _doctor(use_json) -> int:
-    data = _doctor_json()
+def _doctor(use_json, probe=False) -> int:
+    data = _doctor_json(probe)
     if use_json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
@@ -317,7 +383,18 @@ def _doctor(use_json) -> int:
         else:
             print("selected compiler: none")
         for tool in ("cmake", "ctest", "ninja"):
-            print(f"{tool}: {data[tool] or 'not found'}")
+            version = data.get(tool + "_version")
+            suffix = f" — {version}" if version else ""
+            print(f"{tool}: {data[tool] or 'not found'}{suffix}")
+        if data.get("probe"):
+            for language in ("c", "cpp"):
+                probe_result = data["probe"][language]
+                status = "ok" if probe_result["success"] else "failed"
+                print(f"{language.upper()} compile probe: {status}")
+                if probe_result["error"]:
+                    print(f"  {probe_result['error']}")
+    if data.get("probe"):
+        return 0 if all(item["success"] for item in data["probe"].values()) else 1
     return 0 if data["selected_toolchain"] or data["private_toolchain"] else 1
 
 
@@ -717,7 +794,7 @@ def main(argv=None) -> int:
         argv = argv[:separator]
     args = _parser().parse_args(argv)
     if args.action == "doctor":
-        return _doctor(args.json)
+        return _doctor(args.json, args.probe)
     if args.action == "bootstrap":
         return _bootstrap(args.json)
     if args.action == "init":
