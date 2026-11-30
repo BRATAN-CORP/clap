@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+### Added
+
+- direct builds now support explicit linker-only flags through repeated `--link-flag` options and `link_flags` in `clap.toml`;
+- Ninja and mixed-language builds keep those flags out of per-object compile commands and pass them only to the final link;
+- SPDX dependency scanning sees both compiler and linker flags.
+
 ## 0.6.1
 
 ### Fixed

@@ -101,6 +101,8 @@ clap cmake examples/cmake
 
 Смешанный пример здесь самый важный: `answer.c` компилируется как C, `main.cpp` как C++, а финальная линковка идёт через C++ driver.
 
+Флаги компилятора идут в `--flag`; linker-only флаги — в `--link-flag` (для значений, которые начинаются с дефиса, используй `--link-flag=-lm`). В Ninja и смешанных C/C++ сборках linker-only флаги не попадают в компиляцию объектов и добавляются только на линковке.
+
 ## Windows без танцев с установкой
 
 На Windows-машине, где есть только Python:
@@ -148,6 +150,7 @@ name = "hello"
 sources = ["src/main.c", "src/util.c"]
 output = "hello"
 flags = ["-Wall"]
+link_flags = ["-lm"]
 std = "c11"
 ```
 
