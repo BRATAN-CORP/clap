@@ -1,0 +1,4 @@
+[project]
+name = "hello"
+sources = ["main.c"]
+flags = ["-Wall", "-Wextra"]
