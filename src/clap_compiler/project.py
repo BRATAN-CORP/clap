@@ -20,6 +20,7 @@ class Project:
     sources: List[Path] = field(default_factory=list)
     output: Optional[Path] = None
     flags: List[str] = field(default_factory=list)
+    link_flags: List[str] = field(default_factory=list)
     std: Optional[str] = None
     target: Optional[str] = None
 
@@ -79,10 +80,13 @@ def load_project(start: Path) -> Optional[Project]:
         else None
     )
     flags = _string_list(section.get("flags", []), "project.flags")
+    link_flags = _string_list(section.get("link_flags", []), "project.link_flags")
     std = section.get("std")
     target = section.get("target")
     if std is not None:
         std = _string(std, "project.std")
     if target is not None:
         target = _string(target, "project.target")
-    return Project(root, config_path, name, sources, output, flags, std, target)
+    return Project(
+        root, config_path, name, sources, output, flags, link_flags, std, target
+    )
