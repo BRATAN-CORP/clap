@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+### Added
+
+- `clap cmake --install` now runs the CMake install step after a successful build, and `--prefix` configures the installation prefix without manually writing `-DCMAKE_INSTALL_PREFIX`.
+
 ## 0.9.0
 
 ### Added
