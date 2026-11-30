@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+### Fixed
+
+- `clap run .` now reports a clear cross-target error for CMake projects instead of trying to execute a foreign binary on the host. Linux-to-Windows CI covers this failure path.
+
 ## 0.6.0
 
 ### Added
