@@ -219,6 +219,7 @@ def build_cmake(
     cmake_target: Optional[str] = None,
     build_type: Optional[str] = None,
     target: Optional[str] = None,
+    jobs: Optional[int] = None,
 ) -> BuildResult:
     source = source.resolve()
     if source.is_file():
@@ -274,6 +275,8 @@ def build_cmake(
         *(cmake_args or []),
     ]
     build_command = [cmake, "--build", str(build_dir)]
+    if jobs:
+        build_command.extend(["--parallel", str(jobs)])
     if cmake_target:
         build_command.extend(["--target", cmake_target])
 
@@ -323,9 +326,10 @@ def test_cmake(
     cmake_target: Optional[str] = None,
     build_type: Optional[str] = None,
     target: Optional[str] = None,
+    jobs: Optional[int] = None,
 ) -> BuildResult:
     result = build_cmake(
-        source, build_dir, compiler, cmake_args, cmake_target, build_type, target
+        source, build_dir, compiler, cmake_args, cmake_target, build_type, target, jobs
     )
     if not result.success:
         return result
