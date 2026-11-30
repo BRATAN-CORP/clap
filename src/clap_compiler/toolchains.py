@@ -2,6 +2,7 @@ import hashlib
 import os
 import platform
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -148,6 +149,11 @@ def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
     with zipfile.ZipFile(archive_path) as archive:
         for member in archive.infolist():
             _ensure_inside(destination, destination / member.filename)
+            mode = member.external_attr >> 16
+            if mode and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                raise ToolchainError(
+                    f"archive member type is not supported: {member.filename}"
+                )
         archive.extractall(destination)
 
 
@@ -158,6 +164,10 @@ def _safe_extract_tar(archive_path: Path, destination: Path) -> None:
             _ensure_inside(destination, member_path)
             if member.issym() or member.islnk():
                 raise ToolchainError(f"archive links are not supported: {member.name}")
+            if not (member.isfile() or member.isdir()):
+                raise ToolchainError(
+                    f"archive member type is not supported: {member.name}"
+                )
         archive.extractall(destination)
 
 

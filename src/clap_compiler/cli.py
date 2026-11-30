@@ -29,7 +29,7 @@ def _parser() -> argparse.ArgumentParser:
         prog="clap",
         description="Build and run C/C++ without manual compiler installation",
     )
-    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--version", action="version", version=f"clap {__version__}")
     sub = parser.add_subparsers(dest="action", required=True)
     for action in ("build", "run"):
         command = sub.add_parser(action, help=f"{action} C/C++ source files")
@@ -276,8 +276,9 @@ def _init(directory: Path) -> int:
         '#include <stdio.h>\n\nint main(void) {\n    puts("Hello from CLAP");\n    return 0;\n}\n',
         encoding="utf-8",
     )
+    project_name = directory.name or "hello-clap"
     config.write_text(
-        '[project]\nname = "hello-clap"\nsources = ["main.c"]\nflags = ["-Wall", "-Wextra"]\n',
+        f'[project]\nname = "{project_name}"\nsources = ["main.c"]\nflags = ["-Wall", "-Wextra"]\n',
         encoding="utf-8",
     )
     print(f"Created {source} and {config}")
