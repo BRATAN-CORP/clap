@@ -128,7 +128,8 @@ def test_project_build_uses_config_sources_flags_and_output(
     assert main(["run", "--offline", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
-    assert result["output"] == str(tmp_path / "configured")
+    expected_name = "configured.exe" if os.name == "nt" else "configured"
+    assert result["output"] == str(tmp_path / expected_name)
     assert "-Wall" in result["command"]
     assert result["run"]["stdout"] == "cfg\n"
 
@@ -231,4 +232,5 @@ def test_cmake_project_builds_with_ninja(tmp_path, monkeypatch, capsys):
     assert main(["cmake", ".", "--offline", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
-    assert (tmp_path / "build" / "demo").is_file()
+    demo_name = "demo.exe" if os.name == "nt" else "demo"
+    assert (tmp_path / "build" / demo_name).is_file()
