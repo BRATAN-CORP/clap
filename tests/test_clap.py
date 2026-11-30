@@ -325,6 +325,7 @@ def test_cmake_project_builds_with_ninja(tmp_path, monkeypatch, capsys):
     assert result["success"] is True
     demo_name = "demo.exe" if os.name == "nt" else "demo"
     assert (tmp_path / "build" / demo_name).is_file()
+    assert (tmp_path / "build" / "compile_commands.json").is_file()
 
 
 def test_cmake_project_writes_spdx_sbom(tmp_path, monkeypatch, capsys):
@@ -429,6 +430,7 @@ def test_direct_mixed_build_with_ninja(tmp_path, monkeypatch, capsys):
                 "--offline",
                 "--json",
                 "--ninja",
+                "--compile-commands",
             ]
         )
         == 0
@@ -437,6 +439,12 @@ def test_direct_mixed_build_with_ninja(tmp_path, monkeypatch, capsys):
     assert result["success"] is True
     assert "ninja" in Path(result["command"][0]).name.lower()
     assert (tmp_path / ".clap-ninja" / "build.ninja").is_file()
+    database = json.loads(
+        (tmp_path / "compile_commands.json").read_text(encoding="utf-8")
+    )
+    assert len(database) == 2
+    assert any(entry["file"].endswith("main.c") for entry in database)
+    assert any(entry["file"].endswith("answer.cpp") for entry in database)
     executable = Path(result["output"])
     completed = subprocess.run([str(executable)], capture_output=True, check=False)
     assert completed.returncode == 0

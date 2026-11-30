@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import __version__
-from .builder import build, is_cpp_file
+from .builder import build, is_cpp_file, write_compilation_database
 from .cmake_backend import build_cmake
 from .project import ProjectError, load_project
 from .sbom import SbomError, write_cmake_sbom, write_direct_sbom
@@ -69,6 +69,11 @@ def _parser() -> argparse.ArgumentParser:
             "--ninja",
             action="store_true",
             help="generate build.ninja and use Ninja for direct builds",
+        )
+        command.add_argument(
+            "--compile-commands",
+            action="store_true",
+            help="write compile_commands.json beside the direct build output",
         )
         command.add_argument(
             "--sbom", action="store_true", help="write an SPDX SBOM for the build"
@@ -141,7 +146,9 @@ def _toolchain_json(toolchain):
     }
 
 
-def _result_json(result, warning=None, run_result=None, sbom=None):
+def _result_json(
+    result, warning=None, run_result=None, sbom=None, compile_commands=None
+):
     return json.dumps(
         {
             "success": result.success,
@@ -157,6 +164,7 @@ def _result_json(result, warning=None, run_result=None, sbom=None):
             "warning": warning,
             "run": run_result,
             "sbom": str(sbom) if sbom else None,
+            "compile_commands": str(compile_commands) if compile_commands else None,
         },
         ensure_ascii=False,
         indent=2,
@@ -454,6 +462,20 @@ def _build_or_run(args, program_args) -> int:
         except (OSError, SbomError, ValueError, KeyError) as exc:
             result.success = False
             result.error = f"SBOM generation failed: {exc}"
+    compile_commands_path = None
+    if result.success and args.compile_commands:
+        try:
+            compile_commands_path = write_compilation_database(
+                sources,
+                output,
+                toolchain,
+                flags,
+                target=target,
+                std=args.std or (project.std if project else None),
+            )
+        except (OSError, ValueError) as exc:
+            result.success = False
+            result.error = f"compilation database generation failed: {exc}"
     run_result = None
     cannot_run = (
         args.action == "run" and result.success and not _target_matches_host(target)
@@ -493,7 +515,15 @@ def _build_or_run(args, program_args) -> int:
                 return 1
 
     if args.json:
-        print(_result_json(result, warning, run_result, sbom=sbom_path))
+        print(
+            _result_json(
+                result,
+                warning,
+                run_result,
+                sbom=sbom_path,
+                compile_commands=compile_commands_path,
+            )
+        )
     else:
         if warning:
             print(warning, file=sys.stderr)
@@ -501,6 +531,8 @@ def _build_or_run(args, program_args) -> int:
             print(f"Built {result.output} with {toolchain.name} ({toolchain.source})")
             if sbom_path:
                 print(f"SBOM written to {sbom_path}")
+            if compile_commands_path:
+                print(f"Compilation database written to {compile_commands_path}")
         else:
             print(result.stderr or result.error or "Build failed", file=sys.stderr)
     return 0 if result.success else 1
