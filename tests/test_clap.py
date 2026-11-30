@@ -358,9 +358,7 @@ def test_cmake_project_writes_spdx_sbom(tmp_path, monkeypatch, capsys):
     names = [package["name"] for package in document["packages"]]
     assert "demo" in names
     assert "util" in names
-    assert any(
-        file["fileName"] in {"main.c", "app/main.c"} for file in document["files"]
-    )
+    assert any(file["fileName"] == "app/main.c" for file in document["files"])
     demo_package = next(
         package
         for package in document["packages"]
