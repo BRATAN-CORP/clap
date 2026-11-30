@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+### Added
+
+- direct builds now support portable `-I`/`--include`, `-D`/`--define`, `--library`, and `--library-path` options translated to GCC/Clang/Zig or MSVC syntax;
+- `clap.toml` supports `includes`, `defines`, `libraries`, and `library_paths` for small projects;
+- include and library search paths are resolved to absolute paths so they work correctly when Ninja runs from its generated build directory.
+
 ## 0.7.0
 
 ### Added
