@@ -88,6 +88,27 @@ def prepare_file_api_query(build_dir: Path) -> None:
     (query / "codemodel-v2").touch()
 
 
+def cmake_system_settings(target: str) -> tuple:
+    normalized = target.lower()
+    arch = normalized.split("-", 1)[0]
+    if "windows" in normalized:
+        system_name = "Windows"
+        processor = {"x86_64": "AMD64", "aarch64": "ARM64"}.get(arch, arch)
+    elif "linux" in normalized:
+        system_name = "Linux"
+        processor = arch
+    elif "darwin" in normalized or "macos" in normalized or "apple" in normalized:
+        system_name = "Darwin"
+        processor = "arm64" if arch == "aarch64" else arch
+    elif "freebsd" in normalized:
+        system_name = "FreeBSD"
+        processor = arch
+    else:
+        system_name = "Generic"
+        processor = arch
+    return system_name, processor
+
+
 def _cache_entries(build_dir: Path) -> dict:
     cache = build_dir / "CMakeCache.txt"
     entries = {}
@@ -134,7 +155,10 @@ def _cmake_overrides(cmake_args: Optional[Sequence[str]]) -> dict:
 
 
 def _cache_needs_reset(
-    build_dir: Path, compiler: Toolchain, cmake_args: Optional[Sequence[str]] = None
+    build_dir: Path,
+    compiler: Toolchain,
+    cmake_args: Optional[Sequence[str]] = None,
+    target: Optional[str] = None,
 ) -> bool:
     entries = _cache_entries(build_dir)
     if not entries:
@@ -164,6 +188,17 @@ def _cache_needs_reset(
             cached = entries.get(key)
             if cached and cached != wanted:
                 return True
+    cached_system = entries.get("CMAKE_SYSTEM_NAME")
+    if target:
+        wanted_system, wanted_processor = cmake_system_settings(target)
+        if cached_system != wanted_system:
+            return True
+        if entries.get("CMAKE_SYSTEM_PROCESSOR") != wanted_processor:
+            return True
+        if f"-target {target}" not in entries.get("CMAKE_C_FLAGS", ""):
+            return True
+    elif cached_system or "-target " in entries.get("CMAKE_C_FLAGS", ""):
+        return True
     return False
 
 
@@ -183,6 +218,7 @@ def build_cmake(
     cmake_args: Optional[Sequence[str]] = None,
     cmake_target: Optional[str] = None,
     build_type: Optional[str] = None,
+    target: Optional[str] = None,
 ) -> BuildResult:
     source = source.resolve()
     if source.is_file():
@@ -201,8 +237,13 @@ def build_cmake(
         message = "CMake or Ninja is not available. Reinstall clap-compiler with its pip dependencies."
         return _error(message, build_dir, compiler)
 
+    if target and compiler.name not in {"zig", "clang"}:
+        return _error(
+            "--target requires the Zig or Clang toolchain", build_dir, compiler
+        )
+    cross_settings = cmake_system_settings(target) if target else None
     prepare_file_api_query(build_dir)
-    if _cache_needs_reset(build_dir, compiler, cmake_args):
+    if _cache_needs_reset(build_dir, compiler, cmake_args, target):
         _reset_cmake_cache(build_dir)
     configure = [
         cmake,
@@ -215,6 +256,20 @@ def build_cmake(
         f"-DCMAKE_MAKE_PROGRAM={ninja}",
         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
         *(["-DCMAKE_BUILD_TYPE=" + build_type] if build_type else []),
+        *(
+            [
+                "-DCMAKE_SYSTEM_NAME=" + cross_settings[0],
+                "-DCMAKE_SYSTEM_PROCESSOR=" + cross_settings[1],
+                "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY",
+                "-DCMAKE_C_FLAGS_INIT=-target " + target,
+                "-DCMAKE_CXX_FLAGS_INIT=-target " + target,
+                "-DCMAKE_EXE_LINKER_FLAGS_INIT=-target " + target,
+                "-DCMAKE_SHARED_LINKER_FLAGS_INIT=-target " + target,
+                "-DCMAKE_MODULE_LINKER_FLAGS_INIT=-target " + target,
+            ]
+            if target
+            else []
+        ),
         *_compiler_definitions(compiler),
         *(cmake_args or []),
     ]
@@ -267,9 +322,10 @@ def test_cmake(
     cmake_args: Optional[Sequence[str]] = None,
     cmake_target: Optional[str] = None,
     build_type: Optional[str] = None,
+    target: Optional[str] = None,
 ) -> BuildResult:
     result = build_cmake(
-        source, build_dir, compiler, cmake_args, cmake_target, build_type
+        source, build_dir, compiler, cmake_args, cmake_target, build_type, target
     )
     if not result.success:
         return result

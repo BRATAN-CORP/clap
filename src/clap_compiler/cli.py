@@ -116,6 +116,9 @@ def _parser() -> argparse.ArgumentParser:
         "--system", action="store_true", help="prefer an installed system compiler"
     )
     cmake.add_argument(
+        "--target", help="compilation target triple, supported by Zig and Clang"
+    )
+    cmake.add_argument(
         "--json", action="store_true", help="machine-readable result for agents"
     )
     cmake.add_argument("--cmake-arg", action="append", default=[])
@@ -146,6 +149,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     test.add_argument(
         "--system", action="store_true", help="prefer an installed system compiler"
+    )
+    test.add_argument(
+        "--target", help="compilation target triple, supported by Zig and Clang"
     )
     test.add_argument(
         "--json", action="store_true", help="machine-readable result for agents"
@@ -540,6 +546,7 @@ def _cmake(args, program_args=None) -> int:
             if getattr(args, "debug", False)
             else None
         ),
+        target=getattr(args, "target", None),
     )
     warning = None
     if toolchain.source == "system" and bootstrap_error and not args.system:
