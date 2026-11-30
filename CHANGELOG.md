@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+### Fixed
+
+- relative `-I`, `-L`, `/I`, and `/LIBPATH:` search paths forwarded through raw compiler/linker flags are now resolved against the invocation directory before Ninja or compilation-database generation, so they no longer break when Ninja runs from `.clap-ninja`.
+
 ## 0.8.0
 
 ### Added
