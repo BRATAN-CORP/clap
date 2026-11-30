@@ -101,7 +101,7 @@ clap cmake examples/cmake
 
 Смешанный пример здесь самый важный: `answer.c` компилируется как C, `main.cpp` как C++, а финальная линковка идёт через C++ driver.
 
-Флаги компилятора идут в `--flag`; linker-only флаги — в `--link-flag` (для значений, которые начинаются с дефиса, используй `--link-flag=-lm`). В Ninja и смешанных C/C++ сборках linker-only флаги не попадают в компиляцию объектов и добавляются только на линковке.
+Флаги компилятора идут в `--flag`; linker-only флаги — в `--link-flag` (для значений, которые начинаются с дефиса, используй `--link-flag=-lm`). Портабельные `-I`/`--include`, `-D`/`--define`, `--library` и `--library-path` переводятся в синтаксис GCC/Clang/Zig или MSVC. В Ninja и смешанных C/C++ сборках linker-only флаги не попадают в компиляцию объектов и добавляются только на линковке.
 
 ## Windows без танцев с установкой
 
@@ -150,7 +150,11 @@ name = "hello"
 sources = ["src/main.c", "src/util.c"]
 output = "hello"
 flags = ["-Wall"]
-link_flags = ["-lm"]
+includes = ["include"]
+defines = ["CONFIG_RELEASE=1"]
+libraries = ["m"]
+library_paths = ["lib"]
+link_flags = []
 std = "c11"
 ```
 

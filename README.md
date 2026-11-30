@@ -101,7 +101,7 @@ clap cmake examples/cmake
 
 The mixed example is the important one: `answer.c` is compiled as C, `main.cpp` as C++, and the final link uses the C++ driver.
 
-Compiler flags go in `--flag`; linker-only flags go in `--link-flag` (use `--link-flag=-lm` for values starting with a dash). In Ninja and mixed-language builds linker-only flags are kept out of per-object compile commands and are added only when linking.
+Compiler flags go in `--flag`; linker-only flags go in `--link-flag` (use `--link-flag=-lm` for values starting with a dash). Portable `-I`/`--include`, `-D`/`--define`, `--library`, and `--library-path` options are translated into GCC/Clang/Zig or MSVC syntax. In Ninja and mixed-language builds linker-only flags are kept out of per-object compile commands and are added only when linking.
 
 ## Windows, minus the setup ritual
 
@@ -150,7 +150,11 @@ name = "hello"
 sources = ["src/main.c", "src/util.c"]
 output = "hello"
 flags = ["-Wall"]
-link_flags = ["-lm"]
+includes = ["include"]
+defines = ["CONFIG_RELEASE=1"]
+libraries = ["m"]
+library_paths = ["lib"]
+link_flags = []
 std = "c11"
 ```
 
