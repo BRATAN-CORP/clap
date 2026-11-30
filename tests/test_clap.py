@@ -337,11 +337,15 @@ def test_cmake_project_writes_spdx_sbom(tmp_path, monkeypatch, capsys):
         "cmake_minimum_required(VERSION 3.20)\n"
         "project(demo C)\n"
         "add_library(util util.c)\n"
-        "add_executable(demo main.c)\n"
-        "target_link_libraries(demo PRIVATE util)\n",
+        "add_subdirectory(app)\n",
         encoding="utf-8",
     )
-    (tmp_path / "main.c").write_text(
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "CMakeLists.txt").write_text(
+        "add_executable(demo main.c)\ntarget_link_libraries(demo PRIVATE util)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "app" / "main.c").write_text(
         "int util(void); int main(void){return util();}\n", encoding="utf-8"
     )
     (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")
@@ -354,7 +358,15 @@ def test_cmake_project_writes_spdx_sbom(tmp_path, monkeypatch, capsys):
     names = [package["name"] for package in document["packages"]]
     assert "demo" in names
     assert "util" in names
-    assert any(file["fileName"] == "main.c" for file in document["files"])
+    assert any(
+        file["fileName"] in {"main.c", "app/main.c"} for file in document["files"]
+    )
+    demo_package = next(
+        package
+        for package in document["packages"]
+        if package["name"] == "demo" and "packageFileName" in package
+    )
+    assert demo_package["checksums"][0]["algorithm"] == "SHA256"
     assert any(
         item["relationshipType"] == "DEPENDS_ON" for item in document["relationships"]
     )
@@ -524,10 +536,14 @@ def test_cmake_run_executes_single_executable_target(tmp_path, monkeypatch, caps
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.20)\n"
         "project(demo C)\n"
-        "add_executable(demo main.c)\n",
+        "add_subdirectory(app)\n",
         encoding="utf-8",
     )
-    (tmp_path / "main.c").write_text(
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "CMakeLists.txt").write_text(
+        "add_executable(demo main.c)\n", encoding="utf-8"
+    )
+    (tmp_path / "app" / "main.c").write_text(
         '#include <stdio.h>\nint main(int argc,char **argv){puts(argc>1?argv[1]:"demo");return 0;}\n',
         encoding="utf-8",
     )
