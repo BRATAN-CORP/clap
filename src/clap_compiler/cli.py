@@ -8,6 +8,7 @@ from pathlib import Path
 
 from . import __version__
 from .builder import build
+from .cmake_backend import build_cmake
 from .toolchains import discover
 from .transpiler import ClapSyntaxError, translate_file
 
@@ -24,6 +25,17 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--offline", action="store_true", help="never download a toolchain")
         command.add_argument("--json", action="store_true", help="machine-readable result for agents")
         command.add_argument("--flag", action="append", default=[], help="forward a compiler flag")
+        command.add_argument("--cmake-arg", action="append", default=[], help="forward an argument to CMake")
+        command.add_argument("--build-dir", type=Path, default=Path("build"), help="CMake build directory")
+        command.add_argument("--target", help="CMake target to build")
+    cmake = sub.add_parser("cmake", help="configure and build a CMake project")
+    cmake.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    cmake.add_argument("--build-dir", type=Path, default=Path("build"))
+    cmake.add_argument("--compiler", help="compiler executable or name")
+    cmake.add_argument("--offline", action="store_true", help="never download tools")
+    cmake.add_argument("--json", action="store_true", help="machine-readable result for agents")
+    cmake.add_argument("--cmake-arg", action="append", default=[])
+    cmake.add_argument("--target")
     doctor = sub.add_parser("doctor", help="explain the local compiler setup")
     doctor.add_argument("--offline", action="store_true", help="never download a toolchain")
     init = sub.add_parser("init", help="create a minimal CLAP project")
@@ -63,6 +75,29 @@ def main() -> int:
         (directory / "clap.toml").write_text('[project]\nname = "hello-clap"\nentry = "main.c"\n', encoding="utf-8")
         print(f"Created {directory / 'main.c'} and {directory / 'clap.toml'}")
         return 0
+
+    if args.action == "cmake" or (args.action in {"build", "run"} and
+                                   len(args.files) == 1 and
+                                   (args.files[0].is_dir() or (args.files[0] / "CMakeLists.txt").is_file())):
+        source = args.directory if args.action == "cmake" else args.files[0]
+        source = source.resolve()
+        if source.is_file():
+            source = source.parent
+        toolchain = discover(args.compiler, allow_download=not args.offline)
+        if not toolchain:
+            message = "No compiler is available. CLAP could not bootstrap its portable toolchain."
+            print(json.dumps({"success": False, "error": message}) if args.json else message, file=sys.stderr)
+            return 2
+        result = build_cmake(source, args.build_dir, toolchain,
+                             allow_download=not args.offline,
+                             cmake_args=args.cmake_arg, target=args.target)
+        if args.json:
+            print(_result_json(result))
+        elif result.success:
+            print(f"Built CMake project in {result.output}")
+        else:
+            print(result.stderr or "CMake build failed", file=sys.stderr)
+        return 0 if result.success else 1
 
     toolchain = discover(args.compiler, allow_download=not args.offline)
     if not toolchain:

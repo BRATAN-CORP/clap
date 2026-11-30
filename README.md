@@ -23,9 +23,30 @@ clap run main.c
 clap build main.cpp -o hello.exe
 clap build main.c --json
 clap run main.clap
+clap build .
+clap cmake . --json
 ```
 
 `--json` is intended for agents. It returns the command, selected toolchain, output path, and diagnostics with file, line, column, severity, and code where the compiler provides them.
+
+## CMake projects
+
+CLAP recognizes a directory containing `CMakeLists.txt` automatically
+
+```text
+clap build .
+```
+
+It downloads and caches portable CMake and Ninja on the first CMake build when they are not already installed. The project is configured with Ninja and then built in `build/`. The explicit form is useful in scripts
+
+```text
+clap cmake path/to/project --build-dir out/build
+clap cmake . --target tests
+clap cmake . --cmake-arg=-DCMAKE_BUILD_TYPE=Release
+clap cmake . --offline
+```
+
+`--offline` requires CMake, Ninja, and a compiler to already be installed or present in the CLAP cache. CMake and Ninja are kept outside the Python package so the PyPI wheel stays small.
 
 ## Design direction
 
