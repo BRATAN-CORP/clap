@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-14]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +34,9 @@ jobs:
       - run: clap run main.c --offline --json
       - run: python -c "import base64,pathlib; pathlib.Path('CMakeLists.txt').write_bytes(base64.b64decode('Y21ha2VfbWluaW11bV9yZXF1aXJlZChWRVJTSU9OIDMuMjApCnByb2plY3Qoc21va2UgQykKYWRkX2V4ZWN1dGFibGUoc21va2UgbWFpbi5jKQo='))"
       - run: clap cmake . --offline --json
+      - run: python -c "import base64,pathlib; pathlib.Path('msvc.cpp').write_bytes(base64.b64decode('I2luY2x1ZGUgPGlvc3RyZWFtPgppbnQgbWFpbigpe3N0ZDo6Y291dCA8PCAibXN2Yy1zbW9rZVxuIjtyZXR1cm4gMDt9Cg=='))"
+      - run: clap run msvc.cpp --system --offline --json
+      - run: clap cmake . --system --offline --build-dir build-msvc --json
 
   windows-cross-smoke:
     runs-on: ubuntu-latest
