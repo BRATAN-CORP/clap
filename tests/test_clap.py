@@ -5,6 +5,7 @@ import os
 import shutil
 import stat
 import subprocess
+import time
 import sys
 import tarfile
 import zipfile
@@ -493,3 +494,24 @@ def test_doctor_reports_build_tool_paths(capsys):
     assert "cmake" in result
     assert "ctest" in result
     assert "ninja" in result
+
+
+def test_ninja_rebuilds_objects_when_headers_change(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "util.h").write_text("#define VALUE 1\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        '#include "util.h"\nint main(void){return VALUE == 1 ? 0 : 1;}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    command = ["build", "main.c", "--offline", "--json", "--ninja"]
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["success"] is True
+    moment = time.time() + 2
+    os.utime(tmp_path / "util.h", (moment, moment))
+    assert main(command) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["success"] is True
+    assert "[1/2]" in second["stdout"]
