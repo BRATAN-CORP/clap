@@ -84,6 +84,7 @@ clap doctor       # show the active toolchain and cache
 clap bootstrap    # download and verify the private toolchain now
 clap build        # build without running
 clap cmake .      # configure and build a CMake project
+clap cmake . --release  # CMake Release configuration
 ```
 
 
@@ -127,12 +128,13 @@ If a directory has `CMakeLists.txt`, CLAP can treat it as a project:
 clap build .
 clap build . --release
 clap cmake . --cmake-target all --cmake-arg -DENABLE_TESTS=OFF
+clap test . --debug
 clap run .        # build and run a single executable target
 clap test .       # build, then run CTest
 clap clean        # remove CLAP build directories
 ```
 
-The CMake path uses the same compiler selection logic as direct compilation. `cmake` and `ninja` come from pinned Python package dependencies, so CLAP does not download a random “latest” archive in the background.
+The CMake path uses the same compiler selection logic as direct compilation. `--release` and `--debug` map to the normal CMake `Release` and `Debug` build types; an exact `--cmake-arg -DCMAKE_BUILD_TYPE=...` can still override them when a project needs another configuration. `cmake` and `ninja` come from pinned Python package dependencies, so CLAP does not download a random “latest” archive in the background.
 
 ## Project configuration
 
