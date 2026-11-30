@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.9
+
+### Fixed
+
+- cached Zig toolchains are now validated by executing `zig version` and comparing it with the pinned version before use. Corrupt or replaced cache entries are ignored and can be bootstrapped again instead of poisoning every build.
+
 ## 0.4.8
 
 ### Fixed
