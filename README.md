@@ -117,9 +117,10 @@ A Windows executable can also be produced from Linux or macOS:
 
 ```bash
 clap build main.c --target x86_64-windows-gnu
+clap cmake . --target x86_64-windows-gnu  # CMake projects can cross too
 ```
 
-Windows outputs automatically receive `.exe` when the target is Windows.
+Windows outputs automatically receive `.exe` when the target is Windows. CMake cross-builds use the pinned Zig/Clang-style target triple, set the matching CMake system name and processor, and avoid running try-compile executables on the host.
 
 ## CMake projects
 
