@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+
+- `-j`/`--jobs` now controls parallelism for direct Ninja builds and CMake builds, including `clap test`.
+
 ## 0.8.1
 
 ### Fixed

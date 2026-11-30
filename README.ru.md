@@ -85,6 +85,7 @@ clap doctor --probe  # скомпилировать маленькие C и C++ 
 clap bootstrap    # скачать и проверить приватный toolchain заранее
 clap build        # собрать без запуска
 clap cmake .      # сконфигурировать и собрать CMake-проект
+clap cmake . -j 8  # параллельная CMake-сборка
 clap cmake . --release  # CMake-конфигурация Release
 ```
 
