@@ -81,6 +81,7 @@ Useful commands:
 
 ```bash
 clap doctor       # show the active toolchain and cache
+clap doctor --probe  # compile tiny C and C++ health checks
 clap bootstrap    # download and verify the private toolchain now
 clap build        # build without running
 clap cmake .      # configure and build a CMake project
