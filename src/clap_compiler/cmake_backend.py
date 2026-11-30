@@ -94,6 +94,7 @@ def build_cmake(
     compiler: Toolchain,
     cmake_args: Optional[Sequence[str]] = None,
     cmake_target: Optional[str] = None,
+    build_type: Optional[str] = None,
 ) -> BuildResult:
     source = source.resolve()
     if source.is_file():
@@ -123,6 +124,7 @@ def build_cmake(
         "Ninja",
         f"-DCMAKE_MAKE_PROGRAM={ninja}",
         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+        *(["-DCMAKE_BUILD_TYPE=" + build_type] if build_type else []),
         *_compiler_definitions(compiler),
         *(cmake_args or []),
     ]
@@ -174,8 +176,11 @@ def test_cmake(
     compiler: Toolchain,
     cmake_args: Optional[Sequence[str]] = None,
     cmake_target: Optional[str] = None,
+    build_type: Optional[str] = None,
 ) -> BuildResult:
-    result = build_cmake(source, build_dir, compiler, cmake_args, cmake_target)
+    result = build_cmake(
+        source, build_dir, compiler, cmake_args, cmake_target, build_type
+    )
     if not result.success:
         return result
     ctest = find_ctest()

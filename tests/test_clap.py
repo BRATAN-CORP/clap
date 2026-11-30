@@ -329,6 +329,23 @@ def test_cmake_project_builds_with_ninja(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "build" / "compile_commands.json").is_file()
 
 
+def test_cmake_release_flag_configures_build_type(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\nadd_executable(demo main.c)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["cmake", ".", "--offline", "--json", "--release"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    cache = (tmp_path / "build" / "CMakeCache.txt").read_text(encoding="utf-8")
+    assert "CMAKE_BUILD_TYPE:STRING=Release" in cache
+
+
 def test_cmake_project_writes_spdx_sbom(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     pytest.importorskip("cmake")

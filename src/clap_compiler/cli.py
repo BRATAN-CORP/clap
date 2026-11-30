@@ -119,6 +119,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     cmake.add_argument("--cmake-arg", action="append", default=[])
     cmake.add_argument("--cmake-target", help="CMake target to build")
+    optimization = cmake.add_mutually_exclusive_group()
+    optimization.add_argument(
+        "--release", action="store_true", help="configure CMAKE_BUILD_TYPE=Release"
+    )
+    optimization.add_argument(
+        "--debug", action="store_true", help="configure CMAKE_BUILD_TYPE=Debug"
+    )
     cmake.add_argument(
         "--sbom", action="store_true", help="write an SPDX SBOM for the CMake project"
     )
@@ -144,6 +151,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     test.add_argument("--cmake-arg", action="append", default=[])
     test.add_argument("--cmake-target", help="CMake target to build")
+    optimization = test.add_mutually_exclusive_group()
+    optimization.add_argument(
+        "--release", action="store_true", help="configure CMAKE_BUILD_TYPE=Release"
+    )
+    optimization.add_argument(
+        "--debug", action="store_true", help="configure CMAKE_BUILD_TYPE=Debug"
+    )
     clean = sub.add_parser("clean", help="remove CLAP-generated build directories")
     clean.add_argument("directory", nargs="?", type=Path, default=Path("."))
     clean.add_argument(
@@ -442,6 +456,13 @@ def _cmake(args, program_args=None) -> int:
         toolchain,
         cmake_args=list(args.cmake_arg or []),
         cmake_target=args.cmake_target,
+        build_type=(
+            "Release"
+            if getattr(args, "release", False)
+            else "Debug"
+            if getattr(args, "debug", False)
+            else None
+        ),
     )
     warning = None
     if toolchain.source == "system" and bootstrap_error and not args.system:
