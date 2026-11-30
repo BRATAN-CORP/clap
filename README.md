@@ -162,6 +162,14 @@ clap run main.c --json
 
 The JSON report includes the exact compiler command, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON.
 
+CLAP uses Ninja automatically for CMake projects. You can also opt into it for direct builds:
+
+```bash
+clap build main.c answer.cpp --ninja
+```
+
+This writes `.clap-ninja/build.ninja`, compiles each source once, and reuses unchanged object files on later builds.
+
 ## SPDX SBOMs
 
 CLAP can write an SPDX 2.3 software bill of materials after a successful build:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+### Added
+
+- direct builds can generate `.clap-ninja/build.ninja` and compile/link through Ninja with `--ninja`, including mixed C/C++ projects;
+- Windows CI now also smoke-tests direct MSVC compilation through Ninja.
+
 ## 0.4.0
 
 ### Added
