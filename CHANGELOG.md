@@ -14,6 +14,10 @@
 
 - macOS CI uses a pinned `macos-14` runner image instead of the moving `macos-latest` label.
 
+### Fixed
+
+- `--cmake-arg` now forwards one exact argument to CMake, so Windows paths are not mangled by POSIX shell escaping.
+
 ## 0.3.0
 
 The first public-shaped release: CLAP is now explicitly a zero-setup C/C++ compiler frontend, not a language experiment.
