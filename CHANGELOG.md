@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+### Added
+
+- SPDX 2.3 SBOM generation for direct builds and CMake projects (`--sbom`);
+- CMake File API metadata collection so target, source, artifact, and dependency data comes from CMake itself;
+- real install/export/`find_package` CMake coverage adapted from `pr0g/cmake-examples`;
+- Visual Studio MSVC discovery through `vswhere` with the correct `vcvars` environment, including CMake use;
+- Windows CI smoke coverage for direct MSVC and CMake+MSVC builds.
+
+### Changed
+
+- macOS CI uses a pinned `macos-14` runner image instead of the moving `macos-latest` label.
+
 ## 0.3.0
 
 The first public-shaped release: CLAP is now explicitly a zero-setup C/C++ compiler frontend, not a language experiment.
