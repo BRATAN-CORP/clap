@@ -10,7 +10,7 @@ from typing import Optional
 
 from . import __version__
 from .builder import build, is_cpp_file, write_compilation_database
-from .cmake_backend import build_cmake
+from .cmake_backend import build_cmake, test_cmake
 from .project import ProjectError, load_project
 from .sbom import SbomError, write_cmake_sbom, write_direct_sbom
 from .toolchains import (
@@ -118,6 +118,25 @@ def _parser() -> argparse.ArgumentParser:
     cmake.add_argument(
         "--sbom-output", type=Path, help="explicit SPDX SBOM output path"
     )
+    test = sub.add_parser("test", help="build a CMake project and run CTest")
+    test.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    test.add_argument(
+        "--build-dir",
+        type=Path,
+        help="CMake build directory, relative to the project unless absolute",
+    )
+    test.add_argument("--compiler", help="compiler executable or name")
+    test.add_argument(
+        "--offline", action="store_true", help="never download a toolchain"
+    )
+    test.add_argument(
+        "--system", action="store_true", help="prefer an installed system compiler"
+    )
+    test.add_argument(
+        "--json", action="store_true", help="machine-readable result for agents"
+    )
+    test.add_argument("--cmake-arg", action="append", default=[])
+    test.add_argument("--cmake-target", help="CMake target to build")
     doctor = sub.add_parser("doctor", help="explain the local compiler setup")
     doctor.add_argument("--json", action="store_true", help="machine-readable output")
     bootstrap = sub.add_parser(
@@ -320,7 +339,7 @@ def _cmake_project_path(path: Path) -> Optional[Path]:
 
 
 def _cmake_input(args) -> Optional[Path]:
-    if args.action == "cmake":
+    if args.action in {"cmake", "test"}:
         return _cmake_project_path(args.directory)
     if args.action != "build" or len(args.files) != 1:
         return None
@@ -328,7 +347,7 @@ def _cmake_input(args) -> Optional[Path]:
 
 
 def _cmake(args) -> int:
-    source = args.directory if args.action == "cmake" else args.files[0]
+    source = args.directory if args.action in {"cmake", "test"} else args.files[0]
     source = _cmake_project_path(source)
     if not source:
         _print_error("Not a CMake project: missing CMakeLists.txt", args.json)
@@ -346,7 +365,8 @@ def _cmake(args) -> int:
         _print_error(message, args.json)
         return 2
 
-    result = build_cmake(
+    cmake_action = test_cmake if args.action == "test" else build_cmake
+    result = cmake_action(
         source,
         args.build_dir,
         toolchain,
@@ -357,8 +377,12 @@ def _cmake(args) -> int:
     if toolchain.source == "system" and bootstrap_error and not args.system:
         warning = "Using a system compiler because the pinned Zig toolchain could not be installed."
     sbom_path = None
-    if result.success and (args.sbom or args.sbom_output):
-        sbom_path = args.sbom_output or result.output / "clap.spdx.json"
+    if result.success and (
+        getattr(args, "sbom", False) or getattr(args, "sbom_output", None)
+    ):
+        sbom_path = (
+            getattr(args, "sbom_output", None) or result.output / "clap.spdx.json"
+        )
         try:
             sbom_path = write_cmake_sbom(result.output, sbom_path, toolchain)
         except (OSError, SbomError, ValueError, KeyError) as exc:
@@ -370,9 +394,14 @@ def _cmake(args) -> int:
         if warning:
             print(warning, file=sys.stderr)
         if result.success:
-            print(
-                f"Built CMake project in {result.output} with {toolchain.name} ({toolchain.source})"
-            )
+            if args.action == "test":
+                print(
+                    f"Tests passed in {result.output} with {toolchain.name} ({toolchain.source})"
+                )
+            else:
+                print(
+                    f"Built CMake project in {result.output} with {toolchain.name} ({toolchain.source})"
+                )
             if sbom_path:
                 print(f"SBOM written to {sbom_path}")
         else:
@@ -447,7 +476,9 @@ def _build_or_run(args, program_args) -> int:
         use_ninja=args.ninja,
     )
     sbom_path = None
-    if result.success and (args.sbom or args.sbom_output):
+    if result.success and (
+        getattr(args, "sbom", False) or getattr(args, "sbom_output", None)
+    ):
         sbom_path = args.sbom_output or output.parent / (output.name + ".spdx.json")
         try:
             sbom_path = write_direct_sbom(

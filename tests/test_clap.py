@@ -448,3 +448,24 @@ def test_direct_mixed_build_with_ninja(tmp_path, monkeypatch, capsys):
     executable = Path(result["output"])
     completed = subprocess.run([str(executable)], capture_output=True, check=False)
     assert completed.returncode == 0
+
+
+def test_cmake_test_command_runs_ctest(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(demo C)\n"
+        "add_executable(demo main.c)\n"
+        "enable_testing()\n"
+        "add_test(NAME demo COMMAND demo)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", ".", "--offline", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "ctest" in Path(result["command"][0]).name.lower()
+    assert "100% tests passed" in result["stdout"]

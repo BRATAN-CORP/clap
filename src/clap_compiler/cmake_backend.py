@@ -37,6 +37,12 @@ def find_ninja() -> Optional[str]:
     return bundled or shutil.which(executable)
 
 
+def find_ctest() -> Optional[str]:
+    executable = "ctest.exe" if os.name == "nt" else "ctest"
+    bundled = _module_binary("cmake", "CMAKE_BIN_DIR", executable)
+    return bundled or shutil.which(executable)
+
+
 def _error(message: str, build_dir: Path, toolchain: Toolchain) -> BuildResult:
     return BuildResult(
         False,
@@ -158,5 +164,45 @@ def build_cmake(
         diagnostics,
         "".join(stdout_parts),
         "".join(stderr_parts),
+        compiler,
+    )
+
+
+def test_cmake(
+    source: Path,
+    build_dir: Optional[Path],
+    compiler: Toolchain,
+    cmake_args: Optional[Sequence[str]] = None,
+    cmake_target: Optional[str] = None,
+) -> BuildResult:
+    result = build_cmake(source, build_dir, compiler, cmake_args, cmake_target)
+    if not result.success:
+        return result
+    ctest = find_ctest()
+    if not ctest:
+        return _error(
+            "CTest is not available. Reinstall clap-compiler with its pip dependencies.",
+            result.output,
+            compiler,
+        )
+    command = [ctest, "--test-dir", str(result.output), "--output-on-failure"]
+    try:
+        completed = _run(command, result.output, compiler.environment)
+    except OSError as exc:
+        return _error(str(exc), result.output, compiler)
+    stdout = result.stdout + (completed.stdout or "")
+    stderr = result.stderr + (completed.stderr or "")
+    diagnostics = result.diagnostics + parse(
+        (completed.stderr or "")
+        + ("\n" if completed.stderr and completed.stdout else "")
+        + (completed.stdout or "")
+    )
+    return BuildResult(
+        completed.returncode == 0,
+        list(command),
+        result.output,
+        diagnostics,
+        stdout,
+        stderr,
         compiler,
     )
