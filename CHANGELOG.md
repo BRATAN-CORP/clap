@@ -14,7 +14,7 @@ The first public-shaped release: CLAP is now explicitly a zero-setup C/C++ compi
 - CMake project support through pinned Python `cmake` and `ninja` packages;
 - structured `--json` output for editors and automation;
 - Windows, Linux, and macOS CI, including Windows native and cross-compile smoke tests;
-- bilingual documentation and release packaging workflow.
+- bilingual documentation, runnable examples, and release packaging workflow.
 
 ### Fixed
 
