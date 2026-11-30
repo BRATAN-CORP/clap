@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+### Added
+
+- CMake projects now accept `--target` for Zig/Clang cross-compilation. CLAP configures the matching CMake system name and processor, propagates the target through compile and link flags, and uses static-library compiler checks so Windows executables can be built from Linux or macOS without a manual CMake toolchain file.
+- CMake cache validation now detects target changes and reconfigures instead of mixing native and cross artifacts.
+- Linux-to-Windows CI now smoke-tests a real CMake cross-build in addition to a direct source build.
+
 ## 0.5.0
 
 ### Added
