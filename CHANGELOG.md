@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5
+
+### Added
+
+- `clap run .` now works for CMake projects with one executable target, including `--` program arguments; multi-target projects can use `--cmake-target`.
+
 ## 0.4.4
 
 ### Added

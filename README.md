@@ -127,6 +127,7 @@ If a directory has `CMakeLists.txt`, CLAP can treat it as a project:
 clap build .
 clap build . --release
 clap cmake . --cmake-target all --cmake-arg -DENABLE_TESTS=OFF
+clap run .        # build and run a single executable target
 clap test .       # build, then run CTest
 clap clean        # remove CLAP build directories
 ```
