@@ -19,8 +19,16 @@ def parse(text: str) -> List[Diagnostic]:
         match = _MSVC.match(line)
         if match:
             file, row, column, severity, code, message = match.groups()
-            result.append(Diagnostic(severity, message, file, int(row),
-                                     int(column) if column else None, code.strip()))
+            result.append(
+                Diagnostic(
+                    severity,
+                    message,
+                    file,
+                    int(row),
+                    int(column) if column else None,
+                    code.strip(),
+                )
+            )
             continue
         if "error" in line.lower():
             result.append(Diagnostic("error", line))
