@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 
 @dataclass
@@ -10,6 +10,7 @@ class Toolchain:
     linker: Optional[str] = None
     version: str = "unknown"
     source: str = "system"
+    environment: Optional[Dict[str, str]] = None
 
 
 @dataclass

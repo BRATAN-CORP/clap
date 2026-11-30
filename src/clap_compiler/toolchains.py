@@ -229,7 +229,7 @@ def download_zig() -> str:
     return str(_zig_executable(directory))
 
 
-def _run_version(command: Iterable[str]) -> str:
+def _run_version(command: Iterable[str], environment: Optional[dict] = None) -> str:
     try:
         completed = subprocess.run(
             list(command),
@@ -237,6 +237,7 @@ def _run_version(command: Iterable[str]) -> str:
             text=True,
             timeout=5,
             check=False,
+            env=environment,
         )
         lines = (completed.stdout or completed.stderr).splitlines()
         return lines[0].strip() if lines else "unknown"
@@ -244,12 +245,12 @@ def _run_version(command: Iterable[str]) -> str:
         return "unknown"
 
 
-def _version(executable: str, family: str) -> str:
+def _version(executable: str, family: str, environment: Optional[dict] = None) -> str:
     if family == "zig":
-        return _run_version([executable, "version"])
+        return _run_version([executable, "version"], environment)
     if family == "msvc":
-        return _run_version([executable])
-    return _run_version([executable, "--version"])
+        return _run_version([executable], environment)
+    return _run_version([executable, "--version"], environment)
 
 
 def _classify(executable: str) -> str:
@@ -272,11 +273,112 @@ def _which(candidate: str) -> Optional[str]:
     return shutil.which(candidate)
 
 
-def toolchain_from_executable(executable: str, source: str) -> Toolchain:
+def toolchain_from_executable(
+    executable: str, source: str, environment: Optional[dict] = None
+) -> Toolchain:
     family = _classify(executable)
     return Toolchain(
-        family, executable, version=_version(executable, family), source=source
+        family,
+        executable,
+        version=_version(executable, family, environment),
+        source=source,
+        environment=environment,
     )
+
+
+def _parse_environment_set(output: str) -> dict:
+    environment = {}
+    for line in output.splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            if key:
+                environment[key] = value
+    return environment
+
+
+def _vswhere() -> Optional[str]:
+    executable = shutil.which("vswhere.exe") or shutil.which("vswhere")
+    if executable:
+        return executable
+    program_files_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    candidate = (
+        Path(program_files_x86)
+        / "Microsoft Visual Studio"
+        / "Installer"
+        / "vswhere.exe"
+    )
+    return str(candidate) if candidate.is_file() else None
+
+
+def _find_in_path(executable: str, path_value: str) -> Optional[str]:
+    for directory in path_value.split(os.pathsep):
+        if not directory:
+            continue
+        candidate = Path(directory) / executable
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
+
+def _environment_value(environment: dict, key: str) -> Optional[str]:
+    wanted = key.lower()
+    for existing, value in environment.items():
+        if existing.lower() == wanted:
+            return value
+    return None
+
+
+def msvc_toolchain() -> Optional[Toolchain]:
+    """Discover Visual Studio's MSVC compiler even outside a developer prompt."""
+    if os.name != "nt":
+        return None
+    vswhere = _vswhere()
+    if not vswhere:
+        return None
+    query = [
+        vswhere,
+        "-latest",
+        "-products",
+        "*",
+        "-requires",
+        "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+        "-property",
+        "installationPath",
+    ]
+    try:
+        completed = subprocess.run(
+            query, capture_output=True, text=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    installation = (completed.stdout or "").splitlines()
+    if completed.returncode != 0 or not installation:
+        return None
+    machine = platform.machine().lower()
+    script_name = (
+        "vcvarsarm64.bat" if machine in {"arm64", "aarch64"} else "vcvars64.bat"
+    )
+    script = Path(installation[0].strip()) / "VC" / "Auxiliary" / "Build" / script_name
+    if not script.is_file():
+        return None
+    command = f'call "{script}" >NUL 2>&1 && set'
+    try:
+        completed = subprocess.run(
+            ["cmd.exe", "/d", "/s", "/c", command],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    environment = _parse_environment_set(completed.stdout or "")
+    if completed.returncode != 0 or not _environment_value(environment, "INCLUDE"):
+        return None
+    executable = _find_in_path("cl.exe", _environment_value(environment, "PATH") or "")
+    if not executable:
+        return None
+    return toolchain_from_executable(executable, "system", environment)
 
 
 def system_toolchain(cpp: bool = False) -> Optional[Toolchain]:
@@ -284,6 +386,9 @@ def system_toolchain(cpp: bool = False) -> Optional[Toolchain]:
         cl = shutil.which("cl.exe") or shutil.which("cl")
         if cl:
             return toolchain_from_executable(cl, "system")
+        msvc = msvc_toolchain()
+        if msvc:
+            return msvc
     if os.name == "nt":
         names = ("g++", "clang++", "c++") if cpp else ("gcc", "clang", "cc")
     else:
@@ -324,6 +429,7 @@ def toolchain_for_language(toolchain: Toolchain, cpp: bool) -> Toolchain:
                 executable,
                 version=_version(executable, toolchain.name),
                 source=toolchain.source,
+                environment=toolchain.environment,
             )
     return toolchain
 
@@ -343,6 +449,11 @@ def discover(
         executable = _which(preferred)
         if executable:
             return toolchain_from_executable(executable, "explicit"), None
+        if os.name == "nt" and preferred.lower() in {"cl", "cl.exe", "msvc"}:
+            msvc = msvc_toolchain()
+            if msvc:
+                msvc.source = "explicit"
+                return msvc, None
         return None, f"compiler not found: {preferred}"
 
     if prefer_system:
