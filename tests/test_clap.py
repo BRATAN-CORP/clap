@@ -14,6 +14,8 @@ from pathlib import Path
 import pytest
 
 from clap_compiler.cli import _target_matches_host, main
+from clap_compiler.cmake_backend import _cache_needs_reset
+from clap_compiler.models import Toolchain
 from clap_compiler.project import load_project
 from clap_compiler.sbom import _cmake_external_name, _link_libraries
 from clap_compiler.toolchains import (
@@ -306,6 +308,46 @@ def test_sbom_dependency_heuristics():
     assert _cmake_external_name("-lm") == "m"
     assert _cmake_external_name("/usr/lib/libz.a") == "z"
     assert _cmake_external_name("$<LINK_ONLY:z>") is None
+
+
+def test_cmake_cache_detects_compiler_and_generator_changes(tmp_path):
+    compiler_path = (tmp_path / "zig").resolve()
+    toolchain = Toolchain("zig", str(compiler_path), "test", "private")
+    cache = tmp_path / "CMakeCache.txt"
+    cache.write_text(
+        "CMAKE_GENERATOR:INTERNAL=Ninja\n"
+        f"CMAKE_C_COMPILER:FILEPATH={compiler_path}\n"
+        f"CMAKE_CXX_COMPILER:FILEPATH={compiler_path}\n"
+        "CMAKE_C_COMPILER_ARG1:UNINITIALIZED=cc\n"
+        "CMAKE_CXX_COMPILER_ARG1:UNINITIALIZED=c++\n",
+        encoding="utf-8",
+    )
+    assert not _cache_needs_reset(tmp_path, toolchain)
+    cache.write_text(
+        cache.read_text(encoding="utf-8").replace(
+            "CMAKE_C_COMPILER_ARG1:UNINITIALIZED=cc",
+            "CMAKE_C_COMPILER_ARG1:UNINITIALIZED=c++",
+        ),
+        encoding="utf-8",
+    )
+    assert _cache_needs_reset(tmp_path, toolchain)
+    cache.write_text(
+        "CMAKE_GENERATOR:INTERNAL=Unix Makefiles\n"
+        f"CMAKE_C_COMPILER:FILEPATH={compiler_path}\n",
+        encoding="utf-8",
+    )
+    assert _cache_needs_reset(tmp_path, toolchain)
+
+    cache.write_text(
+        "CMAKE_GENERATOR:INTERNAL=Unix Makefiles\n"
+        "CMAKE_C_COMPILER:FILEPATH=/custom/cc\n",
+        encoding="utf-8",
+    )
+    assert not _cache_needs_reset(
+        tmp_path,
+        toolchain,
+        ["-G", "Unix Makefiles", "-DCMAKE_C_COMPILER=/custom/cc"],
+    )
 
 
 def test_cmake_project_builds_with_ninja(tmp_path, monkeypatch, capsys):
