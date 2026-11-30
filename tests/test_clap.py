@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -13,7 +14,9 @@ import pytest
 
 from clap_compiler.cli import _target_matches_host, main
 from clap_compiler.project import load_project
+from clap_compiler.sbom import _cmake_external_name, _link_libraries
 from clap_compiler.toolchains import (
+    _environment_value,
     ToolchainError,
     _download_archive,
     _safe_extract_tar,
@@ -42,6 +45,12 @@ def test_init_creates_project_named_after_directory(tmp_path, capsys):
     assert project.name == "sample-app"
     assert project.sources == [target / "main.c"]
     assert 'puts("Hello from CLAP")' in (target / "main.c").read_text(encoding="utf-8")
+
+
+def test_environment_value_matches_windows_case_insensitively():
+    environment = {"Path": r"C:\Tools", "INCLUDE": r"C:\SDK\Include"}
+    assert _environment_value(environment, "PATH") == r"C:\Tools"
+    assert _environment_value(environment, "include") == r"C:\SDK\Include"
 
 
 def test_platform_key_mapping():
@@ -249,6 +258,55 @@ def test_target_host_matching(monkeypatch):
     assert _target_matches_host("aarch64-linux-gnu") is False
 
 
+def test_direct_build_writes_spdx_sbom(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    source = tmp_path / "main.c"
+    source.write_text(
+        '#include <stdio.h>\nint main(void){puts("sbom");return 0;}\n', encoding="utf-8"
+    )
+    sbom_path = tmp_path / "custom.spdx.json"
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--json",
+                "--sbom",
+                "--sbom-output",
+                str(sbom_path),
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["sbom"] == str(sbom_path)
+    document = json.loads(sbom_path.read_text(encoding="utf-8"))
+    assert document["spdxVersion"] == "SPDX-2.3"
+    assert document["dataLicense"] == "CC0-1.0"
+    assert any(
+        package["name"] == Path(result["output"]).name
+        for package in document["packages"]
+    )
+    assert any(file["fileName"] == "main.c" for file in document["files"])
+    assert any(
+        package["name"] in {"gcc", "zig", "clang"} for package in document["packages"]
+    )
+
+
+def test_sbom_dependency_heuristics():
+    assert _link_libraries(["-Wall", "-lm", "-l", "z", "kernel32.lib"]) == [
+        "m",
+        "z",
+        "kernel32",
+    ]
+    assert _cmake_external_name("-lm") == "m"
+    assert _cmake_external_name("/usr/lib/libz.a") == "z"
+    assert _cmake_external_name("$<LINK_ONLY:z>") is None
+
+
 def test_cmake_project_builds_with_ninja(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     pytest.importorskip("cmake")
@@ -267,3 +325,85 @@ def test_cmake_project_builds_with_ninja(tmp_path, monkeypatch, capsys):
     assert result["success"] is True
     demo_name = "demo.exe" if os.name == "nt" else "demo"
     assert (tmp_path / "build" / demo_name).is_file()
+
+
+def test_cmake_project_writes_spdx_sbom(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(demo C)\n"
+        "add_library(util util.c)\n"
+        "add_executable(demo main.c)\n"
+        "target_link_libraries(demo PRIVATE util)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text(
+        "int util(void); int main(void){return util();}\n", encoding="utf-8"
+    )
+    (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["cmake", ".", "--offline", "--json", "--sbom"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    sbom_path = Path(result["sbom"])
+    document = json.loads(sbom_path.read_text(encoding="utf-8"))
+    names = [package["name"] for package in document["packages"]]
+    assert "demo" in names
+    assert "util" in names
+    assert any(file["fileName"] == "main.c" for file in document["files"])
+    assert any(
+        item["relationshipType"] == "DEPENDS_ON" for item in document["relationships"]
+    )
+
+
+def test_real_cmake_static_install_export_and_find_package(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("g++")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    fixture = Path(__file__).parent / "fixtures" / "cmake-static"
+    project = tmp_path / "cmake-static"
+    shutil.copytree(fixture, project)
+    prefix = tmp_path / "prefix"
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "cmake",
+                str(project / "library"),
+                "--offline",
+                "--json",
+                "--cmake-target",
+                "install",
+                f"--cmake-arg=-DCMAKE_INSTALL_PREFIX={prefix}",
+            ]
+        )
+        == 0
+    )
+    first = json.loads(capsys.readouterr().out)
+    assert first["success"] is True
+    assert (
+        main(
+            [
+                "cmake",
+                str(project / "application"),
+                "--offline",
+                "--json",
+                f"--cmake-arg=-DCMAKE_PREFIX_PATH={prefix}",
+            ]
+        )
+        == 0
+    )
+    second = json.loads(capsys.readouterr().out)
+    assert second["success"] is True
+    executable_name = "calculator-app.exe" if os.name == "nt" else "calculator-app"
+    executable = project / "application" / "build" / executable_name
+    assert executable.is_file()
+    completed = subprocess.run(
+        [str(executable)], capture_output=True, text=True, check=False
+    )
+    assert completed.returncode == 0
+    assert completed.stdout.strip() == "16"
