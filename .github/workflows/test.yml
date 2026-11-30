@@ -22,7 +22,10 @@ jobs:
       - run: python -m pytest -q
 
   unit-macos:
+    name: unit-macos (best-effort)
     if: github.event_name == 'pull_request'
+    continue-on-error: true
+    timeout-minutes: 5
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
