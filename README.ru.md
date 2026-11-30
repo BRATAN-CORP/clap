@@ -81,6 +81,7 @@ clap run main.c -- аргументы для программы
 
 ```bash
 clap doctor       # показать активный toolchain и кэш
+clap doctor --probe  # скомпилировать маленькие C и C++ проверки
 clap bootstrap    # скачать и проверить приватный toolchain заранее
 clap build        # собрать без запуска
 clap cmake .      # сконфигурировать и собрать CMake-проект
