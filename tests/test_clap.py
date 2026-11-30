@@ -591,6 +591,16 @@ def test_doctor_reports_build_tool_paths(capsys):
     assert "ninja" in result
 
 
+def test_doctor_probe_reports_language_results(capsys):
+    assert main(["doctor", "--json", "--probe"]) in {0, 1}
+    result = json.loads(capsys.readouterr().out)
+    assert "cmake_version" in result
+    assert "ninja_version" in result
+    if result["probe"] is not None:
+        assert set(result["probe"]) == {"c", "cpp"}
+        assert all("success" in item for item in result["probe"].values())
+
+
 def test_ninja_rebuilds_objects_when_headers_change(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     pytest.importorskip("ninja")
