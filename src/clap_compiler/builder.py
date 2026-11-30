@@ -199,6 +199,24 @@ def _link_command(
     return [*command, *map(str, objects), "-o", str(output), *flags]
 
 
+def include_flag(toolchain: Toolchain, path: str) -> str:
+    return f"/I{path}" if toolchain.name == "msvc" else f"-I{path}"
+
+
+def define_flag(toolchain: Toolchain, definition: str) -> str:
+    return f"/D{definition}" if toolchain.name == "msvc" else f"-D{definition}"
+
+
+def library_flag(toolchain: Toolchain, library: str) -> str:
+    if toolchain.name == "msvc":
+        return library if library.lower().endswith(".lib") else library + ".lib"
+    return library if library.startswith("-l") else "-l" + library
+
+
+def library_path_flag(toolchain: Toolchain, path: str) -> str:
+    return f"/LIBPATH:{path}" if toolchain.name == "msvc" else f"-L{path}"
+
+
 def write_compilation_database(
     files: Sequence[Path],
     output: Path,

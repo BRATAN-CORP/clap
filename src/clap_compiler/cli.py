@@ -11,7 +11,15 @@ from pathlib import Path
 from typing import Optional
 
 from . import __version__
-from .builder import build, is_cpp_file, write_compilation_database
+from .builder import (
+    build,
+    define_flag,
+    include_flag,
+    is_cpp_file,
+    library_flag,
+    library_path_flag,
+    write_compilation_database,
+)
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
 from .project import ProjectError, load_project
 from .sbom import (
@@ -59,6 +67,36 @@ def _parser() -> argparse.ArgumentParser:
             action="append",
             default=[],
             help="forward compiler/linker flags; repeat or quote as one shell-like string",
+        )
+        command.add_argument(
+            "-I",
+            "--include",
+            action="append",
+            default=[],
+            metavar="PATH",
+            help="add an include directory using the selected compiler's syntax",
+        )
+        command.add_argument(
+            "-D",
+            "--define",
+            action="append",
+            default=[],
+            metavar="NAME[=VALUE]",
+            help="define a preprocessor macro using the selected compiler's syntax",
+        )
+        command.add_argument(
+            "--library",
+            action="append",
+            default=[],
+            metavar="NAME",
+            help="link a library portably, for example --library m",
+        )
+        command.add_argument(
+            "--library-path",
+            action="append",
+            default=[],
+            metavar="PATH",
+            help="add a library search directory using the selected compiler's syntax",
         )
         command.add_argument(
             "--link-flag",
@@ -707,6 +745,44 @@ def _build_or_run(args, program_args) -> int:
             flags.extend(["-O2", "-DNDEBUG"])
         if args.debug:
             flags.append("-g")
+
+    for include in args.include:
+        include_path = (
+            include
+            if Path(include).is_absolute()
+            else str((Path.cwd() / include).resolve())
+        )
+        flags.append(include_flag(toolchain, include_path))
+    for definition in args.define:
+        flags.append(define_flag(toolchain, definition))
+    if project:
+        for include in project.includes:
+            include_path = (
+                include
+                if Path(include).is_absolute()
+                else str((project.root / include).resolve())
+            )
+            flags.append(include_flag(toolchain, include_path))
+        for definition in project.defines:
+            flags.append(define_flag(toolchain, definition))
+        for library_path in project.library_paths:
+            library_path_value = (
+                library_path
+                if Path(library_path).is_absolute()
+                else str((project.root / library_path).resolve())
+            )
+            link_flags.append(library_path_flag(toolchain, library_path_value))
+        for library in project.libraries:
+            link_flags.append(library_flag(toolchain, library))
+    for library_path in args.library_path:
+        library_path_value = (
+            library_path
+            if Path(library_path).is_absolute()
+            else str((Path.cwd() / library_path).resolve())
+        )
+        link_flags.append(library_path_flag(toolchain, library_path_value))
+    for library in args.library:
+        link_flags.append(library_flag(toolchain, library))
 
     result = build(
         sources,

@@ -21,6 +21,10 @@ class Project:
     output: Optional[Path] = None
     flags: List[str] = field(default_factory=list)
     link_flags: List[str] = field(default_factory=list)
+    includes: List[str] = field(default_factory=list)
+    defines: List[str] = field(default_factory=list)
+    libraries: List[str] = field(default_factory=list)
+    library_paths: List[str] = field(default_factory=list)
     std: Optional[str] = None
     target: Optional[str] = None
 
@@ -81,6 +85,12 @@ def load_project(start: Path) -> Optional[Project]:
     )
     flags = _string_list(section.get("flags", []), "project.flags")
     link_flags = _string_list(section.get("link_flags", []), "project.link_flags")
+    includes = _string_list(section.get("includes", []), "project.includes")
+    defines = _string_list(section.get("defines", []), "project.defines")
+    libraries = _string_list(section.get("libraries", []), "project.libraries")
+    library_paths = _string_list(
+        section.get("library_paths", []), "project.library_paths"
+    )
     std = section.get("std")
     target = section.get("target")
     if std is not None:
@@ -88,5 +98,17 @@ def load_project(start: Path) -> Optional[Project]:
     if target is not None:
         target = _string(target, "project.target")
     return Project(
-        root, config_path, name, sources, output, flags, link_flags, std, target
+        root,
+        config_path,
+        name,
+        sources,
+        output,
+        flags,
+        link_flags,
+        includes,
+        defines,
+        libraries,
+        library_paths,
+        std,
+        target,
     )
