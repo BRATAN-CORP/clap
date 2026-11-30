@@ -199,6 +199,38 @@ def _link_command(
     return [*command, *map(str, objects), "-o", str(output), *flags]
 
 
+def normalize_search_path_flags(flags: Sequence[str], cwd: Path) -> List[str]:
+    normalized = []
+    index = 0
+    values = list(flags)
+    while index < len(values):
+        flag = values[index]
+        prefix = None
+        value = None
+        for candidate in ("-I", "-L", "/I", "/LIBPATH:"):
+            if flag == candidate and index + 1 < len(values):
+                prefix = candidate
+                value = values[index + 1]
+                break
+            if flag.startswith(candidate) and len(flag) > len(candidate):
+                prefix = candidate
+                value = flag[len(candidate) :]
+                break
+        if prefix is None or not value:
+            normalized.append(flag)
+            index += 1
+            continue
+        path = Path(value).expanduser()
+        if not path.is_absolute():
+            path = (cwd / path).resolve()
+        normalized.append(prefix + str(path))
+        if flag == prefix:
+            index += 2
+        else:
+            index += 1
+    return normalized
+
+
 def include_flag(toolchain: Toolchain, path: str) -> str:
     return f"/I{path}" if toolchain.name == "msvc" else f"-I{path}"
 
@@ -239,7 +271,7 @@ def write_compilation_database(
             object_file,
             is_cpp_file(source),
             toolchain,
-            list(flags or []),
+            normalize_search_path_flags(list(flags or []), Path.cwd()),
             target,
             std,
             object_file.with_suffix(".d"),
@@ -368,12 +400,12 @@ def build(
             "unsupported source file type: " + ", ".join(unsupported), output, toolchain
         )
 
-    flags = list(flags or [])
-    link_flags = list(link_flags or [])
     cpp = any(is_cpp_file(path) for path in files)
     mixed = cpp and any(is_c_file(path) for path in files)
     output.parent.mkdir(parents=True, exist_ok=True)
     cwd = Path.cwd() if cwd is None else Path(cwd)
+    flags = normalize_search_path_flags(list(flags or []), cwd)
+    link_flags = normalize_search_path_flags(list(link_flags or []), cwd)
 
     if use_ninja:
         return _build_with_ninja(
