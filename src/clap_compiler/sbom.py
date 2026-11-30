@@ -186,9 +186,9 @@ def _package(
 
 def _file_entry(path: Path, base: Path) -> dict:
     try:
-        name = str(path.relative_to(base))
+        name = path.relative_to(base).as_posix()
     except ValueError:
-        name = str(path)
+        name = path.as_posix()
     checksum = _sha256(path)
     result = {
         "SPDXID": _spdx_id("File", str(path)),
