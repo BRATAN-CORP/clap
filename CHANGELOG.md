@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.7
+
+### Added
+
+- `clap cmake` and `clap test` now accept `--release` and `--debug`, mapping them to the standard CMake `Release` and `Debug` build types. CMake projects reached through `clap build .` or `clap run .` use the same controls.
+
 ## 0.4.6
 
 ### Fixed

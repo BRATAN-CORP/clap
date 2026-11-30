@@ -84,6 +84,7 @@ clap doctor       # показать активный toolchain и кэш
 clap bootstrap    # скачать и проверить приватный toolchain заранее
 clap build        # собрать без запуска
 clap cmake .      # сконфигурировать и собрать CMake-проект
+clap cmake . --release  # CMake-конфигурация Release
 ```
 
 
@@ -127,12 +128,13 @@ clap build main.c --target x86_64-windows-gnu
 clap build .
 clap build . --release
 clap cmake . --cmake-target all --cmake-arg -DENABLE_TESTS=OFF
+clap test . --debug
 clap run .        # собрать и запустить единственный executable target
 clap test .       # собрать и запустить CTest
 clap clean        # удалить CLAP build-директории
 ```
 
-CMake использует ту же логику выбора компилятора, что и обычная сборка. `cmake` и `ninja` приходят из закреплённых зависимостей Python-пакета, поэтому CLAP не качает случайный latest-архив фоном.
+CMake использует ту же логику выбора компилятора, что и обычная сборка. `--release` и `--debug` переводятся в обычные CMake-типы `Release` и `Debug`; точный `--cmake-arg -DCMAKE_BUILD_TYPE=...` всё ещё может переопределить их, если проекту нужна другая конфигурация. `cmake` и `ninja` приходят из закреплённых зависимостей Python-пакета, поэтому CLAP не качает случайный latest-архив фоном.
 
 ## Конфигурация проекта
 
