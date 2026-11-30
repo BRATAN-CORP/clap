@@ -10,10 +10,6 @@
 - Visual Studio MSVC discovery through `vswhere` with the correct `vcvars` environment, including CMake use;
 - Windows CI smoke coverage for direct MSVC and CMake+MSVC builds.
 
-### Changed
-
-- macOS CI uses a pinned `macos-15` runner image instead of the moving `macos-latest` label.
-
 ### Fixed
 
 - `--cmake-arg` now forwards one exact argument to CMake, so Windows paths are not mangled by POSIX shell escaping.
