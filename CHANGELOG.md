@@ -12,7 +12,7 @@
 
 ### Changed
 
-- macOS CI uses a pinned `macos-14` runner image instead of the moving `macos-latest` label.
+- macOS CI uses a pinned `macos-15` runner image instead of the moving `macos-latest` label.
 
 ### Fixed
 
