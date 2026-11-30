@@ -168,7 +168,7 @@ CLAP uses Ninja automatically for CMake projects. You can also opt into it for d
 clap build main.c answer.cpp --ninja
 ```
 
-This writes `.clap-ninja/build.ninja`, compiles each source once, and reuses unchanged object files on later builds.
+This writes `.clap-ninja/build.ninja`, compiles each source once, and reuses unchanged object files on later builds. Add `--compile-commands` to write a `compile_commands.json` database beside the output for clangd and other editor tooling. CMake builds export the same database into the CMake build directory automatically.
 
 ## SPDX SBOMs
 

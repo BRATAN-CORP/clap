@@ -116,6 +116,7 @@ def build_cmake(
         "-G",
         "Ninja",
         f"-DCMAKE_MAKE_PROGRAM={ninja}",
+        "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
         *_compiler_definitions(compiler),
         *(cmake_args or []),
     ]
