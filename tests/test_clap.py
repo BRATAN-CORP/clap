@@ -1,0 +1,234 @@
+import hashlib
+import io
+import json
+import os
+import shutil
+import sys
+import tarfile
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from clap_compiler.cli import _target_matches_host, main
+from clap_compiler.project import load_project
+from clap_compiler.toolchains import (
+    ToolchainError,
+    _download_archive,
+    _safe_extract_tar,
+    _safe_extract_zip,
+    platform_key,
+)
+
+
+@pytest.fixture(autouse=True)
+def isolated_cache(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLAP_CACHE", str(tmp_path / "cache"))
+
+
+def require_compilers(*names):
+    missing = [name for name in names if not shutil.which(name)]
+    if missing:
+        pytest.skip("missing compiler(s): " + ", ".join(missing))
+
+
+def test_platform_key_mapping():
+    assert platform_key("Windows", "AMD64") == "x86_64-windows"
+    assert platform_key("Darwin", "arm64") == "aarch64-macos"
+    assert platform_key("Linux", "x86_64") == "x86_64-linux"
+    with pytest.raises(ToolchainError):
+        platform_key("Linux", "i686")
+
+
+def test_tar_extraction_rejects_path_traversal(tmp_path):
+    archive_path = tmp_path / "evil.tar.xz"
+    payload = tmp_path / "payload"
+    payload.write_text("bad", encoding="utf-8")
+    with tarfile.open(archive_path, "w:xz") as archive:
+        archive.add(payload, arcname="../evil")
+    with pytest.raises(ToolchainError):
+        _safe_extract_tar(archive_path, tmp_path / "out")
+
+
+def test_project_config_resolution(tmp_path, monkeypatch):
+    (tmp_path / "src").mkdir()
+    source = tmp_path / "src" / "main.c"
+    source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nstd = "c17"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path / "src")
+    project = load_project(Path.cwd())
+    assert project is not None
+    assert project.root == tmp_path
+    assert project.sources == [source]
+    assert project.output == tmp_path / "demo"
+    assert project.flags == ["-Wall"]
+    assert project.std == "c17"
+
+
+def test_c_is_compiled_as_c_with_system_fallback(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    source = tmp_path / "test.c"
+    source.write_text(
+        "int main(void) { int class = 1; return class == 1 ? 0 : 1; }\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "test.c", "--offline", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["toolchain"]["source"] == "system"
+    assert Path(result["output"]).is_file()
+    assert os.access(result["output"], os.X_OK)
+
+
+def test_cpp_build_with_system_fallback(tmp_path, monkeypatch, capsys):
+    require_compilers("g++")
+    source = tmp_path / "main.cpp"
+    source.write_text(
+        '#include <iostream>\nint main(){std::cout << "ok\\n";}\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "main.cpp", "--offline", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["run"]["stdout"] == "ok\n"
+
+
+def test_mixed_c_and_cpp_are_compiled_in_correct_modes(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc", "g++")
+    (tmp_path / "answer.c").write_text(
+        "int answer(void) { return 42; }\n", encoding="utf-8"
+    )
+    (tmp_path / "main.cpp").write_text(
+        '#include <iostream>\nextern "C" int answer(void);\nint main(){std::cout << answer() << "\\n";}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "answer.c", "main.cpp", "--offline", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["run"]["stdout"] == "42\n"
+
+
+def test_project_build_uses_config_sources_flags_and_output(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text(
+        '#include <stdio.h>\nint main(void){puts("cfg");return 0;}\n', encoding="utf-8"
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "configured"\nsources = ["main.c"]\nflags = ["-Wall", "-Wextra"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "--offline", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["output"] == str(tmp_path / "configured")
+    assert "-Wall" in result["command"]
+    assert result["run"]["stdout"] == "cfg\n"
+
+
+def test_run_passes_program_arguments(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "args.c").write_text(
+        '#include <stdio.h>\nint main(int argc, char **argv){printf("%d:%s", argc, argc > 1 ? argv[1] : "");return 0;}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "args.c", "--offline", "--json", "--", "hello"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["run"]["stdout"] == "2:hello"
+
+
+def test_diagnostics_are_machine_readable(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "broken.c").write_text(
+        "int main(void) {\n  return missing;\n}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "broken.c", "--offline", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert result["diagnostics"]
+    assert any(
+        diagnostic["severity"] == "error" for diagnostic in result["diagnostics"]
+    )
+
+
+def test_zip_extraction_rejects_path_traversal(tmp_path):
+    archive_path = tmp_path / "evil.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("../evil", "bad")
+    with pytest.raises(ToolchainError):
+        _safe_extract_zip(archive_path, tmp_path / "out")
+
+
+def test_download_archive_verifies_sha256(tmp_path, monkeypatch):
+    payload = b"toolchain"
+
+    class Response:
+        def __init__(self, data):
+            self.stream = io.BytesIO(data)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, size=-1):
+            return self.stream.read(size)
+
+    monkeypatch.setattr(
+        "clap_compiler.toolchains.urllib.request.urlopen",
+        lambda *args, **kwargs: Response(payload),
+    )
+    destination = tmp_path / "archive"
+    _download_archive(
+        "https://example.invalid/zig.tar.xz",
+        destination,
+        hashlib.sha256(payload).hexdigest(),
+        len(payload),
+    )
+    assert destination.read_bytes() == payload
+    with pytest.raises(ToolchainError, match="sha256"):
+        _download_archive(
+            "https://example.invalid/zig.tar.xz",
+            tmp_path / "bad",
+            "0" * 64,
+            len(payload),
+        )
+
+
+def test_target_host_matching(monkeypatch):
+    monkeypatch.setattr("platform.machine", lambda: "x86_64")
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(os, "name", "posix")
+    assert _target_matches_host(None) is True
+    assert _target_matches_host("x86_64-linux-gnu") is True
+    assert _target_matches_host("x86_64-windows-gnu") is False
+    assert _target_matches_host("aarch64-linux-gnu") is False
+
+
+def test_cmake_project_builds_with_ninja(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\nadd_executable(demo main.c)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text(
+        '#include <stdio.h>\nint main(void){puts("cmake");return 0;}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["cmake", ".", "--offline", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert (tmp_path / "build" / "demo").is_file()
