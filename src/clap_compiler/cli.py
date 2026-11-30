@@ -609,7 +609,10 @@ def _cmake(args, program_args=None) -> int:
         _print_error(message, args.json)
         return 2
 
-    cmake_action = test_cmake if args.action == "test" else build_cmake
+    cross_tests = args.action == "test" and not _target_matches_host(
+        getattr(args, "target", None)
+    )
+    cmake_action = build_cmake if cross_tests or args.action != "test" else test_cmake
     cmake_args = list(args.cmake_arg or [])
     if getattr(args, "prefix", None):
         prefix = args.prefix
@@ -633,6 +636,10 @@ def _cmake(args, program_args=None) -> int:
         jobs=getattr(args, "jobs", None),
         **({"install": args.install} if args.action == "cmake" else {}),
     )
+    if cross_tests and result.success:
+        target = getattr(args, "target", None)
+        result.success = False
+        result.error = f"Built for target {target}; its tests cannot run on this host"
     warning = None
     if toolchain.source == "system" and bootstrap_error and not args.system:
         warning = "Using a system compiler because the pinned Zig toolchain could not be installed."
