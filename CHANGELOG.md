@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4
+
+### Added
+
+- direct Ninja builds now use compiler dependency files and rebuild objects when included headers change.
+
 ## 0.4.3
 
 ### Added
