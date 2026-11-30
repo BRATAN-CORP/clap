@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3
+
+### Added
+
+- `clap clean` removes CLAP-generated `.clap-ninja` and CMake build directories;
+- `clap doctor` reports resolved CMake, CTest, and Ninja paths for environment debugging.
+
 ## 0.4.2
 
 ### Added
