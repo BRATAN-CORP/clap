@@ -515,3 +515,25 @@ def test_ninja_rebuilds_objects_when_headers_change(tmp_path, monkeypatch, capsy
     second = json.loads(capsys.readouterr().out)
     assert second["success"] is True
     assert "[1/2]" in second["stdout"]
+
+
+def test_cmake_run_executes_single_executable_target(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(demo C)\n"
+        "add_executable(demo main.c)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text(
+        '#include <stdio.h>\nint main(int argc,char **argv){puts(argc>1?argv[1]:"demo");return 0;}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", ".", "--offline", "--json", "--", "argument-value"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["run"]["exit_code"] == 0
+    assert result["run"]["stdout"].strip() == "argument-value"

@@ -13,7 +13,13 @@ from . import __version__
 from .builder import build, is_cpp_file, write_compilation_database
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
 from .project import ProjectError, load_project
-from .sbom import SbomError, write_cmake_sbom, write_direct_sbom
+from .sbom import (
+    SbomError,
+    _load_cmake_targets,
+    read_cmake_codemodel,
+    write_cmake_sbom,
+    write_direct_sbom,
+)
 from .toolchains import (
     ZIG_VERSION,
     system_toolchain,
@@ -389,12 +395,29 @@ def _cmake_project_path(path: Path) -> Optional[Path]:
 def _cmake_input(args) -> Optional[Path]:
     if args.action in {"cmake", "test"}:
         return _cmake_project_path(args.directory)
-    if args.action != "build" or len(args.files) != 1:
+    if args.action not in {"build", "run"} or len(args.files) != 1:
         return None
     return _cmake_project_path(args.files[0])
 
 
-def _cmake(args) -> int:
+def _cmake_executables(build_dir: Path):
+    codemodel = read_cmake_codemodel(build_dir)
+    _, targets = _load_cmake_targets(build_dir, codemodel)
+    executables = {}
+    for target in targets:
+        if target.get("type") != "EXECUTABLE":
+            continue
+        artifacts = target.get("artifacts") or []
+        if not artifacts:
+            continue
+        target_build = build_dir / target.get("paths", {}).get("build", ".")
+        executables[target.get("name", "executable")] = (
+            target_build / artifacts[0]["path"]
+        ).resolve()
+    return executables
+
+
+def _cmake(args, program_args=None) -> int:
     source = args.directory if args.action in {"cmake", "test"} else args.files[0]
     source = _cmake_project_path(source)
     if not source:
@@ -436,8 +459,56 @@ def _cmake(args) -> int:
         except (OSError, SbomError, ValueError, KeyError) as exc:
             result.success = False
             result.error = f"SBOM generation failed: {exc}"
+    run_result = None
+    if result.success and args.action == "run":
+        try:
+            executables = _cmake_executables(result.output)
+            if args.cmake_target:
+                executables = {
+                    name: path
+                    for name, path in executables.items()
+                    if name == args.cmake_target
+                }
+            if not executables:
+                raise SbomError("CMake project produced no matching executable target")
+            if len(executables) > 1:
+                names = ", ".join(sorted(executables))
+                raise SbomError(
+                    "CMake project has multiple executable targets; pass --cmake-target. "
+                    + names
+                )
+            executable = next(iter(executables.values()))
+        except (KeyError, OSError, SbomError, ValueError) as exc:
+            result.success = False
+            result.error = f"Could not select CMake executable: {exc}"
+        else:
+            if args.json:
+                try:
+                    completed = subprocess.run(
+                        [str(executable), *(program_args or [])],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    run_result = {
+                        "exit_code": completed.returncode,
+                        "stdout": completed.stdout,
+                        "stderr": completed.stderr,
+                    }
+                    result.success = completed.returncode == 0
+                except OSError as exc:
+                    result.success = False
+                    result.error = f"Could not execute {executable}: {exc}"
+            else:
+                try:
+                    return subprocess.run(
+                        [str(executable), *(program_args or [])], check=False
+                    ).returncode
+                except OSError as exc:
+                    print(f"Could not execute {executable}: {exc}", file=sys.stderr)
+                    return 1
     if args.json:
-        print(_result_json(result, warning, sbom=sbom_path))
+        print(_result_json(result, warning, run_result, sbom=sbom_path))
     else:
         if warning:
             print(warning, file=sys.stderr)
@@ -634,18 +705,8 @@ def main(argv=None) -> int:
     if args.action == "clean":
         return _clean(args)
     cmake_source = _cmake_input(args)
-    if (
-        args.action == "run"
-        and len(args.files) == 1
-        and _cmake_project_path(args.files[0])
-    ):
-        _print_error(
-            "clap run does not infer an executable from a CMake project; build it with `clap cmake` first.",
-            args.json,
-        )
-        return 2
     if cmake_source:
-        return _cmake(args)
+        return _cmake(args, program_args)
     return _build_or_run(args, program_args)
 
 
