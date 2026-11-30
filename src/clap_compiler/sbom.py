@@ -496,14 +496,11 @@ def write_cmake_sbom(
         name = target.get("name", "target")
         target_id = _spdx_id("Package-target", target.get("_codemodelId", name))
         target_ids[name] = target_id
-        target_build = (
-            build_root / target.get("paths", {}).get("build", ".")
-        ).resolve()
         artifacts = target.get("artifacts", [])
         artifact_path = None
         checksum = None
         if artifacts:
-            artifact_path = (target_build / artifacts[0].get("path", "")).resolve()
+            artifact_path = (build_root / artifacts[0].get("path", "")).resolve()
             checksum = _sha256(artifact_path)
         package = _package(
             name,
@@ -521,11 +518,7 @@ def write_cmake_sbom(
             }
         )
         for source in target.get("sources", []):
-            source_path = (
-                source_root
-                / target.get("paths", {}).get("source", ".")
-                / source.get("path", "")
-            ).resolve()
+            source_path = (source_root / source.get("path", "")).resolve()
             entry = _file_entry(source_path, source_root)
             if entry["SPDXID"] not in file_ids:
                 file_ids.add(entry["SPDXID"])
