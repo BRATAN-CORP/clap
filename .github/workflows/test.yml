@@ -1,0 +1,49 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m ruff check src tests
+      - run: python -m pytest -q
+
+  windows-native-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e .
+      - run: clap bootstrap --json
+      - run: python -c "import base64,pathlib; pathlib.Path('main.c').write_bytes(base64.b64decode('I2luY2x1ZGUgPHN0ZGlvLmg+CmludCBtYWluKHZvaWQpe3B1dHMoIndpbmRvd3MtbmF0aXZlIik7cmV0dXJuIDA7fQo='))"
+      - run: clap run main.c --offline --json
+      - run: python -c "import base64,pathlib; pathlib.Path('CMakeLists.txt').write_bytes(base64.b64decode('Y21ha2VfbWluaW11bV9yZXF1aXJlZChWRVJTSU9OIDMuMjApCnByb2plY3Qoc21va2UgQykKYWRkX2V4ZWN1dGFibGUoc21va2UgbWFpbi5jKQo='))"
+      - run: clap cmake . --offline --json
+
+  windows-cross-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e .
+      - run: clap bootstrap --json
+      - run: python -c "import base64,pathlib; pathlib.Path('main.c').write_bytes(base64.b64decode('I2luY2x1ZGUgPHN0ZGlvLmg+CmludCBtYWluKHZvaWQpe3B1dHMoIndpbmRvd3MtY3Jvc3MiKTtyZXR1cm4gMDt9Cg=='))"
+      - run: clap build main.c --offline --target x86_64-windows-gnu --json
+      - run: test -f main.exe
