@@ -3,6 +3,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import sys
 import tarfile
 import zipfile
@@ -32,6 +33,17 @@ def require_compilers(*names):
         pytest.skip("missing compiler(s): " + ", ".join(missing))
 
 
+def test_init_creates_project_named_after_directory(tmp_path, capsys):
+    target = tmp_path / "sample-app"
+    assert main(["init", str(target)]) == 0
+    capsys.readouterr()
+    project = load_project(target)
+    assert project is not None
+    assert project.name == "sample-app"
+    assert project.sources == [target / "main.c"]
+    assert 'puts("Hello from CLAP")' in (target / "main.c").read_text(encoding="utf-8")
+
+
 def test_platform_key_mapping():
     assert platform_key("Windows", "AMD64") == "x86_64-windows"
     assert platform_key("Darwin", "arm64") == "aarch64-macos"
@@ -47,6 +59,17 @@ def test_tar_extraction_rejects_path_traversal(tmp_path):
     with tarfile.open(archive_path, "w:xz") as archive:
         archive.add(payload, arcname="../evil")
     with pytest.raises(ToolchainError):
+        _safe_extract_tar(archive_path, tmp_path / "out")
+
+
+def test_tar_extraction_rejects_symlink_entries(tmp_path):
+    archive_path = tmp_path / "link.tar.xz"
+    with tarfile.open(archive_path, "w:xz") as archive:
+        member = tarfile.TarInfo("link")
+        member.type = tarfile.SYMTYPE
+        member.linkname = "/tmp/target"
+        archive.addfile(member)
+    with pytest.raises(ToolchainError, match="links"):
         _safe_extract_tar(archive_path, tmp_path / "out")
 
 
@@ -166,6 +189,16 @@ def test_zip_extraction_rejects_path_traversal(tmp_path):
     with zipfile.ZipFile(archive_path, "w") as archive:
         archive.writestr("../evil", "bad")
     with pytest.raises(ToolchainError):
+        _safe_extract_zip(archive_path, tmp_path / "out")
+
+
+def test_zip_extraction_rejects_symlink_entries(tmp_path):
+    archive_path = tmp_path / "link.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        member = zipfile.ZipInfo("link")
+        member.external_attr = (stat.S_IFLNK | 0o777) << 16
+        archive.writestr(member, "/tmp/target")
+    with pytest.raises(ToolchainError, match="member type"):
         _safe_extract_zip(archive_path, tmp_path / "out")
 
 
