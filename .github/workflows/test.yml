@@ -10,8 +10,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m ruff check src tests
+      - run: python -m pytest -q
+
+  unit-macos:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,6 +50,8 @@ jobs:
           New-Item -ItemType Directory -Force msvc-direct | Out-Null
           python -c "import base64,pathlib; pathlib.Path('msvc-direct/msvc.cpp').write_bytes(base64.b64decode('I2luY2x1ZGUgPGlvc3RyZWFtPgppbnQgbWFpbigpe3N0ZDo6Y291dCA8PCAibXN2Yy1zbW9rZVxuIjtyZXR1cm4gMDt9Cg=='))"
       - run: clap run msvc.cpp --system --offline --json
+        working-directory: msvc-direct
+      - run: clap run msvc.cpp --system --offline --ninja --output msvc-ninja.exe --json
         working-directory: msvc-direct
       - run: clap cmake . --system --offline --build-dir build-msvc --json
 
