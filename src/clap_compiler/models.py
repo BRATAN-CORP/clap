@@ -9,6 +9,7 @@ class Toolchain:
     compiler: str
     linker: Optional[str] = None
     version: str = "unknown"
+    source: str = "system"
 
 
 @dataclass
@@ -30,3 +31,4 @@ class BuildResult:
     stdout: str = ""
     stderr: str = ""
     toolchain: Optional[Toolchain] = None
+    error: Optional[str] = None
