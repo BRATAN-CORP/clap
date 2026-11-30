@@ -410,9 +410,8 @@ def _cmake_executables(build_dir: Path):
         artifacts = target.get("artifacts") or []
         if not artifacts:
             continue
-        target_build = build_dir / target.get("paths", {}).get("build", ".")
         executables[target.get("name", "executable")] = (
-            target_build / artifacts[0]["path"]
+            build_dir / artifacts[0]["path"]
         ).resolve()
     return executables
 
