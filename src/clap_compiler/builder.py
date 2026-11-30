@@ -160,6 +160,7 @@ def _compile_command(
     flags: Sequence[str],
     target: Optional[str],
     std: Optional[str],
+    depfile: Optional[Path] = None,
 ) -> List[str]:
     command = _base_command(toolchain, cpp, target)
     if toolchain.name == "msvc":
@@ -168,6 +169,7 @@ def _compile_command(
             str(source),
             "/c",
             f"/Fo:{object_file}",
+            *(["/showIncludes"] if depfile else []),
             *_std_flag(toolchain, std),
             *flags,
         ]
@@ -178,6 +180,7 @@ def _compile_command(
         "-c",
         "-o",
         str(object_file),
+        *(["-MMD", "-MF", str(depfile)] if depfile else []),
         *flags,
     ]
 
@@ -221,6 +224,7 @@ def write_compilation_database(
             list(flags or []),
             target,
             std,
+            object_file.with_suffix(".d"),
         )
         entries.append(
             {
@@ -261,6 +265,7 @@ def _build_with_ninja(
     try:
         for index, source in enumerate(files):
             object_file = object_dir / f"{index}-{source.stem}{object_suffix}"
+            depfile = object_file.with_suffix(".d")
             compile_command = _compile_command(
                 source,
                 object_file,
@@ -269,12 +274,25 @@ def _build_with_ninja(
                 flags,
                 target,
                 std,
+                depfile,
             )
             objects.append(object_file)
+            dependency_lines = (
+                [
+                    "  deps = msvc",
+                    "  msvc_deps_prefix = Note: including file:",
+                ]
+                if toolchain.name == "msvc"
+                else [
+                    "  depfile = " + _ninja_path(depfile, build_dir),
+                    "  deps = gcc",
+                ]
+            )
             lines.extend(
                 [
                     f"build {_ninja_path(object_file, build_dir)}: clap {_ninja_path(source, build_dir)}",
                     "  command = " + _ninja_value(_shell_command(compile_command)),
+                    *dependency_lines,
                     "",
                 ]
             )
