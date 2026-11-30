@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+
+### Added
+
+- `clap test` configures and builds a CMake project, then runs CTest through the pinned CMake package.
+
 ## 0.4.1
 
 ### Added
