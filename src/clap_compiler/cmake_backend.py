@@ -220,6 +220,7 @@ def build_cmake(
     build_type: Optional[str] = None,
     target: Optional[str] = None,
     jobs: Optional[int] = None,
+    install: bool = False,
 ) -> BuildResult:
     source = source.resolve()
     if source.is_file():
@@ -307,9 +308,28 @@ def build_cmake(
                 "".join(stderr_parts),
                 compiler,
             )
+    final_command = build_command
+    success = True
+    if install:
+        install_command = [cmake, "--install", str(build_dir)]
+        try:
+            completed = _run(install_command, source, compiler.environment)
+        except OSError as exc:
+            return _error(str(exc), build_dir, compiler)
+        final_command = install_command
+        stdout_parts.append(completed.stdout or "")
+        stderr_parts.append(completed.stderr or "")
+        diagnostics.extend(
+            parse(
+                (completed.stderr or "")
+                + ("\n" if completed.stderr and completed.stdout else "")
+                + (completed.stdout or "")
+            )
+        )
+        success = completed.returncode == 0
     return BuildResult(
-        True,
-        build_command,
+        success,
+        final_command,
         build_dir,
         diagnostics,
         "".join(stdout_parts),

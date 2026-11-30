@@ -187,6 +187,14 @@ def _parser() -> argparse.ArgumentParser:
         "--debug", action="store_true", help="configure CMAKE_BUILD_TYPE=Debug"
     )
     cmake.add_argument(
+        "--install", action="store_true", help="run CMake install after building"
+    )
+    cmake.add_argument(
+        "--prefix",
+        type=Path,
+        help="installation prefix, relative to the current directory unless absolute",
+    )
+    cmake.add_argument(
         "--sbom", action="store_true", help="write an SPDX SBOM for the CMake project"
     )
     cmake.add_argument(
@@ -602,11 +610,17 @@ def _cmake(args, program_args=None) -> int:
         return 2
 
     cmake_action = test_cmake if args.action == "test" else build_cmake
+    cmake_args = list(args.cmake_arg or [])
+    if getattr(args, "prefix", None):
+        prefix = args.prefix
+        if not prefix.is_absolute():
+            prefix = (Path.cwd() / prefix).resolve()
+        cmake_args.insert(0, "-DCMAKE_INSTALL_PREFIX=" + str(prefix))
     result = cmake_action(
         source,
         args.build_dir,
         toolchain,
-        cmake_args=list(args.cmake_arg or []),
+        cmake_args=cmake_args,
         cmake_target=args.cmake_target,
         build_type=(
             "Release"
@@ -617,6 +631,7 @@ def _cmake(args, program_args=None) -> int:
         ),
         target=getattr(args, "target", None),
         jobs=getattr(args, "jobs", None),
+        **({"install": args.install} if args.action == "cmake" else {}),
     )
     warning = None
     if toolchain.source == "system" and bootstrap_error and not args.system:
