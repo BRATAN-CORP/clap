@@ -105,6 +105,8 @@ def cached_zig() -> Optional[str]:
         return None
     if marker.read_text(encoding="utf-8").strip() != artifact[1]:
         return None
+    if _version(str(executable), "zig") != ZIG_VERSION:
+        return None
     return str(executable)
 
 
@@ -178,6 +180,8 @@ def _verified_cached(directory: Path) -> Optional[str]:
     if not artifact or not executable.is_file() or not marker.is_file():
         return None
     if marker.read_text(encoding="utf-8").strip() != artifact[1]:
+        return None
+    if _version(str(executable), "zig") != ZIG_VERSION:
         return None
     return str(executable)
 
