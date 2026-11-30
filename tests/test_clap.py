@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from clap_compiler.cli import _target_matches_host, main
+from clap_compiler.builder import library_flag
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
 from clap_compiler.models import Toolchain
 from clap_compiler.project import load_project
@@ -116,7 +117,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     source = tmp_path / "src" / "main.c"
     source.write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(
-        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nstd = "c17"\n',
+        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nincludes = ["include"]\ndefines = ["VALUE=1"]\nlibraries = ["m"]\nlibrary_paths = ["lib"]\nstd = "c17"\n',
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path / "src")
@@ -127,6 +128,10 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     assert project.output == tmp_path / "demo"
     assert project.flags == ["-Wall"]
     assert project.link_flags == ["-lm"]
+    assert project.includes == ["include"]
+    assert project.defines == ["VALUE=1"]
+    assert project.libraries == ["m"]
+    assert project.library_paths == ["lib"]
     assert project.std == "c17"
 
 
@@ -676,6 +681,57 @@ def test_ninja_link_flags_are_not_compile_flags(tmp_path, monkeypatch, capsys):
     lines = result["stdout"].splitlines()
     assert "-lm" not in lines[0]
     assert "-lm" in lines[1]
+
+
+def test_portable_include_define_and_library_options(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    include = tmp_path / "include"
+    include.mkdir()
+    (include / "config.h").write_text("#define VALUE 4\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "#include <config.h>\n#include <math.h>\n"
+        "#ifndef SCALE\n#error SCALE missing\n#endif\n"
+        "int main(void){return sqrt(VALUE) == SCALE ? 0 : 1;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--json",
+                "--ninja",
+                "--compiler",
+                "gcc",
+                "-I",
+                "include",
+                "-D",
+                "SCALE=2",
+                "--library",
+                "m",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    lines = result["stdout"].splitlines()
+    assert "-I" in lines[0]
+    assert "-DSCALE=2" in lines[0]
+    assert "-lm" not in lines[0]
+    assert "-lm" in lines[1]
+
+
+def test_library_flag_syntax_is_compiler_specific():
+    gnu = Toolchain("gcc", "gcc", "test", "system")
+    msvc = Toolchain("msvc", "cl.exe", "test", "system")
+    assert library_flag(gnu, "m") == "-lm"
+    assert library_flag(gnu, "-lm") == "-lm"
+    assert library_flag(msvc, "kernel32") == "kernel32.lib"
+    assert library_flag(msvc, "user32.lib") == "user32.lib"
 
 
 def test_cmake_run_executes_single_executable_target(tmp_path, monkeypatch, capsys):
