@@ -29,4 +29,18 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "${{ github.ref_name }}" dist/* --generate-notes --verify-tag
+        run: |
+          tag="${{ github.ref_name }}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; uploading only missing assets."
+          else
+            gh release create "$tag" --generate-notes --verify-tag
+          fi
+          for file in dist/*; do
+            name="$(basename "$file")"
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
+              echo "Asset already exists: $name"
+            else
+              gh release upload "$tag" "$file"
+            fi
+          done
