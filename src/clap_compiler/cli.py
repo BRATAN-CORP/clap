@@ -564,6 +564,16 @@ def _cmake(args, program_args=None) -> int:
             result.success = False
             result.error = f"SBOM generation failed: {exc}"
     run_result = None
+    cannot_run = (
+        args.action == "run"
+        and result.success
+        and not _target_matches_host(getattr(args, "target", None))
+    )
+    if cannot_run:
+        target = getattr(args, "target", None)
+        result.success = False
+        result.error = f"Built for target {target}; it cannot run on this host"
+        run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
     if result.success and args.action == "run":
         try:
             executables = _cmake_executables(result.output)
