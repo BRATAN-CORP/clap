@@ -162,6 +162,14 @@ clap run main.c --json
 
 JSON содержит точную команду компилятора, путь к результату, имя/версию/источник toolchain, разобранные диагностики, warnings, stdout/stderr и результат дочернего процесса для `run`. Это не JSON ради JSON, а нормальный интерфейс для редакторов и агентов.
 
+CLAP автоматически использует Ninja для CMake-проектов. Для прямых сборок его тоже можно включить флагом:
+
+```bash
+clap build main.c answer.cpp --ninja
+```
+
+CLAP пишет `.clap-ninja/build.ninja`, компилирует каждый исходник один раз и переиспользует object files, если они не изменились.
+
 ## SPDX SBOM
 
 CLAP умеет записывать SPDX 2.3 software bill of materials после успешной сборки:
