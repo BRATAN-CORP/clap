@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- CMake executable execution, SBOM artifact checksums, and SBOM source paths now resolve File API paths relative to the correct top-level directories, including targets defined in subdirectories.
+- CMake executable execution, SBOM artifact checksums, and SBOM source paths now resolve File API paths relative to the correct top-level directories, including targets defined in subdirectories. SBOM file paths now use portable forward slashes on every platform.
 
 ## 0.4.5
 
