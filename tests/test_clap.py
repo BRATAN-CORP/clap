@@ -734,6 +734,36 @@ def test_library_flag_syntax_is_compiler_specific():
     assert library_flag(msvc, "user32.lib") == "user32.lib"
 
 
+def test_ninja_normalizes_relative_raw_include_flags(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    include = tmp_path / "include"
+    include.mkdir()
+    (include / "config.h").write_text("#define VALUE 1\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "#include <config.h>\nint main(void){return VALUE == 1 ? 0 : 1;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--json",
+                "--ninja",
+                "--compiler",
+                "gcc",
+                "--flag=-Iinclude",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+
+
 def test_cmake_run_executes_single_executable_target(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     pytest.importorskip("cmake")
