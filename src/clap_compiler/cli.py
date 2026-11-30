@@ -134,6 +134,12 @@ def _parser() -> argparse.ArgumentParser:
             "--sbom-output", type=Path, help="explicit SPDX SBOM output path"
         )
         command.add_argument(
+            "-j",
+            "--jobs",
+            type=_positive_int,
+            help="parallel build jobs when Ninja or CMake is used",
+        )
+        command.add_argument(
             "--build-dir",
             type=Path,
             help="CMake build directory, relative to the project unless absolute",
@@ -147,6 +153,12 @@ def _parser() -> argparse.ArgumentParser:
         )
     cmake = sub.add_parser("cmake", help="configure and build a CMake project")
     cmake.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    cmake.add_argument(
+        "-j",
+        "--jobs",
+        type=_positive_int,
+        help="parallel CMake build jobs",
+    )
     cmake.add_argument(
         "--build-dir",
         type=Path,
@@ -182,6 +194,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     test = sub.add_parser("test", help="build a CMake project and run CTest")
     test.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    test.add_argument(
+        "-j",
+        "--jobs",
+        type=_positive_int,
+        help="parallel CMake build jobs",
+    )
     test.add_argument(
         "--build-dir",
         type=Path,
@@ -282,6 +300,13 @@ def _plain_flags(values):
     for value in values or []:
         flags.extend(shlex.split(value))
     return flags
+
+
+def _positive_int(value):
+    parsed = int(value)
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
 
 
 def _default_output(sources, explicit_output, project):
@@ -591,6 +616,7 @@ def _cmake(args, program_args=None) -> int:
             else None
         ),
         target=getattr(args, "target", None),
+        jobs=getattr(args, "jobs", None),
     )
     warning = None
     if toolchain.source == "system" and bootstrap_error and not args.system:
@@ -793,6 +819,7 @@ def _build_or_run(args, program_args) -> int:
         std=args.std or (project.std if project else None),
         use_ninja=args.ninja,
         link_flags=link_flags,
+        jobs=args.jobs,
     )
     sbom_path = None
     if result.success and (

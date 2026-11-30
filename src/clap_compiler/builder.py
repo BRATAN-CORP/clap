@@ -299,6 +299,7 @@ def _build_with_ninja(
     std: Optional[str],
     cpp: bool,
     link_flags: Optional[Sequence[str]] = None,
+    jobs: Optional[int] = None,
 ) -> BuildResult:
     ninja = find_ninja()
     if not ninja:
@@ -366,7 +367,10 @@ def _build_with_ninja(
     )
     ninja_file = build_dir / "build.ninja"
     ninja_file.write_text("\n".join(lines), encoding="utf-8")
-    command = [ninja, "-f", str(ninja_file), "clap-output"]
+    command = [ninja, "-f", str(ninja_file)]
+    if jobs:
+        command.extend(["-j", str(jobs)])
+    command.append("clap-output")
     try:
         completed = _run(command, build_dir, toolchain.environment)
     except OSError as exc:
@@ -384,6 +388,7 @@ def build(
     use_ninja: bool = False,
     cwd: Optional[Path] = None,
     link_flags: Optional[Sequence[str]] = None,
+    jobs: Optional[int] = None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -409,7 +414,7 @@ def build(
 
     if use_ninja:
         return _build_with_ninja(
-            files, output, toolchain, flags, target, std, cpp, link_flags
+            files, output, toolchain, flags, target, std, cpp, link_flags, jobs
         )
 
     if mixed and toolchain.name != "msvc":

@@ -764,6 +764,40 @@ def test_ninja_normalizes_relative_raw_include_flags(tmp_path, monkeypatch, caps
     assert result["success"] is True
 
 
+def test_jobs_are_forwarded_to_ninja_and_cmake(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--json",
+                "--ninja",
+                "--compiler",
+                "gcc",
+                "-j",
+                "2",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert "-j" in result["command"]
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\nadd_executable(demo main.c)\n",
+        encoding="utf-8",
+    )
+    assert main(["cmake", ".", "--offline", "--json", "-j", "2"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "--parallel" in result["command"]
+
+
 def test_cmake_run_executes_single_executable_target(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     pytest.importorskip("cmake")
