@@ -1,0 +1,193 @@
+# 👏 CLAP
+
+**C Like A Python — simple as clap.**
+
+[English](https://github.com/BRATAN-CORP/clap/blob/main/README.md) | Русский
+
+[![CI](https://github.com/BRATAN-CORP/clap/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/BRATAN-CORP/clap/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE)
+[![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-lightgrey.svg)](#поддержка-платформ)
+[![PyPI](https://img.shields.io/badge/PyPI-planned-yellow.svg)](https://pypi.org/project/clap-compiler/)
+
+CLAP — это zero-setup frontend для компиляции C/C++: для тех случаев, когда нужно просто собрать проект, а не устраивать обряд посвящения в toolchain.
+
+Без вечеров с зеркалами MinGW. Без “поставь Visual Studio Build Tools и перезагрузись”. Без лекции про `PATH`. Ставишь Python-пакет, запускаешь `clap build`, получаешь бинарник.
+
+CLAP **не** превращает C в Python и не является новым языком. Он просто делает компиляцию C почти такой же спокойной, как запуск Python-скрипта. С маскотом тоже всё просто: 👏 — это clap, 🐍 — питюня без церемоний. Под капотом — закреплённый и проверенный по SHA-256 Zig/Clang toolchain. Python здесь отвечает за установку, маршрутизацию и скучную инфраструктурную работу.
+
+![Демо терминала CLAP](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/terminal-demo.svg)
+
+## Что он умеет
+
+- компилирует C как C, а C++ как C++ — мелочь, которую многие “простые” инструменты умудряются ломать;
+- собирает смешанные C/C++ проекты: каждый файл компилируется в правильном режиме, линковка идёт C++ driver;
+- сам поднимает приватный toolchain на Windows, Linux и macOS;
+- умеет собирать Windows `.exe` из Linux или macOS;
+- собирает обычные CMake-проекты через закреплённые Python-пакеты `cmake` и `ninja`;
+- выдаёт нормальный человеческий вывод, а для редакторов, скриптов и агентов — структурированный JSON;
+- использует системный компилятор только тогда, когда это явно нужно, либо как fallback, если приватный toolchain недоступен.
+
+## Установка
+
+### Сейчас: из GitHub
+
+Через [pipx](https://pipx.pypa.io/) — лучший вариант для CLI:
+
+```bash
+pipx install git+https://github.com/BRATAN-CORP/clap.git
+```
+
+Или обычным pip:
+
+```bash
+python -m pip install git+https://github.com/BRATAN-CORP/clap.git
+```
+
+Нужен Python 3.9+. Для первой загрузки приватного toolchain нужен интернет; после этого сборки работают с `--offline`.
+
+### Заготовки под пакетные менеджеры
+
+Ссылки ниже пока являются заготовками — до первой публикации они могут вести на несуществующие страницы. Они специально указаны заранее, чтобы будущая схема распространения не жила только в чей-то голове.
+
+| Пакетный менеджер | Планируемый пакет | Статус |
+| --- | --- | --- |
+| PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | планируется к первому релизу |
+| npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | заготовка wrapper |
+| Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | заготовка |
+| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | заготовка |
+| Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | заготовка |
+| GitHub Releases | [releases](https://github.com/BRATAN-CORP/clap/releases) | сюда попадут артефакты релизов |
+
+## Быстрый старт
+
+```bash
+clap init hello
+cd hello
+clap run
+```
+
+Можно и без проекта:
+
+```bash
+clap run main.c
+clap run main.cpp
+clap build main.c -o hello
+clap run main.c -- аргументы для программы
+```
+
+Полезные команды:
+
+```bash
+clap doctor       # показать активный toolchain и кэш
+clap bootstrap    # скачать и проверить приватный toolchain заранее
+clap build        # собрать без запуска
+clap cmake .      # сконфигурировать и собрать CMake-проект
+```
+
+## Windows без танцев с установкой
+
+На Windows-машине, где есть только Python:
+
+```powershell
+python -m pip install git+https://github.com/BRATAN-CORP/clap.git
+clap bootstrap
+clap run main.c
+```
+
+CLAP скачивает закреплённый архив Zig, проверяет SHA-256 и точный размер, распаковывает его в пользовательский кэш и запускает оттуда. Глобальное состояние системы он не трогает.
+
+Windows-исполняемый файл можно собрать даже с Linux или macOS:
+
+```bash
+clap build main.c --target x86_64-windows-gnu
+```
+
+Для Windows-целей `.exe` добавляется автоматически.
+
+## CMake-проекты
+
+Если в директории есть `CMakeLists.txt`, CLAP может собрать её как проект:
+
+```bash
+clap build .
+clap build . --release
+clap cmake . --cmake-target install --cmake-arg -DENABLE_TESTS=OFF
+```
+
+CMake использует ту же логику выбора компилятора, что и обычная сборка. `cmake` и `ninja` приходят из закреплённых зависимостей Python-пакета, поэтому CLAP не качает случайный latest-архив фоном.
+
+## Конфигурация проекта
+
+`clap.toml` позволяет маленькому проекту оставаться маленьким:
+
+```toml
+[project]
+name = "hello"
+sources = ["src/main.c", "src/util.c"]
+output = "hello"
+flags = ["-Wall"]
+std = "c11"
+```
+
+Дальше:
+
+```bash
+clap build
+clap run
+```
+
+Файлы, переданные явно в командной строке, важнее значений из конфига. Так задумано: автоматизация должна уметь переопределить проект без редактирования файлов.
+
+## JSON для инструментов
+
+```bash
+clap build main.c --json
+clap run main.c --json
+```
+
+JSON содержит точную команду компилятора, путь к результату, имя/версию/источник toolchain, разобранные диагностики, warnings, stdout/stderr и результат дочернего процесса для `run`. Это не JSON ради JSON, а нормальный интерфейс для редакторов и агентов.
+
+## Как устроен toolchain
+
+CLAP закрепляет Zig `0.17.1` для каждой платформы и проверяет скачанный архив перед распаковкой. Пути внутри архива проверяются на traversal, ссылки в архиве отклоняются. Toolchain лежит в пользовательском кэше:
+
+| Платформа | Кэш |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\\CLAP` |
+| macOS | `~/Library/Caches/CLAP` |
+| Linux | `${XDG_CACHE_HOME:-~/.cache}/clap` |
+
+`CLAP_CACHE` меняет расположение кэша. `--system` предпочитает уже установленный компилятор, `--offline` запрещает загрузки.
+
+Это намеренно не самая эффектная часть проекта. Компилятор не должен зависеть от того, что случайно оказалось в `PATH` именно сегодня.
+
+## Поддержка платформ
+
+| Платформа | Нативная сборка | Windows cross-build | CMake |
+| --- | ---: | ---: | ---: |
+| Windows | да | нативный `.exe` | да |
+| Linux | да | да | да |
+| macOS | да | да | да |
+
+GitHub Actions прогоняет unit-тесты на Windows, Linux и macOS, а также отдельные smoke-сборки: нативный Windows и Linux → Windows.
+
+## Честные ограничения
+
+CLAP не заменяет Visual Studio и Windows SDK целиком. Если проекту нужны MSVC-специфичные расширения, MFC/ATL, proprietary SDK или экзотическая линковка, настоящий Microsoft toolchain всё ещё может понадобиться.
+
+CLAP также не является новым языком программирования. “Python” здесь — про опыт установки и запуска, а не про синтаксис.
+
+## Разработка
+
+```bash
+python -m pip install -e '.[dev]'
+python -m ruff check src tests
+python -m pytest -q
+```
+
+Изменения лучше держать достаточно маленькими, чтобы их можно было честно описать одним commit message. Сам CLAP тоже должен оставаться маленьким. Заметки о релизах живут в [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) и на [странице releases](https://github.com/BRATAN-CORP/clap/releases).
+
+## Лицензия
+
+[MIT](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE). Используйте, учите с ним, автоматизируйте, улучшайте.
