@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1
+
+### Fixed
+
+- `clap test` now refuses to run CTest for a non-host cross-compiled CMake target after building it, instead of failing later with confusing executable errors.
+
 ## 0.10.0
 
 ### Added
