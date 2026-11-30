@@ -21,21 +21,6 @@ jobs:
       - run: python -m ruff check src tests
       - run: python -m pytest -q
 
-  unit-macos:
-    name: unit-macos (best-effort)
-    if: github.event_name == 'pull_request'
-    continue-on-error: true
-    timeout-minutes: 5
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: python -m pip install -e '.[dev]'
-      - run: python -m ruff check src tests
-      - run: python -m pytest -q
-
   windows-native-smoke:
     runs-on: windows-latest
     steps:
