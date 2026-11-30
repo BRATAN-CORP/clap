@@ -1,136 +1,490 @@
 import argparse
 import json
 import os
+import platform
+import shlex
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
+from typing import Optional
 
 from . import __version__
-from .builder import build
+from .builder import build, is_cpp_file
 from .cmake_backend import build_cmake
-from .toolchains import discover
-from .transpiler import ClapSyntaxError, translate_file
+from .project import ProjectError, load_project
+from .toolchains import (
+    ZIG_VERSION,
+    system_toolchain,
+    cache_root,
+    cached_zig,
+    discover,
+    download_zig,
+    platform_key,
+    toolchain_from_executable,
+)
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="clap", description="Build and run C/C++ without IDE-specific setup")
+    parser = argparse.ArgumentParser(
+        prog="clap",
+        description="Build and run C/C++ without manual compiler installation",
+    )
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="action", required=True)
     for action in ("build", "run"):
         command = sub.add_parser(action, help=f"{action} C/C++ source files")
-        command.add_argument("files", nargs="+", type=Path)
+        command.add_argument("files", nargs="*", type=Path)
         command.add_argument("-o", "--output", type=Path)
         command.add_argument("--compiler", help="compiler executable or name")
-        command.add_argument("--offline", action="store_true", help="never download a toolchain")
-        command.add_argument("--json", action="store_true", help="machine-readable result for agents")
-        command.add_argument("--flag", action="append", default=[], help="forward a compiler flag")
-        command.add_argument("--cmake-arg", action="append", default=[], help="forward an argument to CMake")
-        command.add_argument("--build-dir", type=Path, default=Path("build"), help="CMake build directory")
-        command.add_argument("--target", help="CMake target to build")
+        command.add_argument(
+            "--offline", action="store_true", help="never download a toolchain"
+        )
+        command.add_argument(
+            "--system", action="store_true", help="prefer an installed system compiler"
+        )
+        command.add_argument(
+            "--json", action="store_true", help="machine-readable result for agents"
+        )
+        command.add_argument(
+            "--flag",
+            action="append",
+            default=[],
+            help="forward compiler/linker flags; repeat or quote as one shell-like string",
+        )
+        command.add_argument(
+            "--std", help="C/C++ language standard, for example c17 or c++20"
+        )
+        command.add_argument(
+            "--target", help="compilation target triple, supported by Zig and Clang"
+        )
+        command.add_argument(
+            "--cmake-arg",
+            action="append",
+            default=[],
+            help="forward an argument to CMake when building a CMake project",
+        )
+        command.add_argument("--cmake-target", help="CMake target to build")
+        command.add_argument(
+            "--build-dir",
+            type=Path,
+            help="CMake build directory, relative to the project unless absolute",
+        )
+        optimization = command.add_mutually_exclusive_group()
+        optimization.add_argument(
+            "--release", action="store_true", help="build with -O2 -DNDEBUG"
+        )
+        optimization.add_argument(
+            "--debug", action="store_true", help="build with debug information"
+        )
     cmake = sub.add_parser("cmake", help="configure and build a CMake project")
     cmake.add_argument("directory", nargs="?", type=Path, default=Path("."))
-    cmake.add_argument("--build-dir", type=Path, default=Path("build"))
+    cmake.add_argument(
+        "--build-dir",
+        type=Path,
+        help="CMake build directory, relative to the project unless absolute",
+    )
     cmake.add_argument("--compiler", help="compiler executable or name")
-    cmake.add_argument("--offline", action="store_true", help="never download tools")
-    cmake.add_argument("--json", action="store_true", help="machine-readable result for agents")
+    cmake.add_argument(
+        "--offline", action="store_true", help="never download a toolchain"
+    )
+    cmake.add_argument(
+        "--system", action="store_true", help="prefer an installed system compiler"
+    )
+    cmake.add_argument(
+        "--json", action="store_true", help="machine-readable result for agents"
+    )
     cmake.add_argument("--cmake-arg", action="append", default=[])
-    cmake.add_argument("--target")
+    cmake.add_argument("--cmake-target", help="CMake target to build")
     doctor = sub.add_parser("doctor", help="explain the local compiler setup")
-    doctor.add_argument("--offline", action="store_true", help="never download a toolchain")
-    init = sub.add_parser("init", help="create a minimal CLAP project")
+    doctor.add_argument("--json", action="store_true", help="machine-readable output")
+    bootstrap = sub.add_parser(
+        "bootstrap", help="download the pinned private Zig toolchain"
+    )
+    bootstrap.add_argument(
+        "--json", action="store_true", help="machine-readable output"
+    )
+    init = sub.add_parser("init", help="create a minimal C project")
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     return parser
 
 
-def _result_json(result):
-    return json.dumps({
-        "success": result.success,
-        "command": result.command,
-        "output": str(result.output) if result.output else None,
-        "toolchain": result.toolchain.name if result.toolchain else None,
-        "diagnostics": [diagnostic.__dict__ for diagnostic in result.diagnostics],
-    }, ensure_ascii=False, indent=2)
+def _diagnostic_json(diagnostic):
+    return diagnostic.__dict__
 
 
-def main() -> int:
-    args = _parser().parse_args()
-    if args.action == "doctor":
-        toolchain = discover(allow_download=not args.offline)
-        if not toolchain:
-            print("No compiler is available and CLAP could not download its portable toolchain.")
-            print("Check internet access or run without --offline to bootstrap Zig automatically.")
-            return 1
-        print(f"CLAP {__version__}")
-        print(f"compiler: {toolchain.name}")
-        print(f"path: {toolchain.compiler}")
-        print(f"version: {toolchain.version}")
-        print(f"platform: {sys.platform}")
-        return 0
-
-    if args.action == "init":
-        directory = args.directory.resolve()
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "main.c").write_text('#include <stdio.h>\n\nint main(void) {\n    puts("Hello from CLAP");\n    return 0;\n}\n', encoding="utf-8")
-        (directory / "clap.toml").write_text('[project]\nname = "hello-clap"\nentry = "main.c"\n', encoding="utf-8")
-        print(f"Created {directory / 'main.c'} and {directory / 'clap.toml'}")
-        return 0
-
-    if args.action == "cmake" or (args.action in {"build", "run"} and
-                                   len(args.files) == 1 and
-                                   (args.files[0].is_dir() or (args.files[0] / "CMakeLists.txt").is_file())):
-        source = args.directory if args.action == "cmake" else args.files[0]
-        source = source.resolve()
-        if source.is_file():
-            source = source.parent
-        toolchain = discover(args.compiler, allow_download=not args.offline)
-        if not toolchain:
-            message = "No compiler is available. CLAP could not bootstrap its portable toolchain."
-            print(json.dumps({"success": False, "error": message}) if args.json else message, file=sys.stderr)
-            return 2
-        result = build_cmake(source, args.build_dir, toolchain,
-                             allow_download=not args.offline,
-                             cmake_args=args.cmake_arg, target=args.target)
-        if args.json:
-            print(_result_json(result))
-        elif result.success:
-            print(f"Built CMake project in {result.output}")
-        else:
-            print(result.stderr or "CMake build failed", file=sys.stderr)
-        return 0 if result.success else 1
-
-    toolchain = discover(args.compiler, allow_download=not args.offline)
+def _toolchain_json(toolchain):
     if not toolchain:
-        message = "No compiler is available. CLAP could not bootstrap its portable toolchain."
-        print(json.dumps({"success": False, "error": message}) if args.json else message, file=sys.stderr)
-        return 2
-    output = args.output or (Path("main.exe") if os.name == "nt" else Path("main"))
-    source_files = args.files
-    with tempfile.TemporaryDirectory(prefix="clap-") as temporary:
-        generated = []
-        try:
-            for source in source_files:
-                if source.suffix.lower() == ".clap":
-                    generated.append(translate_file(source, Path(temporary) / f"{source.stem}.c"))
-                else:
-                    generated.append(source)
-            result = build(generated, output, toolchain, args.flag)
-        except ClapSyntaxError as exc:
-            if args.json:
-                print(json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False))
-            else:
-                print(str(exc), file=sys.stderr)
-            return 1
-    if args.json:
-        print(_result_json(result))
+        return None
+    return {
+        "name": toolchain.name,
+        "path": toolchain.compiler,
+        "version": toolchain.version,
+        "source": toolchain.source,
+    }
+
+
+def _result_json(result, warning=None, run_result=None):
+    return json.dumps(
+        {
+            "success": result.success,
+            "command": result.command,
+            "output": str(result.output) if result.output else None,
+            "toolchain": _toolchain_json(result.toolchain),
+            "diagnostics": [
+                _diagnostic_json(diagnostic) for diagnostic in result.diagnostics
+            ],
+            "stdout": result.stdout,
+            "stderr": result.stderr,
+            "error": result.error,
+            "warning": warning,
+            "run": run_result,
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+
+
+def _plain_flags(values):
+    flags = []
+    for value in values or []:
+        flags.extend(shlex.split(value))
+    return flags
+
+
+def _default_output(sources, explicit_output, project):
+    if explicit_output:
+        return (
+            explicit_output
+            if explicit_output.is_absolute()
+            else Path.cwd() / explicit_output
+        )
+    if project and project.output:
+        return project.output
+    suffix = ".exe" if os.name == "nt" else ""
+    return (Path.cwd() / (sources[0].stem + suffix)).resolve()
+
+
+def _print_error(message, use_json):
+    if use_json:
+        print(json.dumps({"success": False, "error": message}, ensure_ascii=False))
     else:
-        if result.success:
-            print(f"Built {result.output} with {toolchain.name}")
+        print(message, file=sys.stderr)
+
+
+def _target_matches_host(target):
+    if not target:
+        return True
+    normalized = target.lower()
+    machine = platform.machine().lower()
+    host_arch = (
+        "x86_64"
+        if machine in {"amd64", "x86_64"}
+        else "aarch64"
+        if machine in {"arm64", "aarch64"}
+        else machine
+    )
+    target_arch = normalized.split("-", 1)[0]
+    if target_arch in {"x86_64", "aarch64"} and target_arch != host_arch:
+        return False
+    if "windows" in normalized:
+        return os.name == "nt"
+    if "linux" in normalized:
+        return sys.platform.startswith("linux")
+    if "macos" in normalized or "darwin" in normalized or "apple" in normalized:
+        return sys.platform == "darwin"
+    return True
+
+
+def _doctor_json():
+    cached = cached_zig()
+    cpp_toolchain = system_toolchain(cpp=True)
+    c_toolchain = system_toolchain(cpp=False)
+    selected = (
+        toolchain_from_executable(cached, "private")
+        if cached
+        else (c_toolchain or cpp_toolchain)
+    )
+    return {
+        "clap": __version__,
+        "pinned_zig": ZIG_VERSION,
+        "platform": platform_key(),
+        "cache": str(cache_root()),
+        "private_toolchain": cached,
+        "selected_toolchain": _toolchain_json(selected),
+    }
+
+
+def _doctor(use_json) -> int:
+    data = _doctor_json()
+    if use_json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        print(f"CLAP {data['clap']}")
+        print(f"pinned Zig: {data['pinned_zig']}")
+        print(f"platform: {data['platform']}")
+        print(f"cache: {data['cache']}")
+        if data["private_toolchain"]:
+            print(f"private toolchain: {data['private_toolchain']}")
         else:
-            print(result.stderr or "Build failed", file=sys.stderr)
-    if result.success and args.action == "run":
-        return subprocess.run([str(result.output)], check=False).returncode
+            print(
+                "private toolchain: not cached (run `clap bootstrap` or any build while online)"
+            )
+        selected = data["selected_toolchain"]
+        if selected:
+            print(f"selected compiler: {selected['name']} ({selected['source']})")
+            print(f"path: {selected['path']}")
+            print(f"version: {selected['version']}")
+        else:
+            print("selected compiler: none")
+    return 0 if data["selected_toolchain"] or data["private_toolchain"] else 1
+
+
+def _bootstrap(use_json) -> int:
+    try:
+        executable = download_zig()
+        toolchain = toolchain_from_executable(executable, "private")
+    except Exception as exc:
+        _print_error(f"Could not bootstrap Zig: {exc}", use_json)
+        return 1
+    if use_json:
+        print(
+            json.dumps(
+                {"success": True, "toolchain": _toolchain_json(toolchain)},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(f"Installed Zig {toolchain.version}")
+        print(f"path: {toolchain.compiler}")
+    return 0
+
+
+def _init(directory: Path) -> int:
+    directory = directory.resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    source = directory / "main.c"
+    config = directory / "clap.toml"
+    existing = [path for path in (source, config) if path.exists()]
+    if existing:
+        print(
+            "Refusing to overwrite: " + ", ".join(str(path) for path in existing),
+            file=sys.stderr,
+        )
+        return 1
+    source.write_text(
+        '#include <stdio.h>\n\nint main(void) {\n    puts("Hello from CLAP");\n    return 0;\n}\n',
+        encoding="utf-8",
+    )
+    config.write_text(
+        '[project]\nname = "hello-clap"\nsources = ["main.c"]\nflags = ["-Wall", "-Wextra"]\n',
+        encoding="utf-8",
+    )
+    print(f"Created {source} and {config}")
+    return 0
+
+
+def _cmake_project_path(path: Path) -> Optional[Path]:
+    candidate = path.resolve()
+    if candidate.is_file():
+        candidate = candidate.parent
+    return candidate if (candidate / "CMakeLists.txt").is_file() else None
+
+
+def _cmake_input(args) -> Optional[Path]:
+    if args.action == "cmake":
+        return _cmake_project_path(args.directory)
+    if args.action != "build" or len(args.files) != 1:
+        return None
+    return _cmake_project_path(args.files[0])
+
+
+def _cmake(args) -> int:
+    source = args.directory if args.action == "cmake" else args.files[0]
+    source = _cmake_project_path(source)
+    if not source:
+        _print_error("Not a CMake project: missing CMakeLists.txt", args.json)
+        return 2
+    toolchain, bootstrap_error = discover(
+        args.compiler,
+        allow_download=not args.offline,
+        cpp=True,
+        prefer_system=args.system,
+    )
+    if not toolchain:
+        message = "No compiler is available."
+        if bootstrap_error:
+            message += f" Zig bootstrap failed: {bootstrap_error}"
+        _print_error(message, args.json)
+        return 2
+
+    result = build_cmake(
+        source,
+        args.build_dir,
+        toolchain,
+        cmake_args=_plain_flags(args.cmake_arg),
+        cmake_target=args.cmake_target,
+    )
+    warning = None
+    if toolchain.source == "system" and bootstrap_error and not args.system:
+        warning = "Using a system compiler because the pinned Zig toolchain could not be installed."
+    if args.json:
+        print(_result_json(result, warning))
+    else:
+        if warning:
+            print(warning, file=sys.stderr)
+        if result.success:
+            print(
+                f"Built CMake project in {result.output} with {toolchain.name} ({toolchain.source})"
+            )
+        else:
+            print(
+                result.stderr or result.error or "CMake build failed", file=sys.stderr
+            )
     return 0 if result.success else 1
+
+
+def _build_or_run(args, program_args) -> int:
+    try:
+        project = load_project(Path.cwd())
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+
+    sources = (
+        [path.resolve() for path in args.files]
+        if args.files
+        else (project.sources if project else [])
+    )
+    if not sources:
+        _print_error(
+            "No source files. Pass files or define project.sources in clap.toml.",
+            args.json,
+        )
+        return 2
+    output = _default_output(sources, args.output, project)
+    target = args.target or (project.target if project else None)
+    windows_output = os.name == "nt" or bool(target and "windows" in target.lower())
+    if not args.output and windows_output and not output.name.lower().endswith(".exe"):
+        output = Path(str(output) + ".exe")
+    cpp = any(is_cpp_file(path) for path in sources)
+    toolchain, bootstrap_error = discover(
+        args.compiler,
+        allow_download=not args.offline,
+        cpp=cpp,
+        prefer_system=args.system,
+    )
+    if not toolchain:
+        message = "No compiler is available."
+        if bootstrap_error:
+            message += f" Zig bootstrap failed: {bootstrap_error}"
+        _print_error(message, args.json)
+        return 2
+
+    warning = None
+    if toolchain.source == "system" and bootstrap_error and not args.system:
+        warning = "Using a system compiler because the pinned Zig toolchain could not be installed."
+    flags = []
+    if project:
+        flags.extend(project.flags)
+    flags.extend(_plain_flags(args.flag))
+    if toolchain.name == "msvc":
+        if args.release:
+            flags.extend(["/O2", "/DNDEBUG"])
+        if args.debug:
+            flags.append("/Zi")
+    else:
+        if args.release:
+            flags.extend(["-O2", "-DNDEBUG"])
+        if args.debug:
+            flags.append("-g")
+
+    result = build(
+        sources,
+        output,
+        toolchain,
+        flags,
+        target=target,
+        std=args.std or (project.std if project else None),
+    )
+    run_result = None
+    cannot_run = (
+        args.action == "run" and result.success and not _target_matches_host(target)
+    )
+    if cannot_run:
+        result.success = False
+        result.error = f"Built for target {target}; it cannot run on this host"
+        run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
+    if result.success and args.action == "run":
+        if args.json:
+            try:
+                completed = subprocess.run(
+                    [str(result.output), *program_args],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                run_result = {
+                    "exit_code": completed.returncode,
+                    "stdout": completed.stdout,
+                    "stderr": completed.stderr,
+                }
+                result.success = completed.returncode == 0
+            except OSError as exc:
+                result.success = False
+                result.error = f"Could not execute {result.output}: {exc}"
+                run_result = {"exit_code": None, "stdout": "", "stderr": str(exc)}
+        else:
+            if warning:
+                print(warning, file=sys.stderr)
+            try:
+                return subprocess.run(
+                    [str(result.output), *program_args], check=False
+                ).returncode
+            except OSError as exc:
+                print(f"Could not execute {result.output}: {exc}", file=sys.stderr)
+                return 1
+
+    if args.json:
+        print(_result_json(result, warning, run_result))
+    else:
+        if warning:
+            print(warning, file=sys.stderr)
+        if result.success:
+            print(f"Built {result.output} with {toolchain.name} ({toolchain.source})")
+        else:
+            print(result.stderr or result.error or "Build failed", file=sys.stderr)
+    return 0 if result.success else 1
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    program_args = []
+    if argv and argv[0] == "run" and "--" in argv:
+        separator = argv.index("--")
+        program_args = argv[separator + 1 :]
+        argv = argv[:separator]
+    args = _parser().parse_args(argv)
+    if args.action == "doctor":
+        return _doctor(args.json)
+    if args.action == "bootstrap":
+        return _bootstrap(args.json)
+    if args.action == "init":
+        return _init(args.directory)
+    cmake_source = _cmake_input(args)
+    if (
+        args.action == "run"
+        and len(args.files) == 1
+        and _cmake_project_path(args.files[0])
+    ):
+        _print_error(
+            "clap run does not infer an executable from a CMake project; build it with `clap cmake` first.",
+            args.json,
+        )
+        return 2
+    if cmake_source:
+        return _cmake(args)
+    return _build_or_run(args, program_args)
 
 
 if __name__ == "__main__":

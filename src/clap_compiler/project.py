@@ -1,0 +1,88 @@
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import List, Optional
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.9-3.10
+    import tomli as tomllib
+
+
+class ProjectError(ValueError):
+    pass
+
+
+@dataclass
+class Project:
+    root: Path
+    config_path: Path
+    name: str = "main"
+    sources: List[Path] = field(default_factory=list)
+    output: Optional[Path] = None
+    flags: List[str] = field(default_factory=list)
+    std: Optional[str] = None
+    target: Optional[str] = None
+
+
+def find_config(start: Path) -> Optional[Path]:
+    current = start.resolve()
+    if current.is_file():
+        current = current.parent
+    while True:
+        candidate = current / "clap.toml"
+        if candidate.is_file():
+            return candidate
+        if current.parent == current:
+            return None
+        current = current.parent
+
+
+def _string(value, key: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ProjectError(f"{key} must be a non-empty string")
+    return value
+
+
+def _string_list(value, key: str) -> List[str]:
+    if isinstance(value, str):
+        return [value]
+    if not isinstance(value, list) or not all(
+        isinstance(item, str) and item for item in value
+    ):
+        raise ProjectError(f"{key} must be a string or a list of strings")
+    return list(value)
+
+
+def load_project(start: Path) -> Optional[Project]:
+    config_path = find_config(start)
+    if not config_path:
+        return None
+    try:
+        data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise ProjectError(f"{config_path}: invalid TOML: {exc}") from exc
+    section = data.get("project", {})
+    if not isinstance(section, dict):
+        raise ProjectError(f"{config_path}: [project] must be a table")
+
+    root = config_path.parent
+    name = _string(section.get("name", "main"), "project.name")
+    source_values = section.get("sources", section.get("entry", []))
+    sources = [
+        (root / source).resolve()
+        for source in _string_list(source_values, "project.sources")
+    ]
+    output_value = section.get("output", name)
+    output = (
+        (root / _string(output_value, "project.output")).resolve()
+        if output_value
+        else None
+    )
+    flags = _string_list(section.get("flags", []), "project.flags")
+    std = section.get("std")
+    target = section.get("target")
+    if std is not None:
+        std = _string(std, "project.std")
+    if target is not None:
+        target = _string(target, "project.target")
+    return Project(root, config_path, name, sources, output, flags, std, target)
