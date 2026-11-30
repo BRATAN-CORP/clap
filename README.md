@@ -134,7 +134,7 @@ clap test .       # build, then run CTest
 clap clean        # remove CLAP build directories
 ```
 
-The CMake path uses the same compiler selection logic as direct compilation. `--release` and `--debug` map to the normal CMake `Release` and `Debug` build types; an exact `--cmake-arg -DCMAKE_BUILD_TYPE=...` can still override them when a project needs another configuration. `cmake` and `ninja` come from pinned Python package dependencies, so CLAP does not download a random “latest” archive in the background.
+The CMake path uses the same compiler selection logic as direct compilation. If a build directory was configured with another compiler or generator, CLAP resets CMake’s cache instead of silently reusing the wrong toolchain. `--release` and `--debug` map to the normal CMake `Release` and `Debug` build types; an exact `--cmake-arg -DCMAKE_BUILD_TYPE=...` can still override them when a project needs another configuration. `cmake` and `ninja` come from pinned Python package dependencies, so CLAP does not download a random “latest” archive in the background.
 
 ## Project configuration
 
