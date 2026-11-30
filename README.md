@@ -128,6 +128,7 @@ clap build .
 clap build . --release
 clap cmake . --cmake-target all --cmake-arg -DENABLE_TESTS=OFF
 clap test .       # build, then run CTest
+clap clean        # remove CLAP build directories
 ```
 
 The CMake path uses the same compiler selection logic as direct compilation. `cmake` and `ninja` come from pinned Python package dependencies, so CLAP does not download a random “latest” archive in the background.

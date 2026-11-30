@@ -128,6 +128,7 @@ clap build .
 clap build . --release
 clap cmake . --cmake-target all --cmake-arg -DENABLE_TESTS=OFF
 clap test .       # собрать и запустить CTest
+clap clean        # удалить CLAP build-директории
 ```
 
 CMake использует ту же логику выбора компилятора, что и обычная сборка. `cmake` и `ninja` приходят из закреплённых зависимостей Python-пакета, поэтому CLAP не качает случайный latest-архив фоном.
