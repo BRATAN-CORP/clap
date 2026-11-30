@@ -127,6 +127,7 @@ clap build main.c --target x86_64-windows-gnu
 clap build .
 clap build . --release
 clap cmake . --cmake-target all --cmake-arg -DENABLE_TESTS=OFF
+clap run .        # собрать и запустить единственный executable target
 clap test .       # собрать и запустить CTest
 clap clean        # удалить CLAP build-директории
 ```
