@@ -15,7 +15,7 @@
   <circle cx="102" cy="52" r="7" fill="#28c840"/>
   <text x="410" y="56" text-anchor="middle" fill="#91a4cf" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14">clap — zero-setup C/C++</text>
   <g font-family="JetBrains Mono,SFMono-Regular,Consolas,monospace" font-size="16">
-    <text x="52" y="95" fill="#7dd3fc">$</text><text x="72" y="95" fill="#f8fafc">pipx install git+https://github.com/BRATAN-CORP/clap.git</text>
+    <text x="52" y="95" fill="#7dd3fc">$</text><text x="72" y="95" fill="#f8fafc">pipx install clap-compiler</text>
     <text x="52" y="126" fill="#7dd3fc">$</text><text x="72" y="126" fill="#f8fafc">clap init hello &amp;&amp; cd hello</text>
     <text x="52" y="157" fill="#7dd3fc">$</text><text x="72" y="157" fill="#f8fafc">clap run</text>
     <text x="72" y="184" fill="#a7f3d0">Hello from CLAP</text>

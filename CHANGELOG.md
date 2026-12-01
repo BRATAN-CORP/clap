@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The terminal demo now uses the published PyPI package installation command instead of a stale repository URL.
+
 ## 0.39.0
 
 ### Fixed
