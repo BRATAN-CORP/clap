@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- macOS unit CI now uses the broadly available `macos-latest` runner label instead of the repeatedly capacity-starved `macos-26` label.
+
 - Windows direct and Ninja builds now use a short child-process working directory, absolute Ninja paths, and extended executable image paths when project paths exceed `MAX_PATH`, allowing builds in deep directories instead of failing before compiler startup.
 
 - Zero-config autodiscovery now orders the unique entrypoint before sibling sources, so default executable names do not depend on alphabetical source ordering.
