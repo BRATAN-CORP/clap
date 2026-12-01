@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.1
+
+### Fixed
+
+- Shared-library builds now compile objects as position-independent code with `-fPIC` on Zig, GCC, and Clang, in both direct and Ninja modes.
+- `python -m clap_compiler` now has the module entry point promised by the documentation.
+
 ## 0.31.0
 
 ### Added
