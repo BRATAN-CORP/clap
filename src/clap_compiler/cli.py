@@ -465,7 +465,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "cmake"],
+        choices=["c", "cpp", "mixed", "cmake", "cmake-library"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -1656,6 +1656,19 @@ def _init(directory: Path, template: str = "c") -> int:
             "main.c": c_source,
             "CMakeLists.txt": f"cmake_minimum_required(VERSION 3.20)\nproject({cmake_name} C)\n\nadd_executable({cmake_name} main.c)\nenable_testing()\nadd_test(NAME {cmake_name} COMMAND {cmake_name})\n",
         }
+    elif template == "cmake-library":
+        cmake_name = (
+            re.sub(r"[^A-Za-z0-9_.+-]", "-", project_name).strip("-.") or "clap-library"
+        )
+        target_name = re.sub(r"[^A-Za-z0-9_]", "_", cmake_name).strip("_") or "clap_library"
+        if target_name[0].isdigit():
+            target_name = "lib_" + target_name
+        files = {
+            "include/clap_greeting.h": "#ifndef CLAP_GREETING_H\n#define CLAP_GREETING_H\n\nconst char *clap_greeting(void);\n\n#endif\n",
+            "src/clap_greeting.c": '#include "clap_greeting.h"\n\nconst char *clap_greeting(void) {\n    return "Hello from a CLAP library";\n}\n',
+            "tests/test_clap_greeting.c": '#include <string.h>\n\n#include "clap_greeting.h"\n\nint main(void) {\n    return strcmp(clap_greeting(), "Hello from a CLAP library") == 0 ? 0 : 1;\n}\n',
+            "CMakeLists.txt": f"cmake_minimum_required(VERSION 3.20)\nproject({cmake_name} C)\n\nadd_library({target_name} STATIC src/clap_greeting.c)\ntarget_include_directories({target_name} PUBLIC include)\n\nadd_executable({target_name}-test tests/test_clap_greeting.c)\ntarget_link_libraries({target_name}-test PRIVATE {target_name})\nenable_testing()\nadd_test(NAME greeting COMMAND {target_name}-test)\n",
+        }
     else:
         files = {
             "main.c": c_source,
@@ -1667,6 +1680,7 @@ def _init(directory: Path, template: str = "c") -> int:
         print("Refusing to overwrite: " + ", ".join(existing), file=sys.stderr)
         return 1
     for name, content in files.items():
+        paths[name].parent.mkdir(parents=True, exist_ok=True)
         paths[name].write_text(content, encoding="utf-8")
     print("Created " + ", ".join(str(paths[name]) for name in files))
     return 0
