@@ -3,6 +3,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import xml.etree.ElementTree as ET
@@ -96,6 +97,46 @@ def test_terminate_process_tree_kills_child_and_grandchild(tmp_path):
     terminate_process_tree(process)
     process.communicate(timeout=5)
     assert not _pid_running(process.pid)
+    assert not _pid_running(grandchild_pid)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX signal regression coverage")
+def test_run_captured_posix_interrupt_kills_process_tree(tmp_path):
+    pid_file = tmp_path / "grandchild.pid"
+    child_code = (
+        "import subprocess,sys,time;"
+        "from pathlib import Path;"
+        "grandchild=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
+        f"Path(r'{pid_file}').write_text(str(grandchild.pid));"
+        "time.sleep(60)"
+    )
+    wrapper_code = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        "from clap_compiler.processes import run_captured\n"
+        "try:\n"
+        "    run_captured([sys.executable, '-c', " + repr(child_code) + "], Path.cwd())\n"
+        "except KeyboardInterrupt:\n"
+        "    print('interrupted', flush=True)\n"
+    )
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(Path(__file__).parents[1] / "src")
+    wrapper = subprocess.Popen(
+        [sys.executable, "-c", wrapper_code],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=tmp_path,
+        env=env,
+    )
+    deadline = time.time() + 5
+    while not pid_file.exists() and time.time() < deadline:
+        time.sleep(0.02)
+    assert pid_file.exists()
+    grandchild_pid = int(pid_file.read_text())
+    wrapper.send_signal(signal.SIGINT)
+    stdout, stderr = wrapper.communicate(timeout=5)
+    assert "interrupted" in stdout
     assert not _pid_running(grandchild_pid)
 
 
