@@ -261,6 +261,17 @@ std = "c11"
 # или раздельно для смешанных C/C++ проектов:
 # c_std = "c11"
 # cpp_std = "c++20"
+
+# Platform-specific additions are applied for the host platform,
+# or for the selected target when cross-compiling:
+# [project.platform.linux]
+# includes = ["platform/linux/include"]
+# libraries = ["m"]
+# packages = ["libudev"]
+#
+# [project.platform.windows]
+# includes = ["platform/windows/include"]
+# libraries = ["user32"]
 ```
 
 Дальше:
@@ -271,6 +282,8 @@ clap run
 ```
 
 Файлы, переданные явно в командной строке, важнее значений из конфига. Так задумано: автоматизация должна уметь переопределить проект без редактирования файлов.
+
+`[project.platform.windows]`, `[project.platform.linux]` и `[project.platform.macos]` могут добавлять `flags`, `link_flags`, `includes`, `defines`, `libraries`, `library_paths` и `packages` для конкретной ОС. Host build использует host platform; cross-build использует selected target triple. Значения additive после base project values: общая конфигурация остаётся в `[project]`, а platform-specific части уходят в эти tables. Unknown platform names/keys отклоняются, а не silently ignored.
 
 Перед этим блоком vcpkg можно подключить через `vcpkg_root`/`vcpkg_triplet` в `clap.toml`, `--vcpkg-root`/`--vcpkg-triplet` или `VCPKG_ROOT`. Для direct builds CLAP добавляет `installed/<triplet>/include` в include paths и `installed/<triplet>/lib` (или `debug/lib` для debug builds) в library paths; сами библиотеки всё равно явно указываются через `libraries`/`--library`. Для CMake CLAP передаёт стандартный `scripts/buildsystems/vcpkg.cmake` toolchain и triplet, поэтому `find_package` и manifest mode vcpkg работают обычным образом.
 

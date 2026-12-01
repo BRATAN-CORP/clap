@@ -1,8 +1,9 @@
 import glob
 import os
-from dataclasses import dataclass, field
+import sys
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 try:
     import tomllib
@@ -46,6 +47,7 @@ class Project:
     object_cache: bool = False
     release: bool = False
     debug: bool = False
+    platform_overrides: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)
 
 
 def find_config(start: Path) -> Optional[Path]:
@@ -131,6 +133,7 @@ def load_project(start: Path) -> Optional[Project]:
         "object_cache",
         "release",
         "debug",
+        "platform",
     }
     unknown = sorted(set(section) - allowed)
     if unknown:
@@ -185,6 +188,41 @@ def load_project(start: Path) -> Optional[Project]:
         section.get("library_paths", []), "project.library_paths"
     )
     packages = _string_list(section.get("packages", []), "project.packages")
+    platform_table = section.get("platform", {})
+    if not isinstance(platform_table, dict):
+        raise ProjectError(f"{config_path}: project.platform must be a table")
+    platform_overrides = {}
+    platform_keys = {
+        "flags",
+        "link_flags",
+        "includes",
+        "defines",
+        "libraries",
+        "library_paths",
+        "packages",
+    }
+    for platform_name, override in platform_table.items():
+        if platform_name not in {"windows", "linux", "macos"}:
+            raise ProjectError(
+                f"{config_path}: project.platform.{platform_name} is unsupported; use windows, linux, or macos"
+            )
+        if not isinstance(override, dict):
+            raise ProjectError(
+                f"{config_path}: project.platform.{platform_name} must be a table"
+            )
+        unknown_platform_keys = sorted(set(override) - platform_keys)
+        if unknown_platform_keys:
+            raise ProjectError(
+                f"{config_path}: unknown project.platform.{platform_name} keys: "
+                + ", ".join(unknown_platform_keys)
+            )
+        platform_overrides[platform_name] = {
+            key: _string_list(
+                override.get(key, []), f"project.platform.{platform_name}.{key}"
+            )
+            for key in sorted(platform_keys)
+            if key in override
+        }
     vcpkg_root = section.get("vcpkg_root")
     vcpkg_triplet = section.get("vcpkg_triplet")
     if vcpkg_root is not None:
@@ -260,4 +298,35 @@ def load_project(start: Path) -> Optional[Project]:
         object_cache,
         release,
         debug,
+        platform_overrides,
     )
+
+
+def _target_platform(target: Optional[str] = None) -> str:
+    if target:
+        normalized = target.lower()
+        if "windows" in normalized or normalized.startswith("win"):
+            return "windows"
+        if "darwin" in normalized or "macos" in normalized or "apple" in normalized:
+            return "macos"
+        if "linux" in normalized:
+            return "linux"
+        return "unknown"
+    if sys.platform.startswith("win"):
+        return "windows"
+    if sys.platform == "darwin":
+        return "macos"
+    if sys.platform.startswith("linux"):
+        return "linux"
+    return "unknown"
+
+
+def apply_platform_overrides(project: Project, target: Optional[str] = None) -> Project:
+    platform_name = _target_platform(target)
+    override = project.platform_overrides.get(platform_name)
+    if not override:
+        return project
+    updates = {}
+    for key, values in override.items():
+        updates[key] = [*getattr(project, key), *values]
+    return replace(project, **updates)
