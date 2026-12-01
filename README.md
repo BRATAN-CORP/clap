@@ -129,7 +129,7 @@ clap test examples/tests/test_arithmetic.c examples/tests/test_boolean.c
 
 The mixed example is the important one: `answer.c` is compiled as C, `main.cpp` as C++, and the final link uses the C++ driver.
 
-Compiler flags go in `--flag`; linker-only flags go in `--link-flag` (use `--link-flag=-lm` for values starting with a dash). Portable `-I`/`--include`, `-D`/`--define`, `--library`, `--library-path`, and pkg-config `--package` options are translated into GCC/Clang/Zig or MSVC syntax. In Ninja and mixed-language builds linker-only flags are kept out of per-object compile commands and are added only when linking.
+Compiler flags go in `--flag`; linker-only flags go in `--link-flag` (use `--link-flag=-lm` for values starting with a dash). Portable `-I`/`--include`, `-D`/`--define`, `--library`, `--library-path`, and pkg-config `--package` options are translated into GCC/Clang or MSVC syntax. In Ninja and mixed-language builds linker-only flags are kept out of per-object compile commands and are added only when linking.
 
 ### Build profiles
 
@@ -197,7 +197,7 @@ clap test . --junit-xml build/test-results.xml
 
 When multiple source files are passed to `clap test`, CLAP builds each file as its own executable in `.clap-tests/`, runs them sequentially, and aggregates pass/fail results. This is intended for independent test binaries; shared production code should be linked through a project configuration or represented in CMake.
 
-`--junit-xml` writes a JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests use CTest’s native per-test JUnit output when available, with a simple fallback report if CTest cannot write the file. `--coverage` enables compiler coverage instrumentation for direct GCC/Clang/Zig builds; use the platform coverage tools (`gcov`/`llvm-cov`) to turn the generated data into reports.
+`--junit-xml` writes a JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests use CTest’s native per-test JUnit output when available, with a simple fallback report if CTest cannot write the file. `--coverage` enables compiler coverage instrumentation for direct GCC/Clang builds; use the platform coverage tools (`gcov`/`llvm-cov`) to turn the generated data into reports.
 
 ## CMake projects
 

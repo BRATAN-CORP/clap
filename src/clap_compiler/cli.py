@@ -2005,8 +2005,11 @@ def _build_or_run(args, program_args) -> int:
         flags.append("-fsanitize=" + ",".join(sanitizers))
 
     if getattr(args, "coverage", False):
-        if toolchain.name == "msvc":
-            _print_error("MSVC coverage instrumentation is not supported", args.json)
+        if toolchain.name in {"msvc", "zig"}:
+            _print_error(
+                f"{'MSVC' if toolchain.name == 'msvc' else 'Zig'} coverage instrumentation is not supported; use --system with GCC or Clang",
+                args.json,
+            )
             return 2
         flags.append("--coverage")
         link_flags.append("--coverage")

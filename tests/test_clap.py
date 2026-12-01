@@ -2346,6 +2346,18 @@ def test_python_module_entrypoint_help():
     assert "Build and run C/C++" in result.stdout
 
 
+def test_coverage_rejects_zig_with_actionable_error(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
+    assert main(["build", "main.c", "--offline", "--coverage", "--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert "Zig coverage instrumentation is not supported" in result["error"]
+    assert "GCC or Clang" in result["error"]
+
+
 def test_coverage_build_forwards_compiler_and_linker_flags(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
