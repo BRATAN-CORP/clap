@@ -66,6 +66,11 @@ These links are placeholders until the first release is published. They are list
 clap init hello
 cd hello
 clap run
+
+# other starting points:
+# clap init app --template cpp
+# clap init app --template mixed
+# clap init app --template cmake
 ```
 
 Or compile a file directly:
