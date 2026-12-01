@@ -8,6 +8,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -41,6 +44,29 @@ from .toolchains import (
     platform_key,
     toolchain_from_executable,
 )
+
+
+@contextmanager
+def _activity(message: str, slow_hint: str, enabled: bool):
+    if not enabled:
+        yield
+        return
+    print(message, file=sys.stderr, flush=True)
+    stop = threading.Event()
+    started = time.monotonic()
+
+    def heartbeat():
+        while not stop.wait(15):
+            elapsed = int(time.monotonic() - started)
+            print(f"Still working ({elapsed}s). {slow_hint}", file=sys.stderr, flush=True)
+
+    thread = threading.Thread(target=heartbeat, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=0.2)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -1083,39 +1109,50 @@ def _build_or_run(args, program_args) -> int:
         )
         return 2
 
+    progress_enabled = not args.json and not getattr(args, "dry_run", False)
+    progress_message = (
+        f"Compiling {len(sources)} source file(s) with {toolchain.name}..."
+    )
+    slow_hint = (
+        "The first Zig build can take a minute or two while it warms the local runtime cache."
+        if toolchain.name == "zig"
+        else "Large C/C++ builds can take a while."
+    )
     if getattr(args, "check", False):
         if args.ninja or artifact != "exe":
             _print_error(
                 "--check cannot be combined with --ninja or --artifact", args.json
             )
             return 2
-        result = check_sources(
-            sources,
-            toolchain,
-            flags,
-            target=target,
-            std=args.std or (project.std if project else None),
-            c_std=args.c_std or (project.c_std if project else None),
-            cpp_std=args.cpp_std or (project.cpp_std if project else None),
-            cwd=Path.cwd(),
-            jobs=args.jobs or (project.jobs if project else None),
-        )
+        with _activity(progress_message, slow_hint, progress_enabled):
+            result = check_sources(
+                sources,
+                toolchain,
+                flags,
+                target=target,
+                std=args.std or (project.std if project else None),
+                c_std=args.c_std or (project.c_std if project else None),
+                cpp_std=args.cpp_std or (project.cpp_std if project else None),
+                cwd=Path.cwd(),
+                jobs=args.jobs or (project.jobs if project else None),
+            )
     else:
-        result = build(
-            sources,
-            output,
-            toolchain,
-            flags,
-            target=target,
-            std=args.std or (project.std if project else None),
-            c_std=args.c_std or (project.c_std if project else None),
-            cpp_std=args.cpp_std or (project.cpp_std if project else None),
-            use_ninja=args.ninja or bool(project and project.ninja),
-            artifact=artifact,
-            link_flags=link_flags,
-            jobs=args.jobs or (project.jobs if project else None),
-            dry_run=getattr(args, "dry_run", False),
-        )
+        with _activity(progress_message, slow_hint, progress_enabled):
+            result = build(
+                sources,
+                output,
+                toolchain,
+                flags,
+                target=target,
+                std=args.std or (project.std if project else None),
+                c_std=args.c_std or (project.c_std if project else None),
+                cpp_std=args.cpp_std or (project.cpp_std if project else None),
+                use_ninja=args.ninja or bool(project and project.ninja),
+                artifact=artifact,
+                link_flags=link_flags,
+                jobs=args.jobs or (project.jobs if project else None),
+                dry_run=getattr(args, "dry_run", False),
+            )
     sbom_path = None
     wants_sbom = (
         getattr(args, "sbom", False)
@@ -1241,6 +1278,14 @@ def _build_or_run(args, program_args) -> int:
 
 
 def main(argv=None) -> int:
+    try:
+        return _main(argv)
+    except KeyboardInterrupt:
+        print("Interrupted; stopped the running compiler.", file=sys.stderr)
+        return 130
+
+
+def _main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     program_args = []
     if argv and argv[0] in {"run", "test"} and "--" in argv:

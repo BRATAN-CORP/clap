@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+import clap_compiler.cli as cli
 from clap_compiler.cli import _target_matches_host, main
 from clap_compiler.builder import library_flag, object_file_suffix
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
@@ -600,9 +601,20 @@ def test_verbose_prints_exact_commands(tmp_path, monkeypatch, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     assert main(["build", "main.c", "--offline", "--system", "--verbose"]) == 0
-    output = capsys.readouterr().out
-    assert "Command: " in output
-    assert "main.c" in output
+    captured = capsys.readouterr()
+    assert "Command: " in captured.out
+    assert "main.c" in captured.out
+    assert "Compiling 1 source file(s) with" in captured.err
+
+
+def test_keyboard_interrupt_returns_130_without_traceback(monkeypatch, capsys):
+    def interrupted(_args, _program_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "_build_or_run", interrupted)
+    assert main(["build", "main.c", "--offline"]) == 130
+    captured = capsys.readouterr()
+    assert "Interrupted; stopped the running compiler." in captured.err
 
 
 def test_warning_flags_are_portable(tmp_path, monkeypatch, capsys):
