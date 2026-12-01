@@ -1292,9 +1292,14 @@ def _build_or_run(args, program_args) -> int:
                     f"Planned {result.output} with {toolchain.name} ({toolchain.source})"
                 )
             else:
-                print(
-                    f"Built {result.output} with {toolchain.name} ({toolchain.source})"
-                )
+                if "no work to do" in result.stdout:
+                    print(
+                        f"Up to date: {result.output} with {toolchain.name} ({toolchain.source})"
+                    )
+                else:
+                    print(
+                        f"Built {result.output} with {toolchain.name} ({toolchain.source})"
+                    )
             if sbom_path:
                 print(f"SBOM written to {sbom_path}")
             if compile_commands_path:
