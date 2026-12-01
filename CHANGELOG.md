@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.1
+
+### Documentation
+
+- Added contributor and security policies plus structured GitHub bug report, feature request, and pull request templates.
+
 ## 0.29.0
 
 ### Added
