@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.2
+
+### Fixed
+
+- Concurrent first-run toolchain bootstraps are now serialized with a cross-platform cache lock. A process that waited for another bootstrap revalidates the completed cache instead of downloading Zig again.
+
 ## 0.24.1
 
 ### Fixed
