@@ -269,6 +269,64 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
         load_project(tmp_path)
 
 
+def test_assembly_artifact_builds_assembly_file(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            ["build", "main.c", "--offline", "--system", "--artifact", "asm", "--json"]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["output"] == str(tmp_path / "main.s")
+    assert "-S" in result["command"]
+    assert "main:" in (tmp_path / "main.s").read_text(encoding="utf-8")
+
+
+def test_assembly_artifact_works_with_ninja(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--artifact",
+                "asm",
+                "--ninja",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert (tmp_path / "main.s").is_file()
+    assert "-S" in (tmp_path / ".clap-ninja" / "build.ninja").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_assembly_artifact_rejects_msvc_backend(tmp_path):
+    from clap_compiler.builder import build
+
+    source = tmp_path / "main.c"
+    source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    toolchain = Toolchain("msvc", "cl", version="test", source="system")
+    result = build(
+        [source], tmp_path / "main.s", toolchain, artifact="asm", cwd=tmp_path
+    )
+    assert result.success is False
+    assert "MSVC" in result.error
+
+
 def test_project_release_default_adds_optimization_flags(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")

@@ -177,9 +177,9 @@ def load_project(start: Path) -> Optional[Project]:
     if cpp_std is not None:
         cpp_std = _string(cpp_std, "project.cpp_std")
     artifact = _string(artifact, "project.artifact")
-    if artifact not in {"exe", "object", "static", "shared"}:
+    if artifact not in {"exe", "object", "static", "shared", "asm"}:
         raise ProjectError(
-            "project.artifact must be one of: exe, object, static, shared"
+            "project.artifact must be one of: exe, object, static, shared, asm"
         )
     if target is not None:
         target = _string(target, "project.target")

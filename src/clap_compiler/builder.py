@@ -113,12 +113,30 @@ def _compile_object(
     std: Optional[str],
     cwd: Path,
     dry_run: bool = False,
+    assembly: bool = False,
 ) -> Optional[BuildResult]:
     try:
         command = _base_command(toolchain, cpp, target)
     except ValueError as exc:
         return _error(str(exc), object_file, toolchain)
-    if toolchain.name == "msvc":
+    if assembly:
+        if toolchain.name == "msvc":
+            return _error(
+                "assembly artifacts are not supported by the MSVC backend",
+                object_file,
+                toolchain,
+            )
+        command.extend(
+            [
+                *_std_flag(toolchain, std),
+                str(source),
+                "-S",
+                "-o",
+                str(object_file),
+                *flags,
+            ]
+        )
+    elif toolchain.name == "msvc":
         command.extend(
             [
                 *map(str, [source]),
@@ -171,8 +189,22 @@ def _compile_command(
     target: Optional[str],
     std: Optional[str],
     depfile: Optional[Path] = None,
+    assembly: bool = False,
 ) -> List[str]:
     command = _base_command(toolchain, cpp, target)
+    if assembly:
+        if toolchain.name == "msvc":
+            raise ValueError("assembly artifacts are not supported by the MSVC backend")
+        return [
+            *command,
+            *_std_flag(toolchain, std),
+            str(source),
+            "-S",
+            "-o",
+            str(object_file),
+            *(["-MMD", "-MF", str(depfile)] if depfile else []),
+            *flags,
+        ]
     if toolchain.name == "msvc":
         return [
             *command,
@@ -266,6 +298,7 @@ def _compile_objects(
     cwd: Path,
     jobs: Optional[int] = None,
     dry_run: bool = False,
+    assembly: bool = False,
 ) -> Tuple[
     Optional[List[Path]],
     Optional[BuildResult],
@@ -294,6 +327,7 @@ def _compile_objects(
             language_standard(std, c_std, cpp_std, is_cpp_file(source)),
             cwd,
             dry_run,
+            assembly,
         )
 
     pairs = list(zip(files, object_files))
@@ -468,13 +502,14 @@ def _build_with_ninja(
     object_dir = build_dir / "obj"
     object_dir.mkdir(parents=True, exist_ok=True)
     object_suffix = object_file_suffix(target)
-    if artifact == "object":
+    if artifact in {"object", "asm"}:
+        suffix = ".s" if artifact == "asm" else object_suffix
         if len(files) == 1:
             object_files = [output]
         else:
             output.mkdir(parents=True, exist_ok=True)
             object_files = [
-                output / f"{index}-{source.stem}{object_suffix}"
+                output / f"{index}-{source.stem}{suffix}"
                 for index, source in enumerate(files)
             ]
     else:
@@ -497,6 +532,7 @@ def _build_with_ninja(
                 target,
                 language_standard(std, c_std, cpp_std, is_cpp_file(source)),
                 depfile,
+                artifact == "asm",
             )
             objects.append(object_file)
             dependency_lines = (
@@ -518,7 +554,7 @@ def _build_with_ninja(
                     "",
                 ]
             )
-        if artifact == "object":
+        if artifact in {"object", "asm"}:
             final_command = None
         elif artifact == "static":
             final_command = _archive_command(objects, output, toolchain)
@@ -532,7 +568,7 @@ def _build_with_ninja(
             )
     except ValueError as exc:
         return _error(str(exc), output, toolchain)
-    if artifact == "object":
+    if artifact in {"object", "asm"}:
         phony_inputs = " ".join(_ninja_path(item, build_dir) for item in objects)
     else:
         output_name = _ninja_path(output, build_dir)
@@ -713,19 +749,21 @@ def build(
             jobs,
         )
 
-    if artifact not in {"exe", "object", "static", "shared"}:
+    if artifact not in {"exe", "object", "static", "shared", "asm"}:
         return _error(
-            "artifact must be one of: exe, object, static, shared", output, toolchain
-        )
-    if artifact in {"object", "static"} and link_flags:
-        return _error(
-            "linker flags cannot be used when building object or static artifacts",
+            "artifact must be one of: exe, object, static, shared, asm",
             output,
             toolchain,
         )
-    if artifact in {"object", "static", "shared"}:
+    if artifact in {"object", "static", "asm"} and link_flags:
+        return _error(
+            "linker flags cannot be used when building object, static, or assembly artifacts",
+            output,
+            toolchain,
+        )
+    if artifact in {"object", "static", "shared", "asm"}:
         object_suffix = object_file_suffix(target)
-        if artifact == "object":
+        if artifact in {"object", "asm"}:
             if len(files) == 1:
                 object_files = [output]
                 artifact_output = output
@@ -736,8 +774,9 @@ def build(
                         output,
                         toolchain,
                     )
+                suffix = ".s" if artifact == "asm" else object_suffix
                 object_files = [
-                    output / f"{index}-{source.stem}{object_suffix}"
+                    output / f"{index}-{source.stem}{suffix}"
                     for index, source in enumerate(files)
                 ]
                 artifact_output = output
@@ -773,12 +812,13 @@ def build(
             compile_cwd,
             jobs,
             dry_run,
+            artifact == "asm",
         )
         if failure:
             if temporary:
                 temporary.cleanup()
             return failure
-        if artifact == "object":
+        if artifact in {"object", "asm"}:
             if temporary:
                 temporary.cleanup()
             return BuildResult(
