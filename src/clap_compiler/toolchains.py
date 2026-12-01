@@ -1,4 +1,6 @@
 import hashlib
+import time
+from contextlib import contextmanager
 import os
 import platform
 import shutil
@@ -186,6 +188,40 @@ def _verified_cached(directory: Path) -> Optional[str]:
     return str(executable)
 
 
+@contextmanager
+def _cache_lock(parent: Path):
+    parent.mkdir(parents=True, exist_ok=True)
+    lock_path = parent / "zig-bootstrap.lock"
+    with lock_path.open("a+b") as lock_file:
+        if os.name == "nt":
+            import msvcrt
+
+            lock_file.seek(0, os.SEEK_END)
+            if lock_file.tell() == 0:
+                lock_file.write(b"\0")
+                lock_file.flush()
+            lock_file.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.05)
+            try:
+                yield
+            finally:
+                lock_file.seek(0)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
 def download_zig() -> str:
     key = platform_key()
     artifact = ZIG_ARTIFACTS.get(key)
@@ -199,37 +235,49 @@ def download_zig() -> str:
 
     parent = directory.parent
     parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(
-        prefix="clap-download-", dir=str(parent)
-    ) as temporary:
-        archive_path = Path(temporary) / (
-            "zig.zip" if url.endswith(".zip") else "zig.tar.xz"
-        )
-        try:
-            _download_archive(url, archive_path, expected_sha256, expected_size)
-        except (OSError, urllib.error.URLError) as exc:
-            raise ToolchainError(f"could not download Zig toolchain: {exc}") from exc
-
-        extract_parent = Path(tempfile.mkdtemp(prefix="clap-extract-", dir=str(parent)))
-        try:
-            if archive_path.suffix == ".zip":
-                _safe_extract_zip(archive_path, extract_parent)
-            else:
-                _safe_extract_tar(archive_path, extract_parent)
-            roots = list(extract_parent.iterdir())
-            if len(roots) != 1 or not roots[0].is_dir():
-                raise ToolchainError("Zig archive has an unexpected directory layout")
-            extracted = roots[0]
-            if not _zig_executable(extracted).is_file():
+    with _cache_lock(parent):
+        cached = _verified_cached(directory)
+        if cached and _complete_marker(directory).is_file():
+            return cached
+        with tempfile.TemporaryDirectory(
+            prefix="clap-download-", dir=str(parent)
+        ) as temporary:
+            archive_path = Path(temporary) / (
+                "zig.zip" if url.endswith(".zip") else "zig.tar.xz"
+            )
+            try:
+                _download_archive(url, archive_path, expected_sha256, expected_size)
+            except (OSError, urllib.error.URLError) as exc:
                 raise ToolchainError(
-                    "downloaded Zig archive does not contain its executable"
+                    f"could not download Zig toolchain: {exc}"
+                ) from exc
+
+            extract_parent = Path(
+                tempfile.mkdtemp(prefix="clap-extract-", dir=str(parent))
+            )
+            try:
+                if archive_path.suffix == ".zip":
+                    _safe_extract_zip(archive_path, extract_parent)
+                else:
+                    _safe_extract_tar(archive_path, extract_parent)
+                roots = list(extract_parent.iterdir())
+                if len(roots) != 1 or not roots[0].is_dir():
+                    raise ToolchainError(
+                        "Zig archive has an unexpected directory layout"
+                    )
+                extracted = roots[0]
+                if not _zig_executable(extracted).is_file():
+                    raise ToolchainError(
+                        "downloaded Zig archive does not contain its executable"
+                    )
+                _complete_marker(extracted).write_text(
+                    expected_sha256, encoding="utf-8"
                 )
-            _complete_marker(extracted).write_text(expected_sha256, encoding="utf-8")
-            if directory.exists():
-                shutil.rmtree(directory)
-            os.replace(str(extracted), str(directory))
-        finally:
-            shutil.rmtree(extract_parent, ignore_errors=True)
+                if directory.exists():
+                    shutil.rmtree(directory)
+                os.replace(str(extracted), str(directory))
+            finally:
+                shutil.rmtree(extract_parent, ignore_errors=True)
     return str(_zig_executable(directory))
 
 
