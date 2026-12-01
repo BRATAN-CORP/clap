@@ -4,6 +4,7 @@
 
 ### Added
 
+- `--timing` now reports toolchain, compile, run, and total phase timings in human output and JSON build results.
 - Runnable examples now cover zero-config autodiscovery, static library artifacts, and multiple independent direct test binaries.
 
 ### Changed
