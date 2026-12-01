@@ -4,6 +4,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
@@ -11,6 +12,7 @@ from typing import List, Optional, Sequence, Tuple
 from .cmake_backend import find_ninja
 from .diagnostics import parse
 from .models import BuildResult, Diagnostic, Toolchain
+from .object_cache import lookup_key
 from .processes import run_captured, short_process_cwd
 from .toolchains import toolchain_for_language
 
@@ -557,11 +559,18 @@ def _build_with_ninja(
     artifact: str = "exe",
     link_flags: Optional[Sequence[str]] = None,
     jobs: Optional[int] = None,
+    object_cache: bool = False,
 ) -> BuildResult:
     ninja = find_ninja()
     if not ninja:
         return _error(
             "Ninja is not available. Reinstall clap-compiler with its pip dependencies.",
+            output,
+            toolchain,
+        )
+    if object_cache and toolchain.name == "msvc":
+        return _error(
+            "--object-cache currently supports GCC, Clang, and Zig direct builds",
             output,
             toolchain,
         )
@@ -623,6 +632,36 @@ def _build_with_ninja(
             )
             objects.append(object_file)
             compile_commands.append(list(compile_command))
+            executed_command = compile_command
+            if object_cache and artifact not in {"asm", "preprocess"}:
+                compile_command = [
+                    "-MD" if part == "-MMD" else part for part in compile_command
+                ]
+                key = lookup_key(
+                    compiler=toolchain.compiler,
+                    compiler_version=toolchain.version,
+                    cpp=is_cpp_file(source),
+                    target=target,
+                    std=language_standard(std, c_std, cpp_std, is_cpp_file(source)),
+                    flags=compile_flags,
+                    source=source,
+                    environment=toolchain.environment,
+                )
+                executed_command = [
+                    sys.executable,
+                    "-m",
+                    "clap_compiler.object_cache",
+                    "--lookup-key",
+                    key,
+                    "--object",
+                    str(object_file),
+                    "--depfile",
+                    str(depfile),
+                    "--source-dir",
+                    str(source.parent),
+                    "--",
+                    *compile_command,
+                ]
             dependency_lines = (
                 [
                     "  deps = msvc",
@@ -637,7 +676,7 @@ def _build_with_ninja(
             lines.extend(
                 [
                     f"build {_ninja_path(object_file, build_dir, absolute_ninja_paths)}: clap {_ninja_path(source, build_dir, absolute_ninja_paths)}",
-                    "  command = " + _ninja_value(_shell_command(compile_command)),
+                    "  command = " + _ninja_value(_shell_command(executed_command)),
                     *dependency_lines,
                     "",
                 ]
@@ -804,6 +843,7 @@ def build(
     link_flags: Optional[Sequence[str]] = None,
     jobs: Optional[int] = None,
     dry_run: bool = False,
+    object_cache: bool = False,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -842,6 +882,7 @@ def build(
             artifact,
             link_flags,
             jobs,
+            object_cache,
         )
 
     if artifact not in {"exe", "object", "static", "shared", "asm", "preprocess"}:

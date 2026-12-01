@@ -43,6 +43,7 @@ class Project:
     jobs: Optional[int] = None
     compile_commands: bool = False
     sbom: bool = False
+    object_cache: bool = False
     release: bool = False
     debug: bool = False
 
@@ -127,6 +128,7 @@ def load_project(start: Path) -> Optional[Project]:
         "jobs",
         "compile_commands",
         "sbom",
+        "object_cache",
         "release",
         "debug",
     }
@@ -207,6 +209,7 @@ def load_project(start: Path) -> Optional[Project]:
         section.get("compile_commands", False), "project.compile_commands"
     )
     sbom = _bool(section.get("sbom", False), "project.sbom")
+    object_cache = _bool(section.get("object_cache", False), "project.object_cache")
     release = _bool(section.get("release", False), "project.release")
     debug = _bool(section.get("debug", False), "project.debug")
     if release and debug:
@@ -254,6 +257,7 @@ def load_project(start: Path) -> Optional[Project]:
         jobs,
         compile_commands,
         sbom,
+        object_cache,
         release,
         debug,
     )

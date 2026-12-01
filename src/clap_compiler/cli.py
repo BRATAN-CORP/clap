@@ -219,6 +219,11 @@ def _parser() -> argparse.ArgumentParser:
             action="store_true",
             help="print build phase timings",
         )
+        command.add_argument(
+            "--object-cache",
+            action="store_true",
+            help="cache direct GCC/Clang/Zig object files in the CLAP cache",
+        )
         command.add_argument("--c-std", help="C language standard, for example c17")
         command.add_argument(
             "--cpp-std", help="C++ language standard, for example c++20"
@@ -433,7 +438,7 @@ def _parser() -> argparse.ArgumentParser:
     clean.add_argument(
         "--cache",
         action="store_true",
-        help="also remove downloaded private compiler toolchains",
+        help="also remove private compiler toolchains and cached object files",
     )
     clean.add_argument(
         "--json", action="store_true", help="machine-readable result for agents"
@@ -1689,7 +1694,7 @@ def _clean(args) -> int:
         build_dir.resolve(),
     ]
     if args.cache:
-        candidates.append(cache_root() / "toolchains")
+        candidates.extend([cache_root() / "toolchains", cache_root() / "objects"])
     removed = []
     for candidate in candidates:
         if candidate.exists():
@@ -1811,6 +1816,12 @@ def _junit_destination(path: Path) -> Path:
 
 
 def _cmake(args, program_args=None) -> int:
+    if getattr(args, "object_cache", False):
+        _print_error(
+            "--object-cache is currently supported only for direct GCC/Clang/Zig builds",
+            args.json,
+        )
+        return 2
     total_started = time.monotonic()
     timing = {}
     source = args.directory if args.action in {"cmake", "test"} else args.files[0]
@@ -2462,6 +2473,29 @@ def _build_or_run(args, program_args) -> int:
     elif sanitizers:
         flags.append("-fsanitize=" + ",".join(sanitizers))
 
+    object_cache_enabled = getattr(args, "object_cache", False) or bool(
+        project and project.object_cache
+    )
+    if object_cache_enabled:
+        if args.no_ninja:
+            _print_error(
+                "--object-cache requires Ninja direct builds and cannot be combined with --no-ninja",
+                args.json,
+            )
+            return 2
+        if getattr(args, "dry_run", False) or getattr(args, "check", False):
+            _print_error(
+                "--object-cache cannot be combined with --dry-run or --check",
+                args.json,
+            )
+            return 2
+        if artifact in {"asm", "preprocess"}:
+            _print_error(
+                "--object-cache is not supported for assembly or preprocessing artifacts",
+                args.json,
+            )
+            return 2
+
     coverage_report = getattr(args, "coverage_report", None)
     if coverage_report:
         if args.no_ninja:
@@ -2556,6 +2590,10 @@ def _build_or_run(args, program_args) -> int:
                 link_flags=link_flags,
                 jobs=args.jobs or (project.jobs if project else None),
                 dry_run=getattr(args, "dry_run", False),
+                object_cache=(
+                    getattr(args, "object_cache", False)
+                    or bool(project and project.object_cache)
+                ),
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     sbom_path = None
@@ -2823,6 +2861,7 @@ def _main(argv=None) -> int:
             "coverage": False,
             "coverage_report": None,
             "timing": False,
+            "object_cache": False,
             "ninja": False,
             "no_ninja": False,
             "profile": None,
