@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.3
+
+### Fixed
+
+- The CLI and runtime-reported package version now stay in sync with the actual package metadata. Release regression coverage compares the two version sources so a published wheel cannot again report the previous version.
+
 ## 0.35.2
 
 ### Fixed
