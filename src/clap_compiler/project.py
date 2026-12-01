@@ -99,6 +99,7 @@ def load_project(start: Path) -> Optional[Project]:
     allowed = {
         "name",
         "sources",
+        "exclude_sources",
         "entry",
         "output",
         "flags",
@@ -131,24 +132,36 @@ def load_project(start: Path) -> Optional[Project]:
 
     root = config_path.parent
     name = _string(section.get("name", "main"), "project.name")
-    source_values = section.get("sources", section.get("entry", []))
-    sources = []
-    for source in _string_list(source_values, "project.sources"):
-        if glob.has_magic(source):
-            pattern = source if os.path.isabs(source) else str(root / source)
-            matches = sorted(
-                Path(match).resolve()
-                for match in glob.glob(pattern, recursive=True)
-                if Path(match).is_file()
-            )
-            if not matches:
-                raise ProjectError(
-                    f"{config_path}: project.sources pattern matched no files: {source}"
+
+    def expand_paths(values, key: str, require_match: bool) -> List[Path]:
+        expanded = []
+        for source in _string_list(values, key):
+            if glob.has_magic(source):
+                pattern = source if os.path.isabs(source) else str(root / source)
+                matches = sorted(
+                    Path(match).resolve()
+                    for match in glob.glob(pattern, recursive=True)
+                    if Path(match).is_file()
                 )
-            sources.extend(matches)
-        else:
-            sources.append((root / source).resolve())
-    sources = list(dict.fromkeys(sources))
+                if require_match and not matches:
+                    raise ProjectError(
+                        f"{config_path}: {key} pattern matched no files: {source}"
+                    )
+                expanded.extend(matches)
+            else:
+                expanded.append((root / source).resolve())
+        return list(dict.fromkeys(expanded))
+
+    source_values = section.get("sources", section.get("entry", []))
+    sources = expand_paths(source_values, "project.sources", require_match=True)
+    excluded = set(
+        expand_paths(
+            section.get("exclude_sources", []),
+            "project.exclude_sources",
+            require_match=False,
+        )
+    )
+    sources = [source for source in sources if source not in excluded]
     output_value = section.get("output")
     output = (
         (root / _string(output_value, "project.output")).resolve()

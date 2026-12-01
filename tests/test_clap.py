@@ -1661,6 +1661,35 @@ def test_direct_test_rejects_non_executable_project_artifact(
     assert "executable artifact" in result["error"]
 
 
+def test_project_sources_support_exclusion_globs(tmp_path):
+    (tmp_path / "src" / "generated").mkdir(parents=True)
+    keep = tmp_path / "src" / "main.c"
+    drop = tmp_path / "src" / "generated" / "generated.c"
+    keep.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    drop.write_text("int generated(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["src/**/*.c"]\nexclude_sources = ["src/generated/**"]\n',
+        encoding="utf-8",
+    )
+    project = load_project(tmp_path)
+    assert project is not None
+    assert project.sources == [keep.resolve()]
+
+
+def test_project_source_exclusions_accept_exact_files_and_empty_matches(tmp_path):
+    first = tmp_path / "one.c"
+    second = tmp_path / "two.c"
+    first.write_text("int one(void){return 1;}\n", encoding="utf-8")
+    second.write_text("int two(void){return 2;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["*.c"]\nexclude_sources = ["two.c", "missing/**/*.c"]\n',
+        encoding="utf-8",
+    )
+    project = load_project(tmp_path)
+    assert project is not None
+    assert project.sources == [first.resolve()]
+
+
 def test_python_module_entrypoint_help():
     repo = Path(__file__).resolve().parents[1]
     env = dict(os.environ)
