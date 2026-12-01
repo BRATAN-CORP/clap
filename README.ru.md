@@ -105,6 +105,7 @@ clap doctor --probe  # скомпилировать маленькие C и C++ 
 clap bootstrap    # скачать и проверить приватный toolchain заранее
 clap toolchain list    # показать кэшированные toolchain’ы и размеры
 clap toolchain info    # показать pinned/active toolchain details
+clap toolchain verify  # проверить cached toolchain markers/executables
 clap toolchain prune   # удалить устаревшие или битые кэши toolchain’ов
 clap toolchain delete --yes  # удалить текущий кэшированный toolchain
 clap inspect .    # стабильный JSON о проекте/toolchain/cache для редакторов и агентов

@@ -3405,6 +3405,7 @@ def _fake_cached_zig(cache: Path, version=ZIG_VERSION, platform_name=None, compl
     directory.mkdir(parents=True)
     executable = directory / ("zig.exe" if platform_name.endswith("windows") else "zig")
     executable.write_text("fake\n", encoding="utf-8")
+    executable.chmod(executable.stat().st_mode | stat.S_IXUSR)
     artifact = ZIG_ARTIFACTS.get(platform_name)
     if complete and artifact:
         (directory / ".clap-complete").write_text(artifact[1], encoding="utf-8")
@@ -3436,6 +3437,34 @@ def test_toolchain_list_info_and_delete(tmp_path, capsys):
     assert result["removed"][0]["platform"] == platform_key()
     assert not current.exists()
 
+
+def test_toolchain_verify_reports_corrupt_cache_entries(tmp_path, monkeypatch, capsys):
+    cache = tmp_path / "cache"
+    current = _fake_cached_zig(cache)
+    monkeypatch.setattr(cli, "_command_version", lambda executable: ZIG_VERSION)
+    assert main(["toolchain", "verify", "--json"]) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["toolchains"]
+    assert first["success"] is True
+    assert first["toolchains"][0]["ok"] is True
+    assert first["toolchains"][0]["executable_probe"] == "run"
+
+    (current / ".clap-complete").write_text("wrong", encoding="utf-8")
+    assert main(["toolchain", "verify", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert result["toolchains"][0]["ok"] is False
+    assert any("completion marker" in issue for issue in result["toolchains"][0]["issues"])
+
+
+def test_toolchain_verify_reports_missing_executable(tmp_path, capsys):
+    cache = tmp_path / "cache"
+    current = _fake_cached_zig(cache)
+    (current / ("zig.exe" if platform_key().endswith("windows") else "zig")).unlink()
+    assert main(["toolchain", "verify", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert "missing Zig executable" in result["toolchains"][0]["issues"]
 
 def test_toolchain_prune_removes_only_stale_or_incomplete(tmp_path, capsys):
     cache = tmp_path / "cache"
