@@ -12,6 +12,8 @@
 
 ### Added
 
+- vcpkg integration now supports `VCPKG_ROOT`, `--vcpkg-root`, triplets, direct include/library paths, and standard CMake toolchain injection for `find_package`/manifest-mode projects.
+
 - Tagged release workflows now verify that GitHub release assets and PyPI artifacts exactly match the locally built SHA-256 hashes after publication.
 
 - `clap lock` now records resolved pkg-config versions and compile/link flags in `clap.lock.json`; direct builds automatically verify and reuse that lock unless `--no-lock` is passed.

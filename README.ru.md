@@ -220,6 +220,8 @@ defines = ["CONFIG_RELEASE=1"]
 libraries = ["m"]
 library_paths = ["lib"]
 packages = ["zlib"]  # resolved through pkg-config
+# vcpkg_root = "vendor/vcpkg"
+# vcpkg_triplet = "x64-linux"
 link_flags = []
 std = "c11"
 # artifact = "static"  # exe, object, static, shared, asm, preprocess
@@ -246,6 +248,8 @@ clap run
 ```
 
 Файлы, переданные явно в командной строке, важнее значений из конфига. Так задумано: автоматизация должна уметь переопределить проект без редактирования файлов.
+
+Перед этим блоком vcpkg можно подключить через `vcpkg_root`/`vcpkg_triplet` в `clap.toml`, `--vcpkg-root`/`--vcpkg-triplet` или `VCPKG_ROOT`. Для direct builds CLAP добавляет `installed/<triplet>/include` в include paths и `installed/<triplet>/lib` (или `debug/lib` для debug builds) в library paths; сами библиотеки всё равно явно указываются через `libraries`/`--library`. Для CMake CLAP передаёт стандартный `scripts/buildsystems/vcpkg.cmake` toolchain и triplet, поэтому `find_package` и manifest mode vcpkg работают обычным образом.
 
 `clap lock` записывает resolved pkg-config versions, compile flags и linker flags в `clap.lock.json`. Если такой lock существует, direct builds по умолчанию используют именно locked flags и проверяют, что installed `pkg-config --modversion` совпадает с lock; при mismatch сборка останавливается, пока lock не обновят через `clap lock`. `--no-lock` временно игнорирует lock файл. Lock не делает системные библиотеки переносимыми между машинами — он делает их разрешение explicit и проверяемым.
 

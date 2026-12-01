@@ -28,6 +28,8 @@ class Project:
     libraries: List[str] = field(default_factory=list)
     library_paths: List[str] = field(default_factory=list)
     packages: List[str] = field(default_factory=list)
+    vcpkg_root: Optional[str] = None
+    vcpkg_triplet: Optional[str] = None
     std: Optional[str] = None
     c_std: Optional[str] = None
     cpp_std: Optional[str] = None
@@ -110,6 +112,8 @@ def load_project(start: Path) -> Optional[Project]:
         "libraries",
         "library_paths",
         "packages",
+        "vcpkg_root",
+        "vcpkg_triplet",
         "std",
         "c_std",
         "cpp_std",
@@ -179,6 +183,12 @@ def load_project(start: Path) -> Optional[Project]:
         section.get("library_paths", []), "project.library_paths"
     )
     packages = _string_list(section.get("packages", []), "project.packages")
+    vcpkg_root = section.get("vcpkg_root")
+    vcpkg_triplet = section.get("vcpkg_triplet")
+    if vcpkg_root is not None:
+        vcpkg_root = _string(vcpkg_root, "project.vcpkg_root")
+    if vcpkg_triplet is not None:
+        vcpkg_triplet = _string(vcpkg_triplet, "project.vcpkg_triplet")
     std = section.get("std")
     c_std = section.get("c_std")
     cpp_std = section.get("cpp_std")
@@ -229,6 +239,8 @@ def load_project(start: Path) -> Optional[Project]:
         libraries,
         library_paths,
         packages,
+        vcpkg_root,
+        vcpkg_triplet,
         std,
         c_std,
         cpp_std,
