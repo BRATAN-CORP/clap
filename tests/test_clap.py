@@ -2231,6 +2231,8 @@ def test_direct_build_adds_vcpkg_include_and_library_paths(
                 "--system",
                 "--vcpkg-root",
                 str(vcpkg_root),
+                "--vcpkg-triplet",
+                "x64-linux",
                 "--json",
             ]
         )
@@ -2266,6 +2268,8 @@ def test_cmake_vcpkg_injects_toolchain_and_triplet(tmp_path, monkeypatch, capsys
                 "--system",
                 "--vcpkg-root",
                 str(vcpkg_root),
+                "--vcpkg-triplet",
+                "x64-linux",
                 "--json",
             ]
         )
