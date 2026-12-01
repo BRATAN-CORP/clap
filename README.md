@@ -42,6 +42,7 @@ Or with plain pip:
 
 ```bash
 python -m pip install git+https://github.com/BRATAN-CORP/clap.git
+# `python -m clap_compiler` also works after installation
 ```
 
 Python 3.9+ is required. The first private toolchain bootstrap needs internet access; after that `--offline` builds work.

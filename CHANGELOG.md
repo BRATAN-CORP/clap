@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0
+
+### Added
+
+- `python -m clap_compiler` now works like the `clap` console command.
+- Packaging scaffolding now includes a locally validated Debian package builder plus honest AUR, Nix, and Snap drafts instead of empty placeholders.
+
 ## 0.16.1
 
 ### Fixed
