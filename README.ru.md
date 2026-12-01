@@ -165,7 +165,7 @@ clap build util.c --artifact preprocess  # препроцессированны�
 На Windows-машине, где есть только Python:
 
 ```powershell
-python -m pip install git+https://github.com/BRATAN-CORP/clap.git
+python -m pip install clap-compiler
 clap bootstrap
 clap run main.c
 ```
@@ -181,6 +181,8 @@ clap cmake . --target x86_64-windows-gnu  # CMake-проекты тоже уме
 
 Для Windows-целей `.exe` добавляется автоматически. CMake-кросс-сборки используют target triple в стиле Zig/Clang, выставляют правильные CMake system name и processor и не пытаются запускать try-compile executables на хосте.
 
+Для путей длиннее классического Windows `MAX_PATH` включите Win32 long-path support и запускайте CLAP из более короткой рабочей директории с явными deep input/output путями, например `clap build C:\deep\project\main.c -o C:\deep\project\main.exe`. CLAP держит compiler child processes Ninja в допустимой короткой рабочей директории и умеет запускать deep output binaries. Сам Windows не позволяет новому процессу унаследовать current directory длиннее `MAX_PATH`, поэтому `cd C:\deep\project` с последующим `clap ...` остаётся ограничением операционной системы, а не чем-то, что compiler frontend может обойти.
+
 ## Тестирование
 
 Для CMake-проекта `clap test` собирает проект и запускает CTest. Для обычного исходника или executable-проекта с `clap.toml` команда собирает бинарник и запускает его: exit code программы и есть результат теста. Аргументы после `--` передаются тестовому executable:
@@ -193,7 +195,7 @@ clap test . --junit-xml build/test-results.xml
 
 Если в `clap test` передано несколько исходников, CLAP собирает каждый файл как отдельный executable в `.clap-tests/`, запускает их последовательно и собирает aggregate pass/fail результат. Это режим для независимых test binaries; общий production code лучше линковать через project configuration или CMake.
 
-`--junit-xml` записывает простой JUnit XML report для CI. Для direct-тестов в него попадает runtime executable; для CMake-тестов — результат запуска CTest. `--coverage` включает compiler coverage instrumentation для direct GCC/Clang/Zig сборок; сами отчёты затем строятся платформенными инструментами `gcov`/`llvm-cov`.
+`--junit-xml` записывает JUnit XML report для CI. Для direct-тестов в него попадает runtime executable; для CMake-тестов используется нативный per-test JUnit output CTest, когда он доступен, с простым fallback report, если CTest не смог записать файл. `--coverage` включает compiler coverage instrumentation для direct GCC/Clang/Zig сборок; сами отчёты затем строятся платформенными инструментами `gcov`/`llvm-cov`.
 
 ## CMake-проекты
 

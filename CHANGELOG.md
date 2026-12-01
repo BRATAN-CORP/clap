@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Documentation now consistently uses the published PyPI package for Windows quickstarts, accurately describes native CTest JUnit output, and documents the supported workflow plus unavoidable OS limitation for very deep Windows paths.
+
 - CMake test JUnit output now delegates per-test reporting to CTest `--output-junit` when available instead of collapsing the whole run into one synthetic testcase, with a fallback report if CTest cannot write the file.
 
 - macOS unit CI now uses the stable `macos-15` runner instead of the repeatedly capacity-starved macOS 26 runner pool.
