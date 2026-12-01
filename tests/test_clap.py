@@ -720,7 +720,7 @@ def test_autodiscovery_output_defaults_to_discovered_root(tmp_path):
     output = cli._default_output(
         cli._discover_source_files(tmp_path), None, None, base=tmp_path
     )
-    assert output == (tmp_path / "main").resolve()
+    assert output == (tmp_path / ("main" + cli._artifact_suffix("exe", None))).resolve()
 
 
 def test_dry_run_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
@@ -849,7 +849,9 @@ def test_inspect_reports_autodiscovered_sources_without_project(
         str((tmp_path / "main.c").resolve()),
         str((tmp_path / "util.c").resolve()),
     ]
-    assert result["project"]["output"] == str((tmp_path / "main").resolve())
+    assert result["project"]["output"] == str(
+        (tmp_path / ("main" + cli._artifact_suffix("exe", None))).resolve()
+    )
     schema = json.loads(
         (Path(__file__).parent.parent / "schema" / "inspect-v1.json").read_text()
     )
