@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Direct builds now explain long compiler runs instead of sitting silently. The first native Zig build on Windows can spend a minute or more warming the compiler runtime cache, so CLAP reports progress while that happens. Interrupting a build now exits cleanly with status 130 and terminates the child compiler instead of printing a Python traceback.
+- First-run toolchain preparation and direct builds now explain long operations instead of sitting silently. The first native Zig build on Windows can spend a minute or more warming the compiler runtime cache, so CLAP reports progress while that happens. Interrupting a build now exits cleanly with status 130 and terminates the child compiler instead of printing a Python traceback.
 
 ## 0.35.1
 
