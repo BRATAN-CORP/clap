@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- `clap bootstrap --warmup` now reports toolchain preparation and cache warmup progress immediately instead of staying silent through the long first Windows warmup.
+
 ### Added
 
 - `clap bootstrap --warmup` can precompile minimal C and C++ programs after toolchain installation, moving the one-time Zig runtime cache cost out of the first real project build.
