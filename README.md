@@ -83,6 +83,7 @@ clap build main.c -o hello
 clap build main.c util.c -j 8  # compile objects in parallel
 clap run main.c --sanitize address  # debug memory errors
 clap build main.c --check  # syntax-check without linking
+clap build main.c --warnings --warnings-as-errors  # strict warning hygiene
 clap run main.c -- arguments for the program
 ```
 
@@ -184,6 +185,8 @@ link_flags = []
 std = "c11"
 # artifact = "static"  # exe, object, static, or shared
 # sanitizers = ["address"]
+# warnings = true
+# warnings_as_errors = false
 # or separate mixed C/C++ projects:
 # c_std = "c11"
 # cpp_std = "c++20"
