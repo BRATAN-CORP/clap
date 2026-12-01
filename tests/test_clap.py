@@ -2075,3 +2075,129 @@ def test_multiple_direct_test_binaries_report_failures(tmp_path, monkeypatch, ca
     failed = next(case for case in result["tests"] if not case["success"])
     assert failed["name"] == "test_fail"
     assert failed["exit_code"] == 7
+
+
+def test_lock_command_writes_versioned_pkg_config_flags(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\npackages = ["fakepkg"]\n', encoding="utf-8"
+    )
+    responses = {
+        ("fakepkg", "--modversion"): "1.2.3\n",
+        ("fakepkg", "--cflags"): "-DTEST_VALUE=1\n",
+        ("fakepkg", "--libs"): "-lm\n",
+    }
+    monkeypatch.setattr(
+        cli, "_pkg_config_output", lambda package, option: responses[(package, option)]
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    lock_path = tmp_path / "clap.lock.json"
+    assert result["lock"] == str(lock_path)
+    locked = json.loads(lock_path.read_text(encoding="utf-8"))
+    assert locked["schema_version"] == 1
+    assert locked["packages"]["fakepkg"] == {
+        "version": "1.2.3",
+        "cflags": ["-DTEST_VALUE=1"],
+        "libs": ["-lm"],
+    }
+
+
+def test_locked_pkg_config_uses_locked_flags_and_verifies_version(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text(
+        "#ifndef TEST_VALUE\n#error missing\n#endif\nint main(void){return 0;}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\npackages = ["fakepkg"]\n', encoding="utf-8"
+    )
+    (tmp_path / "clap.lock.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "packages": {
+                    "fakepkg": {
+                        "version": "1.2.3",
+                        "cflags": ["-DTEST_VALUE=1"],
+                        "libs": ["-lm"],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    calls = []
+
+    def fake_pkg_config(package, option):
+        calls.append((package, option))
+        return "1.2.3\n"
+
+    monkeypatch.setattr(cli, "_pkg_config_output", fake_pkg_config)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert calls == [("fakepkg", "--modversion")]
+    assert any("-DTEST_VALUE=1" in command for command in result["commands"])
+    assert any("-lm" in command for command in result["commands"])
+
+
+def test_locked_pkg_config_rejects_version_mismatch(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\npackages = ["fakepkg"]\n', encoding="utf-8"
+    )
+    (tmp_path / "clap.lock.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "packages": {
+                    "fakepkg": {"version": "1.2.3", "cflags": [], "libs": []}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        cli, "_pkg_config_output", lambda package, option: "2.0.0\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--system", "--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert "locked 1.2.3, installed 2.0.0" in result["error"]
+
+
+def test_no_lock_resolution_bypasses_dependency_lock(tmp_path, monkeypatch):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\npackages = ["fakepkg"]\n', encoding="utf-8"
+    )
+    (tmp_path / "clap.lock.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "packages": {
+                    "fakepkg": {"version": "1.2.3", "cflags": [], "libs": []}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    responses = {
+        ("fakepkg", "--cflags"): "-DLIVE=1\n",
+        ("fakepkg", "--libs"): "-llive\n",
+    }
+    monkeypatch.setattr(
+        cli, "_pkg_config_output", lambda package, option: responses[(package, option)]
+    )
+    project = load_project(tmp_path)
+    compile_flags, linker_flags = cli._resolve_pkg_config_flags(
+        ["fakepkg"], project, use_lock=False
+    )
+    assert compile_flags == ["-DLIVE=1"]
+    assert linker_flags == ["-llive"]
