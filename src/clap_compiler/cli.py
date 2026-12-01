@@ -65,6 +65,11 @@ def _parser() -> argparse.ArgumentParser:
             "--json", action="store_true", help="machine-readable result for agents"
         )
         command.add_argument(
+            "--verbose",
+            action="store_true",
+            help="print the exact compiler and linker commands",
+        )
+        command.add_argument(
             "--flag",
             action="append",
             default=[],
@@ -212,6 +217,11 @@ def _parser() -> argparse.ArgumentParser:
     cmake.add_argument(
         "--json", action="store_true", help="machine-readable result for agents"
     )
+    cmake.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print the exact configure, build, and test commands",
+    )
     cmake.add_argument("--cmake-arg", action="append", default=[])
     cmake.add_argument("--cmake-target", help="CMake target to build")
     optimization = cmake.add_mutually_exclusive_group()
@@ -260,6 +270,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     test.add_argument(
         "--json", action="store_true", help="machine-readable result for agents"
+    )
+    test.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print the exact configure, build, and test commands",
     )
     test.add_argument("--cmake-arg", action="append", default=[])
     test.add_argument("--cmake-target", help="CMake target to build")
@@ -349,6 +364,7 @@ def _result_json(
             "run": run_result,
             "sbom": str(sbom) if sbom else None,
             "compile_commands": str(compile_commands) if compile_commands else None,
+            "commands": result.commands or ([result.command] if result.command else []),
         },
         ensure_ascii=False,
         indent=2,
@@ -847,6 +863,11 @@ def _cmake(args, program_args=None) -> int:
     else:
         if warning:
             print(warning, file=sys.stderr)
+        if getattr(args, "verbose", False):
+            for executed in result.commands or (
+                [result.command] if result.command else []
+            ):
+                print("Command: " + shlex.join(map(str, executed)))
         if result.success:
             if args.action == "test":
                 print(
@@ -1119,6 +1140,11 @@ def _build_or_run(args, program_args) -> int:
     else:
         if warning:
             print(warning, file=sys.stderr)
+        if getattr(args, "verbose", False):
+            for executed in result.commands or (
+                [result.command] if result.command else []
+            ):
+                print("Command: " + shlex.join(map(str, executed)))
         if result.success:
             if getattr(args, "check", False):
                 print(
