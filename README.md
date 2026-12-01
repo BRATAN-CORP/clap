@@ -173,12 +173,12 @@ The CMake path uses the same compiler selection logic as direct compilation. If 
 
 ## Project configuration
 
-`clap.toml` keeps small projects small:
+`clap.toml` keeps small projects small. Source entries can be exact files or deterministic glob patterns such as `src/**/*.c`:
 
 ```toml
 [project]
 name = "hello"
-sources = ["src/main.c", "src/util.c"]
+sources = ["src/**/*.c", "src/util.c"]  # glob patterns are allowed
 output = "hello"
 flags = ["-Wall"]
 includes = ["include"]
@@ -187,7 +187,7 @@ libraries = ["m"]
 library_paths = ["lib"]
 link_flags = []
 std = "c11"
-# artifact = "static"  # exe, object, static, or shared
+# artifact = "static"  # exe, object, static, shared, asm, preprocess
 # sanitizers = ["address"]
 # warnings = true
 # warnings_as_errors = false

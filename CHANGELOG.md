@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0
+
+### Added
+
+- `project.sources` now supports deterministic glob patterns, including recursive `**` patterns. Duplicate matches are collapsed while preserving order, and a pattern with no matches is a clear project configuration error.
+
 ## 0.32.0
 
 ### Added
