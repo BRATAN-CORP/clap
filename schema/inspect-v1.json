@@ -42,6 +42,8 @@
         "target": { "type": ["string", "null"] },
         "compiler": { "type": ["string", "null"] },
         "packages": { "type": "array", "items": { "type": "string" } },
+        "vcpkg_root": { "type": ["string", "null"] },
+        "vcpkg_triplet": { "type": ["string", "null"] },
         "profiles": { "type": "array", "items": { "type": "string" } }
       }
     },

@@ -179,7 +179,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     source = tmp_path / "src" / "main.c"
     source.write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(
-        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nincludes = ["include"]\ndefines = ["VALUE=1"]\nlibraries = ["m"]\nlibrary_paths = ["lib"]\nstd = "c17"\nartifact = "static"\nsanitizers = ["address", "undefined"]\nc_std = "c11"\ncpp_std = "c++20"\n',
+        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nincludes = ["include"]\ndefines = ["VALUE=1"]\nlibraries = ["m"]\nlibrary_paths = ["lib"]\nstd = "c17"\nartifact = "static"\nsanitizers = ["address", "undefined"]\nc_std = "c11"\ncpp_std = "c++20"\nvcpkg_root = "vendor/vcpkg"\nvcpkg_triplet = "x64-linux"\n',
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path / "src")
@@ -199,6 +199,8 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     assert project.cpp_std == "c++20"
     assert project.artifact == "static"
     assert project.sanitizers == ["address", "undefined"]
+    assert project.vcpkg_root == "vendor/vcpkg"
+    assert project.vcpkg_triplet == "x64-linux"
 
 
 def test_c_is_compiled_as_c_with_system_fallback(tmp_path, monkeypatch, capsys):
@@ -2201,3 +2203,98 @@ def test_no_lock_resolution_bypasses_dependency_lock(tmp_path, monkeypatch):
     )
     assert compile_flags == ["-DLIVE=1"]
     assert linker_flags == ["-llive"]
+
+
+def make_vcpkg_root(root: Path, triplet: str = "x64-linux") -> Path:
+    (root / "scripts" / "buildsystems").mkdir(parents=True)
+    (root / "scripts" / "buildsystems" / "vcpkg.cmake").write_text(
+        "# test toolchain\n", encoding="utf-8"
+    )
+    (root / "installed" / triplet / "include").mkdir(parents=True)
+    (root / "installed" / triplet / "lib").mkdir(parents=True)
+    return root
+
+
+def test_direct_build_adds_vcpkg_include_and_library_paths(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    vcpkg_root = make_vcpkg_root(tmp_path / "vcpkg")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--vcpkg-root",
+                str(vcpkg_root),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    flattened = [str(part) for command in result["commands"] for part in command]
+    assert f"-I{vcpkg_root / 'installed' / 'x64-linux' / 'include'}" in flattened
+    assert f"-L{vcpkg_root / 'installed' / 'x64-linux' / 'lib'}" in flattened
+
+
+def test_cmake_vcpkg_injects_toolchain_and_triplet(tmp_path, monkeypatch, capsys):
+    vcpkg_root = make_vcpkg_root(tmp_path / "vcpkg")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    captured = {}
+
+    def fake_build_cmake(*args, **kwargs):
+        captured["cmake_args"] = list(kwargs.get("cmake_args") or [])
+        toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
+        return BuildResult(True, output=tmp_path / "build", toolchain=toolchain)
+
+    monkeypatch.setattr(cli, "build_cmake", fake_build_cmake)
+    assert (
+        main(
+            [
+                "cmake",
+                ".",
+                "--offline",
+                "--system",
+                "--vcpkg-root",
+                str(vcpkg_root),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    cmake_args = captured["cmake_args"]
+    assert cmake_args[0].startswith("-DCMAKE_TOOLCHAIN_FILE=")
+    assert str(vcpkg_root / "scripts" / "buildsystems" / "vcpkg.cmake") in cmake_args[0]
+    assert "-DVCPKG_TARGET_TRIPLET=x64-linux" in cmake_args
+
+
+def test_vcpkg_root_must_be_valid(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--vcpkg-root",
+                str(tmp_path / "missing"),
+                "--json",
+            ]
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert "vcpkg root does not exist" in result["error"]

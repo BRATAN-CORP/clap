@@ -223,6 +223,8 @@ defines = ["CONFIG_RELEASE=1"]
 libraries = ["m"]
 library_paths = ["lib"]
 packages = ["zlib"]  # resolved through pkg-config
+# vcpkg_root = "vendor/vcpkg"
+# vcpkg_triplet = "x64-linux"
 link_flags = []
 std = "c11"
 # artifact = "static"  # exe, object, static, shared, asm, preprocess
@@ -249,6 +251,8 @@ clap run
 ```
 
 Explicit files on the command line still win over config defaults. That is intentional: automation should be able to override a project without editing it.
+
+vcpkg can be enabled with `vcpkg_root`/`vcpkg_triplet` in `clap.toml`, `--vcpkg-root`/`--vcpkg-triplet`, or `VCPKG_ROOT`. For direct builds CLAP adds `installed/<triplet>/include` to include paths and `installed/<triplet>/lib` (or `debug/lib` for debug builds) to library paths; libraries themselves are still explicit through `libraries`/`--library`. For CMake projects CLAP passes the standard `scripts/buildsystems/vcpkg.cmake` toolchain file and triplet, so `find_package` and vcpkg manifest mode work normally.
 
 `clap lock` records resolved pkg-config versions, compile flags, and linker flags in `clap.lock.json`. When that file exists, direct builds use the locked flags by default and verify that the installed `pkg-config --modversion` still matches; a mismatch stops the build until `clap lock` refreshes the file. `--no-lock` temporarily bypasses the lock. The lock does not make system libraries portable across machines — it makes their resolution explicit and verifiable.
 
