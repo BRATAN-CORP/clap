@@ -45,6 +45,16 @@
         "vcpkg_root": { "type": ["string", "null"] },
         "vcpkg_triplet": { "type": ["string", "null"] },
         "object_cache": { "type": "boolean" },
+        "platform_overrides": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
         "profiles": { "type": "array", "items": { "type": "string" } }
       }
     },

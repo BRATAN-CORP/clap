@@ -33,7 +33,7 @@ from .builder import (
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
 from .object_cache import max_cache_bytes
 from .processes import run_captured, short_process_cwd, windows_executable_image
-from .project import ProjectError, load_project
+from .project import ProjectError, apply_platform_overrides, load_project
 from .sbom import (
     SbomError,
     _load_cmake_targets,
@@ -1159,6 +1159,7 @@ def _lock(directory: Path, extra_packages, use_json: bool) -> int:
     if not project:
         _print_error("No clap.toml project found for dependency locking.", use_json)
         return 2
+    project = apply_platform_overrides(project, project.target)
     packages = list(dict.fromkeys([*project.packages, *(extra_packages or [])]))
     if not packages:
         _print_error(
@@ -1199,6 +1200,7 @@ def _dependency_report(directory: Path, args) -> dict:
     project = load_project(directory)
     if not project:
         raise ProjectError("No clap.toml project found for dependency inspection.")
+    project = apply_platform_overrides(project, project.target)
 
     lock_path = project.root / "clap.lock.json"
     lock_data = None
@@ -1404,6 +1406,8 @@ def _inspect(directory: Path) -> int:
     )
     artifact = project.artifact if project else "exe"
     target = project.target if project else None
+    if project:
+        project = apply_platform_overrides(project, target)
     output = (
         str(_default_output(sources, None, project, artifact, target, base=directory))
         if sources
@@ -1426,6 +1430,7 @@ def _inspect(directory: Path) -> int:
             "vcpkg_root": project.vcpkg_root if project else None,
             "vcpkg_triplet": project.vcpkg_triplet if project else None,
             "object_cache": project.object_cache if project else False,
+            "platform_overrides": project.platform_overrides if project else {},
             "profiles": sorted(BUILD_PROFILES),
         },
         "toolchain": _toolchain_json(toolchain),
@@ -2364,6 +2369,8 @@ def _build_or_run(args, program_args) -> int:
     profile_name = getattr(args, "profile", None)
     profile = BUILD_PROFILES.get(profile_name or "", {})
     target = args.target or profile.get("target") or (project.target if project else None)
+    if project:
+        project = apply_platform_overrides(project, target)
     artifact = getattr(args, "artifact", None) or (
         project.artifact if project else "exe"
     )

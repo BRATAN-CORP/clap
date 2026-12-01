@@ -26,7 +26,7 @@ from clap_compiler.builder import library_flag, object_file_suffix
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
 from clap_compiler.models import BuildResult, Toolchain
 from clap_compiler.object_cache import prune_cache, read_dependencies
-from clap_compiler.project import ProjectError, load_project
+from clap_compiler.project import ProjectError, apply_platform_overrides, load_project
 from clap_compiler.processes import (
     _controlled_popen_kwargs,
     run_captured,
@@ -1014,6 +1014,122 @@ def test_pkg_config_packages_feed_compile_and_link_flags(tmp_path, monkeypatch, 
     assert result["success"] is True
     assert any("-DTEST_VALUE=1" in command for command in result["commands"])
     assert any("-lm" in command for command in result["commands"])
+
+
+def test_platform_dependency_overrides_parse_and_apply_by_target(tmp_path):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\n'
+        'sources = ["main.c"]\n'
+        'defines = ["BASE"]\n'
+        '[project.platform.linux]\n'
+        'includes = ["linux-include"]\n'
+        'defines = ["LINUX"]\n'
+        'libraries = ["m"]\n'
+        'library_paths = ["linux-lib"]\n'
+        'packages = ["linuxpkg"]\n'
+        'flags = ["-DLINUX_FLAG"]\n'
+        'link_flags = ["-Wl,--as-needed"]\n'
+        '[project.platform.windows]\n'
+        'defines = ["WINDOWS"]\n',
+        encoding="utf-8",
+    )
+    project = load_project(tmp_path)
+    assert project is not None
+    assert project.defines == ["BASE"]
+    assert project.platform_overrides["linux"]["includes"] == ["linux-include"]
+
+    linux = apply_platform_overrides(project, "x86_64-unknown-linux-gnu")
+    assert linux.defines == ["BASE", "LINUX"]
+    assert linux.includes == ["linux-include"]
+    assert linux.libraries == ["m"]
+    assert linux.packages == ["linuxpkg"]
+    assert linux.flags == ["-DLINUX_FLAG"]
+    assert linux.link_flags == ["-Wl,--as-needed"]
+
+    windows = apply_platform_overrides(project, "x86_64-windows-gnu")
+    assert windows.defines == ["BASE", "WINDOWS"]
+    assert windows.packages == []
+
+
+def test_platform_dependency_overrides_reject_invalid_tables(tmp_path):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\n[project.platform.freebsd]\ndefines=["X"]\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ProjectError, match="unsupported"):
+        load_project(tmp_path)
+
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\n[project.platform.linux]\nunknown=["X"]\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ProjectError, match="unknown project.platform.linux"):
+        load_project(tmp_path)
+
+
+def test_platform_dependency_overrides_feed_direct_build(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    include = tmp_path / "linux-include"
+    include.mkdir()
+    (include / "value.h").write_text("#define VALUE 7\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        '#include "value.h"\n'
+        '#ifndef LINUX_DEFINE\n#error missing linux define\n#endif\n'
+        '#ifdef WINDOWS_DEFINE\n#error windows override leaked\n#endif\n'
+        'int main(void){return VALUE == 7 ? 0 : 1;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\n'
+        'sources = ["main.c"]\n'
+        '[project.platform.linux]\n'
+        'includes = ["linux-include"]\n'
+        'defines = ["LINUX_DEFINE"]\n'
+        'packages = ["linuxpkg"]\n'
+        '[project.platform.windows]\n'
+        'defines = ["WINDOWS_DEFINE"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(
+        cli,
+        "_pkg_config_flags",
+        lambda packages: (["-DLINUX_PKG=1"], []) if packages == ["linuxpkg"] else ([], []),
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--system", "--compiler", "gcc", "--check", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+
+
+def test_lock_includes_host_platform_packages(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\n'
+        'sources = ["main.c"]\n'
+        'packages = ["basepkg"]\n'
+        '[project.platform.linux]\n'
+        'packages = ["linuxpkg"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "platform", "linux")
+    responses = {
+        ("basepkg", "--modversion"): "1.0\n",
+        ("basepkg", "--cflags"): "\n",
+        ("basepkg", "--libs"): "\n",
+        ("linuxpkg", "--modversion"): "2.0\n",
+        ("linuxpkg", "--cflags"): "\n",
+        ("linuxpkg", "--libs"): "\n",
+    }
+    monkeypatch.setattr(
+        cli, "_pkg_config_output", lambda package, option: responses[(package, option)]
+    )
+    assert main(["lock", str(tmp_path), "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert sorted(result["packages"]) == ["basepkg", "linuxpkg"]
+
 
 
 def test_pkg_config_error_is_reported(monkeypatch):

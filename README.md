@@ -263,6 +263,17 @@ std = "c11"
 # or separate mixed C/C++ projects:
 # c_std = "c11"
 # cpp_std = "c++20"
+
+# Platform-specific additions are applied for the host platform,
+# or for the selected target when cross-compiling:
+# [project.platform.linux]
+# includes = ["platform/linux/include"]
+# libraries = ["m"]
+# packages = ["libudev"]
+#
+# [project.platform.windows]
+# includes = ["platform/windows/include"]
+# libraries = ["user32"]
 ```
 
 Then:
@@ -273,6 +284,8 @@ clap run
 ```
 
 Explicit files on the command line still win over config defaults. That is intentional: automation should be able to override a project without editing it.
+
+`[project.platform.windows]`, `[project.platform.linux]`, and `[project.platform.macos]` can add `flags`, `link_flags`, `includes`, `defines`, `libraries`, `library_paths`, and `packages` for one operating system. Host builds use the host platform; cross-builds use the selected target triple. Values are additive after the base project values, so shared configuration stays in `[project]` and only platform-specific pieces move into these tables. Unknown platform names or keys are rejected instead of silently ignored.
 
 vcpkg can be enabled with `vcpkg_root`/`vcpkg_triplet` in `clap.toml`, `--vcpkg-root`/`--vcpkg-triplet`, or `VCPKG_ROOT`. For direct builds CLAP adds `installed/<triplet>/include` to include paths and `installed/<triplet>/lib` (or `debug/lib` for debug builds) to library paths; libraries themselves are still explicit through `libraries`/`--library`. For CMake projects CLAP passes the standard `scripts/buildsystems/vcpkg.cmake` toolchain file and triplet, so `find_package` and vcpkg manifest mode work normally.
 
