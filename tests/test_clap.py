@@ -266,6 +266,32 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
         load_project(tmp_path)
 
 
+def test_json_reports_all_multi_source_commands(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int util(void); int main(void){return util();}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "main.c", "util.c", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert len(result["commands"]) == 3
+    assert any("main.c" in " ".join(command) for command in result["commands"])
+    assert any("util.c" in " ".join(command) for command in result["commands"])
+    assert any(str(tmp_path / "main") in command for command in result["commands"][-1])
+
+
+def test_verbose_prints_exact_commands(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "main.c", "--offline", "--system", "--verbose"]) == 0
+    output = capsys.readouterr().out
+    assert "Command: " in output
+    assert "main.c" in output
+
+
 def test_warning_flags_are_portable(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")

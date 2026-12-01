@@ -301,7 +301,9 @@ def build_cmake(
     stdout_parts: List[str] = []
     stderr_parts: List[str] = []
     diagnostics = []
+    commands: List[List[str]] = []
     for command in (configure, build_command):
+        commands.append(list(command))
         try:
             completed = _run(command, source, compiler.environment)
         except OSError as exc:
@@ -324,11 +326,13 @@ def build_cmake(
                 "".join(stdout_parts),
                 "".join(stderr_parts),
                 compiler,
+                commands=commands,
             )
     final_command = build_command
     success = True
     if install:
         install_command = [cmake, "--install", str(build_dir)]
+        commands.append(list(install_command))
         try:
             completed = _run(install_command, source, compiler.environment)
         except OSError as exc:
@@ -352,6 +356,7 @@ def build_cmake(
         "".join(stdout_parts),
         "".join(stderr_parts),
         compiler,
+        commands=commands,
     )
 
 
@@ -393,7 +398,7 @@ def test_cmake(
         + ("\n" if completed.stderr and completed.stdout else "")
         + (completed.stdout or "")
     )
-    return BuildResult(
+    test_result = BuildResult(
         completed.returncode == 0,
         list(command),
         result.output,
@@ -402,3 +407,5 @@ def test_cmake(
         stderr,
         compiler,
     )
+    test_result.commands = result.commands + [list(command)]
+    return test_result
