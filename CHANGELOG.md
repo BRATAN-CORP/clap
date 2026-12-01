@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.29.0
+
+### Added
+
+- `--artifact asm` now emits `.s` assembly files for direct and Ninja builds on Zig, GCC, and Clang backends, including multi-source output directories. The MSVC backend rejects this mode explicitly because it has no clean assembly-only compile operation.
+
 ## 0.28.0
 
 ### Added
