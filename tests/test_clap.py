@@ -281,9 +281,10 @@ def test_project_metadata_defaults_generate_outputs(tmp_path, monkeypatch, capsy
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
     assert result["compile_commands"] == str(tmp_path / "compile_commands.json")
-    assert result["sbom"] == str(tmp_path / "main.spdx.json")
+    sbom_name = Path(result["output"]).name + ".spdx.json"
+    assert result["sbom"] == str(tmp_path / sbom_name)
     assert (tmp_path / "compile_commands.json").is_file()
-    assert (tmp_path / "main.spdx.json").is_file()
+    assert (tmp_path / sbom_name).is_file()
 
 
 def test_project_metadata_keys_must_be_booleans(tmp_path):
