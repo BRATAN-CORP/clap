@@ -105,6 +105,19 @@ clap cmake examples/cmake
 
 Флаги компилятора идут в `--flag`; linker-only флаги — в `--link-flag` (для значений, которые начинаются с дефиса, используй `--link-flag=-lm`). Портабельные `-I`/`--include`, `-D`/`--define`, `--library` и `--library-path` переводятся в синтаксис GCC/Clang/Zig или MSVC. В Ninja и смешанных C/C++ сборках linker-only флаги не попадают в компиляцию объектов и добавляются только на линковке.
 
+
+### Объектники и библиотеки
+
+По умолчанию CLAP собирает исполняемый файл, но direct build умеет и обычные артефакты компилятора:
+
+```bash
+clap build util.c --artifact object   # util.o / util.obj
+clap build util.c --artifact static   # util.a / util.lib
+clap build util.c --artifact shared   # util.so / util.dll / util.dylib
+```
+
+Если исходников несколько, `--artifact object` считает `-o` директорией и пишет по объектнику на файл. Статические архивы собираются через `zig ar`, MSVC `lib.exe` или системный `ar` — зависит от активного компилятора. Всё это работает вместе с `--ninja`, так что повторные сборки остаются инкрементальными.
+
 ## Windows без танцев с установкой
 
 На Windows-машине, где есть только Python:

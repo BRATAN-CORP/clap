@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.0
+
+### Added
+
+- Direct builds can now emit `object`, `static`, and `shared` artifacts through `--artifact`, including sensible platform suffixes.
+- Static libraries are archived through `zig ar`, MSVC `lib.exe`, or system `ar` depending on the active toolchain.
+- Artifact builds compose with `--ninja` and keep incremental object rebuilds.
+
 ## 0.12.0
 
 ### Added

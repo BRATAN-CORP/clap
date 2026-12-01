@@ -105,6 +105,19 @@ The mixed example is the important one: `answer.c` is compiled as C, `main.cpp` 
 
 Compiler flags go in `--flag`; linker-only flags go in `--link-flag` (use `--link-flag=-lm` for values starting with a dash). Portable `-I`/`--include`, `-D`/`--define`, `--library`, and `--library-path` options are translated into GCC/Clang/Zig or MSVC syntax. In Ninja and mixed-language builds linker-only flags are kept out of per-object compile commands and are added only when linking.
 
+
+### Objects and libraries
+
+Executables are the default, but direct builds can also emit the artifacts a compiler frontend is expected to produce:
+
+```bash
+clap build util.c --artifact object   # util.o / util.obj
+clap build util.c --artifact static   # util.a / util.lib
+clap build util.c --artifact shared   # util.so / util.dll / util.dylib
+```
+
+With several sources, `--artifact object` treats `-o` as a directory and writes one object per source. Static archives use `zig ar`, MSVC `lib.exe`, or the system `ar` depending on the active compiler. These modes compose with `--ninja`, so repeated builds stay incremental.
+
 ## Windows, minus the setup ritual
 
 On a Windows machine with only Python installed:
