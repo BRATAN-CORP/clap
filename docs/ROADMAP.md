@@ -17,6 +17,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - `clap deps` dependency, lock, manual-path, and vcpkg status introspection.
 - Reproducible local benchmark measurements for cold, no-op, incremental, coverage-report, and object-cache builds.
 - Opt-in content-addressed object cache for direct GCC/Clang/Zig Ninja builds.
+- Aggregate coverage reports for multiple independent direct test binaries.
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
 
 ## Active engineering priorities
@@ -42,7 +43,6 @@ Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavi
 Goal: make coverage useful in ordinary CI instead of only producing instrumentation files.
 
 - Validate direct coverage reports on Windows and macOS agents.
-- Extend reporting to multiple test binaries.
 - Investigate a safe CMake coverage-report path without pretending Zig can provide LLVM runtimes it does not ship.
 - Add documented examples for `gcov` and `llvm-cov` output consumption in CI.
 

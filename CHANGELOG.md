@@ -12,6 +12,7 @@
 
 ### Added
 
+- Multiple independent direct test binaries now support `--coverage`/`--coverage-report`, using isolated object directories, per-test gcov reports, and an explicit aggregate coverage summary.
 - Added `[project.platform.windows|linux|macos]` additive dependency metadata for platform-specific flags, include/library paths, defines, libraries, and pkg-config packages on host or cross-target builds.
 - Added a troubleshooting guide covering reproduced cold-start, toolchain, coverage/sanitizer, object-cache, Windows path, interruption, autodiscovery, dependency-lock, and vcpkg failure modes.
 - Generated VS Code workspace tasks now also cover JUnit test reports, dependency status, toolchain information, and cleanup in addition to build/run/test/inspect.

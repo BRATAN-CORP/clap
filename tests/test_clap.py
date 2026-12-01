@@ -2639,6 +2639,60 @@ def test_multiple_direct_test_binaries_are_built_and_aggregated(
     assert junit.attrib["failures"] == "0"
 
 
+def test_multiple_direct_tests_write_aggregate_coverage_report(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc", "gcov")
+    (tmp_path / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    report_dir = tmp_path / "coverage"
+    assert (
+        main(
+            [
+                "test",
+                "test_one.c",
+                "test_two.c",
+                "--offline",
+                "--system",
+                "--compiler",
+                "gcc",
+                "--coverage-report",
+                str(report_dir),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["coverage_report"] == str(report_dir)
+    outputs = [Path(case["output"]) for case in result["tests"]]
+    assert len({output.parent for output in outputs}) == 2
+    assert (report_dir / "test_one.c.gcov").exists() is False
+    child_summaries = sorted(report_dir.glob("*/coverage-summary.json"))
+    assert len(child_summaries) == 2
+    summary = json.loads((report_dir / "coverage-summary.json").read_text())
+    assert len(summary["tests"]) == 2
+    assert summary["lines"] >= 2
+    assert summary["covered_lines"] >= 2
+    assert "independent test binaries" in summary["aggregation"]
+    files = {item["file"] for item in summary["files"]}
+    assert str(tmp_path / "test_one.c") in files
+    assert str(tmp_path / "test_two.c") in files
+    text = (report_dir / "summary.txt").read_text(encoding="utf-8")
+    assert "instrumented line instances" in text
+
+
+def test_cmake_test_rejects_coverage_report(tmp_path, monkeypatch, capsys):
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", ".", "--coverage-report", "--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "coverage is currently supported only for direct GCC/Clang builds" in result["error"]
+
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
