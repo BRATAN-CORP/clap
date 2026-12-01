@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- `clap inspect` now reports the same conservatively autodiscovered source files that zero-config direct builds use when no `clap.toml` exists.
+- `clap inspect` now reports the same conservatively autodiscovered source files that zero-config direct builds use when no `clap.toml` exists, and autodiscovered default outputs stay inside the discovered project root instead of the caller's unrelated working directory.
 
 ### Changed
 
