@@ -52,6 +52,29 @@ def test_init_creates_project_named_after_directory(tmp_path, capsys):
     assert 'puts("Hello from CLAP")' in (target / "main.c").read_text(encoding="utf-8")
 
 
+def test_init_templates_create_expected_layouts(tmp_path, capsys):
+    for template in ("cpp", "mixed", "cmake"):
+        target = tmp_path / template
+        assert main(["init", str(target), "--template", template]) == 0
+        capsys.readouterr()
+        if template == "cpp":
+            assert (target / "main.cpp").is_file()
+            project = load_project(target)
+            assert project is not None
+            assert project.sources == [target / "main.cpp"]
+        elif template == "mixed":
+            assert (target / "answer.c").is_file()
+            assert (target / "main.cpp").is_file()
+            project = load_project(target)
+            assert project is not None
+            assert project.c_std == "c11"
+            assert project.cpp_std == "c++17"
+        else:
+            assert (target / "CMakeLists.txt").is_file()
+            assert (target / "main.c").is_file()
+            assert load_project(target) is None
+
+
 def test_environment_value_matches_windows_case_insensitively():
     environment = {"Path": r"C:\Tools", "INCLUDE": r"C:\SDK\Include"}
     assert _environment_value(environment, "PATH") == r"C:\Tools"

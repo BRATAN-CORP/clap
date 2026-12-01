@@ -275,8 +275,14 @@ def _parser() -> argparse.ArgumentParser:
     bootstrap.add_argument(
         "--json", action="store_true", help="machine-readable output"
     )
-    init = sub.add_parser("init", help="create a minimal C project")
+    init = sub.add_parser("init", help="create a minimal C/C++ project")
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    init.add_argument(
+        "--template",
+        choices=["c", "cpp", "mixed", "cmake"],
+        default="c",
+        help="project template to create (default: c)",
+    )
     return parser
 
 
@@ -562,28 +568,41 @@ def _bootstrap(use_json) -> int:
     return 0
 
 
-def _init(directory: Path) -> int:
+def _init(directory: Path, template: str = "c") -> int:
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    source = directory / "main.c"
-    config = directory / "clap.toml"
-    existing = [path for path in (source, config) if path.exists()]
-    if existing:
-        print(
-            "Refusing to overwrite: " + ", ".join(str(path) for path in existing),
-            file=sys.stderr,
-        )
-        return 1
-    source.write_text(
-        '#include <stdio.h>\n\nint main(void) {\n    puts("Hello from CLAP");\n    return 0;\n}\n',
-        encoding="utf-8",
-    )
     project_name = directory.name or "hello-clap"
-    config.write_text(
-        f'[project]\nname = "{project_name}"\nsources = ["main.c"]\nflags = ["-Wall", "-Wextra"]\n',
-        encoding="utf-8",
-    )
-    print(f"Created {source} and {config}")
+    warning_flags = 'flags = ["-Wall", "-Wextra"]'
+    c_source = '#include <stdio.h>\n\nint main(void) {\n    puts("Hello from CLAP");\n    return 0;\n}\n'
+    if template == "cpp":
+        files = {
+            "main.cpp": '#include <iostream>\n\nint main() {\n    std::cout << "Hello from CLAP\\n";\n    return 0;\n}\n',
+            "clap.toml": f'[project]\nname = "{project_name}"\nsources = ["main.cpp"]\n{warning_flags}\n',
+        }
+    elif template == "mixed":
+        files = {
+            "answer.c": "int answer(void) {\n    return 42;\n}\n",
+            "main.cpp": '#include <iostream>\n\nextern "C" int answer(void);\n\nint main() {\n    std::cout << answer() << "\\n";\n    return 0;\n}\n',
+            "clap.toml": f'[project]\nname = "{project_name}"\nsources = ["answer.c", "main.cpp"]\n{warning_flags}\nc_std = "c11"\ncpp_std = "c++17"\n',
+        }
+    elif template == "cmake":
+        files = {
+            "main.c": c_source,
+            "CMakeLists.txt": f"cmake_minimum_required(VERSION 3.20)\nproject({project_name} C)\n\nadd_executable({project_name} main.c)\nenable_testing()\nadd_test(NAME {project_name} COMMAND {project_name})\n",
+        }
+    else:
+        files = {
+            "main.c": c_source,
+            "clap.toml": f'[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n',
+        }
+    paths = {name: directory / name for name in files}
+    existing = [str(path) for path in paths.values() if path.exists()]
+    if existing:
+        print("Refusing to overwrite: " + ", ".join(existing), file=sys.stderr)
+        return 1
+    for name, content in files.items():
+        paths[name].write_text(content, encoding="utf-8")
+    print("Created " + ", ".join(str(paths[name]) for name in files))
     return 0
 
 
@@ -1027,7 +1046,7 @@ def main(argv=None) -> int:
     if args.action == "bootstrap":
         return _bootstrap(args.json)
     if args.action == "init":
-        return _init(args.directory)
+        return _init(args.directory, args.template)
     if args.action == "clean":
         return _clean(args)
     cmake_source = _cmake_input(args)
