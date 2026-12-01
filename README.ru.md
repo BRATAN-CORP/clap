@@ -42,6 +42,7 @@ pipx install git+https://github.com/BRATAN-CORP/clap.git
 
 ```bash
 python -m pip install git+https://github.com/BRATAN-CORP/clap.git
+# после установки работает и `python -m clap_compiler`
 ```
 
 Нужен Python 3.9+. Для первой загрузки приватного toolchain нужен интернет; после этого сборки работают с `--offline`.
