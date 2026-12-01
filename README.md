@@ -181,8 +181,11 @@ For a CMake project, `clap test` builds the project and runs CTest. For a direct
 
 ```bash
 clap test . -- --verbose
+clap test test_math.c test_string.c  # independent test executables
 clap test . --junit-xml build/test-results.xml
 ```
+
+When multiple source files are passed to `clap test`, CLAP builds each file as its own executable in `.clap-tests/`, runs them sequentially, and aggregates pass/fail results. This is intended for independent test binaries; shared production code should be linked through a project configuration or represented in CMake.
 
 `--junit-xml` writes a simple JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests report the CTest invocation result. `--coverage` enables compiler coverage instrumentation for direct GCC/Clang/Zig builds; use the platform coverage tools (`gcov`/`llvm-cov`) to turn the generated data into reports.
 

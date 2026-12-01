@@ -1459,17 +1459,21 @@ def test_cmake_test_command_runs_ctest(tmp_path, monkeypatch, capsys):
 
 def test_clean_removes_clap_build_directories(tmp_path, monkeypatch, capsys):
     ninja_dir = tmp_path / ".clap-ninja"
+    tests_dir = tmp_path / ".clap-tests"
     build_dir = tmp_path / "build"
     ninja_dir.mkdir()
+    tests_dir.mkdir()
     build_dir.mkdir()
     (ninja_dir / "build.ninja").write_text("", encoding="utf-8")
+    (tests_dir / "test-binary").write_text("", encoding="utf-8")
     (build_dir / "artifact").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     assert main(["clean", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
-    assert len(result["removed"]) == 2
+    assert len(result["removed"]) == 3
     assert not ninja_dir.exists()
+    assert not tests_dir.exists()
     assert not build_dir.exists()
 
 
@@ -2019,3 +2023,55 @@ def test_coverage_build_forwards_compiler_and_linker_flags(tmp_path, monkeypatch
     assert result["success"] is True
     flattened = [str(part) for command in result["commands"] for part in command]
     assert flattened.count("--coverage") >= 2
+
+
+def test_multiple_direct_test_binaries_are_built_and_aggregated(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    (tmp_path / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    junit_path = tmp_path / "tests.xml"
+    assert (
+        main(
+            [
+                "test",
+                "test_one.c",
+                "test_two.c",
+                "--offline",
+                "--system",
+                "--json",
+                "--junit-xml",
+                str(junit_path),
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["total"] == 2
+    assert result["passed"] == 2
+    assert len({case["output"] for case in result["tests"]}) == 2
+    assert all(".clap-tests" in case["output"] for case in result["tests"])
+    junit = ET.parse(junit_path).getroot()
+    assert junit.attrib["tests"] == "2"
+    assert junit.attrib["failures"] == "0"
+
+
+def test_multiple_direct_test_binaries_report_failures(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "test_pass.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "test_fail.c").write_text("int main(void){return 7;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(["test", "test_pass.c", "test_fail.c", "--offline", "--system", "--json"])
+        == 1
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert result["passed"] == 1
+    assert result["failed"] == 1
+    failed = next(case for case in result["tests"] if not case["success"])
+    assert failed["name"] == "test_fail"
+    assert failed["exit_code"] == 7
