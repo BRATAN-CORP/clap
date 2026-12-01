@@ -51,6 +51,7 @@ def test_init_creates_project_named_after_directory(tmp_path, capsys):
     assert project is not None
     assert project.name == "sample-app"
     assert project.sources == [target / "main.c"]
+    assert project.warnings is True
     assert 'puts("Hello from CLAP")' in (target / "main.c").read_text(encoding="utf-8")
 
 
@@ -266,6 +267,34 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
     )
     with pytest.raises(ProjectError, match="project.artifact"):
         load_project(tmp_path)
+
+
+def test_compile_commands_output_implies_database_generation(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    destination = tmp_path / "nested" / "custom-compile-db.json"
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--json",
+                "--compile-commands-output",
+                str(destination),
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["compile_commands"] == str(destination)
+    entries = json.loads(destination.read_text(encoding="utf-8"))
+    assert entries and entries[0]["file"] == str(tmp_path / "main.c")
 
 
 def test_cache_lock_serializes_concurrent_bootstraps(tmp_path):

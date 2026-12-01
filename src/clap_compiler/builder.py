@@ -427,6 +427,7 @@ def write_compilation_database(
                 "arguments": [str(argument) for argument in arguments],
             }
         )
+    destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(
         json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
