@@ -286,7 +286,7 @@ def _run_version(command: Iterable[str], environment: Optional[dict] = None) -> 
         completed = subprocess.run(
             list(command),
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=5,
             check=False,
             env=environment,
@@ -399,7 +399,7 @@ def msvc_toolchain() -> Optional[Toolchain]:
     ]
     try:
         completed = subprocess.run(
-            query, capture_output=True, text=True, timeout=10, check=False
+            query, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, check=False
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -418,7 +418,7 @@ def msvc_toolchain() -> Optional[Toolchain]:
         completed = subprocess.run(
             ["cmd.exe", "/d", "/s", "/c", command],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=30,
             check=False,
         )
