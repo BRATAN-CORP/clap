@@ -172,7 +172,25 @@ def _dependencies_match(dependencies, source_dir: Path) -> bool:
     return True
 
 
-def find_cached_object(root: Path, key: str, object_file: Path, depfile: Path, source_dir: Path) -> bool:
+def _coverage_note_path(object_file: Path) -> Path:
+    return Path(object_file).with_suffix(".gcno")
+
+
+def _command_needs_coverage_note(command) -> bool:
+    return any(
+        part == "--coverage" or part.startswith("--coverage=") or part == "-ftest-coverage"
+        for part in command
+    )
+
+
+def find_cached_object(
+    root: Path,
+    key: str,
+    object_file: Path,
+    depfile: Path,
+    source_dir: Path,
+    require_coverage_note: bool = False,
+) -> bool:
     directory = cache_directory(root, key)
     if not directory.is_dir():
         return False
@@ -181,8 +199,11 @@ def find_cached_object(root: Path, key: str, object_file: Path, depfile: Path, s
         if not variant.is_dir():
             continue
         metadata = _read_metadata(variant)
-        if metadata and (variant / "object").is_file():
-            candidates.append((variant.stat().st_mtime, variant, metadata))
+        if not metadata or not (variant / "object").is_file():
+            continue
+        if require_coverage_note and not (variant / "coverage-note").is_file():
+            continue
+        candidates.append((variant.stat().st_mtime, variant, metadata))
     for _, variant, metadata in sorted(candidates, reverse=True):
         if not _dependencies_match(metadata["dependencies"], source_dir):
             continue
@@ -192,6 +213,11 @@ def find_cached_object(root: Path, key: str, object_file: Path, depfile: Path, s
                 shutil.copyfile(variant / "depfile", depfile)
             elif depfile.exists():
                 depfile.unlink()
+            coverage_note = _coverage_note_path(object_file)
+            if (variant / "coverage-note").is_file():
+                shutil.copyfile(variant / "coverage-note", coverage_note)
+            elif coverage_note.exists():
+                coverage_note.unlink()
         except OSError:
             return False
         try:
@@ -217,6 +243,9 @@ def store_cached_object(root: Path, key: str, object_file: Path, depfile: Path, 
         shutil.copyfile(object_file, temporary / "object")
         if depfile.is_file():
             shutil.copyfile(depfile, temporary / "depfile")
+        coverage_note = _coverage_note_path(object_file)
+        if coverage_note.is_file():
+            shutil.copyfile(coverage_note, temporary / "coverage-note")
         metadata = {
             "version": CACHE_VERSION,
             "created_at": time.time(),
@@ -290,7 +319,12 @@ def _wrapper(argv=None) -> int:
     args.depfile.parent.mkdir(parents=True, exist_ok=True)
     try:
         cache_hit = find_cached_object(
-            root, args.lookup_key, args.object, args.depfile, args.source_dir
+            root,
+            args.lookup_key,
+            args.object,
+            args.depfile,
+            args.source_dir,
+            require_coverage_note=_command_needs_coverage_note(command),
         )
     except Exception:
         cache_hit = False

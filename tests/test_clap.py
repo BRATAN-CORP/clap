@@ -2792,6 +2792,56 @@ def test_object_cache_unchanged_clean_build_uses_cache_layout(tmp_path, monkeypa
     assert len(list((cache / "objects").glob("*/*/*/meta.json"))) == 1
 
 
+def test_object_cache_preserves_coverage_notes_across_hits(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc", "gcov")
+    cache = tmp_path / "cache"
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.setenv("CLAP_CACHE", str(cache))
+    monkeypatch.chdir(project)
+    first = [
+        "run",
+        "main.c",
+        "--offline",
+        "--system",
+        "--compiler",
+        "gcc",
+        "--coverage",
+        "--object-cache",
+        "--json",
+    ]
+    assert main(first) == 0
+    capsys.readouterr()
+    assert list((cache / "objects").glob("*/*/*/coverage-note"))
+
+    shutil.rmtree(project / ".clap-ninja")
+    (project / "main").unlink()
+    report_dir = project / "coverage"
+    assert (
+        main(
+            [
+                "run",
+                "main.c",
+                "--offline",
+                "--system",
+                "--compiler",
+                "gcc",
+                "--coverage-report",
+                str(report_dir),
+                "--object-cache",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["coverage_report"] == str(report_dir)
+    notes = list((project / ".clap-ninja" / "obj").glob("*.gcno"))
+    assert len(notes) == 1
+    assert (report_dir / "main.c.gcov").is_file()
+
 def test_object_cache_reuses_relative_dependencies_across_checkout_paths(
     tmp_path, monkeypatch, capsys
 ):
