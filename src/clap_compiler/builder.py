@@ -1,3 +1,4 @@
+import concurrent.futures
 import json
 import os
 import shlex
@@ -255,6 +256,7 @@ def _compile_objects(
     c_std: Optional[str],
     cpp_std: Optional[str],
     cwd: Path,
+    jobs: Optional[int] = None,
 ) -> Tuple[
     Optional[List[Path]],
     Optional[BuildResult],
@@ -268,9 +270,11 @@ def _compile_objects(
     stderr_parts = []
     objects = []
     commands = []
-    for source, object_file in zip(files, object_files):
+
+    def compile_one(pair):
+        source, object_file = pair
         object_file.parent.mkdir(parents=True, exist_ok=True)
-        compiled = _compile_object(
+        return object_file, _compile_object(
             source,
             object_file,
             is_cpp_file(source),
@@ -280,6 +284,15 @@ def _compile_objects(
             language_standard(std, c_std, cpp_std, is_cpp_file(source)),
             cwd,
         )
+
+    pairs = list(zip(files, object_files))
+    workers = jobs or min(len(pairs), os.cpu_count() or 1)
+    if workers > 1 and len(pairs) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+            compiled_items = list(executor.map(compile_one, pairs))
+    else:
+        compiled_items = [compile_one(pair) for pair in pairs]
+    for object_file, compiled in compiled_items:
         diagnostics.extend(compiled.diagnostics)
         stdout_parts.append(compiled.stdout)
         stderr_parts.append(compiled.stderr)
@@ -565,7 +578,6 @@ def build(
         )
 
     cpp = any(is_cpp_file(path) for path in files)
-    mixed = cpp and any(is_c_file(path) for path in files)
     output.parent.mkdir(parents=True, exist_ok=True)
     cwd = Path.cwd() if cwd is None else Path(cwd)
     flags = normalize_search_path_flags(list(flags or []), cwd)
@@ -645,6 +657,7 @@ def build(
             c_std,
             cpp_std,
             compile_cwd,
+            jobs,
         )
         if failure:
             if temporary:
@@ -687,43 +700,38 @@ def build(
             temporary.cleanup()
         return result
 
-    if mixed:
+    if len(files) > 1:
         object_suffix = ".obj" if os.name == "nt" else ".o"
-        diagnostics = []
-        stdout_parts = []
-        stderr_parts = []
         with tempfile.TemporaryDirectory(prefix="clap-objects-") as temporary:
-            objects = []
-            for index, source in enumerate(files):
-                object_file = Path(temporary) / f"{index}-{source.stem}{object_suffix}"
-                compiled = _compile_object(
-                    source,
-                    object_file,
-                    is_cpp_file(source),
-                    toolchain,
-                    flags,
-                    target,
-                    language_standard(std, c_std, cpp_std, is_cpp_file(source)),
-                    cwd,
-                )
-                diagnostics.extend(compiled.diagnostics)
-                stdout_parts.append(compiled.stdout)
-                stderr_parts.append(compiled.stderr)
-                if not compiled.success:
-                    return BuildResult(
-                        False,
-                        compiled.command,
-                        output,
-                        diagnostics,
-                        "".join(stdout_parts),
-                        "".join(stderr_parts),
-                        toolchain,
-                        compiled.error,
-                    )
-                objects.append(object_file)
+            object_files = [
+                Path(temporary) / f"{index}-{source.stem}{object_suffix}"
+                for index, source in enumerate(files)
+            ]
+            (
+                objects,
+                failure,
+                _commands,
+                object_stdout,
+                object_stderr,
+                object_diagnostics,
+            ) = _compile_objects(
+                files,
+                object_files,
+                toolchain,
+                flags,
+                target,
+                std,
+                c_std,
+                cpp_std,
+                cwd,
+                jobs,
+            )
+            if failure:
+                failure.output = output
+                return failure
             try:
                 command = _link_command(
-                    objects, output, True, toolchain, [*flags, *link_flags], target
+                    objects or [], output, cpp, toolchain, [*flags, *link_flags], target
                 )
             except ValueError as exc:
                 return _error(str(exc), output, toolchain)
@@ -732,9 +740,9 @@ def build(
             except OSError as exc:
                 return _error(str(exc), output, toolchain)
             result = _completed_result(completed, command, output, toolchain)
-            result.diagnostics = diagnostics + result.diagnostics
-            result.stdout = "".join(stdout_parts) + result.stdout
-            result.stderr = "".join(stderr_parts) + result.stderr
+            result.diagnostics = object_diagnostics + result.diagnostics
+            result.stdout = object_stdout + result.stdout
+            result.stderr = object_stderr + result.stderr
             return result
 
     try:

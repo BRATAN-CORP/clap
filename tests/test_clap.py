@@ -200,7 +200,7 @@ def test_mixed_c_and_cpp_are_compiled_in_correct_modes(tmp_path, monkeypatch, ca
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
-    assert main(["run", "answer.c", "main.cpp", "--offline", "--json"]) == 0
+    assert main(["run", "answer.c", "main.cpp", "--offline", "--json", "-j", "2"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
     assert result["run"]["stdout"] == "42\n"
