@@ -92,6 +92,8 @@ clap build main.c --dry-run  # inspect the build plan without artifacts
 clap run main.c -- arguments for the program
 ```
 
+When no files are passed and no `clap.toml` exists, CLAP conservatively autodiscovers a simple layout: a unique `main.c`/`main.cpp`-style entrypoint plus its sibling source files in the project root or `src/`, or exactly one source file in either location. Ambiguous or recursive multi-directory projects still need explicit files or `clap.toml`; autodiscovery is a zero-config convenience, not a replacement for project configuration.
+
 Useful commands:
 
 ```bash

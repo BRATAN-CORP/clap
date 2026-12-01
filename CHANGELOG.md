@@ -12,6 +12,8 @@
 
 ### Added
 
+- Direct builds now conservatively autodiscover simple zero-config layouts: a unique root or `src/` entrypoint with sibling sources, or exactly one source file, while ambiguous projects still require explicit files or `clap.toml`.
+
 - Tagged releases now extract the matching `CHANGELOG.md` section and merge it into maintainer-owned GitHub release notes automatically and idempotently alongside artifact hashes.
 
 - `clap vscode` now writes mergeable VS Code tasks, Microsoft C/C++ IntelliSense configuration, and extension recommendations without overwriting unrelated workspace settings.

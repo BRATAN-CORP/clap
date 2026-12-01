@@ -574,6 +574,45 @@ def test_dry_run_plans_commands_without_writing_output(tmp_path, monkeypatch, ca
     assert not (tmp_path / "main").exists()
 
 
+def test_zero_config_build_discovers_root_entrypoint_and_companions(
+    tmp_path, monkeypatch, capsys
+):
+    (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int util(void); int main(void){return util();}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
+    assert main(["build", "--offline", "--json", "--dry-run"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert len(result["commands"]) == 3
+    planned = "\n".join(
+        " ".join(map(str, command)) if isinstance(command, list) else str(command)
+        for command in result["commands"]
+    )
+    assert str(tmp_path / "main.c") in planned
+    assert str(tmp_path / "util.c") in planned
+
+
+def test_source_autodiscovery_supports_src_layout_and_rejects_ambiguity(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "main.cpp").write_text("int main(){return 0;}\n", encoding="utf-8")
+    (src / "util.cpp").write_text("int util(){return 0;}\n", encoding="utf-8")
+    assert cli._discover_source_files(tmp_path) == [
+        (src / "main.cpp").resolve(),
+        (src / "util.cpp").resolve(),
+    ]
+
+    ambiguous = tmp_path / "ambiguous"
+    ambiguous.mkdir()
+    (ambiguous / "one.c").write_text("int one(void){return 0;}\n", encoding="utf-8")
+    (ambiguous / "two.c").write_text("int two(void){return 0;}\n", encoding="utf-8")
+    assert cli._discover_source_files(ambiguous) == []
+
+
 def test_dry_run_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
