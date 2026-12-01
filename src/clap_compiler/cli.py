@@ -497,7 +497,7 @@ def _print_timing(timing):
     if not timing:
         return
     parts = [f"{name} {value:.3f}s" for name, value in timing.items()]
-    print("Timing: " + ", ".join(parts))
+    print("Timing: " + ", ".join(parts), file=sys.stderr)
 
 
 def _result_json(

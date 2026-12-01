@@ -2672,8 +2672,9 @@ def test_timing_is_reported_in_json_and_human_output(tmp_path, monkeypatch, caps
     assert result["timing"]["total"] >= result["timing"]["compile"]
 
     assert main(["run", "main.c", "--offline", "--system", "--timing"]) == 0
-    output = capsys.readouterr().out
-    assert "Timing: toolchain " in output
-    assert ", compile " in output
-    assert ", run " in output
-    assert ", total " in output
+    captured = capsys.readouterr()
+    assert "Timing: toolchain " not in captured.out
+    assert "Timing: toolchain " in captured.err
+    assert ", compile " in captured.err
+    assert ", run " in captured.err
+    assert ", total " in captured.err
