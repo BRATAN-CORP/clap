@@ -167,7 +167,7 @@ With several sources, `--artifact object` treats `-o` as a directory and writes 
 On a Windows machine with only Python installed:
 
 ```powershell
-python -m pip install git+https://github.com/BRATAN-CORP/clap.git
+python -m pip install clap-compiler
 clap bootstrap
 clap run main.c
 ```
@@ -183,6 +183,8 @@ clap cmake . --target x86_64-windows-gnu  # CMake projects can cross too
 
 Windows outputs automatically receive `.exe` when the target is Windows. CMake cross-builds use the pinned Zig/Clang-style target triple, set the matching CMake system name and processor, and avoid running try-compile executables on the host.
 
+For project paths longer than the classic Windows `MAX_PATH`, enable Win32 long-path support and invoke CLAP from a shorter working directory with explicit deep input/output paths, for example `clap build C:\deep\project\main.c -o C:\deep\project\main.exe`. CLAP keeps Ninja compiler child processes in a valid short working directory and can execute deep output binaries. Windows itself does not allow a new process to inherit a current directory longer than `MAX_PATH`, so `cd C:\deep\project` followed by `clap ...` remains an operating-system limitation rather than something a compiler frontend can bypass.
+
 ## Testing
 
 For a CMake project, `clap test` builds the project and runs CTest. For a direct source file or a `clap.toml` executable project, it builds the executable and runs it, using the program exit code as the test result. Arguments after `--` go to the test executable:
@@ -195,7 +197,7 @@ clap test . --junit-xml build/test-results.xml
 
 When multiple source files are passed to `clap test`, CLAP builds each file as its own executable in `.clap-tests/`, runs them sequentially, and aggregates pass/fail results. This is intended for independent test binaries; shared production code should be linked through a project configuration or represented in CMake.
 
-`--junit-xml` writes a simple JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests report the CTest invocation result. `--coverage` enables compiler coverage instrumentation for direct GCC/Clang/Zig builds; use the platform coverage tools (`gcov`/`llvm-cov`) to turn the generated data into reports.
+`--junit-xml` writes a JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests use CTest’s native per-test JUnit output when available, with a simple fallback report if CTest cannot write the file. `--coverage` enables compiler coverage instrumentation for direct GCC/Clang/Zig builds; use the platform coverage tools (`gcov`/`llvm-cov`) to turn the generated data into reports.
 
 ## CMake projects
 
