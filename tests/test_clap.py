@@ -570,6 +570,36 @@ def test_cache_lock_serializes_concurrent_bootstraps(tmp_path):
     assert events in valid
 
 
+def test_release_profile_adds_optimization_and_separate_output(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "main.c", "--offline", "--system", "--profile", "release", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["output"].endswith("main-release")
+    assert any("-O2" in command for command in result["commands"])
+
+
+def test_cross_profile_uses_target_and_separate_output(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
+    assert main([
+        "build", "main.c", "--offline", "--profile", "windows-x86_64",
+        "--dry-run", "--json",
+    ]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["output"].endswith("main-windows-x86_64.exe")
+    assert "-target" in result["command"]
+    assert "x86_64-windows-gnu" in result["command"]
+
+
 def test_object_suffix_follows_cross_target():
     assert object_file_suffix("x86_64-windows-gnu") == ".obj"
     assert object_file_suffix("aarch64-linux-gnu") == ".o"
