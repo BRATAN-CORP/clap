@@ -56,8 +56,15 @@ def _pid_running(pid: int) -> bool:
         process = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
         if not process:
             return False
-        ctypes.windll.kernel32.CloseHandle(process)
-        return True
+        exit_code = ctypes.c_ulong()
+        try:
+            if not ctypes.windll.kernel32.GetExitCodeProcess(
+                process, ctypes.byref(exit_code)
+            ):
+                return False
+            return exit_code.value == 259  # STILL_ACTIVE
+        finally:
+            ctypes.windll.kernel32.CloseHandle(process)
     if Path(f"/proc/{pid}").exists():
         return True
     try:
