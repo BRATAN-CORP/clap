@@ -168,6 +168,11 @@ def _parser() -> argparse.ArgumentParser:
             help="write compile_commands.json beside the direct build output",
         )
         command.add_argument(
+            "--compile-commands-output",
+            type=Path,
+            help="explicit compilation database output path; implies --compile-commands",
+        )
+        command.add_argument(
             "--sbom", action="store_true", help="write an SPDX SBOM for the build"
         )
         command.add_argument(
@@ -626,7 +631,7 @@ def _init(directory: Path, template: str = "c") -> int:
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
     project_name = directory.name or "hello-clap"
-    warning_flags = 'flags = ["-Wall", "-Wextra"]'
+    warning_flags = "warnings = true"
     c_source = '#include <stdio.h>\n\nint main(void) {\n    puts("Hello from CLAP");\n    return 0;\n}\n'
     if template == "cpp":
         files = {
@@ -1074,7 +1079,10 @@ def _build_or_run(args, program_args) -> int:
             result.success = False
             result.error = f"SBOM generation failed: {exc}"
     compile_commands_path = None
-    if result.success and args.compile_commands and not getattr(args, "check", False):
+    wants_compile_commands = args.compile_commands or bool(
+        getattr(args, "compile_commands_output", None)
+    )
+    if result.success and wants_compile_commands and not getattr(args, "check", False):
         try:
             compile_commands_path = write_compilation_database(
                 sources,
@@ -1085,6 +1093,7 @@ def _build_or_run(args, program_args) -> int:
                 std=args.std or (project.std if project else None),
                 c_std=args.c_std or (project.c_std if project else None),
                 cpp_std=args.cpp_std or (project.cpp_std if project else None),
+                destination=getattr(args, "compile_commands_output", None),
             )
         except (OSError, ValueError) as exc:
             result.success = False
