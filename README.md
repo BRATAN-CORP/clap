@@ -348,7 +348,7 @@ python -m ruff check src tests
 python -m pytest -q
 ```
 
-Please keep changes small enough to explain in one commit message. CLAP itself should stay small too. Release notes live in the [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) and on the [releases page](https://github.com/BRATAN-CORP/clap/releases).
+The active engineering plan lives in [docs/ROADMAP.md](docs/ROADMAP.md). Please keep changes small enough to explain in one commit message. CLAP itself should stay small too. Release notes live in the [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) and on the [releases page](https://github.com/BRATAN-CORP/clap/releases).
 
 ## License
 
