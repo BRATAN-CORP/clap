@@ -192,6 +192,30 @@ def scenario_object_cache_cold(repetitions: int):
     return samples
 
 
+def scenario_object_cache_hit_small(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-cache-small-") as temporary:
+            project = Path(temporary) / "project"
+            cache = Path(temporary) / "cache"
+            project.mkdir()
+            write_project(project)
+            command = ["build", "main.c", "util.c", "--system", "--offline", "--compiler", "gcc", "--object-cache", "--json"]
+            env = {"CLAP_CACHE": str(cache)}
+            initial = run_clap(project, command, env)
+            if initial["returncode"] or not initial["payload"].get("success"):
+                raise SystemExit(f"initial small object-cache build failed: {initial['payload'].get('error')}")
+            import shutil as shutil_module
+
+            shutil_module.rmtree(project / ".clap-ninja")
+            (project / "main").unlink()
+            result = run_clap(project, command, env)
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"small object-cache hit build failed: {result['payload'].get('error')}")
+            samples.append(result["elapsed"])
+    return samples
+
+
 def scenario_object_cache_hit(repetitions: int):
     samples = []
     for _ in range(repetitions):
@@ -222,6 +246,7 @@ SCENARIOS = {
     "direct-incremental": scenario_direct_incremental,
     "coverage-report": scenario_coverage_report,
     "object-cache-cold": scenario_object_cache_cold,
+    "object-cache-hit-small": scenario_object_cache_hit_small,
     "object-cache-hit": scenario_object_cache_hit,
 }
 
@@ -282,6 +307,7 @@ def markdown(data) -> str:
         "direct-incremental": "rebuild after changing a shared header",
         "coverage-report": "instrumented run plus gcov summary generation",
         "object-cache-cold": "first opt-in object-cache build of an optimization-heavy project",
+        "object-cache-hit-small": "clean rebuild of a small two-source project with matching cached objects",
         "object-cache-hit": "clean rebuild of the same heavy project with matching cached objects",
     }
     for name, result in data["results"].items():

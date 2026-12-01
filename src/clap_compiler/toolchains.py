@@ -14,6 +14,7 @@ import zipfile
 from pathlib import Path
 from typing import Iterable, Optional, Tuple
 
+from .cache_paths import cache_root
 from .models import Toolchain
 
 ZIG_VERSION = "0.17.1"
@@ -54,18 +55,6 @@ ZIG_ARTIFACTS = {
 
 class ToolchainError(RuntimeError):
     pass
-
-
-def cache_root() -> Path:
-    override = os.environ.get("CLAP_CACHE")
-    if override:
-        return Path(override).expanduser()
-    if os.name == "nt":
-        base = os.environ.get("LOCALAPPDATA")
-        return (Path(base) if base else Path.home() / "AppData" / "Local") / "CLAP"
-    if platform.system().lower() == "darwin":
-        return Path.home() / "Library" / "Caches" / "CLAP"
-    return Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "clap"
 
 
 def platform_key(system: Optional[str] = None, machine: Optional[str] = None) -> str:

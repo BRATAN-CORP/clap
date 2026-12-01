@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .toolchains import cache_root
+from .cache_paths import cache_root
 
 CACHE_VERSION = 1
 DEFAULT_MAX_BYTES = 512 * 1024 * 1024
