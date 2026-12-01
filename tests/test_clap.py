@@ -237,6 +237,14 @@ def test_project_artifact_selects_static_library_output(tmp_path, monkeypatch, c
     assert Path(override["output"]).suffix in {".o", ".obj"}
 
 
+def test_project_rejects_unknown_keys(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\nartifcat = "static"\n', encoding="utf-8"
+    )
+    with pytest.raises(ProjectError, match="unknown.*artifcat"):
+        load_project(tmp_path)
+
+
 def test_project_artifact_rejects_invalid_value(tmp_path):
     (tmp_path / "clap.toml").write_text(
         '[project]\nsources = ["main.c"]\nartifact = "unknown"\n', encoding="utf-8"
