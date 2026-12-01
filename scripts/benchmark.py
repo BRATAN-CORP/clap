@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Measure repeatable local CLAP build scenarios without network access."""
+
+import argparse
+import json
+import platform
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def write_project(directory: Path) -> None:
+    (directory / "main.c").write_text(
+        '#include "util.h"\n#include <stdio.h>\n'
+        'int main(void){printf("%d\\n", answer());return 0;}\n',
+        encoding="utf-8",
+    )
+    (directory / "util.c").write_text(
+        '#include "util.h"\nint answer(void){return VALUE;}\n', encoding="utf-8"
+    )
+    (directory / "util.h").write_text(
+        "#ifndef UTIL_H\n#define UTIL_H\n#define VALUE 42\nint answer(void);\n#endif\n",
+        encoding="utf-8",
+    )
+
+
+def run_clap(project: Path, arguments):
+    env = dict(**os_environ(), PYTHONPATH=str(ROOT / "src"))
+    started = time.monotonic()
+    completed = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", *arguments],
+        cwd=project,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    elapsed = time.monotonic() - started
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        payload = {"success": False, "error": completed.stderr.strip() or completed.stdout.strip()}
+    return {
+        "elapsed": elapsed,
+        "returncode": completed.returncode,
+        "payload": payload,
+        "stderr": completed.stderr,
+    }
+
+
+def os_environ():
+    import os
+
+    return os.environ.copy()
+
+
+def require_gcc() -> str:
+    compiler = shutil.which("gcc")
+    if not compiler:
+        raise SystemExit("benchmark requires gcc in PATH for reproducible system-compiler measurements")
+    return compiler
+
+
+def scenario_direct_cold(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-cold-") as temporary:
+            project = Path(temporary)
+            write_project(project)
+            result = run_clap(
+                project,
+                ["build", "main.c", "util.c", "--system", "--offline", "--compiler", "gcc", "--json"],
+            )
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"direct cold build failed: {result['payload'].get('error')}")
+            samples.append(result["elapsed"])
+    return samples
+
+
+def scenario_direct_noop(repetitions: int):
+    with tempfile.TemporaryDirectory(prefix="clap-bench-noop-") as temporary:
+        project = Path(temporary)
+        write_project(project)
+        command = ["build", "main.c", "util.c", "--system", "--offline", "--compiler", "gcc", "--json"]
+        initial = run_clap(project, command)
+        if initial["returncode"] or not initial["payload"].get("success"):
+            raise SystemExit(f"initial no-op benchmark build failed: {initial['payload'].get('error')}")
+        samples = []
+        for _ in range(repetitions):
+            result = run_clap(project, command)
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"no-op rebuild failed: {result['payload'].get('error')}")
+            samples.append(result["elapsed"])
+        return samples
+
+
+def scenario_direct_incremental(repetitions: int):
+    samples = []
+    for iteration in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-incremental-") as temporary:
+            project = Path(temporary)
+            write_project(project)
+            command = ["build", "main.c", "util.c", "--system", "--offline", "--compiler", "gcc", "--json"]
+            initial = run_clap(project, command)
+            if initial["returncode"] or not initial["payload"].get("success"):
+                raise SystemExit(f"initial incremental build failed: {initial['payload'].get('error')}")
+            header = project / "util.h"
+            header.write_text(header.read_text(encoding="utf-8").replace("VALUE 42", f"VALUE {42 + iteration}"), encoding="utf-8")
+            result = run_clap(project, command)
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"incremental rebuild failed: {result['payload'].get('error')}")
+            samples.append(result["elapsed"])
+    return samples
+
+
+def scenario_coverage_report(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-coverage-") as temporary:
+            project = Path(temporary)
+            write_project(project)
+            result = run_clap(
+                project,
+                [
+                    "run",
+                    "main.c",
+                    "util.c",
+                    "--system",
+                    "--offline",
+                    "--compiler",
+                    "gcc",
+                    "--coverage-report",
+                    "coverage",
+                    "--json",
+                ],
+            )
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"coverage report failed: {result['payload'].get('error')}")
+            if not (project / "coverage" / "coverage-summary.json").is_file():
+                raise SystemExit("coverage summary was not written")
+            samples.append(result["elapsed"])
+    return samples
+
+
+SCENARIOS = {
+    "direct-cold": scenario_direct_cold,
+    "direct-noop": scenario_direct_noop,
+    "direct-incremental": scenario_direct_incremental,
+    "coverage-report": scenario_coverage_report,
+}
+
+
+def measure(repetitions: int):
+    require_gcc()
+    results = {}
+    for name, scenario in SCENARIOS.items():
+        samples = scenario(repetitions)
+        results[name] = {
+            "samples": [round(sample, 6) for sample in samples],
+            "median_seconds": round(statistics.median(samples), 6),
+            "min_seconds": round(min(samples), 6),
+            "max_seconds": round(max(samples), 6),
+        }
+    compiler_version = subprocess.run(
+        ["gcc", "--version"], capture_output=True, text=True, check=False
+    ).stdout.splitlines()[0]
+    return {
+        "schema_version": 1,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "repetitions": repetitions,
+        "machine": {
+            "system": platform.system(),
+            "release": platform.release(),
+            "machine": platform.machine(),
+            "python": platform.python_version(),
+            "cpu_count": os_cpu_count(),
+            "compiler": compiler_version,
+        },
+        "results": results,
+    }
+
+
+def os_cpu_count():
+    import os
+
+    return os.cpu_count()
+
+
+def markdown(data) -> str:
+    lines = [
+        "# Local performance measurements",
+        "",
+        "These are local maintainer measurements produced by `scripts/benchmark.py`, not universal performance guarantees. They use the system GCC offline so the numbers measure CLAP/Ninja orchestration rather than a first-time toolchain download.",
+        "",
+        f"- recorded: `{data['created_at']}`",
+        f"- machine: `{data['machine']['system']} {data['machine']['release']} {data['machine']['machine']}`, Python `{data['machine']['python']}`, CPUs `{data['machine']['cpu_count']}`",
+        f"- compiler: `{data['machine']['compiler']}`",
+        f"- repetitions per scenario: `{data['repetitions']}`",
+        "",
+        "| Scenario | Median | Min | Max | Meaning |",
+        "| --- | ---: | ---: | ---: | --- |",
+    ]
+    meanings = {
+        "direct-cold": "first build of a fresh two-source direct project",
+        "direct-noop": "unchanged Ninja rebuild check",
+        "direct-incremental": "rebuild after changing a shared header",
+        "coverage-report": "instrumented run plus gcov summary generation",
+    }
+    for name, result in data["results"].items():
+        lines.append(
+            f"| `{name}` | {result['median_seconds']:.3f}s | {result['min_seconds']:.3f}s | {result['max_seconds']:.3f}s | {meanings[name]} |"
+        )
+    lines.extend(
+        [
+            "",
+            "Refresh this file with:",
+            "",
+            "```bash",
+            "python scripts/benchmark.py --format markdown --output docs/PERFORMANCE.md",
+            "```",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repetitions", type=int, default=3)
+    parser.add_argument("--format", choices=["json", "markdown"], default="json")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args(argv)
+    if args.repetitions < 1:
+        parser.error("--repetitions must be positive")
+    data = measure(args.repetitions)
+    rendered = json.dumps(data, indent=2) + "\n" if args.format == "json" else markdown(data)
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(rendered, encoding="utf-8")
+    else:
+        print(rendered, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

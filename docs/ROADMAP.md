@@ -15,6 +15,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Build timing diagnostics and cached toolchain lifecycle commands.
 - Direct GCC/Clang coverage report generation.
 - `clap deps` dependency, lock, manual-path, and vcpkg status introspection.
+- Reproducible local benchmark measurements for cold, no-op, incremental, and coverage-report builds.
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
 
 ## Active engineering priorities
@@ -31,7 +32,7 @@ Goal: make non-trivial C/C++ projects reproducible without turning CLAP into ano
 
 Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior.
 
-- Add `--timing` documentation with measured examples on Linux, Windows, and macOS.
+- Extend `--timing` measurements with Windows and macOS examples from the existing validation sessions.
 - Add a content-addressed object cache for direct builds where compiler, target, flags, source content, and dependency content determine the cache key.
 - Measure cold, warm, no-op, and cache-hit builds across platforms.
 - Keep the cache opt-in at first and make eviction/corruption behavior explicit.
