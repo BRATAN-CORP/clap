@@ -27,6 +27,7 @@ class Project:
     defines: List[str] = field(default_factory=list)
     libraries: List[str] = field(default_factory=list)
     library_paths: List[str] = field(default_factory=list)
+    packages: List[str] = field(default_factory=list)
     std: Optional[str] = None
     c_std: Optional[str] = None
     cpp_std: Optional[str] = None
@@ -108,6 +109,7 @@ def load_project(start: Path) -> Optional[Project]:
         "defines",
         "libraries",
         "library_paths",
+        "packages",
         "std",
         "c_std",
         "cpp_std",
@@ -176,6 +178,7 @@ def load_project(start: Path) -> Optional[Project]:
     library_paths = _string_list(
         section.get("library_paths", []), "project.library_paths"
     )
+    packages = _string_list(section.get("packages", []), "project.packages")
     std = section.get("std")
     c_std = section.get("c_std")
     cpp_std = section.get("cpp_std")
@@ -225,6 +228,7 @@ def load_project(start: Path) -> Optional[Project]:
         defines,
         libraries,
         library_paths,
+        packages,
         std,
         c_std,
         cpp_std,
