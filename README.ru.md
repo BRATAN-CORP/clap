@@ -131,7 +131,7 @@ clap build util.c --artifact asm      # assembly util.s (Zig/GCC/Clang backend)
 clap build util.c --artifact preprocess  # препроцессированный util.i
 ```
 
-Если исходников несколько, `--artifact object` считает `-o` директорией и пишет по объектнику на файл. Статические архивы собираются через `zig ar`, MSVC `lib.exe` или системный `ar` — зависит от активного компилятора. Всё это работает вместе с `--ninja`, так что повторные сборки остаются инкрементальными. Для raw MSVC честно отклоняется только assembly-артефакт: MSVC всегда совмещает assembler listing с object compilation. Препроцессинг при этом portable: MSVC использует `/P` и `/Fi`, а Zig/GCC/Clang — `-E`.
+Если исходников несколько, `--artifact object` считает `-o` директорией и пишет по объектнику на файл. Статические архивы собираются через `zig ar`, MSVC `lib.exe` или системный `ar` — зависит от активного компилятора. Всё это работает вместе с `--ninja`, так что повторные сборки остаются инкрементальными. Assembly-артефакты тоже portable. MSVC создаёт документированные assembler listings через `/FA` и `/Fa`; объектный файл при этом отключить нельзя, поэтому CLAP прячет его как implementation detail в `.clap-assembly-objects`. Препроцессинг использует `/P` и `/Fi` на MSVC и `-E` на Zig/GCC/Clang.
 
 ## Windows без танцев с установкой
 

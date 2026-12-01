@@ -131,7 +131,7 @@ clap build util.c --artifact asm      # util.s assembly (Zig/GCC/Clang backends)
 clap build util.c --artifact preprocess  # util.i preprocessed source
 ```
 
-With several sources, `--artifact object` treats `-o` as a directory and writes one object per source. Static archives use `zig ar`, MSVC `lib.exe`, or the system `ar` depending on the active compiler. These modes compose with `--ninja`, so repeated builds stay incremental. Assembly artifacts are intentionally rejected for the raw MSVC backend because MSVC always couples assembler listings with object compilation. Preprocessing is portable: MSVC uses `/P` and `/Fi`, while Zig/GCC/Clang use `-E`.
+With several sources, `--artifact object` treats `-o` as a directory and writes one object per source. Static archives use `zig ar`, MSVC `lib.exe`, or the system `ar` depending on the active compiler. These modes compose with `--ninja`, so repeated builds stay incremental. Assembly artifacts are portable too. MSVC emits documented assembler listings with `/FA` and `/Fa`; because MSVC cannot suppress the companion object file, CLAP writes that implementation detail to a hidden `.clap-assembly-objects` directory. Preprocessing uses `/P` and `/Fi` on MSVC and `-E` on Zig/GCC/Clang.
 
 ## Windows, minus the setup ritual
 
