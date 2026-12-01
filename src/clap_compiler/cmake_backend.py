@@ -149,7 +149,12 @@ def _cmake_overrides(cmake_args: Optional[Sequence[str]]) -> dict:
             continue
         key, value = definition.split("=", 1)
         key = key.split(":", 1)[0]
-        if key in {"CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER"}:
+        if key in {
+            "CMAKE_C_COMPILER",
+            "CMAKE_CXX_COMPILER",
+            "CMAKE_SYSTEM_NAME",
+            "CMAKE_SYSTEM_PROCESSOR",
+        }:
             overrides[key] = value
     return overrides
 
@@ -190,14 +195,26 @@ def _cache_needs_reset(
                 return True
     cached_system = entries.get("CMAKE_SYSTEM_NAME")
     if target:
-        wanted_system, wanted_processor = cmake_system_settings(target)
+        default_system, default_processor = cmake_system_settings(target)
+        wanted_system = overrides.get("CMAKE_SYSTEM_NAME", default_system)
+        wanted_processor = overrides.get("CMAKE_SYSTEM_PROCESSOR", default_processor)
         if cached_system != wanted_system:
             return True
         if entries.get("CMAKE_SYSTEM_PROCESSOR") != wanted_processor:
             return True
         if f"-target {target}" not in entries.get("CMAKE_C_FLAGS", ""):
             return True
-    elif cached_system or "-target " in entries.get("CMAKE_C_FLAGS", ""):
+    elif cached_system:
+        wanted_system = overrides.get("CMAKE_SYSTEM_NAME")
+        if not wanted_system or cached_system != wanted_system:
+            return True
+        wanted_processor = overrides.get("CMAKE_SYSTEM_PROCESSOR")
+        if (
+            wanted_processor
+            and entries.get("CMAKE_SYSTEM_PROCESSOR") != wanted_processor
+        ):
+            return True
+    elif "-target " in entries.get("CMAKE_C_FLAGS", ""):
         return True
     return False
 
