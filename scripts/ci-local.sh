@@ -4,16 +4,18 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
+distdir="$(mktemp -d)"
+work="$(mktemp -d)"
+trap 'rm -rf "$distdir" "$work"' EXIT
+
 python -m ruff check src tests
 python -m pytest -q
-python -m build --wheel --outdir /tmp/clap-local-dist . >/dev/null
-bash packaging/debian/build-deb.sh /tmp/clap-local-dist/deb >/dev/null
-test -f /tmp/clap-local-dist/deb/clap-compiler_*_all.deb
+python -m build --wheel --outdir "$distdir/wheel" . >/dev/null
+bash packaging/debian/build-deb.sh "$distdir/deb" >/dev/null
+compgen -G "$distdir/deb/clap-compiler_*_all.deb" >/dev/null
 bash -n packaging/aur/PKGBUILD
 python scripts/benchmark.py --repetitions 1 --format json >/dev/null
 
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 cat > "$work/main.c" <<'C'
 #include <stdio.h>
 int main(void){puts("local-ci");return 0;}
