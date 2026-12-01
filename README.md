@@ -85,6 +85,7 @@ clap run main.c --sanitize address  # debug memory errors
 clap build main.c --check  # syntax-check without linking
 clap build main.c --warnings --warnings-as-errors  # strict warning hygiene
 clap build main.c --verbose  # show exact compiler and linker commands
+clap build main.c --dry-run  # inspect the build plan without artifacts
 clap run main.c -- arguments for the program
 ```
 
