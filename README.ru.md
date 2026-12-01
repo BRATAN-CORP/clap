@@ -83,6 +83,7 @@ clap build main.c -o hello
 clap build main.c util.c -j 8  # компилировать объекты параллельно
 clap run main.c --sanitize address  # ловить ошибки памяти
 clap build main.c --check  # проверить синтаксис без линковки
+clap build main.c --warnings --warnings-as-errors  # строгие предупреждения
 clap run main.c -- аргументы для программы
 ```
 
@@ -183,6 +184,8 @@ link_flags = []
 std = "c11"
 # artifact = "static"  # exe, object, static, or shared
 # sanitizers = ["address"]
+# warnings = true
+# warnings_as_errors = false
 # или раздельно для смешанных C/C++ проектов:
 # c_std = "c11"
 # cpp_std = "c++20"

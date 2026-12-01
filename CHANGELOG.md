@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0
+
+### Added
+
+- `--warnings` enables a portable warning set (`-Wall -Wextra` or MSVC `/W4`), and `--warnings-as-errors` maps to `-Werror` or `/WX`.
+- `warnings` and `warnings_as_errors` are now supported in `clap.toml` for project-wide defaults.
+
 ## 0.21.0
 
 ### Added
