@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.0
+
+### Added
+
+- Assembly artifacts now support the MSVC backend using documented `/FA` and `/Fa` listing options. The companion object file required by MSVC is kept in a hidden `.clap-assembly-objects` directory, and Windows native CI verifies the MSVC assembly path end to end.
+
 ## 0.31.1
 
 ### Fixed
