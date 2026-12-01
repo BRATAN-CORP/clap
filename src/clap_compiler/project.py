@@ -1,3 +1,5 @@
+import glob
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional
@@ -130,10 +132,23 @@ def load_project(start: Path) -> Optional[Project]:
     root = config_path.parent
     name = _string(section.get("name", "main"), "project.name")
     source_values = section.get("sources", section.get("entry", []))
-    sources = [
-        (root / source).resolve()
-        for source in _string_list(source_values, "project.sources")
-    ]
+    sources = []
+    for source in _string_list(source_values, "project.sources"):
+        if glob.has_magic(source):
+            pattern = source if os.path.isabs(source) else str(root / source)
+            matches = sorted(
+                Path(match).resolve()
+                for match in glob.glob(pattern, recursive=True)
+                if Path(match).is_file()
+            )
+            if not matches:
+                raise ProjectError(
+                    f"{config_path}: project.sources pattern matched no files: {source}"
+                )
+            sources.extend(matches)
+        else:
+            sources.append((root / source).resolve())
+    sources = list(dict.fromkeys(sources))
     output_value = section.get("output")
     output = (
         (root / _string(output_value, "project.output")).resolve()
