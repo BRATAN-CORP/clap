@@ -58,6 +58,9 @@ jobs:
       - run: clap build msvc.cpp --system --offline --artifact preprocess -o msvc-preprocessed.i --json
         working-directory: msvc-direct
       - run: if (!(Test-Path msvc-direct/msvc-preprocessed.i)) { exit 1 }
+      - run: clap build msvc.cpp --system --offline --artifact asm -o msvc-assembly.s --json
+        working-directory: msvc-direct
+      - run: if (!(Test-Path msvc-direct/msvc-assembly.s)) { exit 1 }
       - run: clap cmake . --system --offline --build-dir build-msvc --json
 
   windows-cross-smoke:
