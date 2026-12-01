@@ -13,6 +13,8 @@
 
 ### Fixed
 
+- Sanitizers now reject Zig upfront with an actionable GCC/Clang message instead of failing later with missing sanitizer runtime symbols.
+
 - `--coverage` now rejects Zig upfront with an actionable GCC/Clang message instead of failing later with undefined LLVM gcov runtime symbols.
 
 - Documentation now consistently uses the published PyPI package for Windows quickstarts, accurately describes native CTest JUnit output, and documents the supported workflow plus unavoidable OS limitation for very deep Windows paths.

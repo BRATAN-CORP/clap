@@ -2001,6 +2001,12 @@ def _build_or_run(args, program_args) -> int:
             return 2
         if sanitizers:
             flags.append("/fsanitize=address")
+    elif toolchain.name == "zig" and sanitizers:
+        _print_error(
+            "Zig sanitizers are not supported because the pinned runtime does not provide sanitizer runtimes; use --system with GCC or Clang",
+            args.json,
+        )
+        return 2
     elif sanitizers:
         flags.append("-fsanitize=" + ",".join(sanitizers))
 
