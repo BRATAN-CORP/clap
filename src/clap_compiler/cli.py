@@ -323,7 +323,19 @@ def _result_json(
 def _plain_flags(values):
     flags = []
     for value in values or []:
-        flags.extend(shlex.split(value))
+        windows_path = os.name == "nt" and (
+            value.startswith("\\\\")
+            or (
+                len(value) > 2
+                and value[0].isalpha()
+                and value[1] == ":"
+                and value[2] in {"\\", "/"}
+            )
+        )
+        if windows_path:
+            flags.append(value)
+        else:
+            flags.extend(shlex.split(value))
     return flags
 
 
