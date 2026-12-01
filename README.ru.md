@@ -353,7 +353,7 @@ python -m ruff check src tests
 python -m pytest -q
 ```
 
-Актуальный engineering plan лежит в [docs/ROADMAP.md](docs/ROADMAP.md); local performance measurements — в [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Изменения лучше держать достаточно маленькими, чтобы их можно было честно описать одним commit message. Сам CLAP тоже должен оставаться маленьким. Заметки о релизах живут в [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) и на [странице releases](https://github.com/BRATAN-CORP/clap/releases).
+Актуальный engineering plan лежит в [docs/ROADMAP.md](docs/ROADMAP.md); local performance measurements — в [docs/PERFORMANCE.md](docs/PERFORMANCE.md); воспроизведённые platform failure modes и fixes — в [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Изменения лучше держать достаточно маленькими, чтобы их можно было честно описать одним commit message. Сам CLAP тоже должен оставаться маленьким. Заметки о релизах живут в [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) и на [странице releases](https://github.com/BRATAN-CORP/clap/releases).
 
 ## Лицензия
 
