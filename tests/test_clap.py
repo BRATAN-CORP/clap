@@ -25,7 +25,13 @@ from clap_compiler.builder import library_flag, object_file_suffix
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
 from clap_compiler.models import BuildResult, Toolchain
 from clap_compiler.project import ProjectError, load_project
-from clap_compiler.processes import _controlled_popen_kwargs, run_captured, terminate_process_tree
+from clap_compiler.processes import (
+    _controlled_popen_kwargs,
+    run_captured,
+    short_process_cwd,
+    terminate_process_tree,
+    windows_executable_image,
+)
 from clap_compiler.sbom import _cmake_external_name, _link_libraries
 from clap_compiler.toolchains import (
     _cache_lock,
@@ -711,6 +717,52 @@ def test_source_autodiscovery_supports_src_layout_and_rejects_ambiguity(tmp_path
     (ambiguous / "one.c").write_text("int one(void){return 0;}\n", encoding="utf-8")
     (ambiguous / "two.c").write_text("int two(void){return 0;}\n", encoding="utf-8")
     assert cli._discover_source_files(ambiguous) == []
+
+
+def test_windows_process_path_helpers():
+    deep = Path("/" + "/".join("segment" + str(index) for index in range(35)))
+    fallback = short_process_cwd(deep, windows=True)
+    assert len(str(fallback)) < 260
+    assert short_process_cwd(Path("/short"), windows=True) == Path("/short")
+    drive_path = Path("C:\\" + "deep" * 70)
+    unc_path = Path("\\\\server\\share\\" + "deep" * 70)
+    assert windows_executable_image(drive_path, windows=True).startswith("\\\\?\\C:")
+    assert windows_executable_image(unc_path, windows=True).startswith(
+        "\\\\?\\UNC\\server"
+    )
+    assert windows_executable_image(Path("C:\\short.exe"), windows=True) is None
+    assert windows_executable_image(drive_path, windows=False) is None
+
+
+def test_ninja_long_path_manifest_uses_absolute_paths(tmp_path, monkeypatch):
+    import clap_compiler.builder as builder_mod
+
+    project = tmp_path / "deep-project"
+    project.mkdir()
+    source = project / "main.c"
+    source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    short_cwd = tmp_path / "short-cwd"
+    monkeypatch.setattr(builder_mod, "short_process_cwd", lambda path: short_cwd)
+    monkeypatch.setattr(builder_mod, "find_ninja", lambda: "ninja")
+    captured = {}
+
+    def fake_run(command, cwd, environment):
+        captured["command"] = list(command)
+        captured["cwd"] = cwd
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(builder_mod, "_run", fake_run)
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    result = builder_mod.build(
+        [source], project / "main", toolchain, use_ninja=True
+    )
+    assert result.success
+    manifest = (project / ".clap-ninja" / "build.ninja").read_text(encoding="utf-8")
+    assert "builddir = " in manifest
+    assert source.resolve().as_posix() in manifest
+    assert (project / ".clap-ninja").resolve().as_posix() in manifest
+    assert captured["cwd"] == short_cwd
+    assert captured["command"][-1] == "clap-output"
 
 
 def test_autodiscovery_orders_entrypoint_before_companions(tmp_path):

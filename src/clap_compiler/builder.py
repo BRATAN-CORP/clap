@@ -11,7 +11,7 @@ from typing import List, Optional, Sequence, Tuple
 from .cmake_backend import find_ninja
 from .diagnostics import parse
 from .models import BuildResult, Diagnostic, Toolchain
-from .processes import run_captured
+from .processes import run_captured, short_process_cwd
 from .toolchains import toolchain_for_language
 
 C_SUFFIXES = {".c"}
@@ -72,7 +72,7 @@ def _run(
 ) -> subprocess.CompletedProcess:
     if dry_run:
         return subprocess.CompletedProcess(list(command), 0, "", "")
-    return run_captured(command, cwd, environment)
+    return run_captured(command, short_process_cwd(cwd), environment)
 
 
 def _completed_result(
@@ -203,9 +203,12 @@ def _shell_command(command: Sequence[str]) -> str:
     return shlex.join(values)
 
 
-def _ninja_path(path: Path, build_dir: Path) -> str:
-    relative = Path(os.path.relpath(path, build_dir)).as_posix()
-    return relative.replace("$", "$$").replace(" ", "$ ").replace(":", "$:")
+def _ninja_path(path: Path, build_dir: Path, absolute: bool = False) -> str:
+    if absolute:
+        value = Path(path).resolve().as_posix()
+    else:
+        value = Path(os.path.relpath(path, build_dir)).as_posix()
+    return value.replace("$", "$$").replace(" ", "$ ").replace(":", "$:")
 
 
 def _ninja_value(value: str) -> str:
@@ -594,7 +597,12 @@ def _build_with_ninja(
             object_dir / f"{index}-{source.stem}{object_suffix}"
             for index, source in enumerate(files)
         ]
-    lines = ["ninja_required_version = 1.5", "", "rule clap", "  command = false", ""]
+    process_cwd = short_process_cwd(build_dir)
+    absolute_ninja_paths = process_cwd != build_dir
+    lines = ["ninja_required_version = 1.5"]
+    if absolute_ninja_paths:
+        lines.append("builddir = " + _ninja_path(build_dir, build_dir, absolute=True))
+    lines.extend(["", "rule clap", "  command = false", ""])
     objects = []
     compile_commands = []
     try:
@@ -622,13 +630,13 @@ def _build_with_ninja(
                 ]
                 if toolchain.name == "msvc"
                 else [
-                    "  depfile = " + _ninja_path(depfile, build_dir),
+                    "  depfile = " + _ninja_path(depfile, build_dir, absolute_ninja_paths),
                     "  deps = gcc",
                 ]
             )
             lines.extend(
                 [
-                    f"build {_ninja_path(object_file, build_dir)}: clap {_ninja_path(source, build_dir)}",
+                    f"build {_ninja_path(object_file, build_dir, absolute_ninja_paths)}: clap {_ninja_path(source, build_dir, absolute_ninja_paths)}",
                     "  command = " + _ninja_value(_shell_command(compile_command)),
                     *dependency_lines,
                     "",
@@ -649,13 +657,13 @@ def _build_with_ninja(
     except ValueError as exc:
         return _error(str(exc), output, toolchain)
     if artifact in {"object", "asm", "preprocess"}:
-        phony_inputs = " ".join(_ninja_path(item, build_dir) for item in objects)
+        phony_inputs = " ".join(_ninja_path(item, build_dir, absolute_ninja_paths) for item in objects)
     else:
-        output_name = _ninja_path(output, build_dir)
+        output_name = _ninja_path(output, build_dir, absolute_ninja_paths)
         lines.extend(
             [
                 f"build {output_name}: clap "
-                + " ".join(_ninja_path(item, build_dir) for item in objects),
+                + " ".join(_ninja_path(item, build_dir, absolute_ninja_paths) for item in objects),
                 "  command = " + _ninja_value(_shell_command(final_command)),
                 "",
             ]
@@ -675,7 +683,7 @@ def _build_with_ninja(
         command.extend(["-j", str(jobs)])
     command.append("clap-output")
     try:
-        completed = _run(command, build_dir, toolchain.environment)
+        completed = _run(command, process_cwd, toolchain.environment)
     except OSError as exc:
         return _error(str(exc), output, toolchain)
     logical_commands = list(compile_commands)

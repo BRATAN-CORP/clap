@@ -1,8 +1,35 @@
 import os
 import signal
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Optional, Sequence
+
+
+WINDOWS_MAX_PATH = 260
+
+
+def short_process_cwd(cwd: Path, windows: Optional[bool] = None) -> Path:
+    if windows is None:
+        windows = os.name == "nt"
+    cwd = Path(cwd)
+    if not windows or len(str(cwd)) < WINDOWS_MAX_PATH:
+        return cwd
+    for parent in cwd.parents:
+        if len(str(parent)) < WINDOWS_MAX_PATH:
+            return parent
+    return Path(tempfile.gettempdir()).resolve()
+
+
+def windows_executable_image(path: Path, windows: Optional[bool] = None) -> Optional[str]:
+    if windows is None:
+        windows = os.name == "nt"
+    raw = str(Path(path))
+    if not windows or len(raw) < WINDOWS_MAX_PATH or raw.startswith("\\\\?\\"):
+        return None
+    if raw.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + raw.lstrip("\\")
+    return "\\\\?\\" + raw
 
 
 def _controlled_popen_kwargs():
