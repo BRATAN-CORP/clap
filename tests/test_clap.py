@@ -269,6 +269,42 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
         load_project(tmp_path)
 
 
+def test_dry_run_plans_commands_without_writing_output(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int util(void); int main(void){return util();}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "util.c",
+                "--offline",
+                "--system",
+                "--json",
+                "--dry-run",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["dry_run"] is True
+    assert len(result["commands"]) == 3
+    assert not (tmp_path / "main").exists()
+
+
+def test_dry_run_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "main.c", "--offline", "--json", "--dry-run"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "--dry-run" in result["error"]
+
+
 def test_compile_commands_output_implies_database_generation(
     tmp_path, monkeypatch, capsys
 ):
