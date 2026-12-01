@@ -74,6 +74,7 @@ clap run
 # clap init app --template cpp
 # clap init app --template mixed
 # clap init app --template cmake
+# clap init app --template cmake-library
 ```
 
 Or compile a file directly:

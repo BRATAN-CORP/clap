@@ -302,6 +302,34 @@ def test_init_cmake_template_sanitizes_target_name(tmp_path, capsys):
     assert "project(space-app C)" in text
 
 
+def test_init_cmake_library_template_creates_nested_library_layout(tmp_path, capsys):
+    target = tmp_path / "9 space library"
+    assert main(["init", str(target), "--template", "cmake-library"]) == 0
+    capsys.readouterr()
+    assert (target / "include" / "clap_greeting.h").is_file()
+    assert (target / "src" / "clap_greeting.c").is_file()
+    assert (target / "tests" / "test_clap_greeting.c").is_file()
+    text = (target / "CMakeLists.txt").read_text(encoding="utf-8")
+    assert "project(9-space-library C)" in text
+    assert "add_library(lib_9_space_library STATIC" in text
+    assert "target_include_directories(lib_9_space_library PUBLIC include)" in text
+    assert "add_test(NAME greeting COMMAND lib_9_space_library-test)" in text
+
+
+def test_cmake_library_template_builds_and_tests(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    target = tmp_path / "library-demo"
+    assert main(["init", str(target), "--template", "cmake-library"]) == 0
+    capsys.readouterr()
+    monkeypatch.chdir(target)
+    assert main(["test", ".", "--offline", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "100% tests passed" in result["stdout"]
+
+
 def test_python_module_entrypoint_reports_version():
     completed = subprocess.run(
         [sys.executable, "-m", "clap_compiler", "--version"],

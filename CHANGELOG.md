@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Added a `cmake-library` project template that scaffolds a static library, public header, CTest executable, and nested CMake layout.
+
 ## 0.38.0
 
 ### Added
