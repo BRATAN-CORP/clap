@@ -713,6 +713,16 @@ def test_source_autodiscovery_supports_src_layout_and_rejects_ambiguity(tmp_path
     assert cli._discover_source_files(ambiguous) == []
 
 
+def test_autodiscovery_output_defaults_to_discovered_root(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    output = cli._default_output(
+        cli._discover_source_files(tmp_path), None, None, base=tmp_path
+    )
+    assert output == (tmp_path / "main").resolve()
+
+
 def test_dry_run_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
@@ -839,6 +849,7 @@ def test_inspect_reports_autodiscovered_sources_without_project(
         str((tmp_path / "main.c").resolve()),
         str((tmp_path / "util.c").resolve()),
     ]
+    assert result["project"]["output"] == str((tmp_path / "main").resolve())
     schema = json.loads(
         (Path(__file__).parent.parent / "schema" / "inspect-v1.json").read_text()
     )
