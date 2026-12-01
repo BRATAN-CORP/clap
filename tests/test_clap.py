@@ -159,7 +159,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     assert project is not None
     assert project.root == tmp_path
     assert project.sources == [source]
-    assert project.output == tmp_path / "demo"
+    assert project.output is None
     assert project.flags == ["-Wall"]
     assert project.link_flags == ["-lm"]
     assert project.includes == ["include"]
@@ -231,6 +231,8 @@ def test_project_artifact_selects_static_library_output(tmp_path, monkeypatch, c
     output = Path(result["output"])
     assert output.is_file()
     assert output.suffix in {".a", ".lib"}
+    if os.name != "nt":
+        assert output.name == "libutil.a"
     assert main(["build", "--offline", "--json", "--artifact", "object"]) == 0
     override = json.loads(capsys.readouterr().out)
     assert override["success"] is True
@@ -305,6 +307,8 @@ def test_direct_static_artifact_links_into_executable(tmp_path, monkeypatch, cap
     library_path = Path(library["output"])
     assert library_path.is_file()
     assert library_path.suffix in {".a", ".lib"}
+    if os.name != "nt":
+        assert library_path.name.startswith("lib")
     assert (
         main(
             [
@@ -335,6 +339,8 @@ def test_direct_shared_artifact_builds_shared_library(tmp_path, monkeypatch, cap
     output = Path(result["output"])
     assert output.is_file()
     assert output.suffix.lower() in {".so", ".dll", ".dylib"}
+    if os.name != "nt":
+        assert output.name.startswith("lib")
 
 
 def test_direct_multi_source_object_artifact_uses_directory(
