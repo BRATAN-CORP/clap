@@ -109,6 +109,7 @@ clap toolchain delete --yes  # удалить текущий кэширован�
 clap inspect .    # стабильный JSON о проекте/toolchain для редакторов и агентов
 clap vscode       # записать VS Code tasks и IntelliSense configuration
 clap lock         # записать versions/flags pkg-config dependencies
+clap deps         # проверить dependency lock, paths и vcpkg status
 clap build        # собрать без запуска
 clap cmake .      # сконфигурировать и собрать CMake-проект
 clap cmake . -j 8  # параллельная CMake-сборка
@@ -267,7 +268,7 @@ clap run
 
 Перед этим блоком vcpkg можно подключить через `vcpkg_root`/`vcpkg_triplet` в `clap.toml`, `--vcpkg-root`/`--vcpkg-triplet` или `VCPKG_ROOT`. Для direct builds CLAP добавляет `installed/<triplet>/include` в include paths и `installed/<triplet>/lib` (или `debug/lib` для debug builds) в library paths; сами библиотеки всё равно явно указываются через `libraries`/`--library`. Для CMake CLAP передаёт стандартный `scripts/buildsystems/vcpkg.cmake` toolchain и triplet, поэтому `find_package` и manifest mode vcpkg работают обычным образом.
 
-`clap lock` записывает resolved pkg-config versions, compile flags и linker flags в `clap.lock.json`. Если такой lock существует, direct builds по умолчанию используют именно locked flags и проверяют, что installed `pkg-config --modversion` совпадает с lock; при mismatch сборка останавливается, пока lock не обновят через `clap lock`. `--no-lock` временно игнорирует lock файл. Lock не делает системные библиотеки переносимыми между машинами — он делает их разрешение explicit и проверяемым.
+`clap lock` записывает resolved pkg-config versions, compile flags и linker flags в `clap.lock.json`. `clap deps` показывает declared packages, lock status/version drift, manual include/library paths и состояние vcpkg triplet в human output или schema-versioned JSON (`schema/deps-v1.json`). Если такой lock существует, direct builds по умолчанию используют именно locked flags и проверяют, что installed `pkg-config --modversion` совпадает с lock; при mismatch сборка останавливается, пока lock не обновят через `clap lock`. `--no-lock` временно игнорирует lock файл. Lock не делает системные библиотеки переносимыми между машинами — он делает их разрешение explicit и проверяемым.
 
 ## JSON для инструментов
 

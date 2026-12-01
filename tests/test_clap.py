@@ -2532,6 +2532,113 @@ def test_locked_pkg_config_rejects_version_mismatch(tmp_path, monkeypatch, capsy
     assert "locked 1.2.3, installed 2.0.0" in result["error"]
 
 
+def test_deps_command_reports_locked_vcpkg_and_manual_dependencies(
+    tmp_path, monkeypatch, capsys
+):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "include").mkdir()
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\npackages = ["fakepkg"]\nincludes = ["include"]\nlibrary_paths = ["lib"]\nlibraries = ["m"]\nvcpkg_root = "vcpkg"\nvcpkg_triplet = "x64-linux"\n',
+        encoding="utf-8",
+    )
+    make_vcpkg_root(tmp_path / "vcpkg")
+    (tmp_path / "clap.lock.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "packages": {
+                    "fakepkg": {
+                        "version": "1.2.3",
+                        "cflags": ["-DTEST_VALUE=1"],
+                        "libs": ["-lm"],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        cli, "_pkg_config_output", lambda package, option: "1.2.3\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["deps", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["schema_version"] == 1
+    assert result["success"] is True
+    package = result["pkg_config"]["packages"][0]
+    assert package["status"] == "ok"
+    assert package["locked_version"] == "1.2.3"
+    assert package["installed_version"] == "1.2.3"
+    assert result["manual"]["includes"][0]["exists"] is True
+    assert result["manual"]["library_paths"][0]["exists"] is True
+    assert result["vcpkg"]["configured"] is True
+    assert result["vcpkg"]["installed_exists"] is True
+    schema = json.loads(
+        (Path(__file__).parent.parent / "schema" / "deps-v1.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    jsonschema.validate(result, schema)
+
+
+def test_deps_command_reports_lock_drift_and_missing_paths(
+    tmp_path, monkeypatch, capsys
+):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\npackages = ["fakepkg"]\nincludes = ["missing-include"]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.lock.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "packages": {
+                    "fakepkg": {"version": "1.2.3", "cflags": [], "libs": []}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        cli, "_pkg_config_output", lambda package, option: "2.0.0\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["deps", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert result["pkg_config"]["packages"][0]["status"] == "mismatch"
+    assert result["manual"]["includes"][0]["exists"] is False
+
+
+def test_deps_command_human_output_and_schema_shape(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\npackages = ["fakepkg"]\n', encoding="utf-8"
+    )
+    responses = {
+        ("fakepkg", "--modversion"): "1.2.3\n",
+        ("fakepkg", "--cflags"): "-DTEST_VALUE=1\n",
+        ("fakepkg", "--libs"): "-lm\n",
+    }
+    monkeypatch.setattr(
+        cli, "_pkg_config_output", lambda package, option: responses[(package, option)]
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["deps"]) == 0
+    output = capsys.readouterr().out
+    assert "Dependency status: ok" in output
+    assert "fakepkg: ok (1.2.3)" in output
+    schema = json.loads(
+        (Path(__file__).parent.parent / "schema" / "deps-v1.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert schema["properties"]["schema_version"] == {"const": 1}
+    assert "pkg_config" in schema["required"]
+
+
 def test_no_lock_resolution_bypasses_dependency_lock(tmp_path, monkeypatch):
     (tmp_path / "clap.toml").write_text(
         '[project]\npackages = ["fakepkg"]\n', encoding="utf-8"

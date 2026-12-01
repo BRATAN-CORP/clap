@@ -476,6 +476,20 @@ def _parser() -> argparse.ArgumentParser:
         help="add a pkg-config package to the lock; repeatable",
     )
     lock.add_argument("--json", action="store_true", help="machine-readable output")
+    deps = sub.add_parser(
+        "deps", help="inspect dependency, lock, and vcpkg status"
+    )
+    deps.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    deps.add_argument("--json", action="store_true", help="machine-readable output")
+    deps.add_argument(
+        "--vcpkg-root",
+        type=Path,
+        help="vcpkg installation root; defaults to project config or VCPKG_ROOT",
+    )
+    deps.add_argument(
+        "--vcpkg-triplet",
+        help="vcpkg target triplet; defaults to project config, VCPKG_DEFAULT_TRIPLET, or host",
+    )
     inspect_cmd = sub.add_parser(
         "inspect", help="print stable machine-readable project and toolchain metadata"
     )
@@ -1166,6 +1180,180 @@ def _lock(directory: Path, extra_packages, use_json: bool) -> int:
     else:
         print(f"Locked {len(packages)} package(s) in {lock_path}")
     return 0
+
+
+def _dependency_path(project_root: Path, value: str) -> Path:
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        path = project_root / path
+    return path.resolve()
+
+
+def _dependency_report(directory: Path, args) -> dict:
+    project = load_project(directory)
+    if not project:
+        raise ProjectError("No clap.toml project found for dependency inspection.")
+
+    lock_path = project.root / "clap.lock.json"
+    lock_data = None
+    lock_error = None
+    if lock_path.is_file():
+        try:
+            lock_data = _read_package_lock(lock_path)
+        except ValueError as exc:
+            lock_error = str(exc)
+
+    locked_entries = lock_data.get("packages", {}) if lock_data else {}
+    package_names = sorted(set(project.packages) | set(locked_entries))
+    packages = []
+    for package in package_names:
+        locked = locked_entries.get(package)
+        entry = {
+            "name": package,
+            "declared": package in project.packages,
+            "locked": locked is not None,
+            "locked_version": locked.get("version") if locked else None,
+            "cflags": locked.get("cflags", []) if locked else [],
+            "libs": locked.get("libs", []) if locked else [],
+            "installed_version": None,
+            "status": "unknown",
+            "error": None,
+        }
+        try:
+            entry["installed_version"] = _pkg_config_output(
+                package, "--modversion"
+            ).strip()
+            if lock_data and locked:
+                entry["status"] = (
+                    "ok"
+                    if entry["installed_version"] == locked["version"]
+                    else "mismatch"
+                )
+            elif lock_data and not locked:
+                entry["status"] = "unlocked"
+            else:
+                live_cflags = shlex.split(_pkg_config_output(package, "--cflags"))
+                live_libs = shlex.split(_pkg_config_output(package, "--libs"))
+                entry["cflags"] = live_cflags
+                entry["libs"] = live_libs
+                entry["status"] = "ok"
+        except ValueError as exc:
+            entry["error"] = str(exc)
+            entry["status"] = "unavailable"
+        packages.append(entry)
+
+    def path_entries(values):
+        return [
+            {
+                "value": value,
+                "path": str(_dependency_path(project.root, value)),
+                "exists": _dependency_path(project.root, value).exists(),
+            }
+            for value in values
+        ]
+
+    vcpkg_error = None
+    vcpkg = None
+    try:
+        resolved = _resolve_vcpkg(args, project)
+    except ValueError as exc:
+        vcpkg_error = str(exc)
+    else:
+        if resolved:
+            include = resolved["installed"] / "include"
+            lib = resolved["installed"] / "lib"
+            vcpkg = {
+                "root": str(resolved["root"]),
+                "triplet": resolved["triplet"],
+                "toolchain_file": str(resolved["toolchain_file"]),
+                "installed": str(resolved["installed"]),
+                "installed_exists": resolved["installed"].is_dir(),
+                "include": str(include),
+                "include_exists": include.is_dir(),
+                "lib": str(lib),
+                "lib_exists": lib.is_dir(),
+            }
+
+    success = (
+        lock_error is None
+        and vcpkg_error is None
+        and all(package["status"] == "ok" for package in packages)
+        and all(item["exists"] for item in path_entries(project.includes))
+        and all(item["exists"] for item in path_entries(project.library_paths))
+    )
+    return {
+        "schema_version": 1,
+        "clap": __version__,
+        "success": success,
+        "project": {
+            "path": str(project.config_path),
+            "root": str(project.root),
+            "name": project.name,
+        },
+        "pkg_config": {
+            "declared": list(project.packages),
+            "lock": {
+                "path": str(lock_path),
+                "exists": lock_path.is_file(),
+                "valid": lock_data is not None,
+                "error": lock_error,
+            },
+            "packages": packages,
+        },
+        "manual": {
+            "includes": path_entries(project.includes),
+            "library_paths": path_entries(project.library_paths),
+            "libraries": list(project.libraries),
+            "defines": list(project.defines),
+        },
+        "vcpkg": {
+            "configured": bool(vcpkg),
+            "error": vcpkg_error,
+            **(vcpkg or {}),
+        },
+    }
+
+
+def _print_deps(data) -> None:
+    print(f"Dependency status: {'ok' if data['success'] else 'problems found'}")
+    packages = data["pkg_config"]["packages"]
+    if packages:
+        print("pkg-config:")
+        for package in packages:
+            version = package["installed_version"] or package["locked_version"] or "unknown"
+            print(f"  {package['name']}: {package['status']} ({version})")
+            if package["error"]:
+                print(f"    {package['error']}")
+    manual = data["manual"]
+    paths = [("include", item) for item in manual["includes"]] + [
+        ("library path", item) for item in manual["library_paths"]
+    ]
+    if paths or manual["libraries"]:
+        print("manual dependencies:")
+        for kind, item in paths:
+            state = "exists" if item["exists"] else "missing"
+            print(f"  {kind} {item['value']}: {state}")
+        for library in manual["libraries"]:
+            print(f"  library: {library}")
+    vcpkg = data["vcpkg"]
+    if vcpkg["configured"]:
+        state = "installed" if vcpkg["installed_exists"] else "not installed"
+        print(f"vcpkg: {vcpkg['triplet']} at {vcpkg['root']} ({state})")
+    elif vcpkg["error"]:
+        print(f"vcpkg: {vcpkg['error']}")
+
+
+def _deps(directory: Path, args) -> int:
+    try:
+        data = _dependency_report(directory, args)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+    else:
+        _print_deps(data)
+    return 0 if data["success"] else 1
 
 
 def _inspect(directory: Path) -> int:
@@ -2599,6 +2787,8 @@ def _main(argv=None) -> int:
         return _toolchain_command(args)
     if args.action == "lock":
         return _lock(args.directory, args.package, args.json)
+    if args.action == "deps":
+        return _deps(args.directory, args)
     if args.action == "inspect":
         return _inspect(args.directory)
     if args.action == "vscode":
