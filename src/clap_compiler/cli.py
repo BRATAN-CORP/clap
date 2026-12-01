@@ -988,12 +988,24 @@ def _build_or_run(args, program_args) -> int:
     ):
         output = Path(str(output) + suffix)
     cpp = any(is_cpp_file(path) for path in sources)
-    toolchain, bootstrap_error = discover(
-        args.compiler or (project.compiler if project else None),
-        allow_download=not args.offline,
-        cpp=cpp,
-        prefer_system=args.system,
+    preferred_compiler = args.compiler or (project.compiler if project else None)
+    bootstrap_likely = (
+        not args.offline
+        and not args.system
+        and not preferred_compiler
+        and cached_zig() is None
     )
+    with _activity(
+        "Preparing the pinned Zig toolchain (one-time download)...",
+        "Downloading and verifying Zig can take a minute on the first run.",
+        not args.json and bootstrap_likely,
+    ):
+        toolchain, bootstrap_error = discover(
+            preferred_compiler,
+            allow_download=not args.offline,
+            cpp=cpp,
+            prefer_system=args.system,
+        )
     if not toolchain:
         message = "No compiler is available."
         if bootstrap_error:
