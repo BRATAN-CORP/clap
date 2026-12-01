@@ -163,6 +163,15 @@ def _parser() -> argparse.ArgumentParser:
             help="ignore clap.lock.json when resolving pkg-config dependencies",
         )
         command.add_argument(
+            "--vcpkg-root",
+            type=Path,
+            help="vcpkg installation root; defaults to project config or VCPKG_ROOT",
+        )
+        command.add_argument(
+            "--vcpkg-triplet",
+            help="vcpkg target triplet; defaults to project config, VCPKG_DEFAULT_TRIPLET, or host",
+        )
+        command.add_argument(
             "--link-flag",
             action="append",
             default=[],
@@ -302,6 +311,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     cmake.add_argument("--cmake-arg", action="append", default=[])
     cmake.add_argument("--cmake-target", help="CMake target to build")
+    cmake.add_argument(
+        "--vcpkg-root",
+        type=Path,
+        help="vcpkg installation root; defaults to project config or VCPKG_ROOT",
+    )
+    cmake.add_argument(
+        "--vcpkg-triplet",
+        help="vcpkg target triplet; defaults to project config, VCPKG_DEFAULT_TRIPLET, or host",
+    )
     optimization = cmake.add_mutually_exclusive_group()
     optimization.add_argument(
         "--release", action="store_true", help="configure CMAKE_BUILD_TYPE=Release"
@@ -356,6 +374,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     test.add_argument("--cmake-arg", action="append", default=[])
     test.add_argument("--cmake-target", help="CMake target to build")
+    test.add_argument(
+        "--vcpkg-root",
+        type=Path,
+        help="vcpkg installation root; defaults to project config or VCPKG_ROOT",
+    )
+    test.add_argument(
+        "--vcpkg-triplet",
+        help="vcpkg target triplet; defaults to project config, VCPKG_DEFAULT_TRIPLET, or host",
+    )
     test.add_argument(
         "--ctest-arg",
         action="append",
@@ -626,6 +653,61 @@ def _write_package_lock(project, packages) -> tuple:
         json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     return lock_path, data
+
+
+def _default_vcpkg_triplet(target=None) -> str:
+    if target:
+        normalized = target.lower()
+        arch = normalized.split("-", 1)[0]
+        system = normalized
+    else:
+        arch = platform.machine().lower()
+        system = platform.system().lower()
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64"}.get(arch, arch)
+    if "windows" in system:
+        os_part = "windows"
+    elif "darwin" in system or "macos" in system or "apple" in system:
+        os_part = "osx"
+    elif "linux" in system:
+        os_part = "linux"
+    else:
+        os_part = system
+    return f"{arch}-{os_part}"
+
+
+def _resolve_vcpkg(args, project, target=None, require_installed=False):
+    root_value = (
+        getattr(args, "vcpkg_root", None)
+        or (project.vcpkg_root if project else None)
+        or os.environ.get("VCPKG_ROOT")
+    )
+    if not root_value:
+        return None
+    root = Path(root_value).expanduser()
+    if not root.is_absolute():
+        root = ((project.root if project else Path.cwd()) / root).resolve()
+    if not root.is_dir():
+        raise ValueError(f"vcpkg root does not exist: {root}")
+    toolchain_file = root / "scripts" / "buildsystems" / "vcpkg.cmake"
+    if not toolchain_file.is_file():
+        raise ValueError(f"not a vcpkg root (missing scripts/buildsystems/vcpkg.cmake): {root}")
+    triplet = (
+        getattr(args, "vcpkg_triplet", None)
+        or (project.vcpkg_triplet if project else None)
+        or os.environ.get("VCPKG_DEFAULT_TRIPLET")
+        or _default_vcpkg_triplet(target)
+    )
+    installed = root / "installed" / triplet
+    if require_installed and not installed.is_dir():
+        raise ValueError(
+            f"vcpkg triplet is not installed: {triplet} (missing {installed}); run vcpkg install first"
+        )
+    return {
+        "root": root,
+        "triplet": triplet,
+        "toolchain_file": toolchain_file,
+        "installed": installed,
+    }
 
 
 def _sanitizer_names(values):
@@ -919,6 +1001,8 @@ def _inspect(directory: Path) -> int:
             "target": target,
             "compiler": preferred_compiler,
             "packages": project.packages if project else [],
+            "vcpkg_root": project.vcpkg_root if project else None,
+            "vcpkg_triplet": project.vcpkg_triplet if project else None,
             "profiles": sorted(BUILD_PROFILES),
         },
         "toolchain": _toolchain_json(toolchain),
@@ -1184,7 +1268,28 @@ def _cmake(args, program_args=None) -> int:
         getattr(args, "target", None)
     )
     cmake_action = build_cmake if cross_tests or args.action != "test" else test_cmake
+    try:
+        project = load_project(source)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    try:
+        vcpkg = _resolve_vcpkg(
+            args,
+            project,
+            getattr(args, "target", None),
+            require_installed=False,
+        )
+    except ValueError as exc:
+        _print_error(str(exc), args.json)
+        return 2
     cmake_args = list(args.cmake_arg or [])
+    if vcpkg:
+        cmake_args = [
+            f"-DCMAKE_TOOLCHAIN_FILE={vcpkg['toolchain_file']}",
+            f"-DVCPKG_TARGET_TRIPLET={vcpkg['triplet']}",
+            *cmake_args,
+        ]
     if getattr(args, "prefix", None):
         prefix = args.prefix
         if not prefix.is_absolute():
@@ -1571,6 +1676,25 @@ def _build_or_run(args, program_args) -> int:
         if debug_enabled:
             flags.append("-g")
 
+    try:
+        vcpkg = _resolve_vcpkg(args, project, target, require_installed=True)
+    except ValueError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    if vcpkg:
+        include_dir = vcpkg["installed"] / "include"
+        debug_lib_dir = vcpkg["installed"] / "debug" / "lib"
+        release_lib_dir = vcpkg["installed"] / "lib"
+        library_dir = debug_lib_dir if debug_enabled and debug_lib_dir.is_dir() else release_lib_dir
+        if not include_dir.is_dir() or not library_dir.is_dir():
+            _print_error(
+                f"vcpkg triplet {vcpkg['triplet']} has no installed include/lib trees; run vcpkg install first",
+                args.json,
+            )
+            return 2
+        flags.append(include_flag(toolchain, str(include_dir)))
+        link_flags.append(library_path_flag(toolchain, str(library_dir)))
+
     for include in args.include:
         include_path = (
             include
@@ -1912,6 +2036,8 @@ def _main(argv=None) -> int:
             "profile": None,
             "package": [],
             "no_lock": False,
+            "vcpkg_root": None,
+            "vcpkg_triplet": None,
             "compile_commands": False,
             "compile_commands_output": None,
             "sbom": False,
