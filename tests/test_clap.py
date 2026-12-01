@@ -2004,3 +2004,14 @@ def test_python_module_entrypoint_help():
     )
     assert result.returncode == 0
     assert "Build and run C/C++" in result.stdout
+
+
+def test_coverage_build_forwards_compiler_and_linker_flags(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "main.c", "--offline", "--system", "--coverage", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    flattened = [str(part) for command in result["commands"] for part in command]
+    assert flattened.count("--coverage") >= 2
