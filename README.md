@@ -100,6 +100,7 @@ clap doctor --probe  # compile tiny C and C++ health checks
 clap bootstrap    # download and verify the private toolchain now
 clap bootstrap --warmup  # also precompile the C/C++ runtime cache
 clap inspect .      # stable JSON project/toolchain metadata for editors and agents
+clap lock           # record pkg-config dependency versions and flags
 clap build        # build without running
 clap cmake .      # configure and build a CMake project
 clap cmake . -j 8  # parallel CMake build
@@ -221,6 +222,7 @@ includes = ["include"]
 defines = ["CONFIG_RELEASE=1"]
 libraries = ["m"]
 library_paths = ["lib"]
+packages = ["zlib"]  # resolved through pkg-config
 link_flags = []
 std = "c11"
 # artifact = "static"  # exe, object, static, shared, asm, preprocess
@@ -247,6 +249,8 @@ clap run
 ```
 
 Explicit files on the command line still win over config defaults. That is intentional: automation should be able to override a project without editing it.
+
+`clap lock` records resolved pkg-config versions, compile flags, and linker flags in `clap.lock.json`. When that file exists, direct builds use the locked flags by default and verify that the installed `pkg-config --modversion` still matches; a mismatch stops the build until `clap lock` refreshes the file. `--no-lock` temporarily bypasses the lock. The lock does not make system libraries portable across machines — it makes their resolution explicit and verifiable.
 
 ## Machine-readable output
 

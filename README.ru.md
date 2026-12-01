@@ -98,6 +98,7 @@ clap doctor       # показать активный toolchain и кэш
 clap doctor --probe  # скомпилировать маленькие C и C++ проверки
 clap bootstrap    # скачать и проверить приватный toolchain заранее
 clap inspect .    # стабильный JSON о проекте/toolchain для редакторов и агентов
+clap lock         # записать versions/flags pkg-config dependencies
 clap build        # собрать без запуска
 clap cmake .      # сконфигурировать и собрать CMake-проект
 clap cmake . -j 8  # параллельная CMake-сборка
@@ -218,6 +219,7 @@ includes = ["include"]
 defines = ["CONFIG_RELEASE=1"]
 libraries = ["m"]
 library_paths = ["lib"]
+packages = ["zlib"]  # resolved through pkg-config
 link_flags = []
 std = "c11"
 # artifact = "static"  # exe, object, static, shared, asm, preprocess
@@ -244,6 +246,8 @@ clap run
 ```
 
 Файлы, переданные явно в командной строке, важнее значений из конфига. Так задумано: автоматизация должна уметь переопределить проект без редактирования файлов.
+
+`clap lock` записывает resolved pkg-config versions, compile flags и linker flags в `clap.lock.json`. Если такой lock существует, direct builds по умолчанию используют именно locked flags и проверяют, что installed `pkg-config --modversion` совпадает с lock; при mismatch сборка останавливается, пока lock не обновят через `clap lock`. `--no-lock` временно игнорирует lock файл. Lock не делает системные библиотеки переносимыми между машинами — он делает их разрешение explicit и проверяемым.
 
 ## JSON для инструментов
 
