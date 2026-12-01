@@ -8,7 +8,7 @@ English | [Русский](https://github.com/BRATAN-CORP/clap/blob/main/README.
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-lightgrey.svg)](#platform-support)
-[![PyPI](https://img.shields.io/badge/PyPI-planned-yellow.svg)](https://pypi.org/project/clap-compiler/)
+[![PyPI](https://img.shields.io/pypi/v/clap-compiler.svg)](https://pypi.org/project/clap-compiler/)
 
 CLAP is a zero-setup C/C++ compiler frontend for people who just want the thing to build.
 
@@ -30,30 +30,32 @@ CLAP does **not** try to turn C into Python. It only makes compiling C feel almo
 
 ## Install
 
-### Today: install from GitHub
+### From PyPI
 
 With [pipx](https://pipx.pypa.io/) — recommended for a CLI tool:
 
 ```bash
-pipx install git+https://github.com/BRATAN-CORP/clap.git
+pipx install clap-compiler
 ```
 
 Or with plain pip:
 
 ```bash
-python -m pip install git+https://github.com/BRATAN-CORP/clap.git
+python -m pip install clap-compiler
 # `python -m clap_compiler` also works after installation
 ```
 
+The GitHub repository can still be installed directly with `pip install git+https://github.com/BRATAN-CORP/clap.git` when testing unreleased changes.
+
 Python 3.9+ is required. The first private toolchain bootstrap needs internet access; after that `--offline` builds work.
 
-### Planned package homes
+### Package homes
 
-These links are placeholders until the first release is published. They are listed here so the packaging shape is explicit instead of tribal knowledge.
+PyPI is the canonical package. The other links are packaging targets or drafts until their maintainers publish them.
 
-| Package manager | Planned package | Status |
+| Package manager | Package | Status |
 | --- | --- | --- |
-| PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | planned for the first release |
+| PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | published: `python -m pip install clap-compiler` |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | wrapper placeholder |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | `.deb` placeholder |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | placeholder |

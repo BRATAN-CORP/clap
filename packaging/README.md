@@ -6,7 +6,7 @@ Current state:
 
 | Target | Status | Notes |
 | --- | --- | --- |
-| PyPI | planned | canonical install: `python -m pip install clap-compiler` |
+| PyPI | published | canonical install: `python -m pip install clap-compiler` |
 | npm | placeholder | wrapper idea only; npm must not pretend Node can compile C by itself |
 | Debian/Ubuntu `.deb` | buildable draft | `debian/build-deb.sh` generates a local binary package from the wheel |
 | Snap | packaging draft | `snap/snapcraft.yaml` uses classic confinement because compilers need workspace access |
@@ -24,4 +24,4 @@ Rules for future packages:
 
 The Debian draft is intentionally simple: it requires Python 3.11+ so `tomllib` comes from the standard library, then uses system CMake and Ninja instead of bundling their pip packages. The npm entry remains a placeholder because an npm installer should not silently mutate a Python environment.
 
-Publishing PyPI/npm/Snap/AUR/Nix packages requires accounts and credentials that are not stored in this repository.
+Publishing npm/Snap/AUR/Nix packages requires accounts and credentials that are not stored in this repository.
