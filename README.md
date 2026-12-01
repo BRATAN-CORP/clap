@@ -106,6 +106,7 @@ clap bootstrap    # download and verify the private toolchain now
 clap bootstrap --warmup  # also precompile the C/C++ runtime cache
 clap toolchain list    # show cached toolchains and sizes
 clap toolchain info    # show pinned/active toolchain details
+clap toolchain verify  # verify cached toolchain markers/executables
 clap toolchain prune   # remove stale or incomplete cached toolchains
 clap toolchain delete --yes  # remove the current cached toolchain
 clap inspect .      # stable JSON project/toolchain/cache metadata for editors and agents

@@ -14,6 +14,7 @@
 
 ### Added
 
+- `clap toolchain verify` now checks cached toolchain executables, completion markers, pinned archive hashes, and host executable version probes in human or JSON output.
 - Multiple independent direct test binaries now support `--coverage`/`--coverage-report`, using isolated object directories, per-test gcov reports, and an explicit aggregate coverage summary.
 - Added `[project.platform.windows|linux|macos]` additive dependency metadata for platform-specific flags, include/library paths, defines, libraries, and pkg-config packages on host or cross-target builds.
 - Added a troubleshooting guide covering reproduced cold-start, toolchain, coverage/sanitizer, object-cache, Windows path, interruption, autodiscovery, dependency-lock, and vcpkg failure modes.

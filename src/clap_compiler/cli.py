@@ -42,6 +42,7 @@ from .sbom import (
     write_direct_sbom,
 )
 from .toolchains import (
+    ZIG_ARTIFACTS,
     ZIG_VERSION,
     ToolchainError,
     system_toolchain,
@@ -521,7 +522,7 @@ def _parser() -> argparse.ArgumentParser:
         "toolchain", help="inspect and manage cached compiler toolchains"
     )
     toolchain_sub = toolchain.add_subparsers(dest="toolchain_action", required=True)
-    for name in ("list", "info", "prune"):
+    for name in ("list", "info", "verify", "prune"):
         action = toolchain_sub.add_parser(name, help=f"{name} cached toolchains")
         action.add_argument(
             "--json", action="store_true", help="machine-readable output"
@@ -1045,6 +1046,56 @@ def _toolchain_command(args) -> int:
             print(f"active cached Zig: {data['active_cached_zig'] or 'none'}")
             print(f"cached toolchains: {len(entries)}")
         return 0
+
+    if args.toolchain_action == "verify":
+        results = []
+        for entry in entries:
+            issues = []
+            artifact = ZIG_ARTIFACTS.get(entry["platform"])
+            marker = entry["path"] / ".clap-complete"
+            executable = entry["executable"]
+            if artifact is None:
+                issues.append("unknown platform artifact metadata")
+            if executable is None:
+                issues.append("missing Zig executable")
+            if not marker.is_file():
+                issues.append("missing completion marker")
+            elif artifact and marker.read_text(encoding="utf-8", errors="replace").strip() != artifact[1]:
+                issues.append("completion marker hash does not match the pinned archive")
+            reported_version = None
+            executable_probe = "skipped"
+            if executable and entry["current_platform"]:
+                if os.access(executable, os.X_OK) or os.name == "nt":
+                    reported_version = _command_version(str(executable))
+                    executable_probe = "run"
+                    if reported_version != entry["version"]:
+                        issues.append(
+                            f"executable reports {reported_version or 'no version'}, expected {entry['version']}"
+                        )
+                else:
+                    issues.append("Zig executable is not executable")
+            results.append(
+                {
+                    **_toolchain_entry_json(entry),
+                    "ok": not issues,
+                    "issues": issues,
+                    "reported_version": reported_version,
+                    "executable_probe": executable_probe,
+                }
+            )
+        success = all(item["ok"] for item in results)
+        data = {"success": success, "toolchains": results}
+        if args.json:
+            _print_toolchain_json(data)
+        else:
+            if not results:
+                print("No cached toolchains to verify.")
+            for item in results:
+                state = "ok" if item["ok"] else "corrupt"
+                print(f"zig {item['version']} {item['platform']}: {state}")
+                for issue in item["issues"]:
+                    print(f"  - {issue}")
+        return 0 if success else 1
 
     if args.toolchain_action == "delete":
         selected = [

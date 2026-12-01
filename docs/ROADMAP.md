@@ -12,7 +12,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Conservative zero-config source autodiscovery.
 - Windows Unicode paths, deep project paths, and process-tree interruption hardening.
 - `vcpkg` integration and mergeable VS Code configuration generation.
-- Build timing diagnostics and cached toolchain lifecycle commands.
+- Build timing diagnostics and cached toolchain lifecycle/integrity commands.
 - Direct GCC/Clang coverage report generation.
 - `clap deps` dependency, lock, manual-path, and vcpkg status introspection.
 - Reproducible local benchmark measurements for cold, no-op, incremental, coverage-report, and object-cache builds.
