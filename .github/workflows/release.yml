@@ -139,7 +139,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir verified
-          gh release download "$GITHUB_REF_NAME" --dir verified
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir verified
       - name: Verify GitHub and PyPI artifact hashes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

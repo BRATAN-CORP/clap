@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Release artifact verification now explicitly targets the workflow repository when downloading GitHub release assets, so the verify job no longer depends on an implicit git checkout.
+
 ## 0.37.0
 
 ### Fixed
