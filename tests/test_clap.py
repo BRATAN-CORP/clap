@@ -182,6 +182,108 @@ def test_mixed_c_and_cpp_are_compiled_in_correct_modes(tmp_path, monkeypatch, ca
     assert result["run"]["stdout"] == "42\n"
 
 
+def test_direct_object_artifact_builds_object_file(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "util.c").write_text("int answer(void){return 42;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "util.c",
+                "--offline",
+                "--json",
+                "--artifact",
+                "object",
+                "--ninja",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    object_suffix = ".obj" if os.name == "nt" else ".o"
+    assert result["output"] == str(tmp_path / ("util" + object_suffix))
+    assert Path(result["output"]).is_file()
+
+
+def test_direct_static_artifact_links_into_executable(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "util.c").write_text("int answer(void){return 42;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "extern int answer(void); int main(void){return answer()==42?0:1;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "util.c",
+                "--offline",
+                "--json",
+                "--artifact",
+                "static",
+                "--ninja",
+            ]
+        )
+        == 0
+    )
+    library = json.loads(capsys.readouterr().out)
+    assert library["success"] is True
+    library_path = Path(library["output"])
+    assert library_path.is_file()
+    assert library_path.suffix in {".a", ".lib"}
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--json",
+                f"--link-flag={library_path}",
+            ]
+        )
+        == 0
+    )
+    executable = json.loads(capsys.readouterr().out)
+    assert executable["success"] is True
+    completed = subprocess.run(
+        [str(executable["output"])], capture_output=True, check=False
+    )
+    assert completed.returncode == 0
+
+
+def test_direct_shared_artifact_builds_shared_library(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "util.c").write_text("int answer(void){return 42;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "util.c", "--offline", "--json", "--artifact", "shared"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    output = Path(result["output"])
+    assert output.is_file()
+    assert output.suffix.lower() in {".so", ".dll", ".dylib"}
+
+
+def test_direct_multi_source_object_artifact_uses_directory(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    (tmp_path / "one.c").write_text("int one(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "two.c").write_text("int two(void){return 2;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(["build", "one.c", "two.c", "--offline", "--json", "--artifact", "object"])
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    output = Path(result["output"])
+    assert output.is_dir()
+    assert len(list(output.iterdir())) == 2
+
+
 def test_project_build_uses_config_sources_flags_and_output(
     tmp_path, monkeypatch, capsys
 ):
