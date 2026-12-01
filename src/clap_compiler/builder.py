@@ -548,6 +548,13 @@ def _build_with_ninja(
     object_dir = build_dir / "obj"
     object_dir.mkdir(parents=True, exist_ok=True)
     object_suffix = object_file_suffix(target)
+    compile_flags = list(flags)
+    if (
+        artifact == "shared"
+        and toolchain.name != "msvc"
+        and "-fPIC" not in compile_flags
+    ):
+        compile_flags.append("-fPIC")
     if artifact in {"object", "asm", "preprocess"}:
         suffix = (
             ".s"
@@ -580,7 +587,7 @@ def _build_with_ninja(
                 object_file,
                 is_cpp_file(source),
                 toolchain,
-                flags,
+                compile_flags,
                 target,
                 language_standard(std, c_std, cpp_std, is_cpp_file(source)),
                 depfile,
@@ -816,6 +823,13 @@ def build(
         )
     if artifact in {"object", "static", "shared", "asm", "preprocess"}:
         object_suffix = object_file_suffix(target)
+        compile_flags = list(flags)
+        if (
+            artifact == "shared"
+            and toolchain.name != "msvc"
+            and "-fPIC" not in compile_flags
+        ):
+            compile_flags.append("-fPIC")
         if artifact in {"object", "asm", "preprocess"}:
             if len(files) == 1:
                 object_files = [output]
@@ -863,7 +877,7 @@ def build(
             files,
             object_files,
             toolchain,
-            flags,
+            compile_flags,
             target,
             std,
             c_std,
