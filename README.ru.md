@@ -85,6 +85,7 @@ clap run main.c --sanitize address  # ловить ошибки памяти
 clap build main.c --check  # проверить синтаксис без линковки
 clap build main.c --warnings --warnings-as-errors  # строгие предупреждения
 clap build main.c --verbose  # показать точные команды компилятора и линкера
+clap build main.c --dry-run  # посмотреть план сборки без артефактов
 clap run main.c -- аргументы для программы
 ```
 
