@@ -266,6 +266,52 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
         load_project(tmp_path)
 
 
+def test_project_build_settings_are_loaded(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\ncompiler = "gcc"\nninja = true\njobs = 3\n',
+        encoding="utf-8",
+    )
+    project = load_project(tmp_path)
+    assert project.compiler == "gcc"
+    assert project.ninja is True
+    assert project.jobs == 3
+
+
+def test_project_compiler_is_used_when_cli_compiler_is_absent(
+    tmp_path, monkeypatch, capsys
+):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\ncompiler = "definitely-missing-clap-compiler"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "definitely-missing-clap-compiler" in result["error"]
+
+
+def test_project_ninja_enables_incremental_build_directory(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\nninja = true\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--system", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["success"] is True
+    assert (tmp_path / ".clap-ninja" / "build.ninja").is_file()
+
+
+def test_project_jobs_must_be_positive(tmp_path):
+    (tmp_path / "clap.toml").write_text("[project]\njobs = 0\n", encoding="utf-8")
+    with pytest.raises(ProjectError, match="project.jobs"):
+        load_project(tmp_path)
+
+
 def test_json_reports_all_multi_source_commands(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")

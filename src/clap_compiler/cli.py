@@ -920,7 +920,7 @@ def _build_or_run(args, program_args) -> int:
         output = Path(str(output) + suffix)
     cpp = any(is_cpp_file(path) for path in sources)
     toolchain, bootstrap_error = discover(
-        args.compiler,
+        args.compiler or (project.compiler if project else None),
         allow_download=not args.offline,
         cpp=cpp,
         prefer_system=args.system,
@@ -1036,7 +1036,7 @@ def _build_or_run(args, program_args) -> int:
             c_std=args.c_std or (project.c_std if project else None),
             cpp_std=args.cpp_std or (project.cpp_std if project else None),
             cwd=Path.cwd(),
-            jobs=args.jobs,
+            jobs=args.jobs or (project.jobs if project else None),
         )
     else:
         result = build(
@@ -1048,10 +1048,10 @@ def _build_or_run(args, program_args) -> int:
             std=args.std or (project.std if project else None),
             c_std=args.c_std or (project.c_std if project else None),
             cpp_std=args.cpp_std or (project.cpp_std if project else None),
-            use_ninja=args.ninja,
+            use_ninja=args.ninja or bool(project and project.ninja),
             artifact=artifact,
             link_flags=link_flags,
-            jobs=args.jobs,
+            jobs=args.jobs or (project.jobs if project else None),
         )
     sbom_path = None
     if (
