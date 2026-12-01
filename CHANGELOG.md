@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.1
+
+### Fixed
+
+- `clap.toml` now rejects unknown `[project]` keys instead of silently ignoring typos.
+- AUR and Nix packaging drafts now point at the published 0.17.0 source archive with its real hashes.
+
 ## 0.17.0
 
 ### Added
