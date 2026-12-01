@@ -84,6 +84,7 @@ clap build main.c util.c -j 8  # compile objects in parallel
 clap run main.c --sanitize address  # debug memory errors
 clap build main.c --check  # syntax-check without linking
 clap build main.c --warnings --warnings-as-errors  # strict warning hygiene
+clap build main.c --verbose  # show exact compiler and linker commands
 clap run main.c -- arguments for the program
 ```
 
@@ -208,7 +209,7 @@ clap build main.c --json
 clap run main.c --json
 ```
 
-The JSON report includes the exact compiler command, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON.
+The JSON report includes the primary compiler command, the full `commands` list for multi-step builds, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON.
 
 CLAP uses Ninja automatically for CMake projects. You can also opt into it for direct builds:
 
