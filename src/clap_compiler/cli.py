@@ -1016,7 +1016,7 @@ def _inspect(directory: Path) -> int:
     except ProjectError as exc:
         _print_error(str(exc), True)
         return 2
-    sources = project.sources if project else []
+    sources = project.sources if project else _discover_source_files(directory)
     cpp = any(is_cpp_file(path) for path in sources)
     preferred_compiler = project.compiler if project else None
     toolchain, bootstrap_error = discover(

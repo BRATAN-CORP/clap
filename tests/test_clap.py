@@ -823,6 +823,28 @@ def test_inspect_reports_stable_project_metadata(tmp_path, capsys, monkeypatch):
     jsonschema.validate(result, schema)
 
 
+def test_inspect_reports_autodiscovered_sources_without_project(
+    tmp_path, capsys, monkeypatch
+):
+    (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int util(void); int main(void){return util();}\n", encoding="utf-8"
+    )
+    toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
+    assert main(["inspect", str(tmp_path)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["project"]["path"] is None
+    assert result["project"]["sources"] == [
+        str((tmp_path / "main.c").resolve()),
+        str((tmp_path / "util.c").resolve()),
+    ]
+    schema = json.loads(
+        (Path(__file__).parent.parent / "schema" / "inspect-v1.json").read_text()
+    )
+    jsonschema.validate(result, schema)
+
+
 def test_pkg_config_packages_feed_compile_and_link_flags(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text(
