@@ -2678,3 +2678,23 @@ def test_timing_is_reported_in_json_and_human_output(tmp_path, monkeypatch, caps
     assert ", compile " in captured.err
     assert ", run " in captured.err
     assert ", total " in captured.err
+
+
+def test_cmake_timing_is_reported_in_json(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+
+    def fake_build_cmake(*args, **kwargs):
+        toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
+        return BuildResult(True, output=tmp_path / "build", toolchain=toolchain)
+
+    monkeypatch.setattr(cli, "build_cmake", fake_build_cmake)
+    assert main(["build", ".", "--offline", "--system", "--timing", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["timing"]["toolchain"] >= 0
+    assert result["timing"]["compile"] >= 0
+    assert result["timing"]["total"] >= result["timing"]["compile"]

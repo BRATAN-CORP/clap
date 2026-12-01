@@ -1493,17 +1493,21 @@ def _junit_destination(path: Path) -> Path:
 
 
 def _cmake(args, program_args=None) -> int:
+    total_started = time.monotonic()
+    timing = {}
     source = args.directory if args.action in {"cmake", "test"} else args.files[0]
     source = _cmake_project_path(source)
     if not source:
         _print_error("Not a CMake project: missing CMakeLists.txt", args.json)
         return 2
+    toolchain_started = time.monotonic()
     toolchain, bootstrap_error = discover(
         args.compiler,
         allow_download=not args.offline,
         cpp=True,
         prefer_system=args.system,
     )
+    timing["toolchain"] = round(time.monotonic() - toolchain_started, 6)
     if not toolchain:
         message = "No compiler is available."
         if bootstrap_error:
@@ -1552,6 +1556,7 @@ def _cmake(args, program_args=None) -> int:
         if not prefix.is_absolute():
             prefix = (Path.cwd() / prefix).resolve()
         cmake_args.insert(0, "-DCMAKE_INSTALL_PREFIX=" + str(prefix))
+    compile_started = time.monotonic()
     result = cmake_action(
         source,
         args.build_dir,
@@ -1574,6 +1579,7 @@ def _cmake(args, program_args=None) -> int:
             else {}
         ),
     )
+    timing["compile"] = round(time.monotonic() - compile_started, 6)
     if cross_tests and result.success:
         target = getattr(args, "target", None)
         result.success = False
@@ -1646,6 +1652,7 @@ def _cmake(args, program_args=None) -> int:
             result.error = f"Could not select CMake executable: {exc}"
         else:
             if args.json:
+                run_started = time.monotonic()
                 try:
                     completed = subprocess.run(
                         [str(executable), *(program_args or [])],
@@ -1657,21 +1664,40 @@ def _cmake(args, program_args=None) -> int:
                         "exit_code": completed.returncode,
                         "stdout": completed.stdout,
                         "stderr": completed.stderr,
+                        "time": round(time.monotonic() - run_started, 6),
                     }
                     result.success = completed.returncode == 0
                 except OSError as exc:
                     result.success = False
                     result.error = f"Could not execute {executable}: {exc}"
             else:
+                run_started = time.monotonic()
                 try:
-                    return subprocess.run(
+                    completed = subprocess.run(
                         [str(executable), *(program_args or [])], check=False
-                    ).returncode
+                    )
+                    timing["run"] = round(time.monotonic() - run_started, 6)
+                    timing["total"] = round(time.monotonic() - total_started, 6)
+                    if getattr(args, "timing", False):
+                        _print_timing(timing)
+                    return completed.returncode
                 except OSError as exc:
                     print(f"Could not execute {executable}: {exc}", file=sys.stderr)
                     return 1
+    if run_result and run_result.get("time") is not None:
+        timing["run"] = run_result["time"]
+    timing["total"] = round(time.monotonic() - total_started, 6)
     if args.json:
-        print(_result_json(result, warning, run_result, sbom=sbom_path, junit_xml=junit_path))
+        print(
+            _result_json(
+                result,
+                warning,
+                run_result,
+                sbom=sbom_path,
+                junit_xml=junit_path,
+                timing=timing,
+            )
+        )
     else:
         if warning:
             print(warning, file=sys.stderr)
@@ -1697,6 +1723,8 @@ def _cmake(args, program_args=None) -> int:
             print(
                 result.stderr or result.error or "CMake build failed", file=sys.stderr
             )
+        if getattr(args, "timing", False):
+            _print_timing(timing)
     return 0 if result.success else 1
 
 
