@@ -79,6 +79,7 @@ clap run
 clap run main.c
 clap run main.cpp
 clap build main.c -o hello
+clap build main.c util.c -j 8  # компилировать объекты параллельно
 clap run main.c -- аргументы для программы
 ```
 
