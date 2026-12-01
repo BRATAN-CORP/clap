@@ -1,0 +1,42 @@
+name: Bug report
+description: Something CLAP builds, runs, detects, or reports incorrectly
+title: "bug: "
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Expected behavior and actual behavior.
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: clap run main.c --json
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - Cross-compiling
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: Paste relevant JSON output or `clap doctor --json --probe` output.
+      render: text
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal source or project
+      description: A tiny source file, clap.toml, or CMakeLists.txt that reproduces the problem.

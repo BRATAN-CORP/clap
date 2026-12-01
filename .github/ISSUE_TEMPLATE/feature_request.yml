@@ -1,0 +1,27 @@
+name: Feature request
+description: A concrete compiler-frontend capability CLAP should grow
+title: "feature: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Focus on the user problem, not only the implementation idea.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Example command, configuration, output, or workflow.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This keeps CLAP a C/C++ compiler frontend, not a new language
+        - label: This can work without unverified third-party downloads
+        - label: I can help test this on Windows
