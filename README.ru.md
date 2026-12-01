@@ -202,7 +202,7 @@ std = "c11"
 # warnings = true
 # warnings_as_errors = false
 # compiler = "gcc"   # CLI --compiler overrides this
-# ninja = true       # use incremental Ninja builds by default
+# ninja = false      # disable automatic incremental Ninja builds
 # jobs = 4           # parallel compile jobs
 # compile_commands = true  # always write editor metadata
 # sbom = false             # write SPDX SBOMs for direct builds
@@ -231,10 +231,12 @@ clap run main.c --json
 
 JSON содержит основную команду компилятора, полный список `commands` для многоэтапных сборок, путь к результату, имя/версию/источник toolchain, разобранные диагностики, warnings, stdout/stderr и результат дочернего процесса для `run`. Это не JSON ради JSON, а нормальный интерфейс для редакторов и агентов.
 
-CLAP автоматически использует Ninja для CMake-проектов. Для прямых сборок его тоже можно включить флагом:
+CLAP автоматически использует Ninja для CMake-проектов и для multi-source direct builds, когда bundled Ninja dependency доступна. `--ninja` принудительно включает Ninja даже для одного исходника, а `--no-ninja` возвращает legacy immediate compile/link behavior:
 
 ```bash
-clap build main.c answer.cpp --ninja
+clap build main.c answer.cpp          # incremental by default
+clap build main.c --ninja             # force Ninja for one source
+clap build main.c answer.cpp --no-ninja  # legacy direct commands
 ```
 
 CLAP пишет `.clap-ninja/build.ninja`, компилирует каждый исходник один раз, отслеживает header dependencies и переиспользует object files, если они не изменились. Флаг `--compile-commands` дополнительно пишет `compile_commands.json` рядом с результатом для clangd и editor tooling, а `--compile-commands-output path/to/db.json` задаёт точный путь. CMake-сборки экспортируют такую же базу в build-директорию автоматически.

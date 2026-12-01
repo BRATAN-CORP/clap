@@ -176,10 +176,16 @@ def _parser() -> argparse.ArgumentParser:
             help="forward one exact argument to CMake when building a CMake project",
         )
         command.add_argument("--cmake-target", help="CMake target to build")
-        command.add_argument(
+        ninja_mode = command.add_mutually_exclusive_group()
+        ninja_mode.add_argument(
             "--ninja",
             action="store_true",
-            help="generate build.ninja and use Ninja for direct builds",
+            help="use Ninja for direct builds (the default when available)",
+        )
+        ninja_mode.add_argument(
+            "--no-ninja",
+            action="store_true",
+            help="use legacy immediate compile/link commands instead of Ninja",
         )
         if action == "build":
             command.add_argument(
@@ -1130,6 +1136,15 @@ def _build_or_run(args, program_args) -> int:
         if toolchain.name == "zig"
         else "Large C/C++ builds can take a while."
     )
+    if args.ninja:
+        ninja_setting = True
+    elif args.no_ninja:
+        ninja_setting = False
+    elif project and project.ninja is not None:
+        ninja_setting = project.ninja
+    else:
+        ninja_setting = None
+
     if getattr(args, "check", False):
         if args.ninja or artifact != "exe":
             _print_error(
@@ -1159,7 +1174,7 @@ def _build_or_run(args, program_args) -> int:
                 std=args.std or (project.std if project else None),
                 c_std=args.c_std or (project.c_std if project else None),
                 cpp_std=args.cpp_std or (project.cpp_std if project else None),
-                use_ninja=args.ninja or bool(project and project.ninja),
+                use_ninja=ninja_setting,
                 artifact=artifact,
                 link_flags=link_flags,
                 jobs=args.jobs or (project.jobs if project else None),
@@ -1333,6 +1348,7 @@ def _main(argv=None) -> int:
             "warnings_as_errors": False,
             "sanitize": [],
             "ninja": False,
+            "no_ninja": False,
             "compile_commands": False,
             "compile_commands_output": None,
             "sbom": False,
