@@ -396,6 +396,10 @@ def _parser() -> argparse.ArgumentParser:
         default="c",
         help="project template to create (default: c)",
     )
+    inspect_cmd = sub.add_parser(
+        "inspect", help="print stable machine-readable project and toolchain metadata"
+    )
+    inspect_cmd.add_argument("directory", nargs="?", type=Path, default=Path("."))
     return parser
 
 
@@ -717,6 +721,54 @@ def _doctor(use_json, probe=False) -> int:
     if data.get("probe"):
         return 0 if all(item["success"] for item in data["probe"].values()) else 1
     return 0 if data["selected_toolchain"] or data["private_toolchain"] else 1
+
+
+def _inspect(directory: Path) -> int:
+    try:
+        project = load_project(directory)
+    except ProjectError as exc:
+        _print_error(str(exc), True)
+        return 2
+    sources = project.sources if project else []
+    cpp = any(is_cpp_file(path) for path in sources)
+    preferred_compiler = project.compiler if project else None
+    toolchain, bootstrap_error = discover(
+        preferred_compiler,
+        allow_download=False,
+        cpp=cpp,
+        prefer_system=False,
+    )
+    artifact = project.artifact if project else "exe"
+    target = project.target if project else None
+    output = (
+        str(_default_output(sources, None, project, artifact, target))
+        if sources
+        else None
+    )
+    data = {
+        "schema_version": 1,
+        "clap": __version__,
+        "directory": str(directory.resolve()),
+        "project": {
+            "path": str(project.config_path) if project else None,
+            "root": str(project.root) if project else None,
+            "name": project.name if project else None,
+            "sources": [str(path) for path in sources],
+            "output": output,
+            "artifact": artifact,
+            "target": target,
+            "compiler": preferred_compiler,
+            "packages": project.packages if project else [],
+            "profiles": sorted(BUILD_PROFILES),
+        },
+        "toolchain": _toolchain_json(toolchain),
+        "toolchain_error": bootstrap_error,
+        "cmake": find_cmake(),
+        "ctest": find_ctest(),
+        "ninja": find_ninja(),
+    }
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    return 0
 
 
 def _bootstrap(use_json, warmup=False) -> int:
@@ -1433,6 +1485,8 @@ def _main(argv=None) -> int:
     args = _parser().parse_args(argv)
     if args.action == "doctor":
         return _doctor(args.json, args.probe)
+    if args.action == "inspect":
+        return _inspect(args.directory)
     if args.action == "bootstrap":
         return _bootstrap(args.json, args.warmup)
     if args.action == "init":

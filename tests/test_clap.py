@@ -570,6 +570,24 @@ def test_cache_lock_serializes_concurrent_bootstraps(tmp_path):
     assert events in valid
 
 
+def test_inspect_reports_stable_project_metadata(tmp_path, capsys, monkeypatch):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "demo"\nsources = ["main.c"]\npackages = ["zlib"]\n',
+        encoding="utf-8",
+    )
+    toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
+    assert main(["inspect", str(tmp_path)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["schema_version"] == 1
+    assert result["project"]["name"] == "demo"
+    assert result["project"]["sources"] == [str(tmp_path / "main.c")]
+    assert result["project"]["packages"] == ["zlib"]
+    assert result["toolchain"]["name"] == "gcc"
+    assert "release" in result["project"]["profiles"]
+
+
 def test_pkg_config_packages_feed_compile_and_link_flags(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text(
