@@ -193,6 +193,8 @@ std = "c11"
 # jobs = 4           # parallel compile jobs
 # compile_commands = true  # always write editor metadata
 # sbom = false             # write SPDX SBOMs for direct builds
+# release = true           # optimized project builds by default
+# debug = false            # debug info project builds by default
 # или раздельно для смешанных C/C++ проектов:
 # c_std = "c11"
 # cpp_std = "c++20"
