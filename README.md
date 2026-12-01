@@ -140,7 +140,7 @@ clap bootstrap
 clap run main.c
 ```
 
-CLAP downloads a pinned Zig archive, checks its SHA-256 digest and exact size, extracts it into the user cache, and invokes it without touching global system state.
+CLAP downloads a pinned Zig archive, checks its SHA-256 digest and exact size, extracts it into the user cache, and invokes it without touching global system state. Concurrent first-run bootstraps share a cache lock instead of downloading or replacing the same toolchain twice.
 
 A Windows executable can also be produced from Linux or macOS:
 
