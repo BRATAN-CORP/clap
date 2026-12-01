@@ -45,13 +45,16 @@ def find_ctest() -> Optional[str]:
     return bundled or shutil.which(executable)
 
 
-def _error(message: str, build_dir: Path, toolchain: Toolchain) -> BuildResult:
+def _error(
+    message: str, build_dir: Path, toolchain: Toolchain, timing: Optional[dict] = None
+) -> BuildResult:
     return BuildResult(
         False,
         output=build_dir,
         diagnostics=parse("error: " + message),
         toolchain=toolchain,
         error=message,
+        timing=timing or {},
     )
 
 
@@ -304,7 +307,7 @@ def build_cmake(
         try:
             completed = _run(command, source, compiler.environment)
         except OSError as exc:
-            return _error(str(exc), build_dir, compiler)
+            return _error(str(exc), build_dir, compiler, timing)
         finally:
             timing[phase] = round(time.monotonic() - started, 6)
         stdout_parts.append(completed.stdout or "")
@@ -326,6 +329,7 @@ def build_cmake(
                 "".join(stderr_parts),
                 compiler,
                 commands=commands,
+                timing=timing,
             )
     final_command = build_command
     success = True
@@ -394,7 +398,7 @@ def test_cmake(
     try:
         completed = _run(command, result.output, compiler.environment)
     except OSError as exc:
-        return _error(str(exc), result.output, compiler)
+        return _error(str(exc), result.output, compiler, result.timing)
     finally:
         test_time = round(time.monotonic() - started, 6)
     stdout = result.stdout + (completed.stdout or "")

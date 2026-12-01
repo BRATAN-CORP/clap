@@ -2735,3 +2735,22 @@ def test_cmake_backend_separates_build_test_and_install_timing(tmp_path, monkeyp
     assert result.success is True
     assert result.timing["install"] >= 0
     assert "test" not in result.timing
+
+
+def test_cmake_backend_preserves_phase_timing_on_build_failure(tmp_path, monkeypatch):
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
+    )
+    toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
+    calls = []
+
+    def fake_run(command, cwd, environment=None):
+        calls.append(command)
+        returncode = 1 if len(calls) == 2 else 0
+        return subprocess.CompletedProcess(command, returncode, "", "failed")
+
+    monkeypatch.setattr(cmake_backend, "_run", fake_run)
+    result = cmake_backend.build_cmake(tmp_path, tmp_path / "build", toolchain)
+    assert result.success is False
+    assert result.timing["configure"] >= 0
+    assert result.timing["build"] >= 0
