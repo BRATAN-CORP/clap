@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.37.0
+
 ### Fixed
 
 - Interrupting direct or CMake compiler invocations now terminates the controlled compiler process tree instead of potentially leaving Zig/Clang/Ninja child processes running.
