@@ -1,0 +1,25 @@
+# Example pinned to the last published source archive; update pkgver and sha256sums when publishing.
+# The hash cannot reference the not-yet-created release containing this exact file without becoming self-referential.
+# Maintainer: Miroslav Lavrov <149431165+miroslavrov@users.noreply.github.com>
+pkgname=clap-compiler
+pkgver=0.16.1
+pkgrel=1
+pkgdesc='Zero-setup C/C++ compiler frontend'
+arch=('any')
+url='https://github.com/BRATAN-CORP/clap'
+license=('MIT')
+depends=('python>=3.11' 'cmake' 'ninja')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+source=("https://github.com/BRATAN-CORP/clap/releases/download/v${pkgver}/clap_compiler-${pkgver}.tar.gz")
+sha256sums=('07b415e4faa13d24744b50caa7742baadb22efbb581ebc973150614ab0ccf7a4')
+
+build() {
+  cd "clap_compiler-${pkgver}"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "clap_compiler-${pkgver}"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

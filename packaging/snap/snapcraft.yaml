@@ -1,0 +1,27 @@
+name: clap-compiler
+base: core24
+version: '0.17.0'
+summary: Zero-setup C/C++ compiler frontend
+description: |
+  CLAP bootstraps a pinned, checksum-verified compiler toolchain and
+  provides a small command-line interface for direct and CMake builds.
+  This is a packaging draft: classic confinement is required because a
+  compiler must read project files and invoke build tools outside a strict
+  snap sandbox.
+
+grade: devel
+confinement: classic
+
+apps:
+  clap:
+    command: bin/clap
+
+parts:
+  clap:
+    plugin: python
+    source: https://github.com/BRATAN-CORP/clap/releases/download/v0.17.0/clap_compiler-0.17.0.tar.gz
+    source-type: tar
+    build-packages:
+      - python3-build
+      - python3-setuptools
+      - python3-wheel

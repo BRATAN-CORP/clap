@@ -75,6 +75,17 @@ def test_init_templates_create_expected_layouts(tmp_path, capsys):
             assert load_project(target) is None
 
 
+def test_python_module_entrypoint_reports_version():
+    completed = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "--version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0
+    assert completed.stdout.startswith("clap ")
+
+
 def test_environment_value_matches_windows_case_insensitively():
     environment = {"Path": r"C:\Tools", "INCLUDE": r"C:\SDK\Include"}
     assert _environment_value(environment, "PATH") == r"C:\Tools"
