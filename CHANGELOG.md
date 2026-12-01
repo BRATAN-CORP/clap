@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Multi-source direct builds now use the bundled Ninja dependency automatically when it is available, making ordinary `clap build` and `clap run` incremental without requiring `--ninja`. `--ninja` still forces Ninja for single-source builds, `--no-ninja` preserves the legacy immediate compile/link behavior, and `ninja = false` in `clap.toml` explicitly opts a project out.
+- Direct builds now use the bundled Ninja dependency automatically when it is available, making ordinary `clap build` and `clap run` incremental without requiring `--ninja`. `--no-ninja` preserves the legacy immediate compile/link behavior, and `ninja = false` in `clap.toml` explicitly opts a project out.
 
 ## 0.35.3
 
