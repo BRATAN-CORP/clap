@@ -547,6 +547,99 @@ def _build_with_ninja(
     return _completed_result(completed, command, output, toolchain)
 
 
+def check(
+    files: Sequence[Path],
+    toolchain: Toolchain,
+    flags: Optional[Sequence[str]] = None,
+    target: Optional[str] = None,
+    std: Optional[str] = None,
+    c_std: Optional[str] = None,
+    cpp_std: Optional[str] = None,
+    cwd: Optional[Path] = None,
+    jobs: Optional[int] = None,
+) -> BuildResult:
+    files = [Path(file).resolve() for file in files]
+    missing = [str(path) for path in files if not path.is_file()]
+    if missing:
+        return BuildResult(
+            False,
+            diagnostics=[
+                Diagnostic("error", "source file not found: " + ", ".join(missing))
+            ],
+            toolchain=toolchain,
+            error="source file not found: " + ", ".join(missing),
+        )
+    cwd = Path.cwd() if cwd is None else Path(cwd)
+    flags = normalize_search_path_flags(list(flags or []), cwd)
+
+    def command_for(source: Path) -> List[str]:
+        cpp = is_cpp_file(source)
+        command = _base_command(toolchain, cpp, target)
+        language_std = language_standard(std, c_std, cpp_std, cpp)
+        if toolchain.name == "msvc":
+            return [
+                *command,
+                str(source),
+                "/Zs",
+                *_std_flag(toolchain, language_std),
+                *flags,
+            ]
+        return [
+            *command,
+            *_std_flag(toolchain, language_std),
+            str(source),
+            "-fsyntax-only",
+            *flags,
+        ]
+
+    def check_one(source: Path):
+        try:
+            command = command_for(source)
+        except ValueError as exc:
+            return None, str(exc), [], "", ""
+        try:
+            completed = _run(command, cwd, toolchain.environment)
+        except OSError as exc:
+            return None, str(exc), [], "", ""
+        result = _completed_result(completed, command, source, toolchain)
+        return result, None, result.diagnostics, result.stdout, result.stderr
+
+    workers = jobs or min(len(files), os.cpu_count() or 1)
+    if workers > 1 and len(files) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+            results = list(executor.map(check_one, files))
+    else:
+        results = [check_one(source) for source in files]
+
+    diagnostics = []
+    stdout_parts = []
+    stderr_parts = []
+    commands = []
+    errors = []
+    success = True
+    for result, error, result_diagnostics, stdout, stderr in results:
+        diagnostics.extend(result_diagnostics)
+        stdout_parts.append(stdout)
+        stderr_parts.append(stderr)
+        if error:
+            errors.append(error)
+            success = False
+        elif result is not None:
+            commands.append(list(result.command))
+            if not result.success:
+                success = False
+    return BuildResult(
+        success,
+        commands[-1] if commands else [],
+        None,
+        diagnostics,
+        "".join(stdout_parts),
+        "".join(stderr_parts),
+        toolchain,
+        "; ".join(errors) if errors else None,
+    )
+
+
 def build(
     files: Sequence[Path],
     output: Path,
