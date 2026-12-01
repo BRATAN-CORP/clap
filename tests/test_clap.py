@@ -1780,6 +1780,8 @@ def test_cmake_test_command_runs_ctest(tmp_path, monkeypatch, capsys):
     junit = ET.parse(tmp_path / "ctest-junit.xml").getroot()
     assert junit.attrib["tests"] == "1"
     assert junit.attrib["failures"] == "0"
+    assert junit.find("testcase").attrib["name"] == "demo"
+    assert "--output-junit" in result["command"]
     assert "ctest" in Path(result["command"][0]).name.lower()
     assert "--parallel" in result["command"]
     assert "-R" in result["command"]
