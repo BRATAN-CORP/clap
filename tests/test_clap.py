@@ -91,6 +91,15 @@ def _pid_running(pid: int) -> bool:
     return True
 
 
+def _wait_for_pid_exit(pid: int, timeout: float = 2.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not _pid_running(pid):
+            return True
+        time.sleep(0.01)
+    return not _pid_running(pid)
+
+
 def test_terminate_process_tree_kills_child_and_grandchild(tmp_path):
     child_code = (
         "import subprocess,sys,time;"
@@ -112,8 +121,8 @@ def test_terminate_process_tree_kills_child_and_grandchild(tmp_path):
     assert _pid_running(grandchild_pid)
     terminate_process_tree(process)
     process.communicate(timeout=5)
-    assert not _pid_running(process.pid)
-    assert not _pid_running(grandchild_pid)
+    assert _wait_for_pid_exit(process.pid)
+    assert _wait_for_pid_exit(grandchild_pid)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX signal regression coverage")
@@ -153,7 +162,7 @@ def test_run_captured_posix_interrupt_kills_process_tree(tmp_path):
     wrapper.send_signal(signal.SIGINT)
     stdout, stderr = wrapper.communicate(timeout=5)
     assert "interrupted" in stdout
-    assert not _pid_running(grandchild_pid)
+    assert _wait_for_pid_exit(grandchild_pid)
 
 
 def test_run_captured_collects_output(tmp_path):

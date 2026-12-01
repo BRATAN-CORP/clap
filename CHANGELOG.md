@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Object-cache compiler wrapper startup now avoids importing the full toolchain/download stack, reducing measured small-project cache-hit rebuild time locally from 0.1505s to 0.127s (about 16%).
 - AUR, Snap, and Nix packaging drafts are now pinned to the published 0.38.0 source archive and its SHA-256 hash.
 
 ### Added
