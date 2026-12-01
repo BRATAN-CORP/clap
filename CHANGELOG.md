@@ -2,34 +2,23 @@
 
 ## Unreleased
 
-### Fixed
-
-- Documentation now consistently uses the published PyPI package for Windows quickstarts, accurately describes native CTest JUnit output, and documents the supported workflow plus unavoidable OS limitation for very deep Windows paths.
-
-- CMake test JUnit output now delegates per-test reporting to CTest `--output-junit` when available instead of collapsing the whole run into one synthetic testcase, with a fallback report if CTest cannot write the file.
-
-- macOS unit CI now uses the stable `macos-15` runner instead of the repeatedly capacity-starved macOS 26 runner pool.
-
-- Windows direct and Ninja builds now use a short child-process working directory, absolute Ninja paths, and extended executable image paths when project paths exceed `MAX_PATH`, allowing builds in deep directories instead of failing before compiler startup.
-
-- Zero-config autodiscovery now orders the unique entrypoint before sibling sources, so default executable names do not depend on alphabetical source ordering.
-
-- `clap inspect` now reports the same conservatively autodiscovered source files that zero-config direct builds use when no `clap.toml` exists, and autodiscovered default outputs stay inside the discovered project root instead of the caller's unrelated working directory.
-
-### Changed
-
-- CI now cancels superseded runs for the same workflow/ref, reducing stale runner pressure from rapid PR merges.
-
 ### Added
 
 - Runnable examples now cover zero-config autodiscovery, static library artifacts, and multiple independent direct test binaries.
 
 ### Changed
 
+- CI now cancels superseded runs for the same workflow/ref, reducing stale runner pressure from rapid PR merges.
 - AUR, Snap, and Nix packaging drafts are now pinned to the published 0.37.0 source archive and its SHA-256 hash.
 
 ### Fixed
 
+- Documentation now consistently uses the published PyPI package for Windows quickstarts, accurately describes native CTest JUnit output, and documents the supported workflow plus unavoidable OS limitation for very deep Windows paths.
+- CMake test JUnit output now delegates per-test reporting to CTest `--output-junit` when available instead of collapsing the whole run into one synthetic testcase, with a fallback report if CTest cannot write the file.
+- macOS unit CI now uses the stable `macos-15` runner instead of the repeatedly capacity-starved macOS 26 runner pool.
+- Windows direct and Ninja builds now use a short child-process working directory, absolute Ninja paths, and extended executable image paths when project paths exceed `MAX_PATH`, allowing builds in deep directories instead of failing before compiler startup.
+- Zero-config autodiscovery now orders the unique entrypoint before sibling sources, so default executable names do not depend on alphabetical source ordering.
+- `clap inspect` now reports the same conservatively autodiscovered source files that zero-config direct builds use when no `clap.toml` exists, and autodiscovered default outputs stay inside the discovered project root instead of the caller's unrelated working directory.
 - Release artifact verification now explicitly targets the workflow repository when downloading GitHub release assets, so the verify job no longer depends on an implicit git checkout.
 
 ## 0.37.0
