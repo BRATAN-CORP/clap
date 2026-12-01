@@ -8,6 +8,7 @@ import subprocess
 import time
 import sys
 import tarfile
+import threading
 import zipfile
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from clap_compiler.models import Toolchain
 from clap_compiler.project import ProjectError, load_project
 from clap_compiler.sbom import _cmake_external_name, _link_libraries
 from clap_compiler.toolchains import (
+    _cache_lock,
     _environment_value,
     ToolchainError,
     _download_archive,
@@ -264,6 +266,30 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
     )
     with pytest.raises(ProjectError, match="project.artifact"):
         load_project(tmp_path)
+
+
+def test_cache_lock_serializes_concurrent_bootstraps(tmp_path):
+    events = []
+    start = threading.Barrier(3)
+
+    def hold(name):
+        start.wait()
+        with _cache_lock(tmp_path):
+            events.append("start-" + name)
+            time.sleep(0.03)
+            events.append("end-" + name)
+
+    threads = [threading.Thread(target=hold, args=(name,)) for name in ("one", "two")]
+    for thread in threads:
+        thread.start()
+    start.wait()
+    for thread in threads:
+        thread.join()
+    valid = [
+        ["start-one", "end-one", "start-two", "end-two"],
+        ["start-two", "end-two", "start-one", "end-one"],
+    ]
+    assert events in valid
 
 
 def test_object_suffix_follows_cross_target():
