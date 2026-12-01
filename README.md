@@ -79,6 +79,7 @@ Or compile a file directly:
 clap run main.c
 clap run main.cpp
 clap build main.c -o hello
+clap build main.c util.c -j 8  # compile objects in parallel
 clap run main.c -- arguments for the program
 ```
 

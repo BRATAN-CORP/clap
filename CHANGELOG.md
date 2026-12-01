@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.0
+
+### Added
+
+- Direct multi-source builds now compile translation units as separate objects in parallel. `-j`/`--jobs` is meaningful without `--ninja`, while Ninja remains the incremental backend.
+
 ## 0.15.0
 
 ### Added
