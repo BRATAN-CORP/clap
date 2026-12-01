@@ -232,12 +232,12 @@ clap run main.c --json
 
 The JSON report includes the primary compiler command, the full `commands` list for multi-step builds, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON.
 
-CLAP uses Ninja automatically for CMake projects and for multi-source direct builds whenever the bundled Ninja dependency is available. `--ninja` forces Ninja even for a single-source build, while `--no-ninja` keeps the legacy immediate compile/link behavior:
+CLAP uses Ninja automatically for CMake projects and direct builds whenever the bundled Ninja dependency is available. `--ninja` remains accepted as an explicit opt-in, while `--no-ninja` keeps the legacy immediate compile/link behavior:
 
 ```bash
-clap build main.c answer.cpp          # incremental by default
-clap build main.c --ninja             # force Ninja for one source
-clap build main.c answer.cpp --no-ninja  # legacy direct commands
+clap build main.c                     # incremental by default
+clap build main.c --ninja             # explicit Ninja opt-in
+clap build main.c --no-ninja          # legacy direct commands
 ```
 
 This writes `.clap-ninja/build.ninja`, compiles each source once, tracks header dependencies, and reuses unchanged object files on later builds. Add `--compile-commands` to write a `compile_commands.json` database beside the output for clangd and other editor tooling, or `--compile-commands-output path/to/db.json` to choose the exact destination. CMake builds export the same database into the CMake build directory automatically.
