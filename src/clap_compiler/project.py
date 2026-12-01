@@ -33,6 +33,9 @@ class Project:
     warnings: bool = False
     warnings_as_errors: bool = False
     target: Optional[str] = None
+    compiler: Optional[str] = None
+    ninja: bool = False
+    jobs: Optional[int] = None
 
 
 def find_config(start: Path) -> Optional[Path]:
@@ -70,6 +73,12 @@ def _bool(value, key: str) -> bool:
     return value
 
 
+def _positive_int(value, key: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ProjectError(f"{key} must be a positive integer")
+    return value
+
+
 def load_project(start: Path) -> Optional[Project]:
     config_path = find_config(start)
     if not config_path:
@@ -100,6 +109,9 @@ def load_project(start: Path) -> Optional[Project]:
         "warnings",
         "warnings_as_errors",
         "target",
+        "compiler",
+        "ninja",
+        "jobs",
     }
     unknown = sorted(set(section) - allowed)
     if unknown:
@@ -138,6 +150,10 @@ def load_project(start: Path) -> Optional[Project]:
         section.get("warnings_as_errors", False), "project.warnings_as_errors"
     )
     target = section.get("target")
+    compiler = section.get("compiler")
+    ninja = _bool(section.get("ninja", False), "project.ninja")
+    jobs_value = section.get("jobs")
+    jobs = _positive_int(jobs_value, "project.jobs") if jobs_value is not None else None
     if std is not None:
         std = _string(std, "project.std")
     if c_std is not None:
@@ -151,6 +167,8 @@ def load_project(start: Path) -> Optional[Project]:
         )
     if target is not None:
         target = _string(target, "project.target")
+    if compiler is not None:
+        compiler = _string(compiler, "project.compiler")
     return Project(
         root,
         config_path,
@@ -171,4 +189,7 @@ def load_project(start: Path) -> Optional[Project]:
         warnings,
         warnings_as_errors,
         target,
+        compiler,
+        ninja,
+        jobs,
     )
