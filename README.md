@@ -204,6 +204,8 @@ clap test . --junit-xml build/test-results.xml
 
 When multiple source files are passed to `clap test`, CLAP builds each file as its own executable in `.clap-tests/`, runs them sequentially, and aggregates pass/fail results. This is intended for independent test binaries; shared production code should be linked through a project configuration or represented in CMake.
 
+Local maintainer measurements for cold, no-op, incremental, and coverage-report builds live in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) and can be refreshed with `python scripts/benchmark.py --format markdown --output docs/PERFORMANCE.md`.
+
 `--junit-xml` writes a JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests use CTest’s native per-test JUnit output when available, with a simple fallback report if CTest cannot write the file. `--coverage` enables compiler coverage instrumentation for direct GCC/Clang builds. `--coverage-report [DIR]` implies it for direct Ninja builds, runs `gcov` (or `llvm-cov gcov` for Clang), and writes `.gcov` files, `summary.txt`, and `coverage-summary.json`; CMake coverage reporting is not implemented yet. `--timing` prints toolchain, compile, run (when applicable), and total phase timings; JSON output exposes the same values under `timing`.
 
 ## CMake projects
@@ -349,7 +351,7 @@ python -m ruff check src tests
 python -m pytest -q
 ```
 
-The active engineering plan lives in [docs/ROADMAP.md](docs/ROADMAP.md). Please keep changes small enough to explain in one commit message. CLAP itself should stay small too. Release notes live in the [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) and on the [releases page](https://github.com/BRATAN-CORP/clap/releases).
+The active engineering plan lives in [docs/ROADMAP.md](docs/ROADMAP.md); local performance measurements live in [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Please keep changes small enough to explain in one commit message. CLAP itself should stay small too. Release notes live in the [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) and on the [releases page](https://github.com/BRATAN-CORP/clap/releases).
 
 ## License
 

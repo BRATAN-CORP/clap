@@ -203,6 +203,8 @@ clap test . --junit-xml build/test-results.xml
 
 Если в `clap test` передано несколько исходников, CLAP собирает каждый файл как отдельный executable в `.clap-tests/`, запускает их последовательно и собирает aggregate pass/fail результат. Это режим для независимых test binaries; общий production code лучше линковать через project configuration или CMake.
 
+Локальные maintainer measurements для cold/no-op/incremental/coverage-report builds лежат в [docs/PERFORMANCE.md](docs/PERFORMANCE.md) и обновляются через `python scripts/benchmark.py --format markdown --output docs/PERFORMANCE.md`.
+
 `--junit-xml` записывает JUnit XML report для CI. Для direct-тестов в него попадает runtime executable; для CMake-тестов используется нативный per-test JUnit output CTest, когда он доступен, с простым fallback report, если CTest не смог записать файл. `--coverage` включает compiler coverage instrumentation для direct GCC/Clang сборок. `--coverage-report [DIR]` дополнительно включает её для direct Ninja builds, вызывает `gcov` (или `llvm-cov gcov` для Clang) и пишет `.gcov` files, `summary.txt` и `coverage-summary.json`; CMake coverage reporting пока не реализован. `--timing` печатает время этапов toolchain, compile, run (если применимо) и total; в JSON те же значения доступны в поле `timing`.
 
 ## CMake-проекты
@@ -347,7 +349,7 @@ python -m ruff check src tests
 python -m pytest -q
 ```
 
-Актуальный engineering plan лежит в [docs/ROADMAP.md](docs/ROADMAP.md). Изменения лучше держать достаточно маленькими, чтобы их можно было честно описать одним commit message. Сам CLAP тоже должен оставаться маленьким. Заметки о релизах живут в [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) и на [странице releases](https://github.com/BRATAN-CORP/clap/releases).
+Актуальный engineering plan лежит в [docs/ROADMAP.md](docs/ROADMAP.md); local performance measurements — в [docs/PERFORMANCE.md](docs/PERFORMANCE.md). Изменения лучше держать достаточно маленькими, чтобы их можно было честно описать одним commit message. Сам CLAP тоже должен оставаться маленьким. Заметки о релизах живут в [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) и на [странице releases](https://github.com/BRATAN-CORP/clap/releases).
 
 ## Лицензия
 
