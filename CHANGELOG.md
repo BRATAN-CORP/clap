@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Object-cache hits now restore GCC/Clang `.gcno` coverage notes alongside objects, so `--object-cache` no longer breaks later coverage-report generation.
 - `clap build --check` now works with the pinned Zig toolchain by compiling to temporary objects instead of using Zig 0.17.1's broken `-fsyntax-only` object-cache path; no project object files are left behind.
 
 ### Changed
