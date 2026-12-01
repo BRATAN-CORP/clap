@@ -430,20 +430,21 @@ def _default_output(sources, explicit_output, project, artifact="exe", target=No
     if project and project.output:
         return project.output
     windows = os.name == "nt" or bool(target and "windows" in target.lower())
+    base = project.root if project else Path.cwd()
     stem = project.name if project else sources[0].stem
     if artifact in {"static", "shared"} and not windows:
         stem = "lib" + stem
     if artifact == "object":
         if len(sources) > 1:
-            return (Path.cwd() / "objects").resolve()
+            return (base / "objects").resolve()
         suffix = ".obj" if windows else ".o"
     elif artifact == "asm":
         if len(sources) > 1:
-            return (Path.cwd() / "assembly").resolve()
+            return (base / "assembly").resolve()
         suffix = ".s"
     elif artifact == "preprocess":
         if len(sources) > 1:
-            return (Path.cwd() / "preprocessed").resolve()
+            return (base / "preprocessed").resolve()
         suffix = ".i"
     elif artifact == "static":
         suffix = ".lib" if windows else ".a"
@@ -456,7 +457,7 @@ def _default_output(sources, explicit_output, project, artifact="exe", target=No
             suffix = ".so"
     else:
         suffix = ".exe" if windows else ""
-    return (Path.cwd() / (stem + suffix)).resolve()
+    return (base / (stem + suffix)).resolve()
 
 
 def _artifact_suffix(artifact, target):
@@ -919,8 +920,13 @@ def _cmake(args, program_args=None) -> int:
 
 
 def _build_or_run(args, program_args) -> int:
+    project_start = (
+        args.files[0]
+        if getattr(args, "files", None)
+        else getattr(args, "directory", Path.cwd())
+    )
     try:
-        project = load_project(Path.cwd())
+        project = load_project(project_start)
     except ProjectError as exc:
         _print_error(str(exc), args.json)
         return 2
@@ -940,6 +946,9 @@ def _build_or_run(args, program_args) -> int:
     artifact = getattr(args, "artifact", None) or (
         project.artifact if project else "exe"
     )
+    if args.action == "test" and artifact != "exe":
+        _print_error("Direct tests require an executable artifact.", args.json)
+        return 2
     output = _default_output(sources, args.output, project, artifact, target)
     suffix = _artifact_suffix(artifact, target)
     multi_object_directory = (
@@ -1152,13 +1161,15 @@ def _build_or_run(args, program_args) -> int:
             result.error = f"compilation database generation failed: {exc}"
     run_result = None
     cannot_run = (
-        args.action == "run" and result.success and not _target_matches_host(target)
+        args.action in {"run", "test"}
+        and result.success
+        and not _target_matches_host(target)
     )
     if cannot_run:
         result.success = False
         result.error = f"Built for target {target}; it cannot run on this host"
         run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
-    if result.success and args.action == "run":
+    if result.success and args.action in {"run", "test"}:
         if args.json:
             try:
                 completed = subprocess.run(
@@ -1232,7 +1243,7 @@ def _build_or_run(args, program_args) -> int:
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     program_args = []
-    if argv and argv[0] == "run" and "--" in argv:
+    if argv and argv[0] in {"run", "test"} and "--" in argv:
         separator = argv.index("--")
         program_args = argv[separator + 1 :]
         argv = argv[:separator]
@@ -1248,6 +1259,33 @@ def main(argv=None) -> int:
     cmake_source = _cmake_input(args)
     if cmake_source:
         return _cmake(args, program_args)
+    if args.action == "test":
+        args.files = [args.directory] if args.directory.is_file() else []
+        args.output = None
+        for name, default in {
+            "flag": [],
+            "include": [],
+            "define": [],
+            "library": [],
+            "library_path": [],
+            "link_flag": [],
+            "std": None,
+            "c_std": None,
+            "cpp_std": None,
+            "warnings": False,
+            "warnings_as_errors": False,
+            "sanitize": [],
+            "ninja": False,
+            "compile_commands": False,
+            "compile_commands_output": None,
+            "sbom": False,
+            "sbom_output": None,
+            "artifact": None,
+            "dry_run": False,
+            "check": False,
+        }.items():
+            if not hasattr(args, name):
+                setattr(args, name, default)
     return _build_or_run(args, program_args)
 
 
