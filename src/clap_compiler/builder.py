@@ -249,6 +249,12 @@ def library_path_flag(toolchain: Toolchain, path: str) -> str:
     return f"/LIBPATH:{path}" if toolchain.name == "msvc" else f"-L{path}"
 
 
+def language_standard(
+    std: Optional[str], c_std: Optional[str], cpp_std: Optional[str], cpp: bool
+) -> Optional[str]:
+    return (cpp_std or std) if cpp else (c_std or std)
+
+
 def write_compilation_database(
     files: Sequence[Path],
     output: Path,
@@ -256,6 +262,8 @@ def write_compilation_database(
     flags: Optional[Sequence[str]] = None,
     target: Optional[str] = None,
     std: Optional[str] = None,
+    c_std: Optional[str] = None,
+    cpp_std: Optional[str] = None,
     destination: Optional[Path] = None,
 ) -> Path:
     files = [Path(file).resolve() for file in files]
@@ -273,7 +281,7 @@ def write_compilation_database(
             toolchain,
             normalize_search_path_flags(list(flags or []), Path.cwd()),
             target,
-            std,
+            language_standard(std, c_std, cpp_std, is_cpp_file(source)),
             object_file.with_suffix(".d"),
         )
         entries.append(
@@ -298,6 +306,8 @@ def _build_with_ninja(
     target: Optional[str],
     std: Optional[str],
     cpp: bool,
+    c_std: Optional[str] = None,
+    cpp_std: Optional[str] = None,
     link_flags: Optional[Sequence[str]] = None,
     jobs: Optional[int] = None,
 ) -> BuildResult:
@@ -325,7 +335,7 @@ def _build_with_ninja(
                 toolchain,
                 flags,
                 target,
-                std,
+                language_standard(std, c_std, cpp_std, is_cpp_file(source)),
                 depfile,
             )
             objects.append(object_file)
@@ -385,6 +395,8 @@ def build(
     flags: Optional[Sequence[str]] = None,
     target: Optional[str] = None,
     std: Optional[str] = None,
+    c_std: Optional[str] = None,
+    cpp_std: Optional[str] = None,
     use_ninja: bool = False,
     cwd: Optional[Path] = None,
     link_flags: Optional[Sequence[str]] = None,
@@ -414,10 +426,20 @@ def build(
 
     if use_ninja:
         return _build_with_ninja(
-            files, output, toolchain, flags, target, std, cpp, link_flags, jobs
+            files,
+            output,
+            toolchain,
+            flags,
+            target,
+            std,
+            cpp,
+            c_std,
+            cpp_std,
+            link_flags,
+            jobs,
         )
 
-    if mixed and toolchain.name != "msvc":
+    if mixed:
         object_suffix = ".obj" if os.name == "nt" else ".o"
         diagnostics = []
         stdout_parts = []
@@ -433,7 +455,7 @@ def build(
                     toolchain,
                     flags,
                     target,
-                    std,
+                    language_standard(std, c_std, cpp_std, is_cpp_file(source)),
                     cwd,
                 )
                 diagnostics.extend(compiled.diagnostics)
@@ -452,10 +474,11 @@ def build(
                     )
                 objects.append(object_file)
             try:
-                command = _base_command(toolchain, True, target)
+                command = _link_command(
+                    objects, output, True, toolchain, [*flags, *link_flags], target
+                )
             except ValueError as exc:
                 return _error(str(exc), output, toolchain)
-            command.extend([*map(str, objects), "-o", str(output), *flags, *link_flags])
             try:
                 completed = _run(command, cwd, toolchain.environment)
             except OSError as exc:
@@ -475,7 +498,7 @@ def build(
             [
                 *map(str, files),
                 f"/Fe:{output}",
-                *_std_flag(toolchain, std),
+                *_std_flag(toolchain, language_standard(std, c_std, cpp_std, cpp)),
                 *flags,
                 *link_flags,
             ]
@@ -483,7 +506,7 @@ def build(
     else:
         command.extend(
             [
-                *_std_flag(toolchain, std),
+                *_std_flag(toolchain, language_standard(std, c_std, cpp_std, cpp)),
                 *map(str, files),
                 "-o",
                 str(output),
