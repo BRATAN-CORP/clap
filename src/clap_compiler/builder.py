@@ -139,21 +139,26 @@ def _compile_object(
         )
     elif preprocess:
         if toolchain.name == "msvc":
-            return _error(
-                "preprocessed artifacts are not supported by the MSVC backend",
-                object_file,
-                toolchain,
+            command.extend(
+                [
+                    str(source),
+                    "/P",
+                    f"/Fi{object_file}",
+                    *_std_flag(toolchain, std),
+                    *flags,
+                ]
             )
-        command.extend(
-            [
-                *_std_flag(toolchain, std),
-                str(source),
-                "-E",
-                "-o",
-                str(object_file),
-                *flags,
-            ]
-        )
+        else:
+            command.extend(
+                [
+                    *_std_flag(toolchain, std),
+                    str(source),
+                    "-E",
+                    "-o",
+                    str(object_file),
+                    *flags,
+                ]
+            )
     elif toolchain.name == "msvc":
         command.extend(
             [
@@ -226,9 +231,14 @@ def _compile_command(
         ]
     if preprocess:
         if toolchain.name == "msvc":
-            raise ValueError(
-                "preprocessed artifacts are not supported by the MSVC backend"
-            )
+            return [
+                *command,
+                str(source),
+                "/P",
+                f"/Fi{object_file}",
+                *_std_flag(toolchain, std),
+                *flags,
+            ]
         return [
             *command,
             *_std_flag(toolchain, std),

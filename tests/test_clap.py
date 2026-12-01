@@ -320,17 +320,17 @@ def test_preprocess_artifact_works_with_ninja(tmp_path, monkeypatch, capsys):
     assert (tmp_path / "main.i").is_file()
 
 
-def test_preprocess_artifact_rejects_msvc_backend(tmp_path):
-    from clap_compiler.builder import build
+def test_preprocess_artifact_uses_msvc_preprocess_flags(tmp_path):
+    from clap_compiler.builder import _compile_command
 
     source = tmp_path / "main.c"
-    source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    output = tmp_path / "main.i"
     toolchain = Toolchain("msvc", "cl", version="test", source="system")
-    result = build(
-        [source], tmp_path / "main.i", toolchain, artifact="preprocess", cwd=tmp_path
+    command = _compile_command(
+        source, output, False, toolchain, [], None, None, preprocess=True
     )
-    assert result.success is False
-    assert "MSVC" in result.error
+    assert "/P" in command
+    assert f"/Fi{output}" in command
 
 
 def test_assembly_artifact_builds_assembly_file(tmp_path, monkeypatch, capsys):
