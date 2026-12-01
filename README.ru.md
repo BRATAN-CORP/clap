@@ -82,6 +82,7 @@ clap run main.cpp
 clap build main.c -o hello
 clap build main.c util.c -j 8  # компилировать объекты параллельно
 clap run main.c --sanitize address  # ловить ошибки памяти
+clap build main.c --check  # проверить синтаксис без линковки
 clap run main.c -- аргументы для программы
 ```
 

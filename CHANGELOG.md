@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0
+
+### Added
+
+- `clap build --check` now performs syntax-only compilation without linking or writing artifacts. Multi-file checks compile in parallel with the correct C, C++, or MSVC syntax-check mode.
+
 ## 0.20.0
 
 ### Added
