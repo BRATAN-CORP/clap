@@ -1616,6 +1616,51 @@ def test_project_source_glob_requires_a_match(tmp_path):
         load_project(tmp_path)
 
 
+def test_direct_test_runs_executable_with_program_arguments(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text(
+        '#include <string.h>\nint main(int argc, char **argv){return argc == 2 && strcmp(argv[1], "ok") == 0 ? 0 : 3;}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "main.c", "--offline", "--system", "--json", "--", "ok"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["run"]["exit_code"] == 0
+
+
+def test_direct_test_discovers_project_from_directory(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    project_dir = tmp_path / "sample"
+    project_dir.mkdir()
+    (project_dir / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (project_dir / "clap.toml").write_text(
+        '[project]\nname = "sample-test"\nsources = ["main.c"]\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "sample", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["output"] and result["output"].startswith(str(project_dir.resolve()))
+    assert result["run"]["exit_code"] == 0
+
+
+def test_direct_test_rejects_non_executable_project_artifact(
+    tmp_path, monkeypatch, capsys
+):
+    (tmp_path / "main.c").write_text("int answer(void){return 42;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\nartifact = "static"\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", ".", "--offline", "--system", "--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert "executable artifact" in result["error"]
+
+
 def test_python_module_entrypoint_help():
     repo = Path(__file__).resolve().parents[1]
     env = dict(os.environ)
