@@ -1537,3 +1537,60 @@ def test_cmake_run_executes_single_executable_target(tmp_path, monkeypatch, caps
     assert result["success"] is True
     assert result["run"]["exit_code"] == 0
     assert result["run"]["stdout"].strip() == "argument-value"
+
+
+def test_shared_artifact_compiles_position_independent_objects(tmp_path):
+    from clap_compiler.builder import build
+
+    source = tmp_path / "main.c"
+    source.write_text("int answer(void){return 42;}\n", encoding="utf-8")
+    require_compilers("gcc")
+    toolchain = Toolchain("gcc", "gcc", version="test", source="system")
+    result = build(
+        [source], tmp_path / "libanswer.so", toolchain, artifact="shared", cwd=tmp_path
+    )
+    assert result.commands
+    assert "-fPIC" in result.commands[0]
+
+
+def test_ninja_shared_artifact_compiles_position_independent_objects(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "main.c").write_text("int answer(void){return 42;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--artifact",
+                "shared",
+                "--ninja",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["success"] is True
+    assert "-fPIC" in (tmp_path / ".clap-ninja" / "build.ninja").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_python_module_entrypoint_help():
+    repo = Path(__file__).resolve().parents[1]
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(repo / "src")
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "--help"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert "Build and run C/C++" in result.stdout
