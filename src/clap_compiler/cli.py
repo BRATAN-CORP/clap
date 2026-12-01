@@ -31,6 +31,7 @@ from .builder import (
     SOURCE_SUFFIXES,
 )
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
+from .processes import short_process_cwd, windows_executable_image
 from .project import ProjectError, load_project
 from .sbom import (
     SbomError,
@@ -2115,8 +2116,16 @@ def _build_or_run(args, program_args) -> int:
         if args.json or getattr(args, "junit_xml", None):
             started = time.monotonic()
             try:
+                executable = windows_executable_image(result.output)
+                command = (
+                    [result.output.name, *program_args]
+                    if executable
+                    else [str(result.output), *program_args]
+                )
                 completed = subprocess.run(
-                    [str(result.output), *program_args],
+                    command,
+                    executable=executable,
+                    cwd=short_process_cwd(Path.cwd()),
                     capture_output=True,
                     text=True, encoding="utf-8", errors="replace",
                     check=False,
@@ -2136,8 +2145,17 @@ def _build_or_run(args, program_args) -> int:
             if warning:
                 print(warning, file=sys.stderr)
             try:
+                executable = windows_executable_image(result.output)
+                command = (
+                    [result.output.name, *program_args]
+                    if executable
+                    else [str(result.output), *program_args]
+                )
                 return subprocess.run(
-                    [str(result.output), *program_args], check=False
+                    command,
+                    executable=executable,
+                    cwd=short_process_cwd(Path.cwd()),
+                    check=False,
                 ).returncode
             except OSError as exc:
                 print(f"Could not execute {result.output}: {exc}", file=sys.stderr)
