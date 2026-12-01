@@ -137,6 +137,7 @@ clap cmake . --cmake-target all --cmake-arg -DENABLE_TESTS=OFF
 clap test . --debug
 clap run .        # build and run a single executable target
 clap test .       # build, then run CTest
+clap test . -j 8 --ctest-arg=-R --ctest-arg=mytest
 clap clean        # remove CLAP build directories
 ```
 

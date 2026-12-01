@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+### Added
+
+- `clap test` now forwards `-j`/`--jobs` to CTest itself as well as the build and accepts exact repeated `--ctest-arg` arguments for filters, timeouts, and other CTest controls.
+
 ## 0.10.1
 
 ### Fixed
