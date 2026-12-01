@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- AUR, Snap, and Nix packaging drafts are now pinned to the published 0.37.0 source archive and its SHA-256 hash.
+
 ### Fixed
 
 - Release artifact verification now explicitly targets the workflow repository when downloading GitHub release assets, so the verify job no longer depends on an implicit git checkout.
