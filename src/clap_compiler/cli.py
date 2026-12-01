@@ -163,7 +163,7 @@ def _parser() -> argparse.ArgumentParser:
             )
             command.add_argument(
                 "--artifact",
-                choices=["exe", "object", "static", "shared"],
+                choices=["exe", "object", "static", "shared", "asm"],
                 default=None,
                 help="direct build artifact type (default: project config or exe)",
             )
@@ -437,6 +437,10 @@ def _default_output(sources, explicit_output, project, artifact="exe", target=No
         if len(sources) > 1:
             return (Path.cwd() / "objects").resolve()
         suffix = ".obj" if windows else ".o"
+    elif artifact == "asm":
+        if len(sources) > 1:
+            return (Path.cwd() / "assembly").resolve()
+        suffix = ".s"
     elif artifact == "static":
         suffix = ".lib" if windows else ".a"
     elif artifact == "shared":
@@ -455,6 +459,8 @@ def _artifact_suffix(artifact, target):
     windows = os.name == "nt" or bool(target and "windows" in target.lower())
     if artifact == "object":
         return ".obj" if windows else ".o"
+    if artifact == "asm":
+        return ".s"
     if artifact == "static":
         return ".lib" if windows else ".a"
     if artifact == "shared":
@@ -926,7 +932,7 @@ def _build_or_run(args, program_args) -> int:
     )
     output = _default_output(sources, args.output, project, artifact, target)
     suffix = _artifact_suffix(artifact, target)
-    multi_object_directory = artifact == "object" and len(sources) > 1
+    multi_object_directory = artifact in {"object", "asm"} and len(sources) > 1
     if (
         not args.output
         and suffix
