@@ -579,7 +579,7 @@ def test_release_profile_adds_optimization_and_separate_output(
     assert main(["build", "main.c", "--offline", "--system", "--profile", "release", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
-    assert result["output"].endswith("main-release")
+    assert Path(result["output"]).stem == "main-release"
     assert any("-O2" in command for command in result["commands"])
 
 
