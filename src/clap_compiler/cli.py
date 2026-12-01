@@ -492,13 +492,13 @@ def _pkg_config_flags(packages):
             cflags = subprocess.run(
                 ["pkg-config", "--cflags", package],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
             )
             libs = subprocess.run(
                 ["pkg-config", "--libs", package],
                 capture_output=True,
-                text=True,
+                text=True, encoding="utf-8", errors="replace",
                 check=False,
             )
         except OSError as exc:
@@ -618,7 +618,7 @@ def _command_version(executable: Optional[str]) -> Optional[str]:
         completed = subprocess.run(
             [executable, "--version"],
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
             timeout=5,
             check=False,
         )
@@ -1107,7 +1107,7 @@ def _cmake(args, program_args=None) -> int:
                     completed = subprocess.run(
                         [str(executable), *(program_args or [])],
                         capture_output=True,
-                        text=True,
+                        text=True, encoding="utf-8", errors="replace",
                         check=False,
                     )
                     run_result = {
@@ -1463,7 +1463,7 @@ def _build_or_run(args, program_args) -> int:
                 completed = subprocess.run(
                     [str(result.output), *program_args],
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                     check=False,
                 )
                 run_result = {
@@ -1562,6 +1562,11 @@ def main(argv=None) -> int:
 
 
 def _main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, OSError, ValueError):
+            pass
     argv = list(sys.argv[1:] if argv is None else argv)
     program_args = []
     if argv and argv[0] in {"run", "test"} and "--" in argv:

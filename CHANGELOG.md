@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Compiler subprocess output and console reporting now tolerate non-UTF-8 Windows code pages instead of crashing when project paths contain Unicode characters.
+
 ### Added
 
 - `clap inspect` now emits stable additive JSON metadata (`schema_version: 1`) about the discovered project, outputs, profiles, dependencies, and available toolchain for editor and agent integrations.
