@@ -158,6 +158,11 @@ def _parser() -> argparse.ArgumentParser:
             help="add compiler/linker flags from pkg-config; repeatable",
         )
         command.add_argument(
+            "--no-lock",
+            action="store_true",
+            help="ignore clap.lock.json when resolving pkg-config dependencies",
+        )
+        command.add_argument(
             "--link-flag",
             action="append",
             default=[],
@@ -362,6 +367,11 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="write a JUnit XML report for the test invocation",
     )
+    test.add_argument(
+        "--no-lock",
+        action="store_true",
+        help="ignore clap.lock.json when resolving direct pkg-config dependencies",
+    )
     optimization = test.add_mutually_exclusive_group()
     optimization.add_argument(
         "--release", action="store_true", help="configure CMAKE_BUILD_TYPE=Release"
@@ -410,6 +420,18 @@ def _parser() -> argparse.ArgumentParser:
         default="c",
         help="project template to create (default: c)",
     )
+    lock = sub.add_parser(
+        "lock", help="record resolved pkg-config dependency versions and flags"
+    )
+    lock.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    lock.add_argument(
+        "--package",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="add a pkg-config package to the lock; repeatable",
+    )
+    lock.add_argument("--json", action="store_true", help="machine-readable output")
     inspect_cmd = sub.add_parser(
         "inspect", help="print stable machine-readable project and toolchain metadata"
     )
@@ -492,34 +514,118 @@ def _positive_int(value):
     return parsed
 
 
+def _pkg_config_output(package: str, option: str) -> str:
+    try:
+        completed = subprocess.run(
+            ["pkg-config", option, package],
+            capture_output=True,
+            text=True, encoding="utf-8", errors="replace",
+            check=False,
+        )
+    except OSError as exc:
+        raise ValueError(f"pkg-config is not available: {exc}") from exc
+    if completed.returncode != 0:
+        detail = completed.stderr.strip()
+        raise ValueError(
+            f"pkg-config package not found or invalid: {package}"
+            + (f" ({detail})" if detail else "")
+        )
+    return completed.stdout
+
+
 def _pkg_config_flags(packages):
     compile_flags = []
     linker_flags = []
     for package in packages:
-        try:
-            cflags = subprocess.run(
-                ["pkg-config", "--cflags", package],
-                capture_output=True,
-                text=True, encoding="utf-8", errors="replace",
-                check=False,
-            )
-            libs = subprocess.run(
-                ["pkg-config", "--libs", package],
-                capture_output=True,
-                text=True, encoding="utf-8", errors="replace",
-                check=False,
-            )
-        except OSError as exc:
-            raise ValueError(f"pkg-config is not available: {exc}") from exc
-        if cflags.returncode != 0 or libs.returncode != 0:
-            detail = (cflags.stderr or libs.stderr).strip()
-            raise ValueError(
-                f"pkg-config package not found or invalid: {package}"
-                + (f" ({detail})" if detail else "")
-            )
-        compile_flags.extend(shlex.split(cflags.stdout))
-        linker_flags.extend(shlex.split(libs.stdout))
+        compile_flags.extend(shlex.split(_pkg_config_output(package, "--cflags")))
+        linker_flags.extend(shlex.split(_pkg_config_output(package, "--libs")))
     return compile_flags, linker_flags
+
+
+def _package_lock_path(project) -> Optional[Path]:
+    return project.root / "clap.lock.json" if project else None
+
+
+def _read_package_lock(lock_path: Path):
+    try:
+        data = json.loads(lock_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"invalid dependency lock {lock_path}: {exc}") from exc
+    if data.get("schema_version") != 1 or not isinstance(data.get("packages"), dict):
+        raise ValueError(f"invalid dependency lock {lock_path}: unsupported schema")
+    for package, entry in data["packages"].items():
+        if (
+            not isinstance(package, str)
+            or not isinstance(entry, dict)
+            or not isinstance(entry.get("version"), str)
+            or not isinstance(entry.get("cflags"), list)
+            or not all(isinstance(flag, str) for flag in entry["cflags"])
+            or not isinstance(entry.get("libs"), list)
+            or not all(isinstance(flag, str) for flag in entry["libs"])
+        ):
+            raise ValueError(
+                f"invalid dependency lock {lock_path}: malformed entry for {package}"
+            )
+    return data
+
+
+def _locked_pkg_config_flags(packages, lock_path: Path):
+    data = _read_package_lock(lock_path)
+    locked = data["packages"]
+    missing = [package for package in packages if package not in locked]
+    if missing:
+        raise ValueError(
+            f"dependency lock {lock_path} is missing packages: "
+            + ", ".join(missing)
+            + "; run `clap lock` to refresh it"
+        )
+    compile_flags = []
+    linker_flags = []
+    mismatched = []
+    for package in dict.fromkeys(packages):
+        entry = locked[package]
+        current_version = _pkg_config_output(package, "--modversion").strip()
+        if current_version != entry["version"]:
+            mismatched.append(
+                f"{package}: locked {entry['version']}, installed {current_version}"
+            )
+        compile_flags.extend(entry["cflags"])
+        linker_flags.extend(entry["libs"])
+    if mismatched:
+        raise ValueError(
+            "dependency lock version mismatch: "
+            + "; ".join(mismatched)
+            + "; run `clap lock` to refresh it"
+        )
+    return compile_flags, linker_flags
+
+
+def _resolve_pkg_config_flags(packages, project, use_lock=True):
+    lock_path = _package_lock_path(project)
+    if use_lock and lock_path and lock_path.is_file():
+        return _locked_pkg_config_flags(packages, lock_path)
+    return _pkg_config_flags(packages)
+
+
+def _write_package_lock(project, packages) -> tuple:
+    entries = {}
+    for package in sorted(dict.fromkeys(packages)):
+        entries[package] = {
+            "version": _pkg_config_output(package, "--modversion").strip(),
+            "cflags": shlex.split(_pkg_config_output(package, "--cflags")),
+            "libs": shlex.split(_pkg_config_output(package, "--libs")),
+        }
+    data = {
+        "schema_version": 1,
+        "clap": __version__,
+        "platform": {"system": platform.system(), "machine": platform.machine()},
+        "packages": entries,
+    }
+    lock_path = project.root / "clap.lock.json"
+    lock_path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return lock_path, data
 
 
 def _sanitizer_names(values):
@@ -737,6 +843,44 @@ def _doctor(use_json, probe=False) -> int:
     if data.get("probe"):
         return 0 if all(item["success"] for item in data["probe"].values()) else 1
     return 0 if data["selected_toolchain"] or data["private_toolchain"] else 1
+
+
+def _lock(directory: Path, extra_packages, use_json: bool) -> int:
+    try:
+        project = load_project(directory)
+    except ProjectError as exc:
+        _print_error(str(exc), use_json)
+        return 2
+    if not project:
+        _print_error("No clap.toml project found for dependency locking.", use_json)
+        return 2
+    packages = list(dict.fromkeys([*project.packages, *(extra_packages or [])]))
+    if not packages:
+        _print_error(
+            "No pkg-config packages to lock. Set project.packages or pass --package.",
+            use_json,
+        )
+        return 2
+    try:
+        lock_path, data = _write_package_lock(project, packages)
+    except (OSError, ValueError) as exc:
+        _print_error(f"Could not write dependency lock: {exc}", use_json)
+        return 1
+    if use_json:
+        print(
+            json.dumps(
+                {
+                    "success": True,
+                    "lock": str(lock_path),
+                    "packages": data["packages"],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(f"Locked {len(packages)} package(s) in {lock_path}")
+    return 0
 
 
 def _inspect(directory: Path) -> int:
@@ -1386,7 +1530,9 @@ def _build_or_run(args, program_args) -> int:
     packages = [*(project.packages if project else []), *args.package]
     if packages:
         try:
-            package_flags, package_link_flags = _pkg_config_flags(packages)
+            package_flags, package_link_flags = _resolve_pkg_config_flags(
+                packages, project, use_lock=not getattr(args, "no_lock", False)
+            )
         except ValueError as exc:
             _print_error(str(exc), args.json)
             return 2
@@ -1729,6 +1875,8 @@ def _main(argv=None) -> int:
     args = _parser().parse_args(argv)
     if args.action == "doctor":
         return _doctor(args.json, args.probe)
+    if args.action == "lock":
+        return _lock(args.directory, args.package, args.json)
     if args.action == "inspect":
         return _inspect(args.directory)
     if args.action == "bootstrap":
@@ -1763,6 +1911,7 @@ def _main(argv=None) -> int:
             "no_ninja": False,
             "profile": None,
             "package": [],
+            "no_lock": False,
             "compile_commands": False,
             "compile_commands_output": None,
             "sbom": False,
