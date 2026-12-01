@@ -28,6 +28,7 @@ from .builder import (
     library_flag,
     library_path_flag,
     write_compilation_database,
+    SOURCE_SUFFIXES,
 )
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
 from .project import ProjectError, load_project
@@ -720,6 +721,45 @@ def _sanitizer_names(values):
     for value in values or []:
         names.extend(part.strip() for part in value.split(","))
     return [name for name in names if name]
+
+
+def _is_source_file(path: Path) -> bool:
+    return path.is_file() and (
+        path.suffix.lower() in SOURCE_SUFFIXES or path.suffix == ".C"
+    )
+
+
+def _entrypoint_candidates(directory: Path):
+    return sorted(
+        path
+        for path in directory.glob("main.*")
+        if _is_source_file(path) and path.stem == "main"
+    )
+
+
+def _discover_source_files(root: Path):
+    root = root.resolve()
+    if root.is_file():
+        root = root.parent
+    if not root.is_dir():
+        return []
+
+    root_entrypoints = _entrypoint_candidates(root)
+    root_sources = sorted(path for path in root.iterdir() if _is_source_file(path))
+    if len(root_entrypoints) == 1:
+        return [path.resolve() for path in root_sources]
+    if len(root_sources) == 1:
+        return [root_sources[0].resolve()]
+
+    src = root / "src"
+    if src.is_dir():
+        src_entrypoints = _entrypoint_candidates(src)
+        src_sources = sorted(path for path in src.iterdir() if _is_source_file(path))
+        if len(src_entrypoints) == 1:
+            return [path.resolve() for path in src_sources]
+        if len(src_sources) == 1:
+            return [src_sources[0].resolve()]
+    return []
 
 
 def _default_output(sources, explicit_output, project, artifact="exe", target=None):
@@ -1741,9 +1781,12 @@ def _build_or_run(args, program_args) -> int:
         if args.files
         else (project.sources if project else [])
     )
+    if not sources and project is None:
+        sources = _discover_source_files(project_start)
     if not sources:
         _print_error(
-            "No source files. Pass files or define project.sources in clap.toml.",
+            "No source files. Pass files, define project.sources in clap.toml, "
+            "or use one unambiguous main.c/main.cpp-style file in the project root or src/.",
             args.json,
         )
         return 2
