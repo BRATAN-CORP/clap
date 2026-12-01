@@ -97,6 +97,7 @@ Useful commands:
 clap doctor       # show the active toolchain and cache
 clap doctor --probe  # compile tiny C and C++ health checks
 clap bootstrap    # download and verify the private toolchain now
+clap bootstrap --warmup  # also precompile the C/C++ runtime cache
 clap build        # build without running
 clap cmake .      # configure and build a CMake project
 clap cmake . -j 8  # parallel CMake build
@@ -145,7 +146,7 @@ clap bootstrap
 clap run main.c
 ```
 
-CLAP downloads a pinned Zig archive, checks its SHA-256 digest and exact size, extracts it into the user cache, and invokes it without touching global system state. Concurrent first-run bootstraps share a cache lock instead of downloading or replacing the same toolchain twice.
+CLAP downloads a pinned Zig archive, checks its SHA-256 digest and exact size, extracts it into the user cache, and invokes it without touching global system state. Concurrent first-run bootstraps share a cache lock instead of downloading or replacing the same toolchain twice. `clap bootstrap --warmup` additionally compiles minimal C and C++ programs so the first real build does not pay the one-time compiler runtime cache cost.
 
 A Windows executable can also be produced from Linux or macOS:
 

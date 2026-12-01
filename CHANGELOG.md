@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `clap bootstrap --warmup` can precompile minimal C and C++ programs after toolchain installation, moving the one-time Zig runtime cache cost out of the first real project build.
+
 ### Changed
 
 - Direct builds now use the bundled Ninja dependency automatically when it is available, making ordinary `clap build` and `clap run` incremental without requiring `--ninja`. `--no-ninja` preserves the legacy immediate compile/link behavior, and `ninja = false` in `clap.toml` explicitly opts a project out.

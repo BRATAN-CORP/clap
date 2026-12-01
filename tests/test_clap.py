@@ -19,7 +19,7 @@ from clap_compiler import __version__
 from clap_compiler.cli import _target_matches_host, main
 from clap_compiler.builder import library_flag, object_file_suffix
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
-from clap_compiler.models import Toolchain
+from clap_compiler.models import BuildResult, Toolchain
 from clap_compiler.project import ProjectError, load_project
 from clap_compiler.sbom import _cmake_external_name, _link_libraries
 from clap_compiler.toolchains import (
@@ -514,6 +514,36 @@ def test_compile_commands_output_implies_database_generation(
     assert result["compile_commands"] == str(destination)
     entries = json.loads(destination.read_text(encoding="utf-8"))
     assert entries and entries[0]["file"] == str(tmp_path / "main.c")
+
+
+def test_bootstrap_warmup_compiles_c_and_cpp(monkeypatch, capsys):
+    toolchain = Toolchain("zig", "/cache/zig", version="0.17.1", source="private")
+    calls = []
+    monkeypatch.setattr(cli, "download_zig", lambda: "/cache/zig")
+    monkeypatch.setattr(cli, "toolchain_from_executable", lambda path, source: toolchain)
+
+    def fake_build(files, output, selected, **kwargs):
+        calls.append((files[0].suffix, output, selected))
+        output.write_text("binary", encoding="utf-8")
+        return BuildResult(True, output=output, toolchain=selected)
+
+    monkeypatch.setattr(cli, "build", fake_build)
+    assert main(["bootstrap", "--warmup", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["warmup"] == {"c": {"success": True, "error": None}, "cpp": {"success": True, "error": None}}
+    assert [call[0] for call in calls] == [".c", ".cpp"]
+
+
+def test_bootstrap_without_warmup_does_not_compile(monkeypatch, capsys):
+    toolchain = Toolchain("zig", "/cache/zig", version="0.17.1", source="private")
+    monkeypatch.setattr(cli, "download_zig", lambda: "/cache/zig")
+    monkeypatch.setattr(cli, "toolchain_from_executable", lambda path, source: toolchain)
+    monkeypatch.setattr(cli, "_probe_compiler", lambda selected: pytest.fail("unexpected warmup"))
+    assert main(["bootstrap", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["warmup"] is None
 
 
 def test_cache_lock_serializes_concurrent_bootstraps(tmp_path):
