@@ -1591,6 +1591,31 @@ def test_clean_removes_msvc_assembly_intermediates(tmp_path, capsys):
     assert not hidden.exists()
 
 
+def test_project_sources_support_recursive_globs(tmp_path):
+    (tmp_path / "src" / "nested").mkdir(parents=True)
+    first = tmp_path / "src" / "one.c"
+    second = tmp_path / "src" / "nested" / "two.c"
+    ignored = tmp_path / "src" / "note.txt"
+    first.write_text("int one(void){return 1;}\n", encoding="utf-8")
+    second.write_text("int two(void){return 2;}\n", encoding="utf-8")
+    ignored.write_text("not source", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["src/**/*.c", "src/**/*.c", "src/one.c"]\n',
+        encoding="utf-8",
+    )
+    project = load_project(tmp_path)
+    assert project is not None
+    assert project.sources == [second.resolve(), first.resolve()]
+
+
+def test_project_source_glob_requires_a_match(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["src/**/*.c"]\n', encoding="utf-8"
+    )
+    with pytest.raises(ProjectError, match="matched no files"):
+        load_project(tmp_path)
+
+
 def test_python_module_entrypoint_help():
     repo = Path(__file__).resolve().parents[1]
     env = dict(os.environ)
