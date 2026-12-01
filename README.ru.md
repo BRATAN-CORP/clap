@@ -219,7 +219,7 @@ CLAP автоматически использует Ninja для CMake-прое
 clap build main.c answer.cpp --ninja
 ```
 
-CLAP пишет `.clap-ninja/build.ninja`, компилирует каждый исходник один раз, отслеживает header dependencies и переиспользует object files, если они не изменились. Флаг `--compile-commands` дополнительно пишет `compile_commands.json` рядом с результатом для clangd и editor tooling. CMake-сборки экспортируют такую же базу в build-директорию автоматически.
+CLAP пишет `.clap-ninja/build.ninja`, компилирует каждый исходник один раз, отслеживает header dependencies и переиспользует object files, если они не изменились. Флаг `--compile-commands` дополнительно пишет `compile_commands.json` рядом с результатом для clangd и editor tooling, а `--compile-commands-output path/to/db.json` задаёт точный путь. CMake-сборки экспортируют такую же базу в build-директорию автоматически.
 
 ## SPDX SBOM
 

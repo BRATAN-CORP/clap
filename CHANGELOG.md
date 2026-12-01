@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25.0
+
+### Added
+
+- `--compile-commands-output` selects an explicit compilation database path and implies compilation database generation.
+
+### Fixed
+
+- `clap init` templates now use portable `warnings = true` configuration instead of hard-coded GCC-style warning flags, keeping generated projects portable to MSVC.
+
 ## 0.24.2
 
 ### Fixed
