@@ -12,6 +12,8 @@
 
 ### Added
 
+- Release builds now create GitHub artifact attestations for source/wheel distributions and request PyPI attestations during trusted publishing.
+
 - `--coverage` now enables compiler coverage instrumentation for direct GCC/Clang/Zig builds, with MSVC rejected explicitly instead of silently misconfigured.
 
 - `clap inspect` now emits stable additive JSON metadata (`schema_version: 1`) about the discovered project, outputs, profiles, dependencies, and available toolchain for editor and agent integrations.
