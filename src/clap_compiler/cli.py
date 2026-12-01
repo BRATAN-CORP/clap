@@ -361,6 +361,11 @@ def _parser() -> argparse.ArgumentParser:
     bootstrap.add_argument(
         "--json", action="store_true", help="machine-readable output"
     )
+    bootstrap.add_argument(
+        "--warmup",
+        action="store_true",
+        help="compile minimal C and C++ programs to warm the compiler runtime cache",
+    )
     init = sub.add_parser("init", help="create a minimal C/C++ project")
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
@@ -662,17 +667,25 @@ def _doctor(use_json, probe=False) -> int:
     return 0 if data["selected_toolchain"] or data["private_toolchain"] else 1
 
 
-def _bootstrap(use_json) -> int:
+def _bootstrap(use_json, warmup=False) -> int:
     try:
         executable = download_zig()
         toolchain = toolchain_from_executable(executable, "private")
     except Exception as exc:
         _print_error(f"Could not bootstrap Zig: {exc}", use_json)
         return 1
+    warmup_results = _probe_compiler(toolchain) if warmup else None
+    warmup_success = warmup_results is None or all(
+        item["success"] for item in warmup_results.values()
+    )
     if use_json:
         print(
             json.dumps(
-                {"success": True, "toolchain": _toolchain_json(toolchain)},
+                {
+                    "success": warmup_success,
+                    "toolchain": _toolchain_json(toolchain),
+                    "warmup": warmup_results,
+                },
                 ensure_ascii=False,
                 indent=2,
             )
@@ -680,7 +693,17 @@ def _bootstrap(use_json) -> int:
     else:
         print(f"Installed Zig {toolchain.version}")
         print(f"path: {toolchain.compiler}")
-    return 0
+        if warmup_results is not None:
+            if warmup_success:
+                print("Warmed C and C++ compiler runtime caches")
+            else:
+                failed = ", ".join(
+                    language
+                    for language, item in warmup_results.items()
+                    if not item["success"]
+                )
+                print(f"Warmup failed for: {failed}", file=sys.stderr)
+    return 0 if warmup_success else 1
 
 
 def _init(directory: Path, template: str = "c") -> int:
@@ -1328,7 +1351,7 @@ def _main(argv=None) -> int:
     if args.action == "doctor":
         return _doctor(args.json, args.probe)
     if args.action == "bootstrap":
-        return _bootstrap(args.json)
+        return _bootstrap(args.json, args.warmup)
     if args.action == "init":
         return _init(args.directory, args.template)
     if args.action == "clean":
