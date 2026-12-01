@@ -8,7 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-lightgrey.svg)](#поддержка-платформ)
-[![PyPI](https://img.shields.io/badge/PyPI-planned-yellow.svg)](https://pypi.org/project/clap-compiler/)
+[![PyPI](https://img.shields.io/pypi/v/clap-compiler.svg)](https://pypi.org/project/clap-compiler/)
 
 CLAP — это zero-setup frontend для компиляции C/C++: для тех случаев, когда нужно просто собрать проект, а не устраивать обряд посвящения в toolchain.
 
@@ -30,30 +30,32 @@ CLAP **не** превращает C в Python и не является новы
 
 ## Установка
 
-### Сейчас: из GitHub
+### Из PyPI
 
 Через [pipx](https://pipx.pypa.io/) — лучший вариант для CLI:
 
 ```bash
-pipx install git+https://github.com/BRATAN-CORP/clap.git
+pipx install clap-compiler
 ```
 
 Или обычным pip:
 
 ```bash
-python -m pip install git+https://github.com/BRATAN-CORP/clap.git
+python -m pip install clap-compiler
 # после установки работает и `python -m clap_compiler`
 ```
 
+GitHub всё ещё можно ставить напрямую через `pip install git+https://github.com/BRATAN-CORP/clap.git`, если нужны unreleased-изменения.
+
 Нужен Python 3.9+. Для первой загрузки приватного toolchain нужен интернет; после этого сборки работают с `--offline`.
 
-### Заготовки под пакетные менеджеры
+### Пакетные менеджеры
 
-Ссылки ниже пока являются заготовками — до первой публикации они могут вести на несуществующие страницы. Они специально указаны заранее, чтобы будущая схема распространения не жила только в чей-то голове.
+PyPI — canonical-пакет. Остальные ссылки пока являются целями или packaging-заготовками, пока maintainers их не опубликуют.
 
-| Пакетный менеджер | Планируемый пакет | Статус |
+| Пакетный менеджер | Пакет | Статус |
 | --- | --- | --- |
-| PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | планируется к первому релизу |
+| PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | опубликован: `python -m pip install clap-compiler` |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | заготовка wrapper |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | заготовка `.deb` |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | заготовка |
