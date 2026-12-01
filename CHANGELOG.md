@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+### Added
+
+- `clap.toml` now supports project-wide `compiler`, `ninja`, and `jobs` defaults. Explicit CLI compiler and job options still take precedence.
+
 ## 0.23.0
 
 ### Added
