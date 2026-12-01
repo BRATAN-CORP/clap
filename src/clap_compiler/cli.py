@@ -747,7 +747,9 @@ def _discover_source_files(root: Path):
     root_entrypoints = _entrypoint_candidates(root)
     root_sources = sorted(path for path in root.iterdir() if _is_source_file(path))
     if len(root_entrypoints) == 1:
-        return [path.resolve() for path in root_sources]
+        entrypoint = root_entrypoints[0]
+        ordered = [entrypoint, *(path for path in root_sources if path != entrypoint)]
+        return [path.resolve() for path in ordered]
     if len(root_sources) == 1:
         return [root_sources[0].resolve()]
 
@@ -756,7 +758,9 @@ def _discover_source_files(root: Path):
         src_entrypoints = _entrypoint_candidates(src)
         src_sources = sorted(path for path in src.iterdir() if _is_source_file(path))
         if len(src_entrypoints) == 1:
-            return [path.resolve() for path in src_sources]
+            entrypoint = src_entrypoints[0]
+            ordered = [entrypoint, *(path for path in src_sources if path != entrypoint)]
+            return [path.resolve() for path in ordered]
         if len(src_sources) == 1:
             return [src_sources[0].resolve()]
     return []

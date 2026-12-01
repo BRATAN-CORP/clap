@@ -713,6 +713,17 @@ def test_source_autodiscovery_supports_src_layout_and_rejects_ambiguity(tmp_path
     assert cli._discover_source_files(ambiguous) == []
 
 
+def test_autodiscovery_orders_entrypoint_before_companions(tmp_path):
+    (tmp_path / "aaa.c").write_text("int aaa(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int aaa(void); int main(void){return aaa();}\n", encoding="utf-8"
+    )
+    discovered = cli._discover_source_files(tmp_path)
+    assert discovered[0] == (tmp_path / "main.c").resolve()
+    output = cli._default_output(discovered, None, None, base=tmp_path)
+    assert output.stem == "main"
+
+
 def test_autodiscovery_output_defaults_to_discovered_root(tmp_path):
     src = tmp_path / "src"
     src.mkdir()
