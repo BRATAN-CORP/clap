@@ -269,6 +269,31 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
         load_project(tmp_path)
 
 
+def test_project_metadata_defaults_generate_outputs(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\ncompile_commands = true\nsbom = true\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["compile_commands"] == str(tmp_path / "compile_commands.json")
+    assert result["sbom"] == str(tmp_path / "main.spdx.json")
+    assert (tmp_path / "compile_commands.json").is_file()
+    assert (tmp_path / "main.spdx.json").is_file()
+
+
+def test_project_metadata_keys_must_be_booleans(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\ncompile_commands = "yes"\n', encoding="utf-8"
+    )
+    with pytest.raises(ProjectError, match="project.compile_commands"):
+        load_project(tmp_path)
+
+
 def test_dry_run_plans_commands_without_writing_output(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")

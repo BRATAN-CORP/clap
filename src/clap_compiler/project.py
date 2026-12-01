@@ -36,6 +36,8 @@ class Project:
     compiler: Optional[str] = None
     ninja: bool = False
     jobs: Optional[int] = None
+    compile_commands: bool = False
+    sbom: bool = False
 
 
 def find_config(start: Path) -> Optional[Path]:
@@ -112,6 +114,8 @@ def load_project(start: Path) -> Optional[Project]:
         "compiler",
         "ninja",
         "jobs",
+        "compile_commands",
+        "sbom",
     }
     unknown = sorted(set(section) - allowed)
     if unknown:
@@ -154,6 +158,10 @@ def load_project(start: Path) -> Optional[Project]:
     ninja = _bool(section.get("ninja", False), "project.ninja")
     jobs_value = section.get("jobs")
     jobs = _positive_int(jobs_value, "project.jobs") if jobs_value is not None else None
+    compile_commands = _bool(
+        section.get("compile_commands", False), "project.compile_commands"
+    )
+    sbom = _bool(section.get("sbom", False), "project.sbom")
     if std is not None:
         std = _string(std, "project.std")
     if c_std is not None:
@@ -192,4 +200,6 @@ def load_project(start: Path) -> Optional[Project]:
         compiler,
         ninja,
         jobs,
+        compile_commands,
+        sbom,
     )
