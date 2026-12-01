@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+### Added
+
+- `clap.toml` now supports `artifact = "exe"`, `"object"`, `"static"`, or `"shared"` for direct projects. Command-line `--artifact` remains the explicit override.
+
 ## 0.14.0
 
 ### Added
