@@ -759,8 +759,10 @@ def test_ninja_long_path_manifest_uses_absolute_paths(tmp_path, monkeypatch):
     assert result.success
     manifest = (project / ".clap-ninja" / "build.ninja").read_text(encoding="utf-8")
     assert "builddir = " in manifest
-    assert source.resolve().as_posix() in manifest
-    assert (project / ".clap-ninja").resolve().as_posix() in manifest
+    escaped_source = source.resolve().as_posix().replace(":", "$:")
+    escaped_build_dir = (project / ".clap-ninja").resolve().as_posix().replace(":", "$:")
+    assert escaped_source in manifest
+    assert escaped_build_dir in manifest
     assert captured["cwd"] == short_cwd
     assert captured["command"][-1] == "clap-output"
 
