@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.28.0
+
+### Added
+
+- `release` and `debug` booleans in `clap.toml` now provide project-wide optimization defaults. CLI `--release` and `--debug` remain explicit overrides, and invalid simultaneous project defaults are rejected.
+
 ## 0.27.0
 
 ### Added
