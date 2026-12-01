@@ -11,6 +11,7 @@ from typing import List, Optional, Sequence, Tuple
 from .cmake_backend import find_ninja
 from .diagnostics import parse
 from .models import BuildResult, Diagnostic, Toolchain
+from .processes import run_captured
 from .toolchains import toolchain_for_language
 
 C_SUFFIXES = {".c"}
@@ -71,24 +72,7 @@ def _run(
 ) -> subprocess.CompletedProcess:
     if dry_run:
         return subprocess.CompletedProcess(list(command), 0, "", "")
-    process = subprocess.Popen(
-        list(command),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True, encoding="utf-8", errors="replace",
-        cwd=str(cwd),
-        env=environment,
-    )
-    try:
-        stdout, stderr = process.communicate()
-    except BaseException:
-        try:
-            process.kill()
-        except OSError:
-            pass
-        process.communicate()
-        raise
-    return subprocess.CompletedProcess(list(command), process.returncode, stdout, stderr)
+    return run_captured(command, cwd, environment)
 
 
 def _completed_result(

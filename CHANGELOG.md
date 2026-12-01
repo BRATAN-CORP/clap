@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Interrupting direct or CMake compiler invocations now terminates the controlled compiler process tree instead of potentially leaving Zig/Clang/Ninja child processes running.
+
 - Compiler subprocess output and console reporting now tolerate non-UTF-8 Windows code pages instead of crashing when project paths contain Unicode characters.
 
 ### Changed
