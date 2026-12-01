@@ -180,6 +180,11 @@ def _parser() -> argparse.ArgumentParser:
             metavar="NAME",
             help="enable a sanitizer; repeat or use comma-separated names",
         )
+        command.add_argument(
+            "--coverage",
+            action="store_true",
+            help="compile and link with compiler coverage instrumentation",
+        )
         command.add_argument("--c-std", help="C language standard, for example c17")
         command.add_argument(
             "--cpp-std", help="C++ language standard, for example c++20"
@@ -1335,6 +1340,13 @@ def _build_or_run(args, program_args) -> int:
     elif sanitizers:
         flags.append("-fsanitize=" + ",".join(sanitizers))
 
+    if getattr(args, "coverage", False):
+        if toolchain.name == "msvc":
+            _print_error("MSVC coverage instrumentation is not supported", args.json)
+            return 2
+        flags.append("--coverage")
+        link_flags.append("--coverage")
+
     if getattr(args, "dry_run", False) and (
         args.action == "run"
         or args.ninja
@@ -1603,6 +1615,7 @@ def _main(argv=None) -> int:
             "warnings": False,
             "warnings_as_errors": False,
             "sanitize": [],
+            "coverage": False,
             "ninja": False,
             "no_ninja": False,
             "profile": None,
