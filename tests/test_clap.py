@@ -3441,7 +3441,11 @@ def test_toolchain_list_info_and_delete(tmp_path, capsys):
 def test_toolchain_verify_reports_corrupt_cache_entries(tmp_path, monkeypatch, capsys):
     cache = tmp_path / "cache"
     current = _fake_cached_zig(cache)
-    monkeypatch.setattr(cli, "_command_version", lambda executable: ZIG_VERSION)
+    monkeypatch.setattr(
+        cli,
+        "toolchain_from_executable",
+        lambda executable, source: Toolchain("zig", executable, version=ZIG_VERSION, source=source),
+    )
     assert main(["toolchain", "verify", "--json"]) == 0
     first = json.loads(capsys.readouterr().out)
     assert first["toolchains"]

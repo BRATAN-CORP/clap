@@ -1066,7 +1066,9 @@ def _toolchain_command(args) -> int:
             executable_probe = "skipped"
             if executable and entry["current_platform"]:
                 if os.access(executable, os.X_OK) or os.name == "nt":
-                    reported_version = _command_version(str(executable))
+                    reported_version = toolchain_from_executable(
+                        str(executable), "private"
+                    ).version
                     executable_probe = "run"
                     if reported_version != entry["version"]:
                         issues.append(
