@@ -378,17 +378,18 @@ def test_assembly_artifact_works_with_ninja(tmp_path, monkeypatch, capsys):
     )
 
 
-def test_assembly_artifact_rejects_msvc_backend(tmp_path):
-    from clap_compiler.builder import build
+def test_assembly_artifact_uses_msvc_listing_flags(tmp_path):
+    from clap_compiler.builder import _compile_command, _msvc_assembly_object
 
     source = tmp_path / "main.c"
-    source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    output = tmp_path / "main.s"
     toolchain = Toolchain("msvc", "cl", version="test", source="system")
-    result = build(
-        [source], tmp_path / "main.s", toolchain, artifact="asm", cwd=tmp_path
+    command = _compile_command(
+        source, output, False, toolchain, [], None, None, assembly=True
     )
-    assert result.success is False
-    assert "MSVC" in result.error
+    assert "/FA" in command
+    assert f"/Fa{output}" in command
+    assert f"/Fo:{_msvc_assembly_object(output, None)}" in command
 
 
 def test_project_release_default_adds_optimization_flags(tmp_path, monkeypatch, capsys):
@@ -1579,6 +1580,15 @@ def test_ninja_shared_artifact_compiles_position_independent_objects(
     assert "-fPIC" in (tmp_path / ".clap-ninja" / "build.ninja").read_text(
         encoding="utf-8"
     )
+
+
+def test_clean_removes_msvc_assembly_intermediates(tmp_path, capsys):
+    hidden = tmp_path / ".clap-assembly-objects"
+    hidden.mkdir()
+    (hidden / "main.obj").write_text("object", encoding="utf-8")
+    assert main(["clean", str(tmp_path)]) == 0
+    capsys.readouterr()
+    assert not hidden.exists()
 
 
 def test_python_module_entrypoint_help():

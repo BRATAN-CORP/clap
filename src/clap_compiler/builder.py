@@ -103,6 +103,12 @@ def _completed_result(
     return result
 
 
+def _msvc_assembly_object(object_file: Path, target: Optional[str]) -> Path:
+    suffix = object_file_suffix(target)
+    directory = object_file.parent / ".clap-assembly-objects"
+    return directory / (object_file.stem + suffix)
+
+
 def _compile_object(
     source: Path,
     object_file: Path,
@@ -122,21 +128,30 @@ def _compile_object(
         return _error(str(exc), object_file, toolchain)
     if assembly:
         if toolchain.name == "msvc":
-            return _error(
-                "assembly artifacts are not supported by the MSVC backend",
-                object_file,
-                toolchain,
+            intermediate = _msvc_assembly_object(object_file, target)
+            intermediate.parent.mkdir(parents=True, exist_ok=True)
+            command.extend(
+                [
+                    str(source),
+                    "/FA",
+                    f"/Fa{object_file}",
+                    "/c",
+                    f"/Fo:{intermediate}",
+                    *_std_flag(toolchain, std),
+                    *flags,
+                ]
             )
-        command.extend(
-            [
-                *_std_flag(toolchain, std),
-                str(source),
-                "-S",
-                "-o",
-                str(object_file),
-                *flags,
-            ]
-        )
+        else:
+            command.extend(
+                [
+                    *_std_flag(toolchain, std),
+                    str(source),
+                    "-S",
+                    "-o",
+                    str(object_file),
+                    *flags,
+                ]
+            )
     elif preprocess:
         if toolchain.name == "msvc":
             command.extend(
@@ -218,7 +233,16 @@ def _compile_command(
     command = _base_command(toolchain, cpp, target)
     if assembly:
         if toolchain.name == "msvc":
-            raise ValueError("assembly artifacts are not supported by the MSVC backend")
+            return [
+                *command,
+                str(source),
+                "/FA",
+                f"/Fa{object_file}",
+                "/c",
+                f"/Fo:{_msvc_assembly_object(object_file, target)}",
+                *_std_flag(toolchain, std),
+                *flags,
+            ]
         return [
             *command,
             *_std_flag(toolchain, std),

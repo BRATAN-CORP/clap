@@ -706,7 +706,11 @@ def _clean(args) -> int:
     build_dir = args.build_dir if args.build_dir is not None else Path("build")
     if not build_dir.is_absolute():
         build_dir = root / build_dir
-    candidates = [root / ".clap-ninja", build_dir.resolve()]
+    candidates = [
+        root / ".clap-ninja",
+        root / ".clap-assembly-objects",
+        build_dir.resolve(),
+    ]
     if args.cache:
         candidates.append(cache_root() / "toolchains")
     removed = []
