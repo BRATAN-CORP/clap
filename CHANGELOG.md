@@ -8,6 +8,8 @@
 
 ### Added
 
+- `--profile` now provides built-in `debug`, `release`, `windows-x86_64`, `linux-x86_64`, `macos-x86_64`, and `macos-arm64` presets with separate default output names for cross/profile builds.
+
 - `clap bootstrap --warmup` can precompile minimal C and C++ programs after toolchain installation, moving the one-time Zig runtime cache cost out of the first real project build.
 
 ### Changed

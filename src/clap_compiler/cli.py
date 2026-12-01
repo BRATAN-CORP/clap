@@ -69,6 +69,16 @@ def _activity(message: str, slow_hint: str, enabled: bool):
         thread.join(timeout=0.2)
 
 
+BUILD_PROFILES = {
+    "debug": {"debug": True},
+    "release": {"release": True},
+    "windows-x86_64": {"target": "x86_64-windows-gnu"},
+    "linux-x86_64": {"target": "x86_64-linux-gnu"},
+    "macos-x86_64": {"target": "x86_64-macos"},
+    "macos-arm64": {"target": "aarch64-macos"},
+}
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="clap",
@@ -232,6 +242,11 @@ def _parser() -> argparse.ArgumentParser:
         )
         optimization.add_argument(
             "--debug", action="store_true", help="build with debug information"
+        )
+        command.add_argument(
+            "--profile",
+            choices=sorted(BUILD_PROFILES),
+            help="build preset: debug, release, or a documented cross target",
         )
     cmake = sub.add_parser("cmake", help="configure and build a CMake project")
     cmake.add_argument("directory", nargs="?", type=Path, default=Path("."))
@@ -1011,7 +1026,9 @@ def _build_or_run(args, program_args) -> int:
             args.json,
         )
         return 2
-    target = args.target or (project.target if project else None)
+    profile_name = getattr(args, "profile", None)
+    profile = BUILD_PROFILES.get(profile_name or "", {})
+    target = args.target or profile.get("target") or (project.target if project else None)
     artifact = getattr(args, "artifact", None) or (
         project.artifact if project else "exe"
     )
@@ -1030,6 +1047,8 @@ def _build_or_run(args, program_args) -> int:
         and not output.name.lower().endswith(suffix)
     ):
         output = Path(str(output) + suffix)
+    if profile_name and not args.output and not (project and project.output):
+        output = output.with_name(f"{output.stem}-{profile_name}{output.suffix}")
     cpp = any(is_cpp_file(path) for path in sources)
     preferred_compiler = args.compiler or (project.compiler if project else None)
     bootstrap_likely = (
@@ -1070,10 +1089,14 @@ def _build_or_run(args, program_args) -> int:
     warnings_as_errors = args.warnings_as_errors or bool(
         project and project.warnings_as_errors
     )
-    release_enabled = args.release or bool(
-        project and project.release and not args.debug
+    release_requested = args.release or bool(profile.get("release"))
+    debug_requested = args.debug or bool(profile.get("debug"))
+    release_enabled = release_requested or bool(
+        project and project.release and not debug_requested
     )
-    debug_enabled = args.debug or bool(project and project.debug and not args.release)
+    debug_enabled = debug_requested or bool(
+        project and project.debug and not release_requested
+    )
     if toolchain.name == "msvc":
         if warnings_enabled:
             flags.append("/W4")
@@ -1391,6 +1414,7 @@ def _main(argv=None) -> int:
             "sanitize": [],
             "ninja": False,
             "no_ninja": False,
+            "profile": None,
             "compile_commands": False,
             "compile_commands_output": None,
             "sbom": False,
