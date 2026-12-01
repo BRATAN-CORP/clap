@@ -161,7 +161,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     source = tmp_path / "src" / "main.c"
     source.write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(
-        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nincludes = ["include"]\ndefines = ["VALUE=1"]\nlibraries = ["m"]\nlibrary_paths = ["lib"]\nstd = "c17"\nartifact = "static"\nc_std = "c11"\ncpp_std = "c++20"\n',
+        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nincludes = ["include"]\ndefines = ["VALUE=1"]\nlibraries = ["m"]\nlibrary_paths = ["lib"]\nstd = "c17"\nartifact = "static"\nsanitizers = ["address", "undefined"]\nc_std = "c11"\ncpp_std = "c++20"\n',
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path / "src")
@@ -180,6 +180,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     assert project.c_std == "c11"
     assert project.cpp_std == "c++20"
     assert project.artifact == "static"
+    assert project.sanitizers == ["address", "undefined"]
 
 
 def test_c_is_compiled_as_c_with_system_fallback(tmp_path, monkeypatch, capsys):
@@ -263,6 +264,32 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
     )
     with pytest.raises(ProjectError, match="project.artifact"):
         load_project(tmp_path)
+
+
+def test_address_sanitizer_builds_and_runs_on_linux(tmp_path, monkeypatch, capsys):
+    if sys.platform != "linux":
+        pytest.skip("ASan end-to-end behavior is platform/toolchain dependent")
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "run",
+                "main.c",
+                "--offline",
+                "--system",
+                "--json",
+                "--sanitize",
+                "address",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "-fsanitize=address" in result["command"]
+    assert result["run"]["exit_code"] == 0
 
 
 def test_direct_object_artifact_builds_object_file(tmp_path, monkeypatch, capsys):

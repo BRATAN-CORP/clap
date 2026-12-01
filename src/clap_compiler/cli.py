@@ -108,6 +108,13 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--std", help="C/C++ language standard, for example c17 or c++20"
         )
+        command.add_argument(
+            "--sanitize",
+            action="append",
+            default=[],
+            metavar="NAME",
+            help="enable a sanitizer; repeat or use comma-separated names",
+        )
         command.add_argument("--c-std", help="C language standard, for example c17")
         command.add_argument(
             "--cpp-std", help="C++ language standard, for example c++20"
@@ -356,6 +363,13 @@ def _positive_int(value):
     if parsed < 1:
         raise argparse.ArgumentTypeError("must be a positive integer")
     return parsed
+
+
+def _sanitizer_names(values):
+    names = []
+    for value in values or []:
+        names.extend(part.strip() for part in value.split(","))
+    return [name for name in names if name]
 
 
 def _default_output(sources, explicit_output, project, artifact="exe", target=None):
@@ -937,6 +951,24 @@ def _build_or_run(args, program_args) -> int:
         link_flags.append(library_path_flag(toolchain, library_path_value))
     for library in args.library:
         link_flags.append(library_flag(toolchain, library))
+
+    sanitizers = _sanitizer_names(args.sanitize)
+    if project:
+        sanitizers.extend(project.sanitizers)
+    sanitizers = list(dict.fromkeys(sanitizers))
+    if toolchain.name == "msvc":
+        unsupported = [name for name in sanitizers if name != "address"]
+        if unsupported:
+            _print_error(
+                "MSVC supports only the address sanitizer; unsupported: "
+                + ", ".join(unsupported),
+                args.json,
+            )
+            return 2
+        if sanitizers:
+            flags.append("/fsanitize=address")
+    elif sanitizers:
+        flags.append("-fsanitize=" + ",".join(sanitizers))
 
     result = build(
         sources,
