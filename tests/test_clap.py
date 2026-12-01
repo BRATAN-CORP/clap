@@ -2684,6 +2684,32 @@ def test_multiple_direct_tests_write_aggregate_coverage_report(
     assert "instrumented line instances" in text
 
 
+def test_multiple_direct_tests_reject_zig_coverage_as_usage_error(
+    tmp_path, monkeypatch, capsys
+):
+    (tmp_path / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
+    assert (
+        main(
+            [
+                "test",
+                "test_one.c",
+                "test_two.c",
+                "--offline",
+                "--coverage-report",
+                "coverage",
+                "--json",
+            ]
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert "Zig coverage instrumentation is not supported" in result["error"]
+
 def test_cmake_test_rejects_coverage_report(tmp_path, monkeypatch, capsys):
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"

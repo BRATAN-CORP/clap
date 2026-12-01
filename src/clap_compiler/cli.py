@@ -2197,6 +2197,9 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
                 "run": None,
             }
         run = payload.get("run") or {}
+        if exit_status == 2 and payload.get("error"):
+            _print_error(payload["error"], args.json)
+            return 2
         success = exit_status == 0 and bool(payload.get("success"))
         cases.append(
             {
