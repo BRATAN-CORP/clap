@@ -85,6 +85,7 @@ clap build main.c -o hello
 clap build main.c util.c -j 8  # компилировать объекты параллельно
 clap run main.c --sanitize address  # ловить ошибки памяти
 clap build main.c --coverage       # включить coverage instrumentation GCC/Clang
+clap run main.c --coverage-report  # записать .gcov files и text/JSON summaries
 clap build main.c --timing         # показать время toolchain/compile/total
 clap build main.c --check  # проверить синтаксис без линковки
 clap build main.c --warnings --warnings-as-errors  # строгие предупреждения
@@ -201,7 +202,7 @@ clap test . --junit-xml build/test-results.xml
 
 Если в `clap test` передано несколько исходников, CLAP собирает каждый файл как отдельный executable в `.clap-tests/`, запускает их последовательно и собирает aggregate pass/fail результат. Это режим для независимых test binaries; общий production code лучше линковать через project configuration или CMake.
 
-`--junit-xml` записывает JUnit XML report для CI. Для direct-тестов в него попадает runtime executable; для CMake-тестов используется нативный per-test JUnit output CTest, когда он доступен, с простым fallback report, если CTest не смог записать файл. `--coverage` включает compiler coverage instrumentation для direct GCC/Clang сборок; сами отчёты затем строятся платформенными инструментами `gcov`/`llvm-cov`. `--timing` печатает время этапов toolchain, compile, run (если применимо) и total; в JSON те же значения доступны в поле `timing`.
+`--junit-xml` записывает JUnit XML report для CI. Для direct-тестов в него попадает runtime executable; для CMake-тестов используется нативный per-test JUnit output CTest, когда он доступен, с простым fallback report, если CTest не смог записать файл. `--coverage` включает compiler coverage instrumentation для direct GCC/Clang сборок. `--coverage-report [DIR]` дополнительно включает её для direct Ninja builds, вызывает `gcov` (или `llvm-cov gcov` для Clang) и пишет `.gcov` files, `summary.txt` и `coverage-summary.json`; CMake coverage reporting пока не реализован. `--timing` печатает время этапов toolchain, compile, run (если применимо) и total; в JSON те же значения доступны в поле `timing`.
 
 ## CMake-проекты
 

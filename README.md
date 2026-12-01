@@ -85,6 +85,7 @@ clap build main.c -o hello
 clap build main.c util.c -j 8  # compile objects in parallel
 clap run main.c --sanitize address  # debug memory errors
 clap build main.c --coverage       # write compiler coverage instrumentation
+clap run main.c --coverage-report  # write .gcov files plus text/JSON summaries
 clap build main.c --timing         # print toolchain/compile/total timings
 clap build main.c --check  # syntax-check without linking
 clap build main.c --warnings --warnings-as-errors  # strict warning hygiene
@@ -202,7 +203,7 @@ clap test . --junit-xml build/test-results.xml
 
 When multiple source files are passed to `clap test`, CLAP builds each file as its own executable in `.clap-tests/`, runs them sequentially, and aggregates pass/fail results. This is intended for independent test binaries; shared production code should be linked through a project configuration or represented in CMake.
 
-`--junit-xml` writes a JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests use CTest’s native per-test JUnit output when available, with a simple fallback report if CTest cannot write the file. `--coverage` enables compiler coverage instrumentation for direct GCC/Clang builds; use the platform coverage tools (`gcov`/`llvm-cov`) to turn the generated data into reports. `--timing` prints toolchain, compile, run (when applicable), and total phase timings; JSON output exposes the same values under `timing`.
+`--junit-xml` writes a JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests use CTest’s native per-test JUnit output when available, with a simple fallback report if CTest cannot write the file. `--coverage` enables compiler coverage instrumentation for direct GCC/Clang builds. `--coverage-report [DIR]` implies it for direct Ninja builds, runs `gcov` (or `llvm-cov gcov` for Clang), and writes `.gcov` files, `summary.txt`, and `coverage-summary.json`; CMake coverage reporting is not implemented yet. `--timing` prints toolchain, compile, run (when applicable), and total phase timings; JSON output exposes the same values under `timing`.
 
 ## CMake projects
 
