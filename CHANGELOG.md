@@ -12,6 +12,10 @@
 
 ### Added
 
+- Tagged releases now extract the matching `CHANGELOG.md` section and merge it into maintainer-owned GitHub release notes automatically and idempotently alongside artifact hashes.
+
+- `clap vscode` now writes mergeable VS Code tasks, Microsoft C/C++ IntelliSense configuration, and extension recommendations without overwriting unrelated workspace settings.
+
 - vcpkg integration now supports `VCPKG_ROOT`, `--vcpkg-root`, triplets, direct include/library paths, and standard CMake toolchain injection for `find_package`/manifest-mode projects.
 
 - Tagged release workflows now verify that GitHub release assets and PyPI artifacts exactly match the locally built SHA-256 hashes after publication.

@@ -66,6 +66,7 @@ jobs:
               gh release upload "$tag" "$file"
             fi
           done
+          python tools/release_notes.py --version "${GITHUB_REF_NAME#v}" --output changelog-notes.md
           python - <<'PY' > release-hashes.md
           import hashlib
           from pathlib import Path
@@ -76,14 +77,31 @@ jobs:
               digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
               print(f"- `{artifact.name}`: `{digest}`")
           PY
-          current_notes="$(gh release view "$tag" --json body --jq .body)"
-          if ! printf '%s' "$current_notes" | grep -q '^### SHA-256$'; then
-            {
-              printf '%s\n\n' "$current_notes"
-              cat release-hashes.md
-            } > release-notes.md
-            gh release edit "$tag" --notes-file release-notes.md
-          fi
+          python - <<'PY'
+          import os
+          import subprocess
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          current = subprocess.check_output(
+              ["gh", "release", "view", tag, "--json", "body", "--jq", ".body"],
+              text=True,
+          ).strip()
+          changelog = Path("changelog-notes.md").read_text(encoding="utf-8").strip()
+          hashes = Path("release-hashes.md").read_text(encoding="utf-8").strip()
+          sections = [current] if current else []
+          if "## Changelog" not in current:
+              sections.append("## Changelog\n\n" + changelog)
+          if "### SHA-256" not in current:
+              sections.append(hashes)
+          updated = "\n\n".join(sections) + "\n"
+          if updated.strip() != current:
+              Path("release-notes.md").write_text(updated, encoding="utf-8")
+              subprocess.run(
+                  ["gh", "release", "edit", tag, "--notes-file", "release-notes.md"],
+                  check=True,
+              )
+          PY
 
   pypi:
     if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
