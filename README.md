@@ -177,6 +177,7 @@ libraries = ["m"]
 library_paths = ["lib"]
 link_flags = []
 std = "c11"
+# artifact = "static"  # exe, object, static, or shared
 # or separate mixed C/C++ projects:
 # c_std = "c11"
 # cpp_std = "c++20"
