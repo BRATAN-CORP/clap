@@ -842,6 +842,35 @@ def test_dry_run_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
     assert "--dry-run" in result["error"]
 
 
+def test_zig_check_uses_temporary_object_compilation(tmp_path, monkeypatch):
+    monkeypatch.delenv("CLAP_CACHE", raising=False)
+    zig = cached_zig()
+    if zig is None:
+        pytest.skip("private Zig toolchain is not cached")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    toolchain = cli.toolchain_from_executable(str(zig), "private")
+    result = cli.check_sources([tmp_path / "main.c"], toolchain, cwd=tmp_path)
+    assert result.success is True
+    assert result.commands
+    command = result.commands[0]
+    assert "-fsyntax-only" not in command
+    assert "-c" in command
+    output = Path(command[command.index("-o") + 1])
+    assert not output.exists()
+    assert not (tmp_path / "main.o").exists()
+
+
+def test_zig_check_reports_compile_errors(tmp_path, monkeypatch):
+    monkeypatch.delenv("CLAP_CACHE", raising=False)
+    zig = cached_zig()
+    if zig is None:
+        pytest.skip("private Zig toolchain is not cached")
+    (tmp_path / "broken.c").write_text("int main(void) { return missing; }\n", encoding="utf-8")
+    toolchain = cli.toolchain_from_executable(str(zig), "private")
+    result = cli.check_sources([tmp_path / "broken.c"], toolchain, cwd=tmp_path)
+    assert result.success is False
+    assert result.diagnostics
+
 def test_compile_commands_output_implies_database_generation(
     tmp_path, monkeypatch, capsys
 ):

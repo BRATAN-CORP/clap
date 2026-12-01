@@ -39,6 +39,10 @@ Notes:
 - `--compiler` selects an explicit compiler executable or MSVC `cl` where supported.
 - Corporate proxies, blocked downloads, antivirus interference, or a read-only cache directory can all break bootstrap; the underlying Zig/bootstrap error is included when available.
 
+## Zig `--check` is slower than a pure syntax check
+
+Zig 0.17.1 incorrectly tries to cache an object file for `-fsyntax-only` even though no object is produced. CLAP therefore makes Zig `--check` compile each translation unit to a temporary object and deletes that object afterward. No project object file or executable is produced. This is intentionally a compile-only check, not a link, but it can cost slightly more than a true compiler syntax-only mode. GCC and Clang still use their native `-fsyntax-only` modes.
+
 ## Coverage or sanitizers fail with Zig
 
 This is a deliberate current limitation. The pinned Zig runtime used by CLAP does not provide the LLVM gcov/profile or sanitizer runtime pieces needed for these modes. CLAP rejects them early instead of producing misleading linker errors.
