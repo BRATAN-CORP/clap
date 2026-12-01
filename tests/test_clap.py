@@ -17,7 +17,7 @@ from clap_compiler.cli import _target_matches_host, main
 from clap_compiler.builder import library_flag
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
 from clap_compiler.models import Toolchain
-from clap_compiler.project import load_project
+from clap_compiler.project import ProjectError, load_project
 from clap_compiler.sbom import _cmake_external_name, _link_libraries
 from clap_compiler.toolchains import (
     _environment_value,
@@ -140,7 +140,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     source = tmp_path / "src" / "main.c"
     source.write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(
-        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nincludes = ["include"]\ndefines = ["VALUE=1"]\nlibraries = ["m"]\nlibrary_paths = ["lib"]\nstd = "c17"\nc_std = "c11"\ncpp_std = "c++20"\n',
+        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nincludes = ["include"]\ndefines = ["VALUE=1"]\nlibraries = ["m"]\nlibrary_paths = ["lib"]\nstd = "c17"\nartifact = "static"\nc_std = "c11"\ncpp_std = "c++20"\n',
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path / "src")
@@ -158,6 +158,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     assert project.std == "c17"
     assert project.c_std == "c11"
     assert project.cpp_std == "c++20"
+    assert project.artifact == "static"
 
 
 def test_c_is_compiled_as_c_with_system_fallback(tmp_path, monkeypatch, capsys):
@@ -203,6 +204,34 @@ def test_mixed_c_and_cpp_are_compiled_in_correct_modes(tmp_path, monkeypatch, ca
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
     assert result["run"]["stdout"] == "42\n"
+
+
+def test_project_artifact_selects_static_library_output(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "util.c").write_text("int answer(void){return 42;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "util"\nsources = ["util.c"]\nartifact = "static"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    output = Path(result["output"])
+    assert output.is_file()
+    assert output.suffix in {".a", ".lib"}
+    assert main(["build", "--offline", "--json", "--artifact", "object"]) == 0
+    override = json.loads(capsys.readouterr().out)
+    assert override["success"] is True
+    assert Path(override["output"]).suffix in {".o", ".obj"}
+
+
+def test_project_artifact_rejects_invalid_value(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\nartifact = "unknown"\n', encoding="utf-8"
+    )
+    with pytest.raises(ProjectError, match="project.artifact"):
+        load_project(tmp_path)
 
 
 def test_direct_object_artifact_builds_object_file(tmp_path, monkeypatch, capsys):

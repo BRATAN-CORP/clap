@@ -28,6 +28,7 @@ class Project:
     std: Optional[str] = None
     c_std: Optional[str] = None
     cpp_std: Optional[str] = None
+    artifact: str = "exe"
     target: Optional[str] = None
 
 
@@ -96,6 +97,7 @@ def load_project(start: Path) -> Optional[Project]:
     std = section.get("std")
     c_std = section.get("c_std")
     cpp_std = section.get("cpp_std")
+    artifact = section.get("artifact", "exe")
     target = section.get("target")
     if std is not None:
         std = _string(std, "project.std")
@@ -103,6 +105,11 @@ def load_project(start: Path) -> Optional[Project]:
         c_std = _string(c_std, "project.c_std")
     if cpp_std is not None:
         cpp_std = _string(cpp_std, "project.cpp_std")
+    artifact = _string(artifact, "project.artifact")
+    if artifact not in {"exe", "object", "static", "shared"}:
+        raise ProjectError(
+            "project.artifact must be one of: exe, object, static, shared"
+        )
     if target is not None:
         target = _string(target, "project.target")
     return Project(
@@ -120,5 +127,6 @@ def load_project(start: Path) -> Optional[Project]:
         std,
         c_std,
         cpp_std,
+        artifact,
         target,
     )
