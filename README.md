@@ -99,6 +99,7 @@ clap doctor       # show the active toolchain and cache
 clap doctor --probe  # compile tiny C and C++ health checks
 clap bootstrap    # download and verify the private toolchain now
 clap bootstrap --warmup  # also precompile the C/C++ runtime cache
+clap inspect .      # stable JSON project/toolchain metadata for editors and agents
 clap build        # build without running
 clap cmake .      # configure and build a CMake project
 clap cmake . -j 8  # parallel CMake build
@@ -251,7 +252,7 @@ clap build main.c --json
 clap run main.c --json
 ```
 
-The JSON report includes the primary compiler command, the full `commands` list for multi-step builds, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON.
+The JSON report includes the primary compiler command, the full `commands` list for multi-step builds, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON. `clap inspect` follows the versioned schema in [`schema/inspect-v1.json`](https://github.com/BRATAN-CORP/clap/blob/main/schema/inspect-v1.json); schema version 1 is additive-stable, so integrations can rely on the documented fields while ignoring future additions.
 
 CLAP uses Ninja automatically for CMake projects and direct builds whenever the bundled Ninja dependency is available. `--ninja` remains accepted as an explicit opt-in, while `--no-ninja` keeps the legacy immediate compile/link behavior:
 

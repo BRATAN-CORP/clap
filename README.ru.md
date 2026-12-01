@@ -97,6 +97,7 @@ clap run main.c -- аргументы для программы
 clap doctor       # показать активный toolchain и кэш
 clap doctor --probe  # скомпилировать маленькие C и C++ проверки
 clap bootstrap    # скачать и проверить приватный toolchain заранее
+clap inspect .    # стабильный JSON о проекте/toolchain для редакторов и агентов
 clap build        # собрать без запуска
 clap cmake .      # сконфигурировать и собрать CMake-проект
 clap cmake . -j 8  # параллельная CMake-сборка
@@ -248,7 +249,7 @@ clap build main.c --json
 clap run main.c --json
 ```
 
-JSON содержит основную команду компилятора, полный список `commands` для многоэтапных сборок, путь к результату, имя/версию/источник toolchain, разобранные диагностики, warnings, stdout/stderr и результат дочернего процесса для `run`. Это не JSON ради JSON, а нормальный интерфейс для редакторов и агентов.
+JSON содержит основную команду компилятора, полный список `commands` для многоэтапных сборок, путь к результату, имя/версию/источник toolchain, разобранные диагностики, warnings, stdout/stderr и результат дочернего процесса для `run`. Это не JSON ради JSON, а нормальный интерфейс для редакторов и агентов. `clap inspect` следует версионированной схеме [`schema/inspect-v1.json`](https://github.com/BRATAN-CORP/clap/blob/main/schema/inspect-v1.json); schema version 1 additive-stable: интеграции могут полагаться на документированные поля и игнорировать будущие добавления.
 
 CLAP автоматически использует Ninja для CMake-проектов и direct builds, когда bundled Ninja dependency доступна. `--ninja` остаётся явным opt-in флагом, а `--no-ninja` возвращает legacy immediate compile/link behavior:
 
