@@ -55,6 +55,9 @@ jobs:
         working-directory: msvc-direct
       - run: clap run msvc.cpp --system --offline --ninja --output msvc-ninja.exe --json
         working-directory: msvc-direct
+      - run: clap build msvc.cpp --system --offline --artifact preprocess -o msvc-preprocessed.i --json
+        working-directory: msvc-direct
+      - run: if (!(Test-Path msvc-direct/msvc-preprocessed.i)) { exit 1 }
       - run: clap cmake . --system --offline --build-dir build-msvc --json
 
   windows-cross-smoke:
