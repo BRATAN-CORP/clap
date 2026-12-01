@@ -154,6 +154,14 @@ clap cmake . --target x86_64-windows-gnu  # CMake projects can cross too
 
 Windows outputs automatically receive `.exe` when the target is Windows. CMake cross-builds use the pinned Zig/Clang-style target triple, set the matching CMake system name and processor, and avoid running try-compile executables on the host.
 
+## Testing
+
+For a CMake project, `clap test` builds the project and runs CTest. For a direct source file or a `clap.toml` executable project, it builds the executable and runs it, using the program exit code as the test result. Arguments after `--` go to the test executable:
+
+```bash
+clap test . -- --verbose
+```
+
 ## CMake projects
 
 If a directory has `CMakeLists.txt`, CLAP can treat it as a project:
