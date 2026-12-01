@@ -8,6 +8,7 @@
 
 ### Added
 
+- `clap inspect` now reports project object-cache configuration plus cache locations, entry count, byte usage, and the configured object-cache size limit for editor and agent integrations.
 - Added a `cmake-library` project template that scaffolds a static library, public header, CTest executable, and nested CMake layout.
 
 ## 0.38.0

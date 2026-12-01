@@ -924,10 +924,37 @@ def test_inspect_reports_stable_project_metadata(tmp_path, capsys, monkeypatch):
     assert result["project"]["name"] == "demo"
     assert result["project"]["sources"] == [str(tmp_path / "main.c")]
     assert result["project"]["packages"] == ["zlib"]
+    assert result["project"]["object_cache"] is False
+    assert result["cache"]["root"] == str(cli.cache_root())
+    assert result["cache"]["object_cache_entries"] == 0
+    assert result["cache"]["object_cache_max_bytes"] == 512 * 1024 * 1024
     assert result["toolchain"]["name"] == "gcc"
     assert "release" in result["project"]["profiles"]
     schema = json.loads((Path(__file__).parent.parent / "schema" / "inspect-v1.json").read_text())
     jsonschema.validate(result, schema)
+
+
+def test_inspect_reports_object_cache_settings_and_usage(tmp_path, capsys, monkeypatch):
+    cache = tmp_path / "cache"
+    monkeypatch.setenv("CLAP_CACHE", str(cache))
+    monkeypatch.setenv("CLAP_OBJECT_CACHE_MAX_BYTES", "12345")
+    entry = cache / "objects" / "aa" / "abcd" / "variant"
+    entry.mkdir(parents=True)
+    (entry / "meta.json").write_text("{}", encoding="utf-8")
+    (entry / "object").write_bytes(b"12345")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\nobject_cache = true\n', encoding="utf-8"
+    )
+    toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
+    assert main(["inspect", str(tmp_path)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["project"]["object_cache"] is True
+    assert result["cache"]["root"] == str(cache)
+    assert result["cache"]["object_cache_entries"] == 1
+    assert result["cache"]["object_cache_bytes"] == len(b"12345") + 2
+    assert result["cache"]["object_cache_max_bytes"] == 12345
 
 
 def test_inspect_reports_autodiscovered_sources_without_project(
