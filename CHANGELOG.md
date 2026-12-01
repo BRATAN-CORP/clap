@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0
+
+### Added
+
+- `clap test` now works for direct source files and executable `clap.toml` projects: it builds the executable, runs it, supports program arguments after `--`, and uses the program exit code as the test result. Project discovery also works when the project directory is passed from outside that directory, and default direct artifacts are written inside the project root.
+
 ## 0.33.0
 
 ### Added
