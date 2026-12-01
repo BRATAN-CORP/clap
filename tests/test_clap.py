@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from clap_compiler.cli import _target_matches_host, main
-from clap_compiler.builder import library_flag
+from clap_compiler.builder import library_flag, object_file_suffix
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
 from clap_compiler.models import Toolchain
 from clap_compiler.project import ProjectError, load_project
@@ -264,6 +264,11 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
     )
     with pytest.raises(ProjectError, match="project.artifact"):
         load_project(tmp_path)
+
+
+def test_object_suffix_follows_cross_target():
+    assert object_file_suffix("x86_64-windows-gnu") == ".obj"
+    assert object_file_suffix("aarch64-linux-gnu") == ".o"
 
 
 def test_project_build_settings_are_loaded(tmp_path):
