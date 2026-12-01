@@ -54,7 +54,12 @@ def run_captured(
         **_controlled_popen_kwargs(),
     )
     try:
-        stdout, stderr = process.communicate()
+        while True:
+            try:
+                stdout, stderr = process.communicate(timeout=0.2)
+                break
+            except subprocess.TimeoutExpired:
+                continue
     except BaseException:
         terminate_process_tree(process)
         process.communicate()
