@@ -60,6 +60,12 @@ def require_compilers(*names):
         pytest.skip("missing compiler(s): " + ", ".join(missing))
 
 
+def require_any_compiler():
+    names = ("cl", "clang-cl", "gcc", "clang", "zig", "cc", "c++")
+    if not any(shutil.which(name) for name in names):
+        pytest.skip("no C/C++ compiler is available")
+
+
 def _pid_running(pid: int) -> bool:
     if os.name == "nt":
         import ctypes
@@ -821,6 +827,7 @@ def test_autodiscovery_output_defaults_to_discovered_root(tmp_path):
 
 
 def test_dry_run_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
+    require_any_compiler()
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     assert main(["run", "main.c", "--offline", "--json", "--dry-run"]) == 2
@@ -2377,6 +2384,7 @@ def test_project_source_exclusions_accept_exact_files_and_empty_matches(tmp_path
 def test_explicit_sources_still_use_current_directory_project(
     tmp_path, monkeypatch, capsys
 ):
+    require_any_compiler()
     project_dir = tmp_path / "project"
     project_dir.mkdir()
     source = tmp_path / "elsewhere.c"
@@ -2740,6 +2748,7 @@ def test_locked_pkg_config_uses_locked_flags_and_verifies_version(
 
 
 def test_locked_pkg_config_rejects_version_mismatch(tmp_path, monkeypatch, capsys):
+    require_any_compiler()
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(
         '[project]\nsources = ["main.c"]\npackages = ["fakepkg"]\n', encoding="utf-8"
@@ -2943,6 +2952,7 @@ def test_direct_build_adds_vcpkg_include_and_library_paths(
 
 
 def test_cmake_vcpkg_injects_toolchain_and_triplet(tmp_path, monkeypatch, capsys):
+    require_any_compiler()
     vcpkg_root = make_vcpkg_root(tmp_path / "vcpkg")
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
