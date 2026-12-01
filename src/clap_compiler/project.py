@@ -72,6 +72,28 @@ def load_project(start: Path) -> Optional[Project]:
     section = data.get("project", {})
     if not isinstance(section, dict):
         raise ProjectError(f"{config_path}: [project] must be a table")
+    allowed = {
+        "name",
+        "sources",
+        "entry",
+        "output",
+        "flags",
+        "link_flags",
+        "includes",
+        "defines",
+        "libraries",
+        "library_paths",
+        "std",
+        "c_std",
+        "cpp_std",
+        "artifact",
+        "target",
+    }
+    unknown = sorted(set(section) - allowed)
+    if unknown:
+        raise ProjectError(
+            f"{config_path}: unknown [project] keys: " + ", ".join(unknown)
+        )
 
     root = config_path.parent
     name = _string(section.get("name", "main"), "project.name")
