@@ -1086,11 +1086,12 @@ def _build_or_run(args, program_args) -> int:
             dry_run=getattr(args, "dry_run", False),
         )
     sbom_path = None
-    if (
-        result.success
-        and not getattr(args, "check", False)
-        and (getattr(args, "sbom", False) or getattr(args, "sbom_output", None))
-    ):
+    wants_sbom = (
+        getattr(args, "sbom", False)
+        or bool(getattr(args, "sbom_output", None))
+        or bool(project and project.sbom)
+    )
+    if result.success and not getattr(args, "check", False) and wants_sbom:
         sbom_path = args.sbom_output or output.parent / (output.name + ".spdx.json")
         try:
             sbom_path = write_direct_sbom(
@@ -1106,8 +1107,10 @@ def _build_or_run(args, program_args) -> int:
             result.success = False
             result.error = f"SBOM generation failed: {exc}"
     compile_commands_path = None
-    wants_compile_commands = args.compile_commands or bool(
-        getattr(args, "compile_commands_output", None)
+    wants_compile_commands = (
+        args.compile_commands
+        or bool(getattr(args, "compile_commands_output", None))
+        or bool(project and project.compile_commands)
     )
     if result.success and wants_compile_commands and not getattr(args, "check", False):
         try:
