@@ -95,6 +95,7 @@ clap cmake .      # сконфигурировать и собрать CMake-п�
 clap cmake . -j 8  # параллельная CMake-сборка
 clap cmake . --release  # CMake-конфигурация Release
 clap cmake . --install --prefix out  # собрать и установить в ./out
+clap clean --cache  # удалить сборки и кэшированные toolchain’ы
 ```
 
 
