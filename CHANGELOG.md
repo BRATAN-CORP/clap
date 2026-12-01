@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.24.1
+
+### Fixed
+
+- Object-file artifacts now use `.obj` for Windows cross-compilation targets instead of blindly following the host OS.
+
+### Infrastructure
+
+- Mandatory CI now builds and inspects the Debian package draft and syntax-checks the AUR packaging draft. Windows cross smoke coverage also verifies object artifacts.
+
 ## 0.24.0
 
 ### Added
