@@ -60,6 +60,24 @@ jobs:
               gh release upload "$tag" "$file"
             fi
           done
+          python - <<'PY' > release-hashes.md
+          import hashlib
+          from pathlib import Path
+
+          print("### SHA-256")
+          print()
+          for artifact in sorted(Path("dist").iterdir()):
+              digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+              print(f"- `{artifact.name}`: `{digest}`")
+          PY
+          current_notes="$(gh release view "$tag" --json body --jq .body)"
+          if ! printf '%s' "$current_notes" | grep -q '^### SHA-256$'; then
+            {
+              printf '%s\n\n' "$current_notes"
+              cat release-hashes.md
+            } > release-notes.md
+            gh release edit "$tag" --notes-file release-notes.md
+          fi
 
   pypi:
     if: startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
