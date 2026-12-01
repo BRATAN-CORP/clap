@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.23.0
+
+### Added
+
+- JSON results now expose the full ordered `commands` list for compile, link, CMake configure/build/install, and CTest steps.
+- `--verbose` prints exact commands in human-readable direct and CMake builds.
+
 ## 0.22.0
 
 ### Added
