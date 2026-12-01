@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.0
+
+### Added
+
+- `--artifact preprocess` now emits `.i` preprocessed sources for direct and Ninja builds on Zig, GCC, and Clang backends, including multi-source output directories. The MSVC backend rejects this mode explicitly rather than guessing at incompatible listing flags.
+
 ## 0.29.1
 
 ### Documentation
