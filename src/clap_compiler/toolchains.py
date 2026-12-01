@@ -529,3 +529,57 @@ def discover(
     if system:
         return system, bootstrap_error
     return None, bootstrap_error
+
+
+def _directory_size(path: Path) -> int:
+    total = 0
+    for item in path.rglob("*"):
+        if item.is_file() and not item.is_symlink():
+            try:
+                total += item.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def zig_toolchain_inventory():
+    root = cache_root() / "toolchains"
+    entries = []
+    if not root.is_dir():
+        return entries
+    for version_directory in sorted((path for path in root.iterdir() if path.is_dir()), key=lambda path: path.name):
+        for platform_directory in sorted((path for path in version_directory.iterdir() if path.is_dir()), key=lambda path: path.name):
+            platform_name = platform_directory.name
+            executable_name = "zig.exe" if platform_name.endswith("windows") else "zig"
+            executable = platform_directory / executable_name
+            artifact = ZIG_ARTIFACTS.get(platform_name)
+            marker = _complete_marker(platform_directory)
+            marker_matches = bool(
+                artifact
+                and marker.is_file()
+                and marker.read_text(encoding="utf-8", errors="replace").strip() == artifact[1]
+            )
+            complete = executable.is_file() and marker_matches
+            entries.append(
+                {
+                    "version": version_directory.name,
+                    "platform": platform_name,
+                    "path": platform_directory,
+                    "executable": executable if executable.is_file() else None,
+                    "size_bytes": _directory_size(platform_directory),
+                    "complete": complete,
+                    "current_version": version_directory.name == ZIG_VERSION,
+                    "current_platform": platform_name == platform_key(),
+                }
+            )
+    return entries
+
+
+def remove_cached_toolchain(path: Path) -> None:
+    root = (cache_root() / "toolchains").resolve()
+    target = Path(path).resolve()
+    if target == root or os.path.commonpath([str(root), str(target)]) != str(root):
+        raise ToolchainError(f"refusing to remove path outside the toolchain cache: {path}")
+    if not target.exists():
+        raise ToolchainError(f"toolchain cache path does not exist: {path}")
+    shutil.rmtree(target)
