@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0
+
+### Added
+
+- Direct builds now support portable `--sanitize` options and `sanitizers` in `clap.toml`. GCC/Clang/Zig receive `-fsanitize=...`; MSVC supports and validates `/fsanitize=address`.
+
 ## 0.19.1
 
 ### Fixed
