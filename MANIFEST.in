@@ -1,5 +1,5 @@
 include CHANGELOG.md
 include README.ru.md
 recursive-include docs *.svg
-recursive-include packaging *.md
+recursive-include packaging *
 recursive-include examples *.c *.cpp *.txt *.toml

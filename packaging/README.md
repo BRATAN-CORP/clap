@@ -8,10 +8,10 @@ Current state:
 | --- | --- | --- |
 | PyPI | planned | canonical install: `python -m pip install clap-compiler` |
 | npm | placeholder | wrapper idea only; npm must not pretend Node can compile C by itself |
-| Debian/Ubuntu `.deb` | placeholder | should be generated from the Python wheel rather than a manually copied binary |
-| Snap | placeholder | strict confinement needs a real compiler-workspace story before publishing |
-| AUR | placeholder | package can reuse system `cmake`/`ninja`, with Python package metadata intact |
-| Nix/NixOS | placeholder | should pin Python dependencies and respect `CLAP_CACHE` |
+| Debian/Ubuntu `.deb` | buildable draft | `debian/build-deb.sh` generates a local binary package from the wheel |
+| Snap | packaging draft | `snap/snapcraft.yaml` uses classic confinement because compilers need workspace access |
+| AUR | packaging draft | `aur/PKGBUILD` builds the release sdist and uses system `cmake`/`ninja` |
+| Nix/NixOS | packaging draft | `nix/package.nix` builds the release sdist and wraps `clap` with system CMake/Ninja |
 | GitHub Releases | active | source and wheel artifacts are built by `.github/workflows/release.yml` |
 
 Rules for future packages:
@@ -21,5 +21,7 @@ Rules for future packages:
 3. Do not install compilers globally or mutate the user's `PATH`.
 4. Keep `clap` as the command name unless a platform forces otherwise.
 5. If a package is only a wrapper, say that it is a wrapper.
+
+The Debian draft is intentionally simple: it requires Python 3.11+ so `tomllib` comes from the standard library, then uses system CMake and Ninja instead of bundling their pip packages. The npm entry remains a placeholder because an npm installer should not silently mutate a Python environment.
 
 Publishing PyPI/npm/Snap/AUR/Nix packages requires accounts and credentials that are not stored in this repository.
