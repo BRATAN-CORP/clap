@@ -13,6 +13,8 @@
 
 ### Fixed
 
+- `--coverage` now rejects Zig upfront with an actionable GCC/Clang message instead of failing later with undefined LLVM gcov runtime symbols.
+
 - Documentation now consistently uses the published PyPI package for Windows quickstarts, accurately describes native CTest JUnit output, and documents the supported workflow plus unavoidable OS limitation for very deep Windows paths.
 - CMake test JUnit output now delegates per-test reporting to CTest `--output-junit` when available instead of collapsing the whole run into one synthetic testcase, with a fallback report if CTest cannot write the file.
 - macOS unit CI now uses the stable `macos-15` runner instead of the repeatedly capacity-starved macOS 26 runner pool.
@@ -55,7 +57,7 @@
 
 - Release builds now create GitHub artifact attestations for source/wheel distributions and request PyPI attestations during trusted publishing.
 
-- `--coverage` now enables compiler coverage instrumentation for direct GCC/Clang/Zig builds, with MSVC rejected explicitly instead of silently misconfigured.
+- `--coverage` now enables compiler coverage instrumentation for direct GCC/Clang builds, with MSVC rejected explicitly instead of silently misconfigured.
 
 - `clap inspect` now emits stable additive JSON metadata (`schema_version: 1`) about the discovered project, outputs, profiles, dependencies, and available toolchain for editor and agent integrations.
 
@@ -228,7 +230,7 @@
 
 ### Added
 
-- Direct builds now support portable `--sanitize` options and `sanitizers` in `clap.toml`. GCC/Clang/Zig receive `-fsanitize=...`; MSVC supports and validates `/fsanitize=address`.
+- Direct builds now support portable `--sanitize` options and `sanitizers` in `clap.toml`. GCC/Clang receive `-fsanitize=...`; MSVC supports and validates `/fsanitize=address`.
 
 ## 0.19.1
 
@@ -340,7 +342,7 @@
 
 ### Added
 
-- direct builds now support portable `-I`/`--include`, `-D`/`--define`, `--library`, and `--library-path` options translated to GCC/Clang/Zig or MSVC syntax;
+- direct builds now support portable `-I`/`--include`, `-D`/`--define`, `--library`, and `--library-path` options translated to GCC/Clang or MSVC syntax;
 - `clap.toml` supports `includes`, `defines`, `libraries`, and `library_paths` for small projects;
 - include and library search paths are resolved to absolute paths so they work correctly when Ninja runs from its generated build directory.
 
