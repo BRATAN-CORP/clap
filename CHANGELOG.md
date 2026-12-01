@@ -12,6 +12,8 @@
 
 ### Added
 
+- Tagged release workflows now verify that GitHub release assets and PyPI artifacts exactly match the locally built SHA-256 hashes after publication.
+
 - `clap lock` now records resolved pkg-config versions and compile/link flags in `clap.lock.json`; direct builds automatically verify and reuse that lock unless `--no-lock` is passed.
 
 - `clap test` now accepts multiple direct source files, builds each as an independent executable under `.clap-tests/`, aggregates results, and emits multi-case JUnit XML.
