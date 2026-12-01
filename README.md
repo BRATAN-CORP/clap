@@ -127,9 +127,10 @@ Executables are the default, but direct builds can also emit the artifacts a com
 clap build util.c --artifact object   # util.o / util.obj
 clap build util.c --artifact static   # libutil.a / util.lib
 clap build util.c --artifact shared   # libutil.so / util.dll / libutil.dylib
+clap build util.c --artifact asm      # util.s assembly (Zig/GCC/Clang backends)
 ```
 
-With several sources, `--artifact object` treats `-o` as a directory and writes one object per source. Static archives use `zig ar`, MSVC `lib.exe`, or the system `ar` depending on the active compiler. These modes compose with `--ninja`, so repeated builds stay incremental.
+With several sources, `--artifact object` treats `-o` as a directory and writes one object per source. Static archives use `zig ar`, MSVC `lib.exe`, or the system `ar` depending on the active compiler. These modes compose with `--ninja`, so repeated builds stay incremental. Assembly generation is intentionally rejected for the raw MSVC backend because MSVC does not expose a clean compile-to-assembly-only command; the default Zig backend supports it normally.
 
 ## Windows, minus the setup ritual
 

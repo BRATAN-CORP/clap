@@ -127,9 +127,10 @@ clap cmake examples/cmake
 clap build util.c --artifact object   # util.o / util.obj
 clap build util.c --artifact static   # libutil.a / util.lib
 clap build util.c --artifact shared   # libutil.so / util.dll / libutil.dylib
+clap build util.c --artifact asm      # assembly util.s (Zig/GCC/Clang backend)
 ```
 
-Если исходников несколько, `--artifact object` считает `-o` директорией и пишет по объектнику на файл. Статические архивы собираются через `zig ar`, MSVC `lib.exe` или системный `ar` — зависит от активного компилятора. Всё это работает вместе с `--ninja`, так что повторные сборки остаются инкрементальными.
+Если исходников несколько, `--artifact object` считает `-o` директорией и пишет по объектнику на файл. Статические архивы собираются через `zig ar`, MSVC `lib.exe` или системный `ar` — зависит от активного компилятора. Всё это работает вместе с `--ninja`, так что повторные сборки остаются инкрементальными. Для raw MSVC assembly-артефакт честно отклоняется: у MSVC нет чистой команды “только compile-to-assembly”; дефолтный Zig backend делает это нормально.
 
 ## Windows без танцев с установкой
 
