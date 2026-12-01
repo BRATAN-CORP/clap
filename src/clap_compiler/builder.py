@@ -386,7 +386,7 @@ def language_standard(
 
 
 def object_file_suffix(target: Optional[str] = None) -> str:
-    windows = os.name == "nt" or bool(target and "windows" in target.lower())
+    windows = "windows" in target.lower() if target else os.name == "nt"
     return ".obj" if windows else ".o"
 
 
