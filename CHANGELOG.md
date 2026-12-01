@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.38.0
+
 ### Added
 
 - Added opt-in `--object-cache`/`project.object_cache` content-addressed object reuse for direct GCC/Clang/Zig Ninja builds, with dependency-content validation, bounded cache eviction, and `clap clean --cache` cleanup.
