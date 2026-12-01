@@ -798,7 +798,7 @@ def build(
     std: Optional[str] = None,
     c_std: Optional[str] = None,
     cpp_std: Optional[str] = None,
-    use_ninja: bool = False,
+    use_ninja: Optional[bool] = None,
     artifact: str = "exe",
     cwd: Optional[Path] = None,
     link_flags: Optional[Sequence[str]] = None,
@@ -827,7 +827,10 @@ def build(
     flags = normalize_search_path_flags(list(flags or []), cwd)
     link_flags = normalize_search_path_flags(list(link_flags or []), cwd)
 
-    if use_ninja:
+    ninja_available = find_ninja() is not None
+    if use_ninja or (
+        use_ninja is None and not dry_run and ninja_available and len(files) > 1
+    ):
         return _build_with_ninja(
             files,
             output,
