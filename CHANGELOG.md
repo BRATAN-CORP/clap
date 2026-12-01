@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Windows direct and Ninja builds now use a short child-process working directory, absolute Ninja paths, and extended executable image paths when project paths exceed `MAX_PATH`, allowing builds in deep directories instead of failing before compiler startup.
+
 - Zero-config autodiscovery now orders the unique entrypoint before sibling sources, so default executable names do not depend on alphabetical source ordering.
 
 - `clap inspect` now reports the same conservatively autodiscovered source files that zero-config direct builds use when no `clap.toml` exists, and autodiscovered default outputs stay inside the discovered project root instead of the caller's unrelated working directory.
