@@ -147,6 +147,13 @@ def _parser() -> argparse.ArgumentParser:
             help="add a library search directory using the selected compiler's syntax",
         )
         command.add_argument(
+            "--package",
+            action="append",
+            default=[],
+            metavar="NAME",
+            help="add compiler/linker flags from pkg-config; repeatable",
+        )
+        command.add_argument(
             "--link-flag",
             action="append",
             default=[],
@@ -463,6 +470,36 @@ def _positive_int(value):
     if parsed < 1:
         raise argparse.ArgumentTypeError("must be a positive integer")
     return parsed
+
+
+def _pkg_config_flags(packages):
+    compile_flags = []
+    linker_flags = []
+    for package in packages:
+        try:
+            cflags = subprocess.run(
+                ["pkg-config", "--cflags", package],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            libs = subprocess.run(
+                ["pkg-config", "--libs", package],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except OSError as exc:
+            raise ValueError(f"pkg-config is not available: {exc}") from exc
+        if cflags.returncode != 0 or libs.returncode != 0:
+            detail = (cflags.stderr or libs.stderr).strip()
+            raise ValueError(
+                f"pkg-config package not found or invalid: {package}"
+                + (f" ({detail})" if detail else "")
+            )
+        compile_flags.extend(shlex.split(cflags.stdout))
+        linker_flags.extend(shlex.split(libs.stdout))
+    return compile_flags, linker_flags
 
 
 def _sanitizer_names(values):
@@ -1083,6 +1120,15 @@ def _build_or_run(args, program_args) -> int:
     if project:
         flags.extend(project.flags)
         link_flags.extend(project.link_flags)
+    packages = [*(project.packages if project else []), *args.package]
+    if packages:
+        try:
+            package_flags, package_link_flags = _pkg_config_flags(packages)
+        except ValueError as exc:
+            _print_error(str(exc), args.json)
+            return 2
+        flags.extend(package_flags)
+        link_flags.extend(package_link_flags)
     flags.extend(_plain_flags(args.flag))
     link_flags.extend(_plain_flags(args.link_flag))
     warnings_enabled = args.warnings or bool(project and project.warnings)
@@ -1415,6 +1461,7 @@ def _main(argv=None) -> int:
             "ninja": False,
             "no_ninja": False,
             "profile": None,
+            "package": [],
             "compile_commands": False,
             "compile_commands_output": None,
             "sbom": False,

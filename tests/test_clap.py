@@ -570,6 +570,35 @@ def test_cache_lock_serializes_concurrent_bootstraps(tmp_path):
     assert events in valid
 
 
+def test_pkg_config_packages_feed_compile_and_link_flags(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text(
+        "#ifndef TEST_VALUE\n#error missing\n#endif\nint main(void){return 0;}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\npackages = ["fakepkg"]\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        cli, "_pkg_config_flags", lambda packages: (["-DTEST_VALUE=1"], ["-lm"])
+    )
+    assert main(["build", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert any("-DTEST_VALUE=1" in command for command in result["commands"])
+    assert any("-lm" in command for command in result["commands"])
+
+
+def test_pkg_config_error_is_reported(monkeypatch):
+    def missing(*args, **kwargs):
+        raise OSError("not installed")
+
+    monkeypatch.setattr(cli.subprocess, "run", missing)
+    with pytest.raises(ValueError, match="pkg-config is not available"):
+        cli._pkg_config_flags(["anything"])
+
+
 def test_release_profile_adds_optimization_and_separate_output(
     tmp_path, monkeypatch, capsys
 ):
