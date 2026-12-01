@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.0
+
+### Added
+
+- `project.exclude_sources` now filters exact files or glob matches out of `project.sources`, making recursive source globs practical for projects with generated files, fixtures, or test-only sources.
+
 ## 0.34.0
 
 ### Added
