@@ -43,6 +43,8 @@ from clap_compiler.toolchains import (
     _safe_extract_zip,
     cached_zig,
     platform_key,
+    ZIG_ARTIFACTS,
+    ZIG_VERSION,
 )
 
 
@@ -2754,3 +2756,58 @@ def test_cmake_backend_preserves_phase_timing_on_build_failure(tmp_path, monkeyp
     assert result.success is False
     assert result.timing["configure"] >= 0
     assert result.timing["build"] >= 0
+
+
+def _fake_cached_zig(cache: Path, version=ZIG_VERSION, platform_name=None, complete=True):
+    platform_name = platform_name or platform_key()
+    directory = cache / "toolchains" / version / platform_name
+    directory.mkdir(parents=True)
+    executable = directory / ("zig.exe" if platform_name.endswith("windows") else "zig")
+    executable.write_text("fake\n", encoding="utf-8")
+    artifact = ZIG_ARTIFACTS.get(platform_name)
+    if complete and artifact:
+        (directory / ".clap-complete").write_text(artifact[1], encoding="utf-8")
+    return directory
+
+
+def test_toolchain_list_info_and_delete(tmp_path, capsys):
+    cache = tmp_path / "cache"
+    current = _fake_cached_zig(cache)
+    assert main(["toolchain", "list", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["toolchains"][0]["version"] == ZIG_VERSION
+    assert result["toolchains"][0]["platform"] == platform_key()
+    assert result["toolchains"][0]["complete"] is True
+    assert result["toolchains"][0]["size_bytes"] > 0
+
+    assert main(["toolchain", "info", "--json"]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert info["pinned_zig"] == ZIG_VERSION
+    assert info["platform"] == platform_key()
+    assert info["toolchains"]
+
+    assert main(["toolchain", "delete"]) == 2
+    assert "requires --yes" in capsys.readouterr().err
+    assert current.exists()
+    assert main(["toolchain", "delete", "--yes", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["removed"][0]["platform"] == platform_key()
+    assert not current.exists()
+
+
+def test_toolchain_prune_removes_only_stale_or_incomplete(tmp_path, capsys):
+    cache = tmp_path / "cache"
+    current = _fake_cached_zig(cache)
+    stale = _fake_cached_zig(cache, version="0.16.0")
+    incomplete = _fake_cached_zig(cache, platform_name="aarch64-linux", complete=False)
+    assert main(["toolchain", "prune", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert current.exists()
+    assert not stale.exists()
+    assert not incomplete.exists()
+    assert {entry["platform"] for entry in result["removed"]} == {
+        platform_key(),
+        "aarch64-linux",
+    }

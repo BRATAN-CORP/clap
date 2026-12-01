@@ -5,6 +5,7 @@
 ### Added
 
 - `--timing` now reports toolchain, compile, run, and total phase timings in human output and JSON build results.
+- `clap toolchain list/info/delete/prune` now manages cached compiler toolchains without manual cache-directory surgery.
 - Runnable examples now cover zero-config autodiscovery, static library artifacts, and multiple independent direct test binaries.
 
 ### Changed

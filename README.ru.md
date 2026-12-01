@@ -101,6 +101,10 @@ clap run main.c -- аргументы для программы
 clap doctor       # показать активный toolchain и кэш
 clap doctor --probe  # скомпилировать маленькие C и C++ проверки
 clap bootstrap    # скачать и проверить приватный toolchain заранее
+clap toolchain list    # показать кэшированные toolchain’ы и размеры
+clap toolchain info    # показать pinned/active toolchain details
+clap toolchain prune   # удалить устаревшие или битые кэши toolchain’ов
+clap toolchain delete --yes  # удалить текущий кэшированный toolchain
 clap inspect .    # стабильный JSON о проекте/toolchain для редакторов и агентов
 clap vscode       # записать VS Code tasks и IntelliSense configuration
 clap lock         # записать versions/flags pkg-config dependencies

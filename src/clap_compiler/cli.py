@@ -42,6 +42,7 @@ from .sbom import (
 )
 from .toolchains import (
     ZIG_VERSION,
+    ToolchainError,
     system_toolchain,
     cache_root,
     cached_zig,
@@ -49,6 +50,8 @@ from .toolchains import (
     download_zig,
     platform_key,
     toolchain_from_executable,
+    zig_toolchain_inventory,
+    remove_cached_toolchain,
 )
 
 
@@ -475,6 +478,24 @@ def _parser() -> argparse.ArgumentParser:
     )
     vscode.add_argument("directory", nargs="?", type=Path, default=Path("."))
     vscode.add_argument("--json", action="store_true", help="machine-readable output")
+    toolchain = sub.add_parser(
+        "toolchain", help="inspect and manage cached compiler toolchains"
+    )
+    toolchain_sub = toolchain.add_subparsers(dest="toolchain_action", required=True)
+    for name in ("list", "info", "prune"):
+        action = toolchain_sub.add_parser(name, help=f"{name} cached toolchains")
+        action.add_argument(
+            "--json", action="store_true", help="machine-readable output"
+        )
+    delete = toolchain_sub.add_parser("delete", help="delete cached toolchains")
+    delete.add_argument(
+        "--json", action="store_true", help="machine-readable output"
+    )
+    delete.add_argument("--version", help="toolchain version to delete")
+    delete.add_argument("--platform", help="toolchain platform key to delete")
+    delete.add_argument(
+        "--yes", action="store_true", help="confirm deletion without prompting"
+    )
     return parser
 
 
@@ -933,6 +954,106 @@ def _probe_compiler(toolchain):
                 "error": error or None,
             }
     return results
+
+
+def _toolchain_entry_json(entry):
+    return {
+        **{key: value for key, value in entry.items() if key not in {"path", "executable"}},
+        "path": str(entry["path"]),
+        "executable": str(entry["executable"]) if entry["executable"] else None,
+    }
+
+
+def _print_toolchain_json(data):
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _toolchain_command(args) -> int:
+    entries = zig_toolchain_inventory()
+    if args.toolchain_action == "list":
+        data = [_toolchain_entry_json(entry) for entry in entries]
+        if args.json:
+            _print_toolchain_json({"toolchains": data})
+        elif not data:
+            print("No cached toolchains.")
+        else:
+            for entry in data:
+                state = "complete" if entry["complete"] else "incomplete"
+                current = " current" if entry["current_version"] and entry["current_platform"] else ""
+                print(
+                    f"zig {entry['version']} {entry['platform']} [{state}{current}] "
+                    f"{entry['size_bytes'] / (1024 * 1024):.1f} MiB — {entry['path']}"
+                )
+        return 0
+
+    if args.toolchain_action == "info":
+        data = {
+            "clap": __version__,
+            "pinned_zig": ZIG_VERSION,
+            "platform": platform_key(),
+            "cache": str(cache_root()),
+            "active_cached_zig": cached_zig(),
+            "toolchains": [_toolchain_entry_json(entry) for entry in entries],
+        }
+        if args.json:
+            _print_toolchain_json(data)
+        else:
+            print(f"pinned Zig: {data['pinned_zig']}")
+            print(f"platform: {data['platform']}")
+            print(f"cache: {data['cache']}")
+            print(f"active cached Zig: {data['active_cached_zig'] or 'none'}")
+            print(f"cached toolchains: {len(entries)}")
+        return 0
+
+    if args.toolchain_action == "delete":
+        selected = [
+            entry
+            for entry in entries
+            if (args.version is None or entry["version"] == args.version)
+            and (args.platform is None or entry["platform"] == args.platform)
+        ]
+        if args.version is None and args.platform is None:
+            selected = [
+                entry
+                for entry in selected
+                if entry["version"] == ZIG_VERSION
+                and entry["platform"] == platform_key()
+            ]
+        if not selected:
+            _print_error("No matching cached toolchains.", args.json)
+            return 2
+        if not args.yes:
+            _print_error("Toolchain deletion requires --yes.", args.json)
+            return 2
+    elif args.toolchain_action == "prune":
+        selected = [
+            entry
+            for entry in entries
+            if not entry["current_version"] or not entry["complete"]
+        ]
+    else:
+        return 2
+
+    removed = []
+    errors = []
+    for entry in selected:
+        try:
+            remove_cached_toolchain(entry["path"])
+            removed.append(_toolchain_entry_json(entry))
+        except (OSError, ToolchainError) as exc:
+            errors.append(str(exc))
+    success = not errors
+    data = {"success": success, "removed": removed, "errors": errors}
+    if args.json:
+        _print_toolchain_json(data)
+    else:
+        for entry in removed:
+            print(f"Removed zig {entry['version']} {entry['platform']} ({entry['path']})")
+        for error in errors:
+            print(error, file=sys.stderr)
+        if not removed and not errors:
+            print("No stale or incomplete cached toolchains.")
+    return 0 if success else 1
 
 
 def _doctor_json(probe=False):
@@ -2338,6 +2459,8 @@ def _main(argv=None) -> int:
     args = _parser().parse_args(argv)
     if args.action == "doctor":
         return _doctor(args.json, args.probe)
+    if args.action == "toolchain":
+        return _toolchain_command(args)
     if args.action == "lock":
         return _lock(args.directory, args.package, args.json)
     if args.action == "inspect":

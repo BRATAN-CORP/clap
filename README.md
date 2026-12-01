@@ -102,6 +102,10 @@ clap doctor       # show the active toolchain and cache
 clap doctor --probe  # compile tiny C and C++ health checks
 clap bootstrap    # download and verify the private toolchain now
 clap bootstrap --warmup  # also precompile the C/C++ runtime cache
+clap toolchain list    # show cached toolchains and sizes
+clap toolchain info    # show pinned/active toolchain details
+clap toolchain prune   # remove stale or incomplete cached toolchains
+clap toolchain delete --yes  # remove the current cached toolchain
 clap inspect .      # stable JSON project/toolchain metadata for editors and agents
 clap vscode         # write VS Code tasks and IntelliSense configuration
 clap lock           # record pkg-config dependency versions and flags
