@@ -154,6 +154,14 @@ clap cmake . --target x86_64-windows-gnu  # CMake-проекты тоже уме
 
 Для Windows-целей `.exe` добавляется автоматически. CMake-кросс-сборки используют target triple в стиле Zig/Clang, выставляют правильные CMake system name и processor и не пытаются запускать try-compile executables на хосте.
 
+## Тестирование
+
+Для CMake-проекта `clap test` собирает проект и запускает CTest. Для обычного исходника или executable-проекта с `clap.toml` команда собирает бинарник и запускает его: exit code программы и есть результат теста. Аргументы после `--` передаются тестовому executable:
+
+```bash
+clap test . -- --verbose
+```
+
 ## CMake-проекты
 
 Если в директории есть `CMakeLists.txt`, CLAP может собрать её как проект:
