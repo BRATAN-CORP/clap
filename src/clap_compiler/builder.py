@@ -64,8 +64,13 @@ def _std_flag(toolchain: Toolchain, std: Optional[str]) -> List[str]:
 
 
 def _run(
-    command: Sequence[str], cwd: Path, environment: Optional[dict] = None
+    command: Sequence[str],
+    cwd: Path,
+    environment: Optional[dict] = None,
+    dry_run: bool = False,
 ) -> subprocess.CompletedProcess:
+    if dry_run:
+        return subprocess.CompletedProcess(list(command), 0, "", "")
     return subprocess.run(
         list(command),
         capture_output=True,
@@ -107,6 +112,7 @@ def _compile_object(
     target: Optional[str],
     std: Optional[str],
     cwd: Path,
+    dry_run: bool = False,
 ) -> Optional[BuildResult]:
     try:
         command = _base_command(toolchain, cpp, target)
@@ -134,7 +140,7 @@ def _compile_object(
             ]
         )
     try:
-        completed = _run(command, cwd, toolchain.environment)
+        completed = _run(command, cwd, toolchain.environment, dry_run)
     except OSError as exc:
         return _error(str(exc), object_file, toolchain)
     return _completed_result(completed, command, object_file, toolchain)
@@ -259,6 +265,7 @@ def _compile_objects(
     cpp_std: Optional[str],
     cwd: Path,
     jobs: Optional[int] = None,
+    dry_run: bool = False,
 ) -> Tuple[
     Optional[List[Path]],
     Optional[BuildResult],
@@ -275,7 +282,8 @@ def _compile_objects(
 
     def compile_one(pair):
         source, object_file = pair
-        object_file.parent.mkdir(parents=True, exist_ok=True)
+        if not dry_run:
+            object_file.parent.mkdir(parents=True, exist_ok=True)
         return object_file, _compile_object(
             source,
             object_file,
@@ -285,6 +293,7 @@ def _compile_objects(
             target,
             language_standard(std, c_std, cpp_std, is_cpp_file(source)),
             cwd,
+            dry_run,
         )
 
     pairs = list(zip(files, object_files))
@@ -664,6 +673,7 @@ def build(
     cwd: Optional[Path] = None,
     link_flags: Optional[Sequence[str]] = None,
     jobs: Optional[int] = None,
+    dry_run: bool = False,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -681,7 +691,8 @@ def build(
         )
 
     cpp = any(is_cpp_file(path) for path in files)
-    output.parent.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        output.parent.mkdir(parents=True, exist_ok=True)
     cwd = Path.cwd() if cwd is None else Path(cwd)
     flags = normalize_search_path_flags(list(flags or []), cwd)
     link_flags = normalize_search_path_flags(list(link_flags or []), cwd)
@@ -761,6 +772,7 @@ def build(
             cpp_std,
             compile_cwd,
             jobs,
+            dry_run,
         )
         if failure:
             if temporary:
@@ -791,7 +803,7 @@ def build(
                 temporary.cleanup()
             return _error(str(exc), output, toolchain)
         try:
-            completed = _run(command, cwd, toolchain.environment)
+            completed = _run(command, cwd, toolchain.environment, dry_run)
         except OSError as exc:
             if temporary:
                 temporary.cleanup()
@@ -830,6 +842,7 @@ def build(
                 cpp_std,
                 cwd,
                 jobs,
+                dry_run,
             )
             if failure:
                 failure.output = output
@@ -841,7 +854,7 @@ def build(
             except ValueError as exc:
                 return _error(str(exc), output, toolchain)
             try:
-                completed = _run(command, cwd, toolchain.environment)
+                completed = _run(command, cwd, toolchain.environment, dry_run)
             except OSError as exc:
                 return _error(str(exc), output, toolchain)
             result = _completed_result(completed, command, output, toolchain)
@@ -878,7 +891,7 @@ def build(
         )
 
     try:
-        completed = _run(command, cwd, toolchain.environment)
+        completed = _run(command, cwd, toolchain.environment, dry_run)
     except OSError as exc:
         return _error(str(exc), output, toolchain)
     return _completed_result(completed, command, output, toolchain)

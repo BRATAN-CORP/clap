@@ -70,6 +70,11 @@ def _parser() -> argparse.ArgumentParser:
             help="print the exact compiler and linker commands",
         )
         command.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="plan direct compile/link commands without writing artifacts",
+        )
+        command.add_argument(
             "--flag",
             action="append",
             default=[],
@@ -351,7 +356,12 @@ def _toolchain_json(toolchain):
 
 
 def _result_json(
-    result, warning=None, run_result=None, sbom=None, compile_commands=None
+    result,
+    warning=None,
+    run_result=None,
+    sbom=None,
+    compile_commands=None,
+    dry_run=False,
 ):
     return json.dumps(
         {
@@ -370,6 +380,7 @@ def _result_json(
             "sbom": str(sbom) if sbom else None,
             "compile_commands": str(compile_commands) if compile_commands else None,
             "commands": result.commands or ([result.command] if result.command else []),
+            "dry_run": dry_run,
         },
         ensure_ascii=False,
         indent=2,
@@ -1026,6 +1037,21 @@ def _build_or_run(args, program_args) -> int:
     elif sanitizers:
         flags.append("-fsanitize=" + ",".join(sanitizers))
 
+    if getattr(args, "dry_run", False) and (
+        args.action == "run"
+        or args.ninja
+        or getattr(args, "check", False)
+        or getattr(args, "sbom", False)
+        or getattr(args, "sbom_output", None)
+        or getattr(args, "compile_commands", False)
+        or getattr(args, "compile_commands_output", None)
+    ):
+        _print_error(
+            "--dry-run is only valid for direct non-Ninja build planning without SBOM or compilation database output",
+            args.json,
+        )
+        return 2
+
     if getattr(args, "check", False):
         if args.ninja or artifact != "exe":
             _print_error(
@@ -1057,6 +1083,7 @@ def _build_or_run(args, program_args) -> int:
             artifact=artifact,
             link_flags=link_flags,
             jobs=args.jobs or (project.jobs if project else None),
+            dry_run=getattr(args, "dry_run", False),
         )
     sbom_path = None
     if (
@@ -1144,6 +1171,7 @@ def _build_or_run(args, program_args) -> int:
                 run_result,
                 sbom=sbom_path,
                 compile_commands=compile_commands_path,
+                dry_run=getattr(args, "dry_run", False),
             )
         )
     else:
@@ -1158,6 +1186,10 @@ def _build_or_run(args, program_args) -> int:
             if getattr(args, "check", False):
                 print(
                     f"Checked {len(sources)} source(s) with {toolchain.name} ({toolchain.source})"
+                )
+            elif getattr(args, "dry_run", False):
+                print(
+                    f"Planned {result.output} with {toolchain.name} ({toolchain.source})"
                 )
             else:
                 print(
