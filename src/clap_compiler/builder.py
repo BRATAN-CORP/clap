@@ -71,14 +71,24 @@ def _run(
 ) -> subprocess.CompletedProcess:
     if dry_run:
         return subprocess.CompletedProcess(list(command), 0, "", "")
-    return subprocess.run(
+    process = subprocess.Popen(
         list(command),
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         cwd=str(cwd),
-        check=False,
         env=environment,
     )
+    try:
+        stdout, stderr = process.communicate()
+    except BaseException:
+        try:
+            process.kill()
+        except OSError:
+            pass
+        process.communicate()
+        raise
+    return subprocess.CompletedProcess(list(command), process.returncode, stdout, stderr)
 
 
 def _completed_result(
