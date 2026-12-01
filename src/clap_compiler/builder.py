@@ -612,6 +612,7 @@ def _build_with_ninja(
         ]
     lines = ["ninja_required_version = 1.5", "", "rule clap", "  command = false", ""]
     objects = []
+    compile_commands = []
     try:
         for index, source in enumerate(files):
             object_file = object_files[index]
@@ -629,6 +630,7 @@ def _build_with_ninja(
                 artifact == "preprocess",
             )
             objects.append(object_file)
+            compile_commands.append(list(compile_command))
             dependency_lines = (
                 [
                     "  deps = msvc",
@@ -692,7 +694,13 @@ def _build_with_ninja(
         completed = _run(command, build_dir, toolchain.environment)
     except OSError as exc:
         return _error(str(exc), output, toolchain)
-    return _completed_result(completed, command, output, toolchain)
+    logical_commands = list(compile_commands)
+    if final_command is not None:
+        logical_commands.append(list(final_command))
+    logical_command = logical_commands[-1] if logical_commands else command
+    result = _completed_result(completed, logical_command, output, toolchain)
+    result.commands = logical_commands
+    return result
 
 
 def check(
@@ -828,9 +836,7 @@ def build(
     link_flags = normalize_search_path_flags(list(link_flags or []), cwd)
 
     ninja_available = find_ninja() is not None
-    if use_ninja or (
-        use_ninja is None and not dry_run and ninja_available and len(files) > 1
-    ):
+    if use_ninja or (use_ninja is None and not dry_run and ninja_available):
         return _build_with_ninja(
             files,
             output,

@@ -1281,8 +1281,9 @@ def test_direct_mixed_build_with_ninja(tmp_path, monkeypatch, capsys):
     )
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
-    assert "ninja" in Path(result["command"][0]).name.lower()
     assert (tmp_path / ".clap-ninja" / "build.ninja").is_file()
+    assert any("main.c" in " ".join(command) for command in result["commands"])
+    assert any("answer.cpp" in " ".join(command) for command in result["commands"])
     database = json.loads(
         (tmp_path / "compile_commands.json").read_text(encoding="utf-8")
     )
@@ -1421,7 +1422,25 @@ def test_multi_source_direct_build_uses_ninja_incrementally_by_default(
     assert main(command) == 0
     first = json.loads(capsys.readouterr().out)
     assert first["success"] is True
-    assert "ninja" in Path(first["command"][0]).name.lower()
+    assert (tmp_path / ".clap-ninja" / "build.ninja").is_file()
+    assert "[1/3]" in first["stdout"]
+    assert main(command) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["success"] is True
+    assert "no work to do" in second["stdout"]
+
+
+def test_single_source_direct_build_is_incremental_by_default(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    command = ["build", "main.c", "--offline", "--system", "--json"]
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["success"] is True
     assert (tmp_path / ".clap-ninja" / "build.ninja").is_file()
     assert main(command) == 0
     second = json.loads(capsys.readouterr().out)
@@ -1575,6 +1594,15 @@ def test_jobs_are_forwarded_to_ninja_and_cmake(tmp_path, monkeypatch, capsys):
     pytest.importorskip("ninja")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
+    import clap_compiler.builder as builder_module
+
+    ninja_commands = []
+
+    def fake_run(command, cwd, environment=None, dry_run=False):
+        ninja_commands.append(list(command))
+        return subprocess.CompletedProcess(list(command), 0, "", "")
+
+    monkeypatch.setattr(builder_module, "_run", fake_run)
     assert (
         main(
             [
@@ -1592,7 +1620,10 @@ def test_jobs_are_forwarded_to_ninja_and_cmake(tmp_path, monkeypatch, capsys):
         == 0
     )
     result = json.loads(capsys.readouterr().out)
-    assert "-j" in result["command"]
+    assert result["success"] is True
+    assert ninja_commands
+    assert "-j" in ninja_commands[0]
+    assert "2" in ninja_commands[0]
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\nadd_executable(demo main.c)\n",
         encoding="utf-8",
