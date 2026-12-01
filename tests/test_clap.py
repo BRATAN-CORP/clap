@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 import clap_compiler.cli as cli
+from clap_compiler import __version__
 from clap_compiler.cli import _target_matches_host, main
 from clap_compiler.builder import library_flag, object_file_suffix
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
@@ -42,6 +43,16 @@ def require_compilers(*names):
     missing = [name for name in names if not shutil.which(name)]
     if missing:
         pytest.skip("missing compiler(s): " + ", ".join(missing))
+
+
+def test_package_version_matches_project_metadata():
+    text = Path(__file__).parents[1].joinpath("pyproject.toml").read_text(
+        encoding="utf-8"
+    )
+    marker = 'version = "'
+    start = text.index(marker) + len(marker)
+    expected = text[start : text.index('"', start)]
+    assert __version__ == expected
 
 
 def test_init_creates_project_named_after_directory(tmp_path, capsys):
