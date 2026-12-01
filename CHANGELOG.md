@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- AUR, Snap, and Nix packaging drafts are now pinned to the published 0.38.0 source archive and its SHA-256 hash.
+
 ### Added
 
 - Added a `cmake-library` project template that scaffolds a static library, public header, CTest executable, and nested CMake layout.
