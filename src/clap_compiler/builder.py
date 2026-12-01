@@ -385,6 +385,11 @@ def language_standard(
     return (cpp_std or std) if cpp else (c_std or std)
 
 
+def object_file_suffix(target: Optional[str] = None) -> str:
+    windows = os.name == "nt" or bool(target and "windows" in target.lower())
+    return ".obj" if windows else ".o"
+
+
 def write_compilation_database(
     files: Sequence[Path],
     output: Path,
@@ -399,7 +404,7 @@ def write_compilation_database(
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
     destination = Path(destination or output.parent / "compile_commands.json")
-    object_suffix = ".obj" if os.name == "nt" else ".o"
+    object_suffix = object_file_suffix(target)
     object_dir = output.parent / ".clap-ninja" / "obj"
     entries = []
     for index, source in enumerate(files):
@@ -452,7 +457,7 @@ def _build_with_ninja(
     build_dir = output.parent / ".clap-ninja"
     object_dir = build_dir / "obj"
     object_dir.mkdir(parents=True, exist_ok=True)
-    object_suffix = ".obj" if os.name == "nt" else ".o"
+    object_suffix = object_file_suffix(target)
     if artifact == "object":
         if len(files) == 1:
             object_files = [output]
@@ -707,7 +712,7 @@ def build(
             toolchain,
         )
     if artifact in {"object", "static", "shared"}:
-        object_suffix = ".obj" if os.name == "nt" else ".o"
+        object_suffix = object_file_suffix(target)
         if artifact == "object":
             if len(files) == 1:
                 object_files = [output]
@@ -800,7 +805,7 @@ def build(
         return result
 
     if len(files) > 1:
-        object_suffix = ".obj" if os.name == "nt" else ".o"
+        object_suffix = object_file_suffix(target)
         with tempfile.TemporaryDirectory(prefix="clap-objects-") as temporary:
             object_files = [
                 Path(temporary) / f"{index}-{source.stem}{object_suffix}"
