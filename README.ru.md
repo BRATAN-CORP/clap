@@ -120,8 +120,8 @@ clap cmake examples/cmake
 
 ```bash
 clap build util.c --artifact object   # util.o / util.obj
-clap build util.c --artifact static   # util.a / util.lib
-clap build util.c --artifact shared   # util.so / util.dll / util.dylib
+clap build util.c --artifact static   # libutil.a / util.lib
+clap build util.c --artifact shared   # libutil.so / util.dll / libutil.dylib
 ```
 
 Если исходников несколько, `--artifact object` считает `-o` директорией и пишет по объектнику на файл. Статические архивы собираются через `zig ar`, MSVC `lib.exe` или системный `ar` — зависит от активного компилятора. Всё это работает вместе с `--ninja`, так что повторные сборки остаются инкрементальными.
