@@ -187,6 +187,7 @@ The CMake path uses the same compiler selection logic as direct compilation. If 
 [project]
 name = "hello"
 sources = ["src/**/*.c", "src/util.c"]  # glob patterns are allowed
+# exclude_sources = ["src/generated/**", "tests/fixtures/**"]
 output = "hello"
 flags = ["-Wall"]
 includes = ["include"]

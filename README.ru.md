@@ -186,6 +186,7 @@ CMake использует ту же логику выбора компилят�
 [project]
 name = "hello"
 sources = ["src/**/*.c", "src/util.c"]  # glob-паттерны тоже работают
+# exclude_sources = ["src/generated/**", "tests/fixtures/**"]
 output = "hello"
 flags = ["-Wall"]
 includes = ["include"]
