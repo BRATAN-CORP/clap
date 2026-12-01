@@ -102,7 +102,7 @@ def load_project(start: Path) -> Optional[Project]:
         (root / source).resolve()
         for source in _string_list(source_values, "project.sources")
     ]
-    output_value = section.get("output", name)
+    output_value = section.get("output")
     output = (
         (root / _string(output_value, "project.output")).resolve()
         if output_value

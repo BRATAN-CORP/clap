@@ -55,6 +55,10 @@ jobs:
       - run: python -c "import base64,pathlib; pathlib.Path('main.c').write_bytes(base64.b64decode('I2luY2x1ZGUgPHN0ZGlvLmg+CmludCBtYWluKHZvaWQpe3B1dHMoIndpbmRvd3MtY3Jvc3MiKTtyZXR1cm4gMDt9Cg=='))"
       - run: clap build main.c --offline --target x86_64-windows-gnu --json
       - run: test -f main.exe
+      - run: clap build main.c --offline --target x86_64-windows-gnu --artifact static --json
+      - run: test -f main.lib
+      - run: clap build main.c --offline --target x86_64-windows-gnu --artifact shared --json
+      - run: test -f main.dll
       - run: python -c "import base64,pathlib; pathlib.Path('CMakeLists.txt').write_bytes(base64.b64decode('Y21ha2VfbWluaW11bV9yZXF1aXJlZChWRVJTSU9OIDMuMjApCnByb2plY3QoY3Jvc3MtY21ha2UgQykKYWRkX2V4ZWN1dGFibGUoY3Jvc3MgbWFpbi5jKQo='))"
       - run: clap cmake . --offline --target x86_64-windows-gnu --build-dir build-cross --json
       - run: test -f build-cross/cross.exe
