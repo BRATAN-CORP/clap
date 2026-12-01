@@ -187,6 +187,9 @@ std = "c11"
 # sanitizers = ["address"]
 # warnings = true
 # warnings_as_errors = false
+# compiler = "gcc"   # CLI --compiler overrides this
+# ninja = true       # use incremental Ninja builds by default
+# jobs = 4           # parallel compile jobs
 # или раздельно для смешанных C/C++ проектов:
 # c_std = "c11"
 # cpp_std = "c++20"
