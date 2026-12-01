@@ -3,5 +3,6 @@ include CONTRIBUTING.md
 include SECURITY.md
 include README.ru.md
 recursive-include docs *.svg
+recursive-include schema *.json
 recursive-include packaging *
 recursive-include examples *.c *.cpp *.txt *.toml

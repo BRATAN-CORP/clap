@@ -6,6 +6,8 @@ import shutil
 import stat
 import subprocess
 import xml.etree.ElementTree as ET
+
+import jsonschema
 import time
 import sys
 import tarfile
@@ -587,6 +589,8 @@ def test_inspect_reports_stable_project_metadata(tmp_path, capsys, monkeypatch):
     assert result["project"]["packages"] == ["zlib"]
     assert result["toolchain"]["name"] == "gcc"
     assert "release" in result["project"]["profiles"]
+    schema = json.loads((Path(__file__).parent.parent / "schema" / "inspect-v1.json").read_text())
+    jsonschema.validate(result, schema)
 
 
 def test_pkg_config_packages_feed_compile_and_link_flags(tmp_path, monkeypatch, capsys):

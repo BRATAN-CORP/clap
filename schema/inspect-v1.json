@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/BRATAN-CORP/clap/blob/main/schema/inspect-v1.json",
+  "title": "CLAP inspect output v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "clap",
+    "directory",
+    "project",
+    "toolchain",
+    "toolchain_error",
+    "cmake",
+    "ctest",
+    "ninja"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "clap": { "type": "string" },
+    "directory": { "type": "string" },
+    "project": {
+      "type": "object",
+      "required": [
+        "path",
+        "root",
+        "name",
+        "sources",
+        "output",
+        "artifact",
+        "target",
+        "compiler",
+        "packages",
+        "profiles"
+      ],
+      "properties": {
+        "path": { "type": ["string", "null"] },
+        "root": { "type": ["string", "null"] },
+        "name": { "type": ["string", "null"] },
+        "sources": { "type": "array", "items": { "type": "string" } },
+        "output": { "type": ["string", "null"] },
+        "artifact": { "type": "string" },
+        "target": { "type": ["string", "null"] },
+        "compiler": { "type": ["string", "null"] },
+        "packages": { "type": "array", "items": { "type": "string" } },
+        "profiles": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "toolchain": {
+      "type": ["object", "null"],
+      "required": ["name", "path", "version", "source"],
+      "properties": {
+        "name": { "type": "string" },
+        "path": { "type": "string" },
+        "version": { "type": "string" },
+        "source": { "type": "string" }
+      }
+    },
+    "toolchain_error": { "type": ["string", "null"] },
+    "cmake": { "type": ["string", "null"] },
+    "ctest": { "type": ["string", "null"] },
+    "ninja": { "type": ["string", "null"] }
+  }
+}
