@@ -2656,3 +2656,24 @@ def test_vcpkg_root_must_be_valid(tmp_path, monkeypatch, capsys):
     )
     result = json.loads(capsys.readouterr().out)
     assert "vcpkg root does not exist" in result["error"]
+
+
+def test_timing_is_reported_in_json_and_human_output(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(["build", "main.c", "--offline", "--system", "--timing", "--json"]) == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["timing"]["toolchain"] >= 0
+    assert result["timing"]["compile"] >= 0
+    assert result["timing"]["total"] >= result["timing"]["compile"]
+
+    assert main(["run", "main.c", "--offline", "--system", "--timing"]) == 0
+    output = capsys.readouterr().out
+    assert "Timing: toolchain " in output
+    assert ", compile " in output
+    assert ", run " in output
+    assert ", total " in output

@@ -204,6 +204,11 @@ def _parser() -> argparse.ArgumentParser:
             action="store_true",
             help="compile and link with compiler coverage instrumentation",
         )
+        command.add_argument(
+            "--timing",
+            action="store_true",
+            help="print build phase timings",
+        )
         command.add_argument("--c-std", help="C language standard, for example c17")
         command.add_argument(
             "--cpp-std", help="C++ language standard, for example c++20"
@@ -488,6 +493,13 @@ def _toolchain_json(toolchain):
     }
 
 
+def _print_timing(timing):
+    if not timing:
+        return
+    parts = [f"{name} {value:.3f}s" for name, value in timing.items()]
+    print("Timing: " + ", ".join(parts))
+
+
 def _result_json(
     result,
     warning=None,
@@ -496,6 +508,7 @@ def _result_json(
     compile_commands=None,
     dry_run=False,
     junit_xml=None,
+    timing=None,
 ):
     return json.dumps(
         {
@@ -516,6 +529,7 @@ def _result_json(
             "junit_xml": str(junit_xml) if junit_xml else None,
             "commands": result.commands or ([result.command] if result.command else []),
             "dry_run": dry_run,
+            "timing": timing,
         },
         ensure_ascii=False,
         indent=2,
@@ -1799,6 +1813,8 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
 
 
 def _build_or_run(args, program_args) -> int:
+    total_started = time.monotonic()
+    timing = {}
     project_start = (
         args.files[0]
         if getattr(args, "files", None)
@@ -1859,6 +1875,7 @@ def _build_or_run(args, program_args) -> int:
         and not preferred_compiler
         and cached_zig() is None
     )
+    toolchain_started = time.monotonic()
     with _activity(
         "Preparing the pinned Zig toolchain (one-time download)...",
         "Downloading and verifying Zig can take a minute on the first run.",
@@ -1870,6 +1887,7 @@ def _build_or_run(args, program_args) -> int:
             cpp=cpp,
             prefer_system=args.system,
         )
+    timing["toolchain"] = round(time.monotonic() - toolchain_started, 6)
     if not toolchain:
         message = "No compiler is available."
         if bootstrap_error:
@@ -2053,6 +2071,7 @@ def _build_or_run(args, program_args) -> int:
     else:
         ninja_setting = None
 
+    compile_started = time.monotonic()
     if getattr(args, "check", False):
         if args.ninja or artifact != "exe":
             _print_error(
@@ -2088,6 +2107,7 @@ def _build_or_run(args, program_args) -> int:
                 jobs=args.jobs or (project.jobs if project else None),
                 dry_run=getattr(args, "dry_run", False),
             )
+    timing["compile"] = round(time.monotonic() - compile_started, 6)
     sbom_path = None
     wants_sbom = (
         getattr(args, "sbom", False)
@@ -2180,15 +2200,25 @@ def _build_or_run(args, program_args) -> int:
                     if executable
                     else [str(result.output), *program_args]
                 )
-                return subprocess.run(
+                run_started = time.monotonic()
+                completed = subprocess.run(
                     command,
                     executable=executable,
                     cwd=short_process_cwd(Path.cwd()),
                     check=False,
-                ).returncode
+                )
+                timing["run"] = round(time.monotonic() - run_started, 6)
+                timing["total"] = round(time.monotonic() - total_started, 6)
+                if getattr(args, "timing", False):
+                    _print_timing(timing)
+                return completed.returncode
             except OSError as exc:
                 print(f"Could not execute {result.output}: {exc}", file=sys.stderr)
                 return 1
+
+    if run_result and run_result.get("time") is not None:
+        timing["run"] = run_result["time"]
+    timing["total"] = round(time.monotonic() - total_started, 6)
 
     junit_path = None
     if args.action == "test" and getattr(args, "junit_xml", None):
@@ -2216,6 +2246,7 @@ def _build_or_run(args, program_args) -> int:
                 compile_commands=compile_commands_path,
                 dry_run=getattr(args, "dry_run", False),
                 junit_xml=junit_path,
+                timing=timing,
             )
         )
     else:
@@ -2252,6 +2283,8 @@ def _build_or_run(args, program_args) -> int:
                 print(f"JUnit XML written to {junit_path}")
         else:
             print(result.stderr or result.error or "Build failed", file=sys.stderr)
+        if getattr(args, "timing", False):
+            _print_timing(timing)
     return 0 if result.success else 1
 
 
@@ -2312,6 +2345,7 @@ def _main(argv=None) -> int:
             "warnings_as_errors": False,
             "sanitize": [],
             "coverage": False,
+            "timing": False,
             "ninja": False,
             "no_ninja": False,
             "profile": None,
