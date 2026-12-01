@@ -29,6 +29,7 @@ class Project:
     c_std: Optional[str] = None
     cpp_std: Optional[str] = None
     artifact: str = "exe"
+    sanitizers: List[str] = field(default_factory=list)
     target: Optional[str] = None
 
 
@@ -87,6 +88,7 @@ def load_project(start: Path) -> Optional[Project]:
         "c_std",
         "cpp_std",
         "artifact",
+        "sanitizers",
         "target",
     }
     unknown = sorted(set(section) - allowed)
@@ -120,6 +122,7 @@ def load_project(start: Path) -> Optional[Project]:
     c_std = section.get("c_std")
     cpp_std = section.get("cpp_std")
     artifact = section.get("artifact", "exe")
+    sanitizers = _string_list(section.get("sanitizers", []), "project.sanitizers")
     target = section.get("target")
     if std is not None:
         std = _string(std, "project.std")
@@ -150,5 +153,6 @@ def load_project(start: Path) -> Optional[Project]:
         c_std,
         cpp_std,
         artifact,
+        sanitizers,
         target,
     )
