@@ -119,6 +119,10 @@ clap clean --cache  # удалить сборки и кэшированные to
 clap run examples/hello/main.c
 clap run examples/mixed/answer.c examples/mixed/main.cpp
 clap cmake examples/cmake
+clap test examples/tests/test_arithmetic.c examples/tests/test_boolean.c
+
+(cd examples/zero-config && clap run)       # autodiscover main.c + util.c
+(cd examples/library && clap build)          # собрать libanswer.a / answer.lib
 ```
 
 Смешанный пример здесь самый важный: `answer.c` компилируется как C, `main.cpp` как C++, а финальная линковка идёт через C++ driver.

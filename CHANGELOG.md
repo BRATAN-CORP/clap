@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Runnable examples now cover zero-config autodiscovery, static library artifacts, and multiple independent direct test binaries.
+
 ### Changed
 
 - AUR, Snap, and Nix packaging drafts are now pinned to the published 0.37.0 source archive and its SHA-256 hash.

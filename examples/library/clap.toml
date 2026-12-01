@@ -1,0 +1,4 @@
+[project]
+name = "answer"
+sources = ["answer.c"]
+artifact = "static"
