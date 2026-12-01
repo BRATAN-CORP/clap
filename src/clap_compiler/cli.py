@@ -228,6 +228,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     test.add_argument("--cmake-arg", action="append", default=[])
     test.add_argument("--cmake-target", help="CMake target to build")
+    test.add_argument(
+        "--ctest-arg",
+        action="append",
+        default=[],
+        help="forward one exact argument to CTest",
+    )
     optimization = test.add_mutually_exclusive_group()
     optimization.add_argument(
         "--release", action="store_true", help="configure CMAKE_BUILD_TYPE=Release"
@@ -635,6 +641,11 @@ def _cmake(args, program_args=None) -> int:
         target=getattr(args, "target", None),
         jobs=getattr(args, "jobs", None),
         **({"install": args.install} if args.action == "cmake" else {}),
+        **(
+            {"ctest_args": list(args.ctest_arg or [])}
+            if args.action == "test" and not cross_tests
+            else {}
+        ),
     )
     if cross_tests and result.success:
         target = getattr(args, "target", None)

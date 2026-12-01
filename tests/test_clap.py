@@ -590,10 +590,27 @@ def test_cmake_test_command_runs_ctest(tmp_path, monkeypatch, capsys):
     )
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    assert main(["test", ".", "--offline", "--json"]) == 0
+    assert (
+        main(
+            [
+                "test",
+                ".",
+                "--offline",
+                "--json",
+                "-j",
+                "2",
+                "--ctest-arg=-R",
+                "--ctest-arg=demo",
+            ]
+        )
+        == 0
+    )
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
     assert "ctest" in Path(result["command"][0]).name.lower()
+    assert "--parallel" in result["command"]
+    assert "-R" in result["command"]
+    assert "demo" in result["command"]
     assert "100% tests passed" in result["stdout"]
 
 

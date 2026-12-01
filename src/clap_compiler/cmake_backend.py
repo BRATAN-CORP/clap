@@ -347,6 +347,7 @@ def test_cmake(
     build_type: Optional[str] = None,
     target: Optional[str] = None,
     jobs: Optional[int] = None,
+    ctest_args: Optional[Sequence[str]] = None,
 ) -> BuildResult:
     result = build_cmake(
         source, build_dir, compiler, cmake_args, cmake_target, build_type, target, jobs
@@ -361,6 +362,9 @@ def test_cmake(
             compiler,
         )
     command = [ctest, "--test-dir", str(result.output), "--output-on-failure"]
+    if jobs:
+        command.extend(["--parallel", str(jobs)])
+    command.extend(ctest_args or [])
     try:
         completed = _run(command, result.output, compiler.environment)
     except OSError as exc:
