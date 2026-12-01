@@ -26,6 +26,8 @@ class Project:
     libraries: List[str] = field(default_factory=list)
     library_paths: List[str] = field(default_factory=list)
     std: Optional[str] = None
+    c_std: Optional[str] = None
+    cpp_std: Optional[str] = None
     target: Optional[str] = None
 
 
@@ -92,9 +94,15 @@ def load_project(start: Path) -> Optional[Project]:
         section.get("library_paths", []), "project.library_paths"
     )
     std = section.get("std")
+    c_std = section.get("c_std")
+    cpp_std = section.get("cpp_std")
     target = section.get("target")
     if std is not None:
         std = _string(std, "project.std")
+    if c_std is not None:
+        c_std = _string(c_std, "project.c_std")
+    if cpp_std is not None:
+        cpp_std = _string(cpp_std, "project.cpp_std")
     if target is not None:
         target = _string(target, "project.target")
     return Project(
@@ -110,5 +118,7 @@ def load_project(start: Path) -> Optional[Project]:
         libraries,
         library_paths,
         std,
+        c_std,
+        cpp_std,
         target,
     )

@@ -158,6 +158,9 @@ libraries = ["m"]
 library_paths = ["lib"]
 link_flags = []
 std = "c11"
+# или раздельно для смешанных C/C++ проектов:
+# c_std = "c11"
+# cpp_std = "c++20"
 ```
 
 Дальше:

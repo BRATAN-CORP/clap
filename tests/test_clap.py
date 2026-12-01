@@ -117,7 +117,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     source = tmp_path / "src" / "main.c"
     source.write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(
-        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nincludes = ["include"]\ndefines = ["VALUE=1"]\nlibraries = ["m"]\nlibrary_paths = ["lib"]\nstd = "c17"\n',
+        '[project]\nname = "demo"\nsources = ["src/main.c"]\nflags = ["-Wall"]\nlink_flags = ["-lm"]\nincludes = ["include"]\ndefines = ["VALUE=1"]\nlibraries = ["m"]\nlibrary_paths = ["lib"]\nstd = "c17"\nc_std = "c11"\ncpp_std = "c++20"\n',
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path / "src")
@@ -133,6 +133,8 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     assert project.libraries == ["m"]
     assert project.library_paths == ["lib"]
     assert project.std == "c17"
+    assert project.c_std == "c11"
+    assert project.cpp_std == "c++20"
 
 
 def test_c_is_compiled_as_c_with_system_fallback(tmp_path, monkeypatch, capsys):
@@ -557,6 +559,8 @@ def test_direct_mixed_build_with_ninja(tmp_path, monkeypatch, capsys):
                 "--json",
                 "--ninja",
                 "--compile-commands",
+                "--c-std=c11",
+                "--cpp-std=c++17",
             ]
         )
         == 0
@@ -571,6 +575,12 @@ def test_direct_mixed_build_with_ninja(tmp_path, monkeypatch, capsys):
     assert len(database) == 2
     assert any(entry["file"].endswith("main.c") for entry in database)
     assert any(entry["file"].endswith("answer.cpp") for entry in database)
+    c_entry = next(entry for entry in database if entry["file"].endswith("main.c"))
+    cpp_entry = next(
+        entry for entry in database if entry["file"].endswith("answer.cpp")
+    )
+    assert "-std=c11" in c_entry["arguments"]
+    assert "-std=c++17" in cpp_entry["arguments"]
     executable = Path(result["output"])
     completed = subprocess.run([str(executable)], capture_output=True, check=False)
     assert completed.returncode == 0
