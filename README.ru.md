@@ -120,6 +120,22 @@ clap cmake examples/cmake
 
 Флаги компилятора идут в `--flag`; linker-only флаги — в `--link-flag` (для значений, которые начинаются с дефиса, используй `--link-flag=-lm`). Портабельные `-I`/`--include`, `-D`/`--define`, `--library` и `--library-path` переводятся в синтаксис GCC/Clang/Zig или MSVC. В Ninja и смешанных C/C++ сборках linker-only флаги не попадают в компиляцию объектов и добавляются только на линковке.
 
+### Профили сборки
+
+`--profile` выбирает маленький встроенный preset и не заменяет обычную конфигурацию проекта:
+
+```bash
+clap build main.c --profile debug
+clap build main.c --profile release
+clap build main.c --profile windows-x86_64
+clap build main.c --profile linux-x86_64
+clap build main.c --profile macos-x86_64
+clap build main.c --profile macos-arm64
+```
+
+`debug` и `release` используют те же portable optimization/debug флаги, что `--debug` и `--release`. Cross-профили выбирают Zig/Clang target triples (`windows-x86_64` = `x86_64-windows-gnu`, `linux-x86_64` = `x86_64-linux-gnu`, macOS-профили используют соответствующие macOS triples). Явные `--target`, `--release`, `--debug` или `--output` всё ещё важнее. Профильные сборки получают отдельные output names вроде `main-windows-x86_64.exe`, чтобы cross build не перезаписывал host binary.
+
+
 
 ### Объектники и библиотеки
 

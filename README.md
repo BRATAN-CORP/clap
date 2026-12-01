@@ -121,6 +121,22 @@ The mixed example is the important one: `answer.c` is compiled as C, `main.cpp` 
 
 Compiler flags go in `--flag`; linker-only flags go in `--link-flag` (use `--link-flag=-lm` for values starting with a dash). Portable `-I`/`--include`, `-D`/`--define`, `--library`, and `--library-path` options are translated into GCC/Clang/Zig or MSVC syntax. In Ninja and mixed-language builds linker-only flags are kept out of per-object compile commands and are added only when linking.
 
+### Build profiles
+
+`--profile` selects a small built-in preset without replacing normal project configuration:
+
+```bash
+clap build main.c --profile debug
+clap build main.c --profile release
+clap build main.c --profile windows-x86_64
+clap build main.c --profile linux-x86_64
+clap build main.c --profile macos-x86_64
+clap build main.c --profile macos-arm64
+```
+
+`debug` and `release` map to the same portable optimization/debug flags as `--debug` and `--release`. Cross profiles select Zig/Clang target triples (`windows-x86_64` uses `x86_64-windows-gnu`, `linux-x86_64` uses `x86_64-linux-gnu`, and the macOS profiles use the matching macOS triple). Explicit `--target`, `--release`, `--debug`, or `--output` still wins. Profile builds use separate default output names such as `main-windows-x86_64.exe` so a cross build does not overwrite the host binary.
+
+
 
 ### Objects and libraries
 
