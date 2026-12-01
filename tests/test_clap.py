@@ -266,6 +266,53 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
         load_project(tmp_path)
 
 
+def test_warning_flags_are_portable(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--json",
+                "--warnings",
+                "--warnings-as-errors",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "-Wall" in result["command"] or "/W4" in result["command"]
+    assert "-Werror" in result["command"] or "/WX" in result["command"]
+
+
+def test_project_warning_controls(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "warned"\nsources = ["main.c"]\nwarnings = true\nwarnings_as_errors = true\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "-Wall" in result["command"] or "/W4" in result["command"]
+    assert "-Werror" in result["command"] or "/WX" in result["command"]
+
+
+def test_project_warning_keys_must_be_booleans(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nwarnings = "yes"\n', encoding="utf-8"
+    )
+    with pytest.raises(ProjectError, match="project.warnings"):
+        load_project(tmp_path)
+
+
 def test_build_check_validates_without_artifact(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
