@@ -762,7 +762,9 @@ def _discover_source_files(root: Path):
     return []
 
 
-def _default_output(sources, explicit_output, project, artifact="exe", target=None):
+def _default_output(
+    sources, explicit_output, project, artifact="exe", target=None, base=None
+):
     if explicit_output:
         return (
             explicit_output
@@ -772,7 +774,14 @@ def _default_output(sources, explicit_output, project, artifact="exe", target=No
     if project and project.output:
         return project.output
     windows = os.name == "nt" or bool(target and "windows" in target.lower())
-    base = project.root if project else Path.cwd()
+    if project:
+        base = project.root
+    elif base is not None:
+        base = Path(base).resolve()
+        if base.is_file():
+            base = base.parent
+    else:
+        base = Path.cwd()
     stem = project.name if project else sources[0].stem
     if artifact in {"static", "shared"} and not windows:
         stem = "lib" + stem
@@ -1028,7 +1037,7 @@ def _inspect(directory: Path) -> int:
     artifact = project.artifact if project else "exe"
     target = project.target if project else None
     output = (
-        str(_default_output(sources, None, project, artifact, target))
+        str(_default_output(sources, None, project, artifact, target, base=directory))
         if sources
         else None
     )
@@ -1781,7 +1790,9 @@ def _build_or_run(args, program_args) -> int:
         if args.files
         else (project.sources if project else [])
     )
+    discovery_base = None
     if not sources and project is None:
+        discovery_base = project_start
         sources = _discover_source_files(project_start)
     if not sources:
         _print_error(
@@ -1799,7 +1810,9 @@ def _build_or_run(args, program_args) -> int:
     if args.action == "test" and artifact != "exe":
         _print_error("Direct tests require an executable artifact.", args.json)
         return 2
-    output = _default_output(sources, args.output, project, artifact, target)
+    output = _default_output(
+        sources, args.output, project, artifact, target, base=discovery_base
+    )
     suffix = _artifact_suffix(artifact, target)
     multi_object_directory = (
         artifact in {"object", "asm", "preprocess"} and len(sources) > 1
