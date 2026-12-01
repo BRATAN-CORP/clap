@@ -1471,6 +1471,13 @@ def _cmake_executables(build_dir: Path):
     return executables
 
 
+def _junit_destination(path: Path) -> Path:
+    destination = Path(path)
+    if not destination.is_absolute():
+        destination = Path.cwd() / destination
+    return destination.resolve()
+
+
 def _cmake(args, program_args=None) -> int:
     source = args.directory if args.action in {"cmake", "test"} else args.files[0]
     source = _cmake_project_path(source)
@@ -1510,6 +1517,16 @@ def _cmake(args, program_args=None) -> int:
         _print_error(str(exc), args.json)
         return 2
     cmake_args = list(args.cmake_arg or [])
+    ctest_args = list(getattr(args, "ctest_arg", None) or [])
+    junit_destination = None
+    if args.action == "test" and getattr(args, "junit_xml", None):
+        junit_destination = _junit_destination(args.junit_xml)
+        try:
+            junit_destination.unlink(missing_ok=True)
+        except OSError as exc:
+            _print_error(f"Could not prepare JUnit XML output: {exc}", args.json)
+            return 2
+        ctest_args.extend(["--output-junit", str(junit_destination)])
     if vcpkg:
         cmake_args = [
             f"-DCMAKE_TOOLCHAIN_FILE={vcpkg['toolchain_file']}",
@@ -1538,7 +1555,7 @@ def _cmake(args, program_args=None) -> int:
         jobs=getattr(args, "jobs", None),
         **({"install": args.install} if args.action == "cmake" else {}),
         **(
-            {"ctest_args": list(args.ctest_arg or [])}
+            {"ctest_args": ctest_args}
             if args.action == "test" and not cross_tests
             else {}
         ),
@@ -1550,14 +1567,17 @@ def _cmake(args, program_args=None) -> int:
     junit_path = None
     if args.action == "test" and getattr(args, "junit_xml", None):
         try:
-            junit_path = _write_junit_xml(
-                args.junit_xml,
-                args.cmake_target or source.stem,
-                result.success,
-                result.stdout,
-                result.stderr,
-                result.error,
-            )
+            if junit_destination is not None and junit_destination.is_file():
+                junit_path = junit_destination
+            else:
+                junit_path = _write_junit_xml(
+                    args.junit_xml,
+                    args.cmake_target or source.stem,
+                    result.success,
+                    result.stdout,
+                    result.stderr,
+                    result.error,
+                )
         except OSError as exc:
             result.success = False
             result.error = f"JUnit XML generation failed: {exc}"
