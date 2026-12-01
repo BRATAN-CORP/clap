@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.0
+
+### Added
+
+- Preprocessed artifacts now support the MSVC backend using the documented `/P` and `/Fi` compiler options. Windows native CI verifies the MSVC preprocessing path end to end.
+
 ## 0.30.0
 
 ### Added
