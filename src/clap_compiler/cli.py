@@ -126,6 +126,13 @@ def _parser() -> argparse.ArgumentParser:
             action="store_true",
             help="generate build.ninja and use Ninja for direct builds",
         )
+        if action == "build":
+            command.add_argument(
+                "--artifact",
+                choices=["exe", "object", "static", "shared"],
+                default="exe",
+                help="direct build artifact type (default: exe)",
+            )
         command.add_argument(
             "--compile-commands",
             action="store_true",
@@ -327,7 +334,7 @@ def _positive_int(value):
     return parsed
 
 
-def _default_output(sources, explicit_output, project):
+def _default_output(sources, explicit_output, project, artifact="exe", target=None):
     if explicit_output:
         return (
             explicit_output
@@ -336,8 +343,39 @@ def _default_output(sources, explicit_output, project):
         )
     if project and project.output:
         return project.output
-    suffix = ".exe" if os.name == "nt" else ""
-    return (Path.cwd() / (sources[0].stem + suffix)).resolve()
+    windows = os.name == "nt" or bool(target and "windows" in target.lower())
+    stem = sources[0].stem
+    if artifact == "object":
+        if len(sources) > 1:
+            return (Path.cwd() / "objects").resolve()
+        suffix = ".obj" if windows else ".o"
+    elif artifact == "static":
+        suffix = ".lib" if windows else ".a"
+    elif artifact == "shared":
+        if windows:
+            suffix = ".dll"
+        elif sys.platform == "darwin" or bool(target and "darwin" in target.lower()):
+            suffix = ".dylib"
+        else:
+            suffix = ".so"
+    else:
+        suffix = ".exe" if windows else ""
+    return (Path.cwd() / (stem + suffix)).resolve()
+
+
+def _artifact_suffix(artifact, target):
+    windows = os.name == "nt" or bool(target and "windows" in target.lower())
+    if artifact == "object":
+        return ".obj" if windows else ".o"
+    if artifact == "static":
+        return ".lib" if windows else ".a"
+    if artifact == "shared":
+        if windows:
+            return ".dll"
+        if sys.platform == "darwin" or bool(target and "darwin" in target.lower()):
+            return ".dylib"
+        return ".so"
+    return ".exe" if windows else ""
 
 
 def _print_error(message, use_json):
@@ -769,11 +807,18 @@ def _build_or_run(args, program_args) -> int:
             args.json,
         )
         return 2
-    output = _default_output(sources, args.output, project)
     target = args.target or (project.target if project else None)
-    windows_output = os.name == "nt" or bool(target and "windows" in target.lower())
-    if not args.output and windows_output and not output.name.lower().endswith(".exe"):
-        output = Path(str(output) + ".exe")
+    artifact = getattr(args, "artifact", "exe")
+    output = _default_output(sources, args.output, project, artifact, target)
+    suffix = _artifact_suffix(artifact, target)
+    multi_object_directory = artifact == "object" and len(sources) > 1
+    if (
+        not args.output
+        and suffix
+        and not multi_object_directory
+        and not output.name.lower().endswith(suffix)
+    ):
+        output = Path(str(output) + suffix)
     cpp = any(is_cpp_file(path) for path in sources)
     toolchain, bootstrap_error = discover(
         args.compiler,
@@ -857,6 +902,7 @@ def _build_or_run(args, program_args) -> int:
         c_std=args.c_std or (project.c_std if project else None),
         cpp_std=args.cpp_std or (project.cpp_std if project else None),
         use_ninja=args.ninja,
+        artifact=artifact,
         link_flags=link_flags,
         jobs=args.jobs,
     )

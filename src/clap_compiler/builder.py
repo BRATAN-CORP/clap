@@ -1,10 +1,11 @@
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import List, Optional, Sequence, Tuple
 
 from .cmake_backend import find_ninja
 from .diagnostics import parse
@@ -199,6 +200,119 @@ def _link_command(
     return [*command, *map(str, objects), "-o", str(output), *flags]
 
 
+def _environment_path(environment: Optional[dict]) -> Optional[str]:
+    if not environment:
+        return None
+    for key, value in environment.items():
+        if key.lower() == "path":
+            return value
+    return None
+
+
+def _archive_command(
+    objects: Sequence[Path], output: Path, toolchain: Toolchain
+) -> List[str]:
+    if toolchain.name == "zig":
+        return [toolchain.compiler, "ar", "rcs", str(output), *map(str, objects)]
+    if toolchain.name == "msvc":
+        beside_compiler = Path(toolchain.compiler).with_name("lib.exe")
+        archiver = (
+            str(beside_compiler)
+            if beside_compiler.is_file()
+            else shutil.which("lib.exe", path=_environment_path(toolchain.environment))
+            or shutil.which("lib", path=_environment_path(toolchain.environment))
+        )
+        if not archiver:
+            raise ValueError("MSVC lib.exe is not available for static libraries")
+        return [archiver, "/nologo", f"/OUT:{output}", *map(str, objects)]
+    archiver = shutil.which("ar", path=_environment_path(toolchain.environment))
+    if not archiver:
+        raise ValueError("ar is not available for static libraries")
+    return [archiver, "rcs", str(output), *map(str, objects)]
+
+
+def _shared_link_command(
+    objects: Sequence[Path],
+    output: Path,
+    cpp: bool,
+    toolchain: Toolchain,
+    flags: Sequence[str],
+    target: Optional[str],
+) -> List[str]:
+    command = _base_command(toolchain, cpp, target)
+    if toolchain.name == "msvc":
+        return [*command, "/LD", *map(str, objects), f"/Fe:{output}", *flags]
+    return [*command, "-shared", *map(str, objects), "-o", str(output), *flags]
+
+
+def _compile_objects(
+    files: Sequence[Path],
+    object_files: Sequence[Path],
+    toolchain: Toolchain,
+    flags: Sequence[str],
+    target: Optional[str],
+    std: Optional[str],
+    c_std: Optional[str],
+    cpp_std: Optional[str],
+    cwd: Path,
+) -> Tuple[
+    Optional[List[Path]],
+    Optional[BuildResult],
+    List[List[str]],
+    str,
+    str,
+    List[Diagnostic],
+]:
+    diagnostics = []
+    stdout_parts = []
+    stderr_parts = []
+    objects = []
+    commands = []
+    for source, object_file in zip(files, object_files):
+        object_file.parent.mkdir(parents=True, exist_ok=True)
+        compiled = _compile_object(
+            source,
+            object_file,
+            is_cpp_file(source),
+            toolchain,
+            flags,
+            target,
+            language_standard(std, c_std, cpp_std, is_cpp_file(source)),
+            cwd,
+        )
+        diagnostics.extend(compiled.diagnostics)
+        stdout_parts.append(compiled.stdout)
+        stderr_parts.append(compiled.stderr)
+        commands.append(list(compiled.command))
+        if not compiled.success:
+            return (
+                None,
+                BuildResult(
+                    False,
+                    compiled.command,
+                    object_file,
+                    diagnostics,
+                    "".join(stdout_parts),
+                    "".join(stderr_parts),
+                    toolchain,
+                    compiled.error,
+                ),
+                commands,
+                "".join(stdout_parts),
+                "".join(stderr_parts),
+                diagnostics,
+            )
+        objects.append(object_file)
+    return (
+        objects,
+        None,
+        commands,
+        "".join(stdout_parts),
+        "".join(stderr_parts),
+        diagnostics,
+    )
+
+
 def normalize_search_path_flags(flags: Sequence[str], cwd: Path) -> List[str]:
     normalized = []
     index = 0
@@ -308,6 +422,7 @@ def _build_with_ninja(
     cpp: bool,
     c_std: Optional[str] = None,
     cpp_std: Optional[str] = None,
+    artifact: str = "exe",
     link_flags: Optional[Sequence[str]] = None,
     jobs: Optional[int] = None,
 ) -> BuildResult:
@@ -322,11 +437,25 @@ def _build_with_ninja(
     object_dir = build_dir / "obj"
     object_dir.mkdir(parents=True, exist_ok=True)
     object_suffix = ".obj" if os.name == "nt" else ".o"
+    if artifact == "object":
+        if len(files) == 1:
+            object_files = [output]
+        else:
+            output.mkdir(parents=True, exist_ok=True)
+            object_files = [
+                output / f"{index}-{source.stem}{object_suffix}"
+                for index, source in enumerate(files)
+            ]
+    else:
+        object_files = [
+            object_dir / f"{index}-{source.stem}{object_suffix}"
+            for index, source in enumerate(files)
+        ]
     lines = ["ninja_required_version = 1.5", "", "rule clap", "  command = false", ""]
     objects = []
     try:
         for index, source in enumerate(files):
-            object_file = object_dir / f"{index}-{source.stem}{object_suffix}"
+            object_file = object_files[index]
             depfile = object_file.with_suffix(".d")
             compile_command = _compile_command(
                 source,
@@ -358,19 +487,36 @@ def _build_with_ninja(
                     "",
                 ]
             )
-        link_command = _link_command(
-            objects, output, cpp, toolchain, [*flags, *(link_flags or [])], target
-        )
+        if artifact == "object":
+            final_command = None
+        elif artifact == "static":
+            final_command = _archive_command(objects, output, toolchain)
+        elif artifact == "shared":
+            final_command = _shared_link_command(
+                objects, output, cpp, toolchain, [*flags, *(link_flags or [])], target
+            )
+        else:
+            final_command = _link_command(
+                objects, output, cpp, toolchain, [*flags, *(link_flags or [])], target
+            )
     except ValueError as exc:
         return _error(str(exc), output, toolchain)
-    output_name = _ninja_path(output, build_dir)
+    if artifact == "object":
+        phony_inputs = " ".join(_ninja_path(item, build_dir) for item in objects)
+    else:
+        output_name = _ninja_path(output, build_dir)
+        lines.extend(
+            [
+                f"build {output_name}: clap "
+                + " ".join(_ninja_path(item, build_dir) for item in objects),
+                "  command = " + _ninja_value(_shell_command(final_command)),
+                "",
+            ]
+        )
+        phony_inputs = output_name
     lines.extend(
         [
-            f"build {output_name}: clap "
-            + " ".join(_ninja_path(item, build_dir) for item in objects),
-            "  command = " + _ninja_value(_shell_command(link_command)),
-            "",
-            f"build clap-output: phony {output_name}",
+            f"build clap-output: phony {phony_inputs}",
             "default clap-output",
             "",
         ]
@@ -398,6 +544,7 @@ def build(
     c_std: Optional[str] = None,
     cpp_std: Optional[str] = None,
     use_ninja: bool = False,
+    artifact: str = "exe",
     cwd: Optional[Path] = None,
     link_flags: Optional[Sequence[str]] = None,
     jobs: Optional[int] = None,
@@ -435,9 +582,110 @@ def build(
             cpp,
             c_std,
             cpp_std,
+            artifact,
             link_flags,
             jobs,
         )
+
+    if artifact not in {"exe", "object", "static", "shared"}:
+        return _error(
+            "artifact must be one of: exe, object, static, shared", output, toolchain
+        )
+    if artifact in {"object", "static"} and link_flags:
+        return _error(
+            "linker flags cannot be used when building object or static artifacts",
+            output,
+            toolchain,
+        )
+    if artifact in {"object", "static", "shared"}:
+        object_suffix = ".obj" if os.name == "nt" else ".o"
+        if artifact == "object":
+            if len(files) == 1:
+                object_files = [output]
+                artifact_output = output
+            else:
+                if output.suffix.lower() in {".o", ".obj"}:
+                    return _error(
+                        "multi-source object output must be a directory",
+                        output,
+                        toolchain,
+                    )
+                object_files = [
+                    output / f"{index}-{source.stem}{object_suffix}"
+                    for index, source in enumerate(files)
+                ]
+                artifact_output = output
+            compile_cwd = cwd
+            persistent_objects = object_files
+            temporary = None
+        else:
+            temporary = tempfile.TemporaryDirectory(prefix="clap-objects-")
+            object_root = Path(temporary.name)
+            persistent_objects = [
+                object_root / f"{index}-{source.stem}{object_suffix}"
+                for index, source in enumerate(files)
+            ]
+            object_files = persistent_objects
+            artifact_output = output
+            compile_cwd = cwd
+        (
+            objects,
+            failure,
+            commands,
+            object_stdout,
+            object_stderr,
+            object_diagnostics,
+        ) = _compile_objects(
+            files,
+            object_files,
+            toolchain,
+            flags,
+            target,
+            std,
+            c_std,
+            cpp_std,
+            compile_cwd,
+        )
+        if failure:
+            if temporary:
+                temporary.cleanup()
+            return failure
+        if artifact == "object":
+            if temporary:
+                temporary.cleanup()
+            return BuildResult(
+                True,
+                commands[-1] if commands else [],
+                artifact_output,
+                object_diagnostics,
+                object_stdout,
+                object_stderr,
+                toolchain,
+            )
+        try:
+            if artifact == "static":
+                command = _archive_command(objects or [], output, toolchain)
+            else:
+                command = _shared_link_command(
+                    objects or [], output, cpp, toolchain, [*flags, *link_flags], target
+                )
+        except ValueError as exc:
+            if temporary:
+                temporary.cleanup()
+            return _error(str(exc), output, toolchain)
+        try:
+            completed = _run(command, cwd, toolchain.environment)
+        except OSError as exc:
+            if temporary:
+                temporary.cleanup()
+            return _error(str(exc), output, toolchain)
+        result = _completed_result(completed, command, output, toolchain)
+        result.diagnostics = object_diagnostics + result.diagnostics
+        result.stdout = object_stdout + result.stdout
+        result.stderr = object_stderr + result.stderr
+        if temporary:
+            temporary.cleanup()
+        return result
 
     if mixed:
         object_suffix = ".obj" if os.name == "nt" else ".o"
