@@ -266,6 +266,28 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
         load_project(tmp_path)
 
 
+def test_build_check_validates_without_artifact(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "main.c", "--offline", "--system", "--json", "--check"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["output"] is None
+    assert not (tmp_path / "main").exists()
+    assert "-fsyntax-only" in result["command"] or "/Zs" in result["command"]
+
+
+def test_build_check_reports_syntax_errors(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "bad.c").write_text("int broken(\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "bad.c", "--offline", "--system", "--json", "--check"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert result["diagnostics"]
+
+
 def test_address_sanitizer_builds_and_runs_on_linux(tmp_path, monkeypatch, capsys):
     if sys.platform != "linux":
         pytest.skip("ASan end-to-end behavior is platform/toolchain dependent")

@@ -14,6 +14,7 @@ from typing import Optional
 from . import __version__
 from .builder import (
     build,
+    check as check_sources,
     define_flag,
     include_flag,
     is_cpp_file,
@@ -135,6 +136,11 @@ def _parser() -> argparse.ArgumentParser:
             help="generate build.ninja and use Ninja for direct builds",
         )
         if action == "build":
+            command.add_argument(
+                "--check",
+                action="store_true",
+                help="compile sources without linking or writing artifacts",
+            )
             command.add_argument(
                 "--artifact",
                 choices=["exe", "object", "static", "shared"],
@@ -755,8 +761,10 @@ def _cmake(args, program_args=None) -> int:
     if toolchain.source == "system" and bootstrap_error and not args.system:
         warning = "Using a system compiler because the pinned Zig toolchain could not be installed."
     sbom_path = None
-    if result.success and (
-        getattr(args, "sbom", False) or getattr(args, "sbom_output", None)
+    if (
+        result.success
+        and not getattr(args, "check", False)
+        and (getattr(args, "sbom", False) or getattr(args, "sbom_output", None))
     ):
         sbom_path = (
             getattr(args, "sbom_output", None) or result.output / "clap.spdx.json"
@@ -970,23 +978,43 @@ def _build_or_run(args, program_args) -> int:
     elif sanitizers:
         flags.append("-fsanitize=" + ",".join(sanitizers))
 
-    result = build(
-        sources,
-        output,
-        toolchain,
-        flags,
-        target=target,
-        std=args.std or (project.std if project else None),
-        c_std=args.c_std or (project.c_std if project else None),
-        cpp_std=args.cpp_std or (project.cpp_std if project else None),
-        use_ninja=args.ninja,
-        artifact=artifact,
-        link_flags=link_flags,
-        jobs=args.jobs,
-    )
+    if getattr(args, "check", False):
+        if args.ninja or artifact != "exe":
+            _print_error(
+                "--check cannot be combined with --ninja or --artifact", args.json
+            )
+            return 2
+        result = check_sources(
+            sources,
+            toolchain,
+            flags,
+            target=target,
+            std=args.std or (project.std if project else None),
+            c_std=args.c_std or (project.c_std if project else None),
+            cpp_std=args.cpp_std or (project.cpp_std if project else None),
+            cwd=Path.cwd(),
+            jobs=args.jobs,
+        )
+    else:
+        result = build(
+            sources,
+            output,
+            toolchain,
+            flags,
+            target=target,
+            std=args.std or (project.std if project else None),
+            c_std=args.c_std or (project.c_std if project else None),
+            cpp_std=args.cpp_std or (project.cpp_std if project else None),
+            use_ninja=args.ninja,
+            artifact=artifact,
+            link_flags=link_flags,
+            jobs=args.jobs,
+        )
     sbom_path = None
-    if result.success and (
-        getattr(args, "sbom", False) or getattr(args, "sbom_output", None)
+    if (
+        result.success
+        and not getattr(args, "check", False)
+        and (getattr(args, "sbom", False) or getattr(args, "sbom_output", None))
     ):
         sbom_path = args.sbom_output or output.parent / (output.name + ".spdx.json")
         try:
@@ -1003,7 +1031,7 @@ def _build_or_run(args, program_args) -> int:
             result.success = False
             result.error = f"SBOM generation failed: {exc}"
     compile_commands_path = None
-    if result.success and args.compile_commands:
+    if result.success and args.compile_commands and not getattr(args, "check", False):
         try:
             compile_commands_path = write_compilation_database(
                 sources,
@@ -1070,7 +1098,14 @@ def _build_or_run(args, program_args) -> int:
         if warning:
             print(warning, file=sys.stderr)
         if result.success:
-            print(f"Built {result.output} with {toolchain.name} ({toolchain.source})")
+            if getattr(args, "check", False):
+                print(
+                    f"Checked {len(sources)} source(s) with {toolchain.name} ({toolchain.source})"
+                )
+            else:
+                print(
+                    f"Built {result.output} with {toolchain.name} ({toolchain.source})"
+                )
             if sbom_path:
                 print(f"SBOM written to {sbom_path}")
             if compile_commands_path:
