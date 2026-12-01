@@ -1,0 +1,5 @@
+[project]
+name = "zlib-roundtrip"
+sources = ["main.c"]
+flags = ["-Wall", "-Wextra"]
+packages = ["zlib"]

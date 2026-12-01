@@ -1,0 +1,6 @@
+[project]
+name = "fmt-example"
+sources = ["main.cpp"]
+flags = ["-Wall", "-Wextra"]
+libraries = ["fmt"]
+cpp_std = "c++17"

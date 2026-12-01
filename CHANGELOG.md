@@ -14,6 +14,7 @@
 
 ### Added
 
+- Added documented zlib/pkg-config and fmt/vcpkg dependency examples, including lock/deps workflows and explicit external prerequisites.
 - `clap toolchain verify` now checks cached toolchain executables, completion markers, pinned archive hashes, and host executable version probes in human or JSON output; interrupted temporary download/extract directories are excluded from integrity failures and reported separately for cleanup with `clap toolchain prune`.
 - Multiple independent direct test binaries now support `--coverage`/`--coverage-report`, using isolated object directories, per-test gcov reports, and an explicit aggregate coverage summary.
 - Added `[project.platform.windows|linux|macos]` additive dependency metadata for platform-specific flags, include/library paths, defines, libraries, and pkg-config packages on host or cross-target builds.
