@@ -48,6 +48,25 @@ def require_compilers(*names):
         pytest.skip("missing compiler(s): " + ", ".join(missing))
 
 
+def test_release_notes_extracts_exact_version_section():
+    import importlib.util
+
+    script = Path(__file__).parents[1] / "tools" / "release_notes.py"
+    spec = importlib.util.spec_from_file_location("release_notes", script)
+    release_notes = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(release_notes)
+
+    changelog = "# Changelog\n\n## Unreleased\n\nunreleased\n\n## 0.36.0\n\n### Added\n\n- thing\n\n## 0.35.3\n\nolder\n"
+    assert (
+        release_notes.extract_release_notes(changelog, "0.36.0")
+        == "### Added\n\n- thing\n"
+    )
+    with pytest.raises(ValueError, match="no release section"):
+        release_notes.extract_release_notes(changelog, "0.36.1")
+    with pytest.raises(ValueError, match="invalid release version"):
+        release_notes.extract_release_notes(changelog, "../bad")
+
+
 def test_package_version_matches_project_metadata():
     text = Path(__file__).parents[1].joinpath("pyproject.toml").read_text(
         encoding="utf-8"
