@@ -538,6 +538,35 @@ def test_cmake_cache_detects_compiler_and_generator_changes(tmp_path):
     )
 
 
+def test_cmake_cache_respects_manual_cross_system_overrides(tmp_path):
+    compiler_path = (tmp_path / "zig").resolve()
+    toolchain = Toolchain("zig", str(compiler_path), "test", "private")
+    cache = tmp_path / "CMakeCache.txt"
+    cache.write_text(
+        "CMAKE_GENERATOR:INTERNAL=Ninja\n"
+        "CMAKE_SYSTEM_NAME:UNINITIALIZED=Windows\n"
+        "CMAKE_SYSTEM_PROCESSOR:UNINITIALIZED=ARM64\n",
+        encoding="utf-8",
+    )
+    overrides = [
+        "-DCMAKE_SYSTEM_NAME=Windows",
+        "-DCMAKE_SYSTEM_PROCESSOR=ARM64",
+    ]
+    assert not _cache_needs_reset(tmp_path, toolchain, overrides)
+    assert _cache_needs_reset(tmp_path, toolchain)
+    cache.write_text(
+        cache.read_text(encoding="utf-8")
+        + "CMAKE_C_FLAGS:STRING=-target aarch64-windows-gnu\n",
+        encoding="utf-8",
+    )
+    assert not _cache_needs_reset(
+        tmp_path,
+        toolchain,
+        overrides,
+        target="aarch64-windows-gnu",
+    )
+
+
 def test_cmake_cross_target_system_settings():
     assert cmake_system_settings("x86_64-windows-gnu") == ("Windows", "AMD64")
     assert cmake_system_settings("aarch64-windows-msvc") == ("Windows", "ARM64")
