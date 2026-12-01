@@ -6,7 +6,7 @@
 
 - CMake test JUnit output now delegates per-test reporting to CTest `--output-junit` when available instead of collapsing the whole run into one synthetic testcase, with a fallback report if CTest cannot write the file.
 
-- macOS unit CI now uses the broadly available `macos-latest` runner label instead of the repeatedly capacity-starved `macos-26` label.
+- macOS unit CI now uses the stable `macos-15` runner instead of the repeatedly capacity-starved macOS 26 runner pool.
 
 - Windows direct and Ninja builds now use a short child-process working directory, absolute Ninja paths, and extended executable image paths when project paths exceed `MAX_PATH`, allowing builds in deep directories instead of failing before compiler startup.
 
