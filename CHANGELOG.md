@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+
+### Added
+
+- `clap clean --cache` now removes downloaded private compiler toolchains in addition to project build outputs, making it easy to reclaim the Zig cache when it is no longer needed.
+
 ## 0.17.1
 
 ### Fixed
