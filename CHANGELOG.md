@@ -12,6 +12,8 @@
 
 ### Added
 
+- `--coverage` now enables compiler coverage instrumentation for direct GCC/Clang/Zig builds, with MSVC rejected explicitly instead of silently misconfigured.
+
 - `clap inspect` now emits stable additive JSON metadata (`schema_version: 1`) about the discovered project, outputs, profiles, dependencies, and available toolchain for editor and agent integrations.
 
 - `clap test --junit-xml PATH` now writes JUnit XML reports for direct executable tests and CMake/CTest runs so CI systems can ingest test results.

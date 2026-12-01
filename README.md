@@ -84,6 +84,7 @@ clap run main.cpp
 clap build main.c -o hello
 clap build main.c util.c -j 8  # compile objects in parallel
 clap run main.c --sanitize address  # debug memory errors
+clap build main.c --coverage       # write compiler coverage instrumentation
 clap build main.c --check  # syntax-check without linking
 clap build main.c --warnings --warnings-as-errors  # strict warning hygiene
 clap build main.c --verbose  # show exact compiler and linker commands
@@ -182,7 +183,7 @@ clap test . -- --verbose
 clap test . --junit-xml build/test-results.xml
 ```
 
-`--junit-xml` writes a simple JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests report the CTest invocation result.
+`--junit-xml` writes a simple JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests report the CTest invocation result. `--coverage` enables compiler coverage instrumentation for direct GCC/Clang/Zig builds; use the platform coverage tools (`gcov`/`llvm-cov`) to turn the generated data into reports.
 
 ## CMake projects
 
