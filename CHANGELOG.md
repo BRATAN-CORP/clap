@@ -8,6 +8,7 @@
 
 ### Added
 
+- Added a troubleshooting guide covering reproduced cold-start, toolchain, coverage/sanitizer, object-cache, Windows path, interruption, autodiscovery, dependency-lock, and vcpkg failure modes.
 - Generated VS Code workspace tasks now also cover JUnit test reports, dependency status, toolchain information, and cleanup in addition to build/run/test/inspect.
 - `clap inspect` now reports project object-cache configuration plus cache locations, entry count, byte usage, and the configured object-cache size limit for editor and agent integrations.
 - Added a `cmake-library` project template that scaffolds a static library, public header, CTest executable, and nested CMake layout.
