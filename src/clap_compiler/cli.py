@@ -110,6 +110,16 @@ def _parser() -> argparse.ArgumentParser:
             "--std", help="C/C++ language standard, for example c17 or c++20"
         )
         command.add_argument(
+            "--warnings",
+            action="store_true",
+            help="enable a portable warning set",
+        )
+        command.add_argument(
+            "--warnings-as-errors",
+            action="store_true",
+            help="treat compiler warnings as errors",
+        )
+        command.add_argument(
             "--sanitize",
             action="append",
             default=[],
@@ -911,12 +921,24 @@ def _build_or_run(args, program_args) -> int:
         link_flags.extend(project.link_flags)
     flags.extend(_plain_flags(args.flag))
     link_flags.extend(_plain_flags(args.link_flag))
+    warnings_enabled = args.warnings or bool(project and project.warnings)
+    warnings_as_errors = args.warnings_as_errors or bool(
+        project and project.warnings_as_errors
+    )
     if toolchain.name == "msvc":
+        if warnings_enabled:
+            flags.append("/W4")
+        if warnings_as_errors:
+            flags.append("/WX")
         if args.release:
             flags.extend(["/O2", "/DNDEBUG"])
         if args.debug:
             flags.append("/Zi")
     else:
+        if warnings_enabled:
+            flags.extend(["-Wall", "-Wextra"])
+        if warnings_as_errors:
+            flags.append("-Werror")
         if args.release:
             flags.extend(["-O2", "-DNDEBUG"])
         if args.debug:
