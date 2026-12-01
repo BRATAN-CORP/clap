@@ -107,6 +107,10 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--std", help="C/C++ language standard, for example c17 or c++20"
         )
+        command.add_argument("--c-std", help="C language standard, for example c17")
+        command.add_argument(
+            "--cpp-std", help="C++ language standard, for example c++20"
+        )
         command.add_argument(
             "--target", help="compilation target triple, supported by Zig and Clang"
         )
@@ -850,6 +854,8 @@ def _build_or_run(args, program_args) -> int:
         flags,
         target=target,
         std=args.std or (project.std if project else None),
+        c_std=args.c_std or (project.c_std if project else None),
+        cpp_std=args.cpp_std or (project.cpp_std if project else None),
         use_ninja=args.ninja,
         link_flags=link_flags,
         jobs=args.jobs,
@@ -882,6 +888,8 @@ def _build_or_run(args, program_args) -> int:
                 flags,
                 target=target,
                 std=args.std or (project.std if project else None),
+                c_std=args.c_std or (project.c_std if project else None),
+                cpp_std=args.cpp_std or (project.cpp_std if project else None),
             )
         except (OSError, ValueError) as exc:
             result.success = False

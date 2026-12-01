@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+### Added
+
+- Direct builds now support separate `--c-std` and `--cpp-std` options (plus `c_std` and `cpp_std` in `clap.toml`) so mixed C/C++ projects can use the correct language mode for every source file.
+- Mixed MSVC builds now compile C and C++ files as separate objects before linking, making per-language flags meaningful there too.
+
 ## 0.11.0
 
 ### Added
