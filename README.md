@@ -120,8 +120,8 @@ Executables are the default, but direct builds can also emit the artifacts a com
 
 ```bash
 clap build util.c --artifact object   # util.o / util.obj
-clap build util.c --artifact static   # util.a / util.lib
-clap build util.c --artifact shared   # util.so / util.dll / util.dylib
+clap build util.c --artifact static   # libutil.a / util.lib
+clap build util.c --artifact shared   # libutil.so / util.dll / libutil.dylib
 ```
 
 With several sources, `--artifact object` treats `-o` as a directory and writes one object per source. Static archives use `zig ar`, MSVC `lib.exe`, or the system `ar` depending on the active compiler. These modes compose with `--ninja`, so repeated builds stay incremental.

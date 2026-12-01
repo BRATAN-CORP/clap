@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.0
+
+### Changed
+
+- Default Unix library artifacts now use conventional `lib` prefixes (`libutil.a`, `libutil.so`, `libutil.dylib`). Explicit `-o` paths are still respected exactly, and Windows names remain `util.lib`/`util.dll`.
+- Project artifact defaults now distinguish the project name from an explicit `output` path, so library naming also works for `clap.toml` projects.
+
+### Added
+
+- Windows cross smoke now covers static and shared library artifacts in addition to executables.
+
 ## 0.18.0
 
 ### Added
