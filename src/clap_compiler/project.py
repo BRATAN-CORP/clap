@@ -30,6 +30,8 @@ class Project:
     cpp_std: Optional[str] = None
     artifact: str = "exe"
     sanitizers: List[str] = field(default_factory=list)
+    warnings: bool = False
+    warnings_as_errors: bool = False
     target: Optional[str] = None
 
 
@@ -62,6 +64,12 @@ def _string_list(value, key: str) -> List[str]:
     return list(value)
 
 
+def _bool(value, key: str) -> bool:
+    if not isinstance(value, bool):
+        raise ProjectError(f"{key} must be true or false")
+    return value
+
+
 def load_project(start: Path) -> Optional[Project]:
     config_path = find_config(start)
     if not config_path:
@@ -89,6 +97,8 @@ def load_project(start: Path) -> Optional[Project]:
         "cpp_std",
         "artifact",
         "sanitizers",
+        "warnings",
+        "warnings_as_errors",
         "target",
     }
     unknown = sorted(set(section) - allowed)
@@ -123,6 +133,10 @@ def load_project(start: Path) -> Optional[Project]:
     cpp_std = section.get("cpp_std")
     artifact = section.get("artifact", "exe")
     sanitizers = _string_list(section.get("sanitizers", []), "project.sanitizers")
+    warnings = _bool(section.get("warnings", False), "project.warnings")
+    warnings_as_errors = _bool(
+        section.get("warnings_as_errors", False), "project.warnings_as_errors"
+    )
     target = section.get("target")
     if std is not None:
         std = _string(std, "project.std")
@@ -154,5 +168,7 @@ def load_project(start: Path) -> Optional[Project]:
         cpp_std,
         artifact,
         sanitizers,
+        warnings,
+        warnings_as_errors,
         target,
     )
