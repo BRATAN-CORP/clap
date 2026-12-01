@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.1
+
+### Fixed
+
+- `clap init --template cmake` now sanitizes directory names into valid CMake project/target names when they contain spaces or punctuation.
+
 ## 0.19.0
 
 ### Changed
