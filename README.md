@@ -81,6 +81,7 @@ clap run main.c
 clap run main.cpp
 clap build main.c -o hello
 clap build main.c util.c -j 8  # compile objects in parallel
+clap run main.c --sanitize address  # debug memory errors
 clap run main.c -- arguments for the program
 ```
 
@@ -181,6 +182,7 @@ library_paths = ["lib"]
 link_flags = []
 std = "c11"
 # artifact = "static"  # exe, object, static, or shared
+# sanitizers = ["address"]
 # or separate mixed C/C++ projects:
 # c_std = "c11"
 # cpp_std = "c++20"
