@@ -328,7 +328,7 @@ This design is deliberately unglamorous. A compiler is not the sort of thing tha
 | Linux | yes | yes | yes |
 | macOS | yes | yes | yes |
 
-The GitHub Actions matrix runs unit tests on Windows, Linux, and macOS, plus separate native Windows and Linux-to-Windows smoke builds.
+Automatic GitHub CI runs Linux unit, packaging, and Linux-to-Windows smoke checks. Native Windows smoke remains available as a manual workflow, while maintainers use `scripts/ci-local.sh` plus real Windows/macOS validation for platform-sensitive changes.
 
 ## Why CLAP instead of CMake, Meson, or XMake?
 

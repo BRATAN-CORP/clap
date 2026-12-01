@@ -326,7 +326,7 @@ CLAP закрепляет Zig `0.17.1` для каждой платформы и
 | Linux | да | да | да |
 | macOS | да | да | да |
 
-GitHub Actions прогоняет unit-тесты на Windows, Linux и macOS, а также отдельные smoke-сборки: нативный Windows и Linux → Windows.
+Автоматический GitHub CI прогоняет Linux unit, packaging и Linux → Windows smoke checks. Нативный Windows smoke остаётся доступным как manual workflow, а maintainers используют `scripts/ci-local.sh` плюс реальную Windows/macOS validation для platform-sensitive изменений.
 
 ## Почему CLAP, а не CMake, Meson или XMake?
 
