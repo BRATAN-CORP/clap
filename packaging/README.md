@@ -24,4 +24,4 @@ Rules for future packages:
 
 The Debian draft is intentionally simple: it requires Python 3.11+ so `tomllib` comes from the standard library, then uses system CMake and Ninja instead of bundling their pip packages. The npm entry remains a placeholder because an npm installer should not silently mutate a Python environment.
 
-The AUR, Snap, and Nix drafts are pinned to the published 0.36.0 source archive and its SHA-256 hash. Publishing npm/Snap/AUR/Nix packages still requires accounts and credentials that are not stored in this repository.
+The AUR, Snap, and Nix drafts are pinned to the published 0.37.0 source archive and its SHA-256 hash. Publishing npm/Snap/AUR/Nix packages still requires accounts and credentials that are not stored in this repository.
