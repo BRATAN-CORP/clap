@@ -16,6 +16,8 @@ CLAP is small on purpose. The best contributions keep that feeling intact: a per
 python -m pip install -e '.[dev]'
 python -m ruff check src tests
 python -m pytest -q
+# or the complete local validation gate used before maintainer pushes:
+bash scripts/ci-local.sh
 ```
 
 Useful smoke checks:
@@ -29,7 +31,7 @@ clap doctor --probe
 
 ## Pull requests
 
-Keep commits readable and scoped. A good PR usually does one thing: implement the behavior, add tests, update documentation, then prepare the release metadata. If CI is red, say why in the PR instead of hiding it.
+Keep commits readable and scoped. A good PR usually does one thing: implement the behavior, add tests, update documentation, then prepare the release metadata. If CI is red, say why in the PR instead of hiding it. GitHub Actions is intentionally lightweight because public-platform smoke coverage is validated locally/by maintainers; run `bash scripts/ci-local.sh` before pushing substantive changes.
 
 Do not force-push over someone else's review without a reason. Rebase onto `main` before merge and delete the topic branch afterward.
 

@@ -11,6 +11,7 @@
 
 ### Changed
 
+- GitHub CI is now limited to fast Linux unit/packaging/cross-compile checks by default, with native Windows smoke manual-only and a reproducible `scripts/ci-local.sh` local validation gate.
 - CI now cancels superseded runs for the same workflow/ref, reducing stale runner pressure from rapid PR merges.
 - AUR, Snap, and Nix packaging drafts are now pinned to the published 0.37.0 source archive and its SHA-256 hash.
 
