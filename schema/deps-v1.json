@@ -1,0 +1,117 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/BRATAN-CORP/clap/blob/main/schema/deps-v1.json",
+  "title": "CLAP deps output v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "clap",
+    "success",
+    "project",
+    "pkg_config",
+    "manual",
+    "vcpkg"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "clap": { "type": "string" },
+    "success": { "type": "boolean" },
+    "project": {
+      "type": "object",
+      "required": ["path", "root", "name"],
+      "properties": {
+        "path": { "type": "string" },
+        "root": { "type": "string" },
+        "name": { "type": "string" }
+      }
+    },
+    "pkg_config": {
+      "type": "object",
+      "required": ["declared", "lock", "packages"],
+      "properties": {
+        "declared": { "type": "array", "items": { "type": "string" } },
+        "lock": {
+          "type": "object",
+          "required": ["path", "exists", "valid", "error"],
+          "properties": {
+            "path": { "type": "string" },
+            "exists": { "type": "boolean" },
+            "valid": { "type": "boolean" },
+            "error": { "type": ["string", "null"] }
+          }
+        },
+        "packages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "declared",
+              "locked",
+              "locked_version",
+              "cflags",
+              "libs",
+              "installed_version",
+              "status",
+              "error"
+            ],
+            "properties": {
+              "name": { "type": "string" },
+              "declared": { "type": "boolean" },
+              "locked": { "type": "boolean" },
+              "locked_version": { "type": ["string", "null"] },
+              "cflags": { "type": "array", "items": { "type": "string" } },
+              "libs": { "type": "array", "items": { "type": "string" } },
+              "installed_version": { "type": ["string", "null"] },
+              "status": {
+                "enum": ["ok", "mismatch", "unlocked", "unavailable", "unknown"]
+              },
+              "error": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "manual": {
+      "type": "object",
+      "required": ["includes", "library_paths", "libraries", "defines"],
+      "properties": {
+        "includes": { "$ref": "#/definitions/path_entries" },
+        "library_paths": { "$ref": "#/definitions/path_entries" },
+        "libraries": { "type": "array", "items": { "type": "string" } },
+        "defines": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "vcpkg": {
+      "type": "object",
+      "required": ["configured", "error"],
+      "properties": {
+        "configured": { "type": "boolean" },
+        "error": { "type": ["string", "null"] },
+        "root": { "type": "string" },
+        "triplet": { "type": "string" },
+        "toolchain_file": { "type": "string" },
+        "installed": { "type": "string" },
+        "installed_exists": { "type": "boolean" },
+        "include": { "type": "string" },
+        "include_exists": { "type": "boolean" },
+        "lib": { "type": "string" },
+        "lib_exists": { "type": "boolean" }
+      }
+    }
+  },
+  "definitions": {
+    "path_entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["value", "path", "exists"],
+        "properties": {
+          "value": { "type": "string" },
+          "path": { "type": "string" },
+          "exists": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

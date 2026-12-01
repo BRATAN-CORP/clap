@@ -4,6 +4,7 @@
 
 ### Added
 
+- `clap deps` now reports pkg-config lock status/version drift, manual dependency paths, and vcpkg triplet state in human or schema-versioned JSON output.
 - `--coverage-report [DIR]` now generates `.gcov` files plus text and JSON line-coverage summaries for direct GCC/Clang Ninja builds.
 - `--timing` now reports toolchain, compile, run, and total phase timings in human output and JSON build results.
 - `clap toolchain list/info/delete/prune` now manages cached compiler toolchains without manual cache-directory surgery.

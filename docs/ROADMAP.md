@@ -14,6 +14,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - `vcpkg` integration and mergeable VS Code configuration generation.
 - Build timing diagnostics and cached toolchain lifecycle commands.
 - Direct GCC/Clang coverage report generation.
+- `clap deps` dependency, lock, manual-path, and vcpkg status introspection.
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
 
 ## Active engineering priorities
@@ -22,7 +23,6 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
-- Add `clap deps` introspection for declared `pkg-config` and `vcpkg` dependencies.
 - Validate locked dependencies before building and explain version drift.
 - Support project-level dependency metadata for include paths, library paths, libraries, and platform constraints.
 - Add examples that consume one `pkg-config` dependency and one `vcpkg` dependency.
