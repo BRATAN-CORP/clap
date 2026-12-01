@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.1
+
+### Fixed
+
+- CMake cache validation now honors exact user overrides for `CMAKE_SYSTEM_NAME` and `CMAKE_SYSTEM_PROCESSOR`, avoiding repeated cache resets for manually configured cross-builds.
+
 ## 0.16.0
 
 ### Added
