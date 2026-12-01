@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- CI now cancels superseded runs for the same workflow/ref, reducing stale runner pressure from rapid PR merges.
+
 ### Added
 
 - Runnable examples now cover zero-config autodiscovery, static library artifacts, and multiple independent direct test binaries.
