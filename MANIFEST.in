@@ -1,4 +1,6 @@
 include CHANGELOG.md
+include CONTRIBUTING.md
+include SECURITY.md
 include README.ru.md
 recursive-include docs *.svg
 recursive-include packaging *
