@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0
+
+### Added
+
+- `clap build --dry-run` now constructs and reports exact direct compile/link command plans without writing output artifacts. JSON results mark dry runs with `dry_run: true`; incompatible run, Ninja, SBOM, check, and compilation database modes are rejected clearly.
+
 ## 0.25.0
 
 ### Added
