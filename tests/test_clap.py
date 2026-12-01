@@ -95,6 +95,76 @@ def test_init_templates_create_expected_layouts(tmp_path, capsys):
             assert "project(cmake" in text
 
 
+def test_vscode_writes_mergeable_configuration(tmp_path, capsys):
+    assert main(["vscode", str(tmp_path)]) == 0
+    capsys.readouterr()
+    tasks_path = tmp_path / ".vscode" / "tasks.json"
+    cpp_path = tmp_path / ".vscode" / "c_cpp_properties.json"
+    extensions_path = tmp_path / ".vscode" / "extensions.json"
+    tasks = json.loads(tasks_path.read_text(encoding="utf-8"))
+    labels = [task["label"] for task in tasks["tasks"]]
+    assert labels == [
+        "CLAP: Bootstrap",
+        "CLAP: Build",
+        "CLAP: Run",
+        "CLAP: Test",
+        "CLAP: Inspect",
+    ]
+    build = tasks["tasks"][1]
+    assert build["command"] == "clap"
+    assert build["group"] == {"kind": "build", "isDefault": True}
+    assert "${workspaceFolder}/compile_commands.json" in build["args"]
+    cpp = json.loads(cpp_path.read_text(encoding="utf-8"))
+    assert cpp["configurations"][0] == {
+        "name": "CLAP",
+        "compileCommands": "${workspaceFolder}/compile_commands.json",
+    }
+    extensions = json.loads(extensions_path.read_text(encoding="utf-8"))
+    assert "ms-vscode.cpptools" in extensions["recommendations"]
+
+
+def test_vscode_preserves_existing_settings_and_is_idempotent(tmp_path, capsys):
+    vscode_dir = tmp_path / ".vscode"
+    vscode_dir.mkdir()
+    tasks_path = vscode_dir / "tasks.json"
+    tasks_path.write_text(
+        json.dumps(
+            {
+                "version": "2.0.0",
+                "tasks": [
+                    {"label": "Custom", "command": "make"},
+                    {"label": "CLAP: Build", "command": "old"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert main(["vscode", str(tmp_path), "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    first = tasks_path.read_text(encoding="utf-8")
+    tasks = json.loads(first)
+    assert tasks["tasks"][0] == {"label": "Custom", "command": "make"}
+    builds = [task for task in tasks["tasks"] if task["label"] == "CLAP: Build"]
+    assert len(builds) == 1
+    assert builds[0]["command"] == "clap"
+    assert main(["vscode", str(tmp_path), "--json"]) == 0
+    capsys.readouterr()
+    assert tasks_path.read_text(encoding="utf-8") == first
+
+
+def test_vscode_refuses_to_destroy_invalid_existing_json(tmp_path, capsys):
+    vscode_dir = tmp_path / ".vscode"
+    vscode_dir.mkdir()
+    tasks_path = vscode_dir / "tasks.json"
+    original = "{ not json"
+    tasks_path.write_text(original, encoding="utf-8")
+    assert main(["vscode", str(tmp_path)]) == 1
+    captured = capsys.readouterr()
+    assert "cannot safely merge invalid JSON" in captured.err
+    assert tasks_path.read_text(encoding="utf-8") == original
+
+
 def test_init_cmake_template_sanitizes_target_name(tmp_path, capsys):
     target = tmp_path / "space app"
     assert main(["init", str(target), "--template", "cmake"]) == 0

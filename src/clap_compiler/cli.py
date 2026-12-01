@@ -463,6 +463,11 @@ def _parser() -> argparse.ArgumentParser:
         "inspect", help="print stable machine-readable project and toolchain metadata"
     )
     inspect_cmd.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    vscode = sub.add_parser(
+        "vscode", help="write VS Code tasks and IntelliSense configuration"
+    )
+    vscode.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    vscode.add_argument("--json", action="store_true", help="machine-readable output")
     return parser
 
 
@@ -1066,6 +1071,173 @@ def _bootstrap(use_json, warmup=False) -> int:
                 )
                 print(f"Warmup failed for: {failed}", file=sys.stderr)
     return 0 if warmup_success else 1
+
+
+
+def _read_json_object(path: Path):
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"cannot safely merge invalid JSON in {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"cannot safely merge non-object JSON in {path}")
+    return data
+
+
+def _write_json_object(path: Path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def _vscode_tasks():
+    return [
+        {
+            "label": "CLAP: Bootstrap",
+            "type": "shell",
+            "command": "clap",
+            "args": ["bootstrap", "--warmup"],
+            "problemMatcher": [],
+        },
+        {
+            "label": "CLAP: Build",
+            "type": "shell",
+            "command": "clap",
+            "args": [
+                "build",
+                "--compile-commands-output",
+                "${workspaceFolder}/compile_commands.json",
+            ],
+            "group": {"kind": "build", "isDefault": True},
+            "problemMatcher": "$gcc",
+        },
+        {
+            "label": "CLAP: Run",
+            "type": "shell",
+            "command": "clap",
+            "args": ["run"],
+            "problemMatcher": "$gcc",
+        },
+        {
+            "label": "CLAP: Test",
+            "type": "shell",
+            "command": "clap",
+            "args": ["test"],
+            "group": {"kind": "test", "isDefault": True},
+            "problemMatcher": "$gcc",
+        },
+        {
+            "label": "CLAP: Inspect",
+            "type": "shell",
+            "command": "clap",
+            "args": ["inspect"],
+            "problemMatcher": [],
+        },
+    ]
+
+
+def _merge_vscode_tasks(existing):
+    data = dict(existing)
+    tasks = data.get("tasks", [])
+    if not isinstance(tasks, list):
+        raise ValueError("cannot safely merge tasks.json with non-list tasks")
+    labels = {task["label"] for task in _vscode_tasks()}
+    merged = [
+        task
+        for task in tasks
+        if not (isinstance(task, dict) and task.get("label") in labels)
+    ]
+    merged.extend(_vscode_tasks())
+    data["version"] = data.get("version") or "2.0.0"
+    data["tasks"] = merged
+    return data
+
+
+def _merge_cpp_properties(existing):
+    data = dict(existing)
+    configurations = data.get("configurations", [])
+    if not isinstance(configurations, list):
+        raise ValueError(
+            "cannot safely merge c_cpp_properties.json with non-list configurations"
+        )
+    merged = [
+        item
+        for item in configurations
+        if not (isinstance(item, dict) and item.get("name") == "CLAP")
+    ]
+    merged.insert(
+        0,
+        {
+            "name": "CLAP",
+            "compileCommands": "${workspaceFolder}/compile_commands.json",
+        },
+    )
+    data["version"] = data.get("version") or 4
+    data["configurations"] = merged
+    return data
+
+
+def _merge_vscode_extensions(existing):
+    data = dict(existing)
+    recommendations = data.get("recommendations", [])
+    if not isinstance(recommendations, list):
+        raise ValueError(
+            "cannot safely merge extensions.json with non-list recommendations"
+        )
+    if "ms-vscode.cpptools" not in recommendations:
+        recommendations.append("ms-vscode.cpptools")
+    data["recommendations"] = recommendations
+    return data
+
+
+def _vscode(directory: Path, use_json: bool) -> int:
+    root = directory.resolve()
+    if not root.is_dir():
+        _print_error(f"Not a directory: {root}", use_json)
+        return 2
+    vscode_dir = root / ".vscode"
+    paths = {
+        "tasks": vscode_dir / "tasks.json",
+        "cpp_properties": vscode_dir / "c_cpp_properties.json",
+        "extensions": vscode_dir / "extensions.json",
+    }
+    try:
+        documents = {
+            "tasks": _merge_vscode_tasks(_read_json_object(paths["tasks"])),
+            "cpp_properties": _merge_cpp_properties(
+                _read_json_object(paths["cpp_properties"])
+            ),
+            "extensions": _merge_vscode_extensions(
+                _read_json_object(paths["extensions"])
+            ),
+        }
+        for name, data in documents.items():
+            _write_json_object(paths[name], data)
+    except (OSError, ValueError) as exc:
+        _print_error(f"Could not write VS Code configuration: {exc}", use_json)
+        return 1
+    files = [str(paths[name]) for name in ("tasks", "cpp_properties", "extensions")]
+    if use_json:
+        print(
+            json.dumps(
+                {
+                    "success": True,
+                    "files": files,
+                    "tasks": [task["label"] for task in _vscode_tasks()],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print("Wrote VS Code configuration:")
+        for path in files:
+            print(f"  {path}")
+        print("Run the default CLAP: Build task to generate compile_commands.json.")
+    return 0
 
 
 def _init(directory: Path, template: str = "c") -> int:
@@ -2003,6 +2175,8 @@ def _main(argv=None) -> int:
         return _lock(args.directory, args.package, args.json)
     if args.action == "inspect":
         return _inspect(args.directory)
+    if args.action == "vscode":
+        return _vscode(args.directory, args.json)
     if args.action == "bootstrap":
         return _bootstrap(args.json, args.warmup)
     if args.action == "init":
