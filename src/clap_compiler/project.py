@@ -36,7 +36,7 @@ class Project:
     warnings_as_errors: bool = False
     target: Optional[str] = None
     compiler: Optional[str] = None
-    ninja: bool = False
+    ninja: Optional[bool] = None
     jobs: Optional[int] = None
     compile_commands: bool = False
     sbom: bool = False
@@ -187,7 +187,7 @@ def load_project(start: Path) -> Optional[Project]:
     )
     target = section.get("target")
     compiler = section.get("compiler")
-    ninja = _bool(section.get("ninja", False), "project.ninja")
+    ninja = _bool(section["ninja"], "project.ninja") if "ninja" in section else None
     jobs_value = section.get("jobs")
     jobs = _positive_int(jobs_value, "project.jobs") if jobs_value is not None else None
     compile_commands = _bool(

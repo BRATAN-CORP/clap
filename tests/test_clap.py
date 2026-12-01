@@ -585,6 +585,31 @@ def test_project_ninja_enables_incremental_build_directory(
     assert (tmp_path / ".clap-ninja" / "build.ninja").is_file()
 
 
+def test_project_ninja_false_disables_automatic_incremental_build(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "main.c").write_text(
+        "int util(void); int main(void){return util();}\n", encoding="utf-8"
+    )
+    (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c", "util.c"]\nninja = false\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "ninja" not in Path(result["command"][0]).name.lower()
+    assert len(result["commands"]) == 3
+
+
+def test_project_ninja_absent_defaults_to_none(tmp_path):
+    (tmp_path / "clap.toml").write_text("[project]\n", encoding="utf-8")
+    assert load_project(tmp_path).ninja is None
+
+
 def test_project_jobs_must_be_positive(tmp_path):
     (tmp_path / "clap.toml").write_text("[project]\njobs = 0\n", encoding="utf-8")
     with pytest.raises(ProjectError, match="project.jobs"):
@@ -598,7 +623,20 @@ def test_json_reports_all_multi_source_commands(tmp_path, monkeypatch, capsys):
         "int util(void); int main(void){return util();}\n", encoding="utf-8"
     )
     monkeypatch.chdir(tmp_path)
-    assert main(["build", "main.c", "util.c", "--offline", "--system", "--json"]) == 0
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "util.c",
+                "--offline",
+                "--system",
+                "--no-ninja",
+                "--json",
+            ]
+        )
+        == 0
+    )
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
     assert len(result["commands"]) == 3
@@ -1367,6 +1405,56 @@ def test_ninja_rebuilds_objects_when_headers_change(tmp_path, monkeypatch, capsy
     second = json.loads(capsys.readouterr().out)
     assert second["success"] is True
     assert "[1/2]" in second["stdout"]
+
+
+def test_multi_source_direct_build_uses_ninja_incrementally_by_default(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int util(void); int main(void){return util();}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    command = ["build", "main.c", "util.c", "--offline", "--system", "--json"]
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["success"] is True
+    assert "ninja" in Path(first["command"][0]).name.lower()
+    assert (tmp_path / ".clap-ninja" / "build.ninja").is_file()
+    assert main(command) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["success"] is True
+    assert "no work to do" in second["stdout"]
+
+
+def test_no_ninja_preserves_legacy_multi_source_commands(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "util.c").write_text("int util(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int util(void); int main(void){return util();}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "util.c",
+                "--offline",
+                "--system",
+                "--no-ninja",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "ninja" not in Path(result["command"][0]).name.lower()
+    assert len(result["commands"]) == 3
 
 
 def test_ninja_link_flags_are_not_compile_flags(tmp_path, monkeypatch, capsys):
