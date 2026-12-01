@@ -418,6 +418,18 @@ def _parser() -> argparse.ArgumentParser:
         help="write a JUnit XML report for the test invocation",
     )
     test.add_argument(
+        "--coverage",
+        action="store_true",
+        help="compile direct tests with compiler coverage instrumentation",
+    )
+    test.add_argument(
+        "--coverage-report",
+        nargs="?",
+        const=Path("coverage-report"),
+        type=Path,
+        help="write gcov files and coverage summaries for direct GCC/Clang tests",
+    )
+    test.add_argument(
         "--no-lock",
         action="store_true",
         help="ignore clap.lock.json when resolving direct pkg-config dependencies",
@@ -1908,9 +1920,9 @@ def _cmake(args, program_args=None) -> int:
     if not source:
         _print_error("Not a CMake project: missing CMakeLists.txt", args.json)
         return 2
-    if getattr(args, "coverage_report", None):
+    if getattr(args, "coverage_report", None) or getattr(args, "coverage", False):
         _print_error(
-            "--coverage-report is currently supported only for direct GCC/Clang builds",
+            "coverage is currently supported only for direct GCC/Clang builds",
             args.json,
         )
         return 2
@@ -2145,7 +2157,8 @@ def _multi_test_output(source: Path, target=None) -> Path:
     digest = hashlib.sha1(str(source.resolve()).encode("utf-8")).hexdigest()[:10]
     windows = os.name == "nt" or bool(target and "windows" in target.lower())
     suffix = ".exe" if windows else ""
-    return (Path.cwd() / ".clap-tests" / f"{source.stem}-{digest}{suffix}").resolve()
+    directory = Path.cwd() / ".clap-tests" / f"{source.stem}-{digest}"
+    return (directory / f"{source.stem}{suffix}").resolve()
 
 
 def _run_multiple_direct_tests(args, program_args, files) -> int:
@@ -2162,6 +2175,10 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
         child_args.files = [source]
         child_args.output = _multi_test_output(source, target)
         child_args.junit_xml = None
+        child_args.coverage = bool(
+            getattr(args, "coverage", False) or getattr(args, "coverage_report", None)
+        )
+        child_args.coverage_report = None
         child_args.json = True
         stdout_buffer = io.StringIO()
         stderr_buffer = io.StringIO()
@@ -2194,6 +2211,7 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
                 "error": payload.get("error"),
                 "command": payload.get("command"),
                 "commands": payload.get("commands") or [],
+                "toolchain": payload.get("toolchain") or {},
             }
         )
 
@@ -2214,7 +2232,15 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
     else:
         junit_error = None
 
-    success = failed == 0 and junit_error is None
+    coverage_report_path = None
+    coverage_error = None
+    if getattr(args, "coverage_report", None):
+        try:
+            coverage_report_path = str(_write_multi_coverage_report(args.coverage_report, cases))
+        except (OSError, ValueError) as exc:
+            coverage_error = str(exc)
+
+    success = failed == 0 and junit_error is None and coverage_error is None
     if args.json:
         print(
             json.dumps(
@@ -2225,7 +2251,8 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
                     "failed": failed,
                     "tests": cases,
                     "junit_xml": junit_path,
-                    "error": junit_error,
+                    "coverage_report": coverage_report_path,
+                    "error": junit_error or coverage_error,
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -2248,22 +2275,28 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
         print(f"{len(cases)} tests: {passed} passed, {failed} failed")
         if junit_path:
             print(f"JUnit XML written to {junit_path}")
+        if coverage_report_path:
+            print(f"Coverage report written to {coverage_report_path}")
         if junit_error:
             print(junit_error, file=sys.stderr)
+        if coverage_error:
+            print(coverage_error, file=sys.stderr)
     return 0 if success else 1
 
 
 def _coverage_tool(toolchain):
-    if toolchain.name == "gcc":
+    toolchain_name = toolchain if isinstance(toolchain, str) else toolchain.name
+    if toolchain_name == "gcc":
         executable = shutil.which("gcov")
         return [executable] if executable else None
-    if toolchain.name == "clang":
+    if toolchain_name == "clang":
         executable = shutil.which("llvm-cov")
         return [executable, "gcov"] if executable else None
     return None
 
 
 def _write_coverage_report(output: Path, destination: Path, toolchain) -> Path:
+    toolchain_name = toolchain if isinstance(toolchain, str) else toolchain.name
     object_dir = output.parent / ".clap-ninja" / "obj"
     notes = sorted(object_dir.glob("*.gcno"))
     if not notes:
@@ -2274,14 +2307,14 @@ def _write_coverage_report(output: Path, destination: Path, toolchain) -> Path:
         raise ValueError(
             "no coverage data files found; run the instrumented executable before generating a report"
         )
-    tool = _coverage_tool(toolchain)
+    tool = _coverage_tool(toolchain_name)
     if not tool:
-        if toolchain.name == "clang":
+        if toolchain_name == "clang":
             raise ValueError(
                 "Clang coverage reports require llvm-cov in PATH for `llvm-cov gcov`"
             )
         raise ValueError(
-            f"{toolchain.name} coverage reports are not supported; use GCC or Clang"
+            f"{toolchain_name} coverage reports are not supported; use GCC or Clang"
         )
     destination = destination if destination.is_absolute() else Path.cwd() / destination
     destination = destination.resolve()
@@ -2331,6 +2364,87 @@ def _write_coverage_report(output: Path, destination: Path, toolchain) -> Path:
     lines.extend(
         f"{item['file']}: {item['line_rate'] * 100:.2f}% ({item['covered_lines']}/{item['lines']})"
         for item in summary["files"]
+    )
+    (destination / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return destination
+
+
+def _write_multi_coverage_report(destination: Path, cases) -> Path:
+    destination = destination if destination.is_absolute() else Path.cwd() / destination
+    destination = destination.resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    files = {}
+    test_summaries = []
+    errors = []
+    for case in cases:
+        output_value = case.get("output")
+        if not output_value:
+            errors.append(f"{case['name']}: no test executable was produced")
+            continue
+        output = Path(output_value)
+        report_dir = destination / output.parent.name
+        toolchain = case.get("toolchain") or {}
+        try:
+            _write_coverage_report(output, report_dir, toolchain.get("name") or "")
+            data = json.loads(
+                (report_dir / "coverage-summary.json").read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            errors.append(f"{case['name']}: {exc}")
+            continue
+        test_summaries.append(
+            {
+                "name": case["name"],
+                "report": str(report_dir),
+                "line_rate": data["line_rate"],
+                "lines": data["lines"],
+                "covered_lines": data["covered_lines"],
+            }
+        )
+        for item in data["files"]:
+            entry = files.setdefault(item["file"], {"lines": 0, "covered_lines": 0})
+            entry["lines"] += item["lines"]
+            entry["covered_lines"] += item["covered_lines"]
+    if errors:
+        raise ValueError("coverage report generation failed: " + "; ".join(errors))
+    if not test_summaries:
+        raise ValueError("coverage report generation produced no test coverage data")
+
+    file_items = []
+    total_lines = 0
+    covered_lines = 0
+    for file, data in sorted(files.items()):
+        line_rate = data["covered_lines"] / data["lines"] if data["lines"] else 0.0
+        total_lines += data["lines"]
+        covered_lines += data["covered_lines"]
+        file_items.append({"file": file, "line_rate": line_rate, **data})
+    line_rate = covered_lines / total_lines if total_lines else 0.0
+    summary = {
+        "line_rate": line_rate,
+        "lines": total_lines,
+        "covered_lines": covered_lines,
+        "files": file_items,
+        "tests": test_summaries,
+        "aggregation": (
+            "instrumented line instances summed across independent test binaries; "
+            "shared headers may be counted once per test binary"
+        ),
+    }
+    (destination / "coverage-summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    lines = [
+        (
+            f"Line coverage: {line_rate * 100:.2f}% "
+            f"({covered_lines}/{total_lines} instrumented line instances "
+            f"across {len(test_summaries)} tests)"
+        ),
+        "Shared headers may be counted once per independent test binary.",
+        "",
+    ]
+    lines.extend(
+        f"{item['file']}: {item['line_rate'] * 100:.2f}% ({item['covered_lines']}/{item['lines']})"
+        for item in file_items
     )
     (destination / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return destination

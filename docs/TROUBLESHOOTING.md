@@ -144,7 +144,7 @@ CLAP inspects the existing CMake cache. If compiler or generator settings confli
 - CMake/CTest uses CTest's native `--output-junit` when available.
 - If CTest cannot write that file, CLAP writes a simpler fallback report rather than silently losing the result.
 
-Coverage across multiple independent direct test binaries is still an active roadmap item; do not interpret object files in `.clap-tests` as a merged coverage database.
+Coverage across multiple independent direct test binaries is aggregated explicitly: each binary gets an isolated object directory and per-test report, while the top-level summary sums instrumented line instances. Shared headers may be counted once per test binary; the report states this instead of pretending to be a unique-line merge.
 
 ## How to report a useful issue
 
