@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0
+
+### Added
+
+- `compile_commands` and `sbom` booleans in `clap.toml` now enable project-wide editor metadata and SPDX SBOM generation for direct builds. Explicit CLI output paths still take precedence.
+
 ## 0.26.0
 
 ### Added
