@@ -12,6 +12,8 @@
 
 ### Added
 
+- `clap inspect` output now has a formal additive-stable JSON Schema at `schema/inspect-v1.json`, validated in tests for editor and agent integrations.
+
 - README now explicitly positions CLAP against CMake, Meson, and XMake for users evaluating the project from package registries and awesome lists.
 
 - Release builds now create GitHub artifact attestations for source/wheel distributions and request PyPI attestations during trusted publishing.
