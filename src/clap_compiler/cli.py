@@ -130,8 +130,8 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument(
                 "--artifact",
                 choices=["exe", "object", "static", "shared"],
-                default="exe",
-                help="direct build artifact type (default: exe)",
+                default=None,
+                help="direct build artifact type (default: project config or exe)",
             )
         command.add_argument(
             "--compile-commands",
@@ -839,7 +839,9 @@ def _build_or_run(args, program_args) -> int:
         )
         return 2
     target = args.target or (project.target if project else None)
-    artifact = getattr(args, "artifact", "exe")
+    artifact = getattr(args, "artifact", None) or (
+        project.artifact if project else "exe"
+    )
     output = _default_output(sources, args.output, project, artifact, target)
     suffix = _artifact_suffix(artifact, target)
     multi_object_directory = artifact == "object" and len(sources) > 1
