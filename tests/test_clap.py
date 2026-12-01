@@ -269,6 +269,70 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
         load_project(tmp_path)
 
 
+def test_preprocess_artifact_expands_macros(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text(
+        "#define VALUE 42\nint main(void){return VALUE;}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--artifact",
+                "preprocess",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["output"] == str(tmp_path / "main.i")
+    assert "-E" in result["command"]
+    assert "return 42" in (tmp_path / "main.i").read_text(encoding="utf-8")
+
+
+def test_preprocess_artifact_works_with_ninja(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("ninja")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--artifact",
+                "preprocess",
+                "--ninja",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["success"] is True
+    assert (tmp_path / "main.i").is_file()
+
+
+def test_preprocess_artifact_rejects_msvc_backend(tmp_path):
+    from clap_compiler.builder import build
+
+    source = tmp_path / "main.c"
+    source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    toolchain = Toolchain("msvc", "cl", version="test", source="system")
+    result = build(
+        [source], tmp_path / "main.i", toolchain, artifact="preprocess", cwd=tmp_path
+    )
+    assert result.success is False
+    assert "MSVC" in result.error
+
+
 def test_assembly_artifact_builds_assembly_file(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
