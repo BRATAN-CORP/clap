@@ -243,12 +243,19 @@ def test_vscode_writes_mergeable_configuration(tmp_path, capsys):
         "CLAP: Build",
         "CLAP: Run",
         "CLAP: Test",
+        "CLAP: Test JUnit Report",
         "CLAP: Inspect",
+        "CLAP: Dependencies",
+        "CLAP: Toolchain Info",
+        "CLAP: Clean",
     ]
     build = tasks["tasks"][1]
     assert build["command"] == "clap"
     assert build["group"] == {"kind": "build", "isDefault": True}
     assert "${workspaceFolder}/compile_commands.json" in build["args"]
+    junit = tasks["tasks"][4]
+    assert junit["args"][-1] == "${workspaceFolder}/test-results.xml"
+    assert tasks["tasks"][6]["args"] == ["deps"]
     cpp = json.loads(cpp_path.read_text(encoding="utf-8"))
     assert cpp["configurations"][0] == {
         "name": "CLAP",

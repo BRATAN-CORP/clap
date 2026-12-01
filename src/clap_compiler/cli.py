@@ -1549,10 +1549,42 @@ def _vscode_tasks():
             "problemMatcher": "$gcc",
         },
         {
+            "label": "CLAP: Test JUnit Report",
+            "type": "shell",
+            "command": "clap",
+            "args": [
+                "test",
+                "--junit-xml",
+                "${workspaceFolder}/test-results.xml",
+            ],
+            "problemMatcher": "$gcc",
+        },
+        {
             "label": "CLAP: Inspect",
             "type": "shell",
             "command": "clap",
             "args": ["inspect"],
+            "problemMatcher": [],
+        },
+        {
+            "label": "CLAP: Dependencies",
+            "type": "shell",
+            "command": "clap",
+            "args": ["deps"],
+            "problemMatcher": [],
+        },
+        {
+            "label": "CLAP: Toolchain Info",
+            "type": "shell",
+            "command": "clap",
+            "args": ["toolchain", "info"],
+            "problemMatcher": [],
+        },
+        {
+            "label": "CLAP: Clean",
+            "type": "shell",
+            "command": "clap",
+            "args": ["clean"],
             "problemMatcher": [],
         },
     ]
