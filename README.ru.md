@@ -172,12 +172,12 @@ CMake использует ту же логику выбора компилят�
 
 ## Конфигурация проекта
 
-`clap.toml` позволяет маленькому проекту оставаться маленьким:
+`clap.toml` позволяет маленькому проекту оставаться маленьким. В `sources` можно писать точные файлы или детерминированные glob-паттерны вроде `src/**/*.c`:
 
 ```toml
 [project]
 name = "hello"
-sources = ["src/main.c", "src/util.c"]
+sources = ["src/**/*.c", "src/util.c"]  # glob-паттерны тоже работают
 output = "hello"
 flags = ["-Wall"]
 includes = ["include"]
@@ -186,7 +186,7 @@ libraries = ["m"]
 library_paths = ["lib"]
 link_flags = []
 std = "c11"
-# artifact = "static"  # exe, object, static, or shared
+# artifact = "static"  # exe, object, static, shared, asm, preprocess
 # sanitizers = ["address"]
 # warnings = true
 # warnings_as_errors = false
