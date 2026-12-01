@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import shlex
 import shutil
 import subprocess
@@ -593,9 +594,12 @@ def _init(directory: Path, template: str = "c") -> int:
             "clap.toml": f'[project]\nname = "{project_name}"\nsources = ["answer.c", "main.cpp"]\n{warning_flags}\nc_std = "c11"\ncpp_std = "c++17"\n',
         }
     elif template == "cmake":
+        cmake_name = (
+            re.sub(r"[^A-Za-z0-9_.+-]", "-", project_name).strip("-.") or "clap-app"
+        )
         files = {
             "main.c": c_source,
-            "CMakeLists.txt": f"cmake_minimum_required(VERSION 3.20)\nproject({project_name} C)\n\nadd_executable({project_name} main.c)\nenable_testing()\nadd_test(NAME {project_name} COMMAND {project_name})\n",
+            "CMakeLists.txt": f"cmake_minimum_required(VERSION 3.20)\nproject({cmake_name} C)\n\nadd_executable({cmake_name} main.c)\nenable_testing()\nadd_test(NAME {cmake_name} COMMAND {cmake_name})\n",
         }
     else:
         files = {

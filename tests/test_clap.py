@@ -73,6 +73,16 @@ def test_init_templates_create_expected_layouts(tmp_path, capsys):
             assert (target / "CMakeLists.txt").is_file()
             assert (target / "main.c").is_file()
             assert load_project(target) is None
+            text = (target / "CMakeLists.txt").read_text(encoding="utf-8")
+            assert "project(cmake" in text
+
+
+def test_init_cmake_template_sanitizes_target_name(tmp_path, capsys):
+    target = tmp_path / "space app"
+    assert main(["init", str(target), "--template", "cmake"]) == 0
+    capsys.readouterr()
+    text = (target / "CMakeLists.txt").read_text(encoding="utf-8")
+    assert "project(space-app C)" in text
 
 
 def test_python_module_entrypoint_reports_version():
