@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- `clap build --check` now works with the pinned Zig toolchain by compiling to temporary objects instead of using Zig 0.17.1's broken `-fsyntax-only` object-cache path; no project object files are left behind.
+
 ### Changed
 
 - AUR, Snap, and Nix packaging drafts are now pinned to the published 0.38.0 source archive and its SHA-256 hash.

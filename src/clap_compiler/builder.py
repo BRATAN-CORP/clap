@@ -758,45 +758,71 @@ def check(
         )
     cwd = Path.cwd() if cwd is None else Path(cwd)
     flags = normalize_search_path_flags(list(flags or []), cwd)
+    check_object_dir = None
+    if toolchain.name == "zig":
+        check_object_dir = Path(tempfile.mkdtemp(prefix="clap-check-"))
+    object_outputs = (
+        {
+            source: check_object_dir
+            / f"{index}-{source.stem}{object_file_suffix(target)}"
+            for index, source in enumerate(files)
+        }
+        if check_object_dir is not None
+        else {}
+    )
 
-    def command_for(source: Path) -> List[str]:
-        cpp = is_cpp_file(source)
-        command = _base_command(toolchain, cpp, target)
-        language_std = language_standard(std, c_std, cpp_std, cpp)
-        if toolchain.name == "msvc":
+    try:
+        def command_for(source: Path) -> List[str]:
+            cpp = is_cpp_file(source)
+            command = _base_command(toolchain, cpp, target)
+            language_std = language_standard(std, c_std, cpp_std, cpp)
+            if toolchain.name == "msvc":
+                return [
+                    *command,
+                    str(source),
+                    "/Zs",
+                    *_std_flag(toolchain, language_std),
+                    *flags,
+                ]
+            if toolchain.name == "zig":
+                return [
+                    *command,
+                    *_std_flag(toolchain, language_std),
+                    str(source),
+                    "-c",
+                    "-o",
+                    str(object_outputs[source]),
+                    *flags,
+                ]
             return [
                 *command,
-                str(source),
-                "/Zs",
                 *_std_flag(toolchain, language_std),
+                str(source),
+                "-fsyntax-only",
                 *flags,
             ]
-        return [
-            *command,
-            *_std_flag(toolchain, language_std),
-            str(source),
-            "-fsyntax-only",
-            *flags,
-        ]
 
-    def check_one(source: Path):
-        try:
-            command = command_for(source)
-        except ValueError as exc:
-            return None, str(exc), [], "", ""
-        try:
-            completed = _run(command, cwd, toolchain.environment)
-        except OSError as exc:
-            return None, str(exc), [], "", ""
-        result = _completed_result(completed, command, source, toolchain)
-        return result, None, result.diagnostics, result.stdout, result.stderr
+        def check_one(source: Path):
+            try:
+                command = command_for(source)
+            except ValueError as exc:
+                return None, str(exc), [], "", ""
+            try:
+                completed = _run(command, cwd, toolchain.environment)
+            except OSError as exc:
+                return None, str(exc), [], "", ""
+            result = _completed_result(completed, command, source, toolchain)
+            return result, None, result.diagnostics, result.stdout, result.stderr
 
-    workers = jobs or min(len(files), os.cpu_count() or 1)
-    if workers > 1 and len(files) > 1:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
-            results = list(executor.map(check_one, files))
-    else:
-        results = [check_one(source) for source in files]
+        workers = jobs or min(len(files), os.cpu_count() or 1)
+        if workers > 1 and len(files) > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+                results = list(executor.map(check_one, files))
+        else:
+            results = [check_one(source) for source in files]
+    finally:
+        if check_object_dir is not None:
+            shutil.rmtree(check_object_dir, ignore_errors=True)
 
     diagnostics = []
     stdout_parts = []
