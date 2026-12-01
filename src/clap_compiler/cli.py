@@ -367,7 +367,9 @@ def _default_output(sources, explicit_output, project, artifact="exe", target=No
     if project and project.output:
         return project.output
     windows = os.name == "nt" or bool(target and "windows" in target.lower())
-    stem = sources[0].stem
+    stem = project.name if project else sources[0].stem
+    if artifact in {"static", "shared"} and not windows:
+        stem = "lib" + stem
     if artifact == "object":
         if len(sources) > 1:
             return (Path.cwd() / "objects").resolve()
