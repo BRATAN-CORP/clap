@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added opt-in `--object-cache`/`project.object_cache` content-addressed object reuse for direct GCC/Clang/Zig Ninja builds, with dependency-content validation, bounded cache eviction, and `clap clean --cache` cleanup.
 - Added `scripts/benchmark.py` and `docs/PERFORMANCE.md` for reproducible local cold/no-op/incremental/coverage timing measurements.
 - `clap deps` now reports pkg-config lock status/version drift, manual dependency paths, and vcpkg triplet state in human or schema-versioned JSON output.
 - `--coverage-report [DIR]` now generates `.gcov` files plus text and JSON line-coverage summaries for direct GCC/Clang Ninja builds.

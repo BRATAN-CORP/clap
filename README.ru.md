@@ -203,6 +203,8 @@ clap test . --junit-xml build/test-results.xml
 
 Если в `clap test` передано несколько исходников, CLAP собирает каждый файл как отдельный executable в `.clap-tests/`, запускает их последовательно и собирает aggregate pass/fail результат. Это режим для независимых test binaries; общий production code лучше линковать через project configuration или CMake.
 
+`--object-cache` (или `object_cache = true`) включает opt-in content-addressed object cache для direct GCC/Clang/Zig Ninja builds. Cache entries ключуются compiler identity, target, language mode, flags, source content и содержимым compiler-reported dependencies; изменение project/system header запрещает stale reuse. Relative project dependencies могут попадать в cache даже после переноса clean checkout. Cache ограничен 512 MiB по умолчанию (`CLAP_OBJECT_CACHE_MAX_BYTES` переопределяет это), битые entries игнорируются, а `clap clean --cache` удаляет его вместе с private toolchains. MSVC, dry-run/check, assembly, preprocessing и CMake builds явно вне начального scope.
+
 Локальные maintainer measurements для cold/no-op/incremental/coverage-report builds лежат в [docs/PERFORMANCE.md](docs/PERFORMANCE.md) и обновляются через `python scripts/benchmark.py --format markdown --output docs/PERFORMANCE.md`.
 
 `--junit-xml` записывает JUnit XML report для CI. Для direct-тестов в него попадает runtime executable; для CMake-тестов используется нативный per-test JUnit output CTest, когда он доступен, с простым fallback report, если CTest не смог записать файл. `--coverage` включает compiler coverage instrumentation для direct GCC/Clang сборок. `--coverage-report [DIR]` дополнительно включает её для direct Ninja builds, вызывает `gcov` (или `llvm-cov gcov` для Clang) и пишет `.gcov` files, `summary.txt` и `coverage-summary.json`; CMake coverage reporting пока не реализован. `--timing` печатает время этапов toolchain, compile, run (если применимо) и total; в JSON те же значения доступны в поле `timing`.
@@ -249,6 +251,7 @@ std = "c11"
 # warnings_as_errors = false
 # compiler = "gcc"   # CLI --compiler overrides this
 # ninja = false      # disable automatic incremental Ninja builds
+# object_cache = true # reuse compatible direct-build objects across clean builds
 # jobs = 4           # parallel compile jobs
 # compile_commands = true  # always write editor metadata
 # sbom = false             # write SPDX SBOMs for direct builds

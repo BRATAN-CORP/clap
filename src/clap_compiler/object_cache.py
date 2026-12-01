@@ -1,0 +1,311 @@
+"""Opt-in content-addressed object cache used by direct Ninja builds."""
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from .toolchains import cache_root
+
+CACHE_VERSION = 1
+DEFAULT_MAX_BYTES = 512 * 1024 * 1024
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def lookup_key(
+    *,
+    compiler: str,
+    compiler_version: str,
+    cpp: bool,
+    target,
+    std,
+    flags,
+    source: Path,
+    environment=None,
+) -> str:
+    source = Path(source).resolve()
+    compile_environment = os.environ if environment is None else environment
+    environment_input = {
+        name: compile_environment.get(name)
+        for name in (
+            "CPATH",
+            "C_INCLUDE_PATH",
+            "CPLUS_INCLUDE_PATH",
+            "OBJC_INCLUDE_PATH",
+            "OBJCPLUS_INCLUDE_PATH",
+        )
+        if compile_environment.get(name) is not None
+    }
+    payload = {
+        "version": CACHE_VERSION,
+        "environment": environment_input,
+        "compiler": str(compiler),
+        "compiler_version": compiler_version,
+        "cpp": bool(cpp),
+        "target": target,
+        "std": std,
+        "flags": [str(flag) for flag in flags],
+        "source_suffix": source.suffix,
+        "source_sha256": _sha256_file(source),
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return _sha256_bytes(encoded)
+
+
+def cache_directory(root: Path, key: str) -> Path:
+    return Path(root) / "objects" / key[:2] / key
+
+
+def max_cache_bytes() -> int:
+    value = os.environ.get("CLAP_OBJECT_CACHE_MAX_BYTES")
+    if not value:
+        return DEFAULT_MAX_BYTES
+    try:
+        parsed = int(value)
+    except ValueError:
+        return DEFAULT_MAX_BYTES
+    return max(parsed, 0)
+
+
+def _split_make_paths(text: str):
+    text = text.replace("\\\r\n", " ").replace("\\\n", " ")
+    match = re.search(r"(?<!\\):\s+", text)
+    if not match:
+        return []
+    text = text[match.end() :]
+    paths = []
+    current = []
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char.isspace():
+            if current:
+                paths.append("".join(current))
+                current = []
+            index += 1
+            continue
+        if char == "\\" and index + 1 < len(text) and text[index + 1] in {" ", "\\", "#", ":"}:
+            current.append(text[index + 1])
+            index += 2
+            continue
+        current.append(char)
+        index += 1
+    if current:
+        paths.append("".join(current))
+    return paths
+
+
+def read_dependencies(depfile: Path, source_dir: Path):
+    try:
+        text = Path(depfile).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    dependencies = []
+    for value in _split_make_paths(text):
+        path = Path(value)
+        if not path.is_absolute():
+            path = Path(source_dir) / path
+        try:
+            resolved = path.resolve()
+        except OSError:
+            resolved = path.absolute()
+        dependencies.append(resolved)
+    return list(dict.fromkeys(dependencies))
+
+
+def _dependency_metadata(depfile: Path, source_dir: Path):
+    entries = []
+    source_root = Path(source_dir).resolve()
+    for path in read_dependencies(depfile, source_dir):
+        if not path.is_file():
+            return None
+        try:
+            stored_path = str(path.relative_to(source_root))
+        except ValueError:
+            stored_path = str(path)
+        entries.append({"path": stored_path, "sha256": _sha256_file(path)})
+    return entries
+
+
+def _read_metadata(directory: Path):
+    try:
+        data = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if data.get("version") != CACHE_VERSION or not isinstance(data.get("dependencies"), list):
+        return None
+    return data
+
+
+def _dependencies_match(dependencies, source_dir: Path) -> bool:
+    for entry in dependencies:
+        if not isinstance(entry, dict):
+            return False
+        path = Path(entry.get("path") or "")
+        if not path.is_absolute():
+            path = Path(source_dir) / path
+        if not path.is_file():
+            return False
+        try:
+            if _sha256_file(path) != entry.get("sha256"):
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def find_cached_object(root: Path, key: str, object_file: Path, depfile: Path, source_dir: Path) -> bool:
+    directory = cache_directory(root, key)
+    if not directory.is_dir():
+        return False
+    candidates = []
+    for variant in directory.iterdir():
+        if not variant.is_dir():
+            continue
+        metadata = _read_metadata(variant)
+        if metadata and (variant / "object").is_file():
+            candidates.append((variant.stat().st_mtime, variant, metadata))
+    for _, variant, metadata in sorted(candidates, reverse=True):
+        if not _dependencies_match(metadata["dependencies"], source_dir):
+            continue
+        try:
+            shutil.copyfile(variant / "object", object_file)
+            if (variant / "depfile").is_file():
+                shutil.copyfile(variant / "depfile", depfile)
+            elif depfile.exists():
+                depfile.unlink()
+        except OSError:
+            return False
+        try:
+            os.utime(variant, None)
+        except OSError:
+            pass
+        return True
+    return False
+
+
+def store_cached_object(root: Path, key: str, object_file: Path, depfile: Path, source_dir: Path) -> None:
+    dependencies = _dependency_metadata(depfile, source_dir)
+    if dependencies is None:
+        return
+    variant_payload = json.dumps(dependencies, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    variant_key = _sha256_bytes(variant_payload)
+    destination = cache_directory(root, key) / variant_key
+    try:
+        cache_directory(root, key).parent.mkdir(parents=True, exist_ok=True)
+        temporary = Path(
+            tempfile.mkdtemp(prefix=".tmp-", dir=str(cache_directory(root, key).parent))
+        )
+        shutil.copyfile(object_file, temporary / "object")
+        if depfile.is_file():
+            shutil.copyfile(depfile, temporary / "depfile")
+        metadata = {
+            "version": CACHE_VERSION,
+            "created_at": time.time(),
+            "dependencies": dependencies,
+        }
+        (temporary / "meta.json").write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.exists():
+            shutil.rmtree(destination)
+        os.replace(temporary, destination)
+    except OSError:
+        shutil.rmtree(temporary, ignore_errors=True)
+        return
+    try:
+        prune_cache(root)
+    except OSError:
+        pass
+
+
+def _entry_size(path: Path) -> int:
+    total = 0
+    for item in path.rglob("*"):
+        if item.is_file() and not item.is_symlink():
+            try:
+                total += item.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def prune_cache(root: Path) -> None:
+    objects_root = Path(root) / "objects"
+    limit = max_cache_bytes()
+    entries = []
+    total = 0
+    for meta in objects_root.glob("*/*/*/meta.json"):
+        directory = meta.parent
+        try:
+            mtime = meta.stat().st_mtime
+        except OSError:
+            continue
+        size = _entry_size(directory)
+        total += size
+        entries.append((mtime, size, directory))
+    if total <= limit:
+        return
+    for _, size, directory in sorted(entries):
+        shutil.rmtree(directory, ignore_errors=True)
+        total -= size
+        if total <= limit:
+            break
+
+
+def _wrapper(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lookup-key", required=True)
+    parser.add_argument("--object", required=True, type=Path)
+    parser.add_argument("--depfile", required=True, type=Path)
+    parser.add_argument("--source-dir", required=True, type=Path)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    command = list(args.command)
+    if command and command[0] == "--":
+        command = command[1:]
+    if not command:
+        parser.error("missing compiler command after --")
+    root = cache_root()
+    args.object.parent.mkdir(parents=True, exist_ok=True)
+    args.depfile.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        cache_hit = find_cached_object(
+            root, args.lookup_key, args.object, args.depfile, args.source_dir
+        )
+    except Exception:
+        cache_hit = False
+    if cache_hit:
+        return 0
+    completed = subprocess.run(command, check=False)
+    if completed.returncode == 0 and args.object.is_file():
+        try:
+            store_cached_object(
+                root, args.lookup_key, args.object, args.depfile, args.source_dir
+            )
+        except Exception:
+            pass
+    return completed.returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(_wrapper(sys.argv[1:]))

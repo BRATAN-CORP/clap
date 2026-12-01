@@ -32,8 +32,29 @@ def write_project(directory: Path) -> None:
     )
 
 
-def run_clap(project: Path, arguments):
+def write_heavy_project(directory: Path) -> None:
+    count = 250
+    parts = []
+    for index in range(count):
+        parts.append(
+            f"int f{index}(int x){{int y=x+{index};for(int z=0;z<80;z++){{y=(y*31+z+{index})^(y>>3);}}return y;}}\n"
+        )
+    parts.append("int answer(int x){int t=0;")
+    for index in range(count):
+        parts.append(f"t+=f{index}(x+{index});")
+    parts.append("return t;}")
+    (directory / "util.c").write_text("".join(parts), encoding="utf-8")
+    (directory / "util.h").write_text("int answer(int x);\n", encoding="utf-8")
+    (directory / "main.c").write_text(
+        '#include "util.h"\nint main(int argc,char**argv){(void)argv;return answer(argc)==0;}\n',
+        encoding="utf-8",
+    )
+
+
+def run_clap(project: Path, arguments, extra_env=None):
     env = dict(**os_environ(), PYTHONPATH=str(ROOT / "src"))
+    if extra_env:
+        env.update(extra_env)
     started = time.monotonic()
     completed = subprocess.run(
         [sys.executable, "-m", "clap_compiler.cli", *arguments],
@@ -152,11 +173,56 @@ def scenario_coverage_report(repetitions: int):
     return samples
 
 
+def scenario_object_cache_cold(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-cache-cold-") as temporary:
+            project = Path(temporary) / "project"
+            cache = Path(temporary) / "cache"
+            project.mkdir()
+            write_heavy_project(project)
+            result = run_clap(
+                project,
+                ["build", "main.c", "util.c", "--system", "--offline", "--compiler", "gcc", "--release", "--object-cache", "--json"],
+                {"CLAP_CACHE": str(cache)},
+            )
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"object-cache cold build failed: {result['payload'].get('error')}")
+            samples.append(result["elapsed"])
+    return samples
+
+
+def scenario_object_cache_hit(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-cache-hit-") as temporary:
+            project = Path(temporary) / "project"
+            cache = Path(temporary) / "cache"
+            project.mkdir()
+            write_heavy_project(project)
+            command = ["build", "main.c", "util.c", "--system", "--offline", "--compiler", "gcc", "--release", "--object-cache", "--json"]
+            env = {"CLAP_CACHE": str(cache)}
+            initial = run_clap(project, command, env)
+            if initial["returncode"] or not initial["payload"].get("success"):
+                raise SystemExit(f"initial object-cache build failed: {initial['payload'].get('error')}")
+            import shutil as shutil_module
+
+            shutil_module.rmtree(project / ".clap-ninja")
+            (project / "main").unlink()
+            result = run_clap(project, command, env)
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"object-cache hit build failed: {result['payload'].get('error')}")
+            samples.append(result["elapsed"])
+    return samples
+
+
 SCENARIOS = {
     "direct-cold": scenario_direct_cold,
     "direct-noop": scenario_direct_noop,
     "direct-incremental": scenario_direct_incremental,
     "coverage-report": scenario_coverage_report,
+    "object-cache-cold": scenario_object_cache_cold,
+    "object-cache-hit": scenario_object_cache_hit,
 }
 
 
@@ -215,6 +281,8 @@ def markdown(data) -> str:
         "direct-noop": "unchanged Ninja rebuild check",
         "direct-incremental": "rebuild after changing a shared header",
         "coverage-report": "instrumented run plus gcov summary generation",
+        "object-cache-cold": "first opt-in object-cache build of an optimization-heavy project",
+        "object-cache-hit": "clean rebuild of the same heavy project with matching cached objects",
     }
     for name, result in data["results"].items():
         lines.append(

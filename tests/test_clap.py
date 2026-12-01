@@ -25,6 +25,7 @@ from clap_compiler.cli import _target_matches_host, main
 from clap_compiler.builder import library_flag, object_file_suffix
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
 from clap_compiler.models import BuildResult, Toolchain
+from clap_compiler.object_cache import prune_cache, read_dependencies
 from clap_compiler.project import ProjectError, load_project
 from clap_compiler.processes import (
     _controlled_popen_kwargs,
@@ -1817,13 +1818,18 @@ def test_clean_cache_removes_private_toolchains(tmp_path, monkeypatch, capsys):
     toolchains = cache / "toolchains"
     toolchains.mkdir(parents=True)
     (toolchains / "zig").write_text("toolchain", encoding="utf-8")
+    objects = cache / "objects"
+    objects.mkdir(parents=True)
+    (objects / "object").write_text("object", encoding="utf-8")
     monkeypatch.setenv("CLAP_CACHE", str(cache))
     monkeypatch.chdir(tmp_path)
     assert main(["clean", "--cache", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
     assert str(toolchains) in result["removed"]
+    assert str(objects) in result["removed"]
     assert not toolchains.exists()
+    assert not objects.exists()
 
 
 def test_doctor_reports_build_tool_paths(capsys):
@@ -2416,6 +2422,178 @@ def test_multiple_direct_test_binaries_are_built_and_aggregated(
     junit = ET.parse(junit_path).getroot()
     assert junit.attrib["tests"] == "2"
     assert junit.attrib["failures"] == "0"
+
+
+def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    cache = tmp_path / "cache"
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.c").write_text(
+        '#include "value.h"\n#include <stdio.h>\nint main(void){printf("%d\\n", VALUE);return 0;}\n',
+        encoding="utf-8",
+    )
+    header = project / "value.h"
+    header.write_text("#define VALUE 1\n", encoding="utf-8")
+    monkeypatch.setenv("CLAP_CACHE", str(cache))
+    monkeypatch.chdir(project)
+    command = [
+        "run",
+        "main.c",
+        "--offline",
+        "--system",
+        "--compiler",
+        "gcc",
+        "--object-cache",
+        "--json",
+    ]
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["run"]["stdout"] == "1\n"
+    ninja_file = project / ".clap-ninja" / "build.ninja"
+    assert "clap_compiler.object_cache" in ninja_file.read_text(encoding="utf-8")
+    assert (cache / "objects").is_dir()
+
+    header.write_text("#define VALUE 2\n", encoding="utf-8")
+    shutil.rmtree(project / ".clap-ninja")
+    (project / "main").unlink()
+    assert main(command) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["run"]["stdout"] == "2\n"
+
+
+def test_object_cache_unchanged_clean_build_uses_cache_layout(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    cache = tmp_path / "cache"
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.setenv("CLAP_CACHE", str(cache))
+    monkeypatch.chdir(project)
+    command = [
+        "build",
+        "main.c",
+        "--offline",
+        "--system",
+        "--compiler",
+        "gcc",
+        "--object-cache",
+        "--json",
+    ]
+    assert main(command) == 0
+    capsys.readouterr()
+    metadata_files = list((cache / "objects").glob("*/*/*/meta.json"))
+    assert len(metadata_files) == 1
+    metadata = json.loads(metadata_files[0].read_text(encoding="utf-8"))
+    assert metadata["version"] == 1
+    assert any(
+        entry["path"].endswith("main.c") for entry in metadata["dependencies"]
+    )
+    shutil.rmtree(project / ".clap-ninja")
+    (project / "main").unlink()
+    assert main(command) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert len(list((cache / "objects").glob("*/*/*/meta.json"))) == 1
+
+
+def test_object_cache_reuses_relative_dependencies_across_checkout_paths(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    if os.name == "nt":
+        pytest.skip("compiler invocation counting uses a POSIX shell wrapper")
+    cache = tmp_path / "cache"
+    count_file = tmp_path / "compiler-count"
+    real_gcc = shutil.which("gcc")
+    fake_gcc = tmp_path / "fakegcc"
+    fake_gcc.write_text(
+        f'#!/bin/sh\nif [ "$1" = "--version" ]; then exec "{real_gcc}" --version; fi\necho call >> "{count_file}"\nexec "{real_gcc}" "$@"\n',
+        encoding="utf-8",
+    )
+    fake_gcc.chmod(0o755)
+    for name in ("one", "two"):
+        project = tmp_path / name
+        project.mkdir()
+        (project / "main.c").write_text(
+            '#include "value.h"\nint main(void){return VALUE;}\n', encoding="utf-8"
+        )
+        (project / "value.h").write_text("#define VALUE 0\n", encoding="utf-8")
+    monkeypatch.setenv("CLAP_CACHE", str(cache))
+    command = [
+        "build",
+        "main.c",
+        "--offline",
+        "--system",
+        "--compiler",
+        str(fake_gcc),
+        "--object-cache",
+        "--json",
+    ]
+    monkeypatch.chdir(tmp_path / "one")
+    assert main(command) == 0
+    capsys.readouterr()
+    assert len(list((cache / "objects").glob("*/*/*/meta.json"))) == 1
+    monkeypatch.chdir(tmp_path / "two")
+    assert main(command) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert len(list((cache / "objects").glob("*/*/*/meta.json"))) == 1
+    assert len(count_file.read_text(encoding="utf-8").splitlines()) == 3
+
+
+def test_object_cache_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--object-cache",
+                "--dry-run",
+                "--json",
+            ]
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert "--object-cache cannot be combined" in result["error"]
+
+
+def test_object_cache_prune_removes_oldest_entries(tmp_path, monkeypatch):
+    objects = tmp_path / "objects"
+    older = objects / "aa" / "old" / "variant"
+    newer = objects / "bb" / "new" / "variant"
+    for index, directory in enumerate((older, newer)):
+        directory.mkdir(parents=True)
+        (directory / "object").write_bytes(b"x" * 64)
+        meta = directory / "meta.json"
+        meta.write_text("{}", encoding="utf-8")
+        timestamp = 1000 + index
+        os.utime(meta, (timestamp, timestamp))
+    monkeypatch.setenv("CLAP_OBJECT_CACHE_MAX_BYTES", "80")
+    prune_cache(tmp_path)
+    assert not older.exists()
+    assert newer.exists()
+
+
+def test_dependency_file_parser_handles_escaped_spaces(tmp_path):
+    source_dir = tmp_path / "src"
+    source_dir.mkdir()
+    header = source_dir / "header with space.h"
+    header.write_text("#define VALUE 1\n", encoding="utf-8")
+    depfile = tmp_path / "main.d"
+    depfile.write_text(
+        "main.o: main.c header\\ with\\ space.h\n",
+        encoding="utf-8",
+    )
+    assert read_dependencies(depfile, source_dir) == [
+        (source_dir / "main.c").resolve(),
+        header.resolve(),
+    ]
 
 
 def test_multiple_direct_test_binaries_report_failures(tmp_path, monkeypatch, capsys):
