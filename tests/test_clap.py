@@ -1690,6 +1690,27 @@ def test_project_source_exclusions_accept_exact_files_and_empty_matches(tmp_path
     assert project.sources == [first.resolve()]
 
 
+def test_explicit_sources_still_use_current_directory_project(
+    tmp_path, monkeypatch, capsys
+):
+    project_dir = tmp_path / "project"
+    project_dir.mkdir()
+    source = tmp_path / "elsewhere.c"
+    source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (project_dir / "clap.toml").write_text(
+        '[project]\nname = "cwd-project"\nsources = ["missing.c"]\nwarnings = true\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(project_dir)
+    assert (
+        main(["build", str(source), "--offline", "--system", "--dry-run", "--json"])
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["output"].startswith(str(project_dir.resolve()))
+
+
 def test_python_module_entrypoint_help():
     repo = Path(__file__).resolve().parents[1]
     env = dict(os.environ)

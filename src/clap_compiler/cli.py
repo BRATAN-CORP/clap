@@ -926,7 +926,7 @@ def _build_or_run(args, program_args) -> int:
         else getattr(args, "directory", Path.cwd())
     )
     try:
-        project = load_project(project_start)
+        project = load_project(Path.cwd()) or load_project(project_start)
     except ProjectError as exc:
         _print_error(str(exc), args.json)
         return 2

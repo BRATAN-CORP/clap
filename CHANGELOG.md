@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.1
+
+### Fixed
+
+- Explicit source files once again use a `clap.toml` project in the current working directory before falling back to project discovery beside those files. This preserves the established invocation pattern while still supporting direct tests of project directories from outside the project.
+
 ## 0.35.0
 
 ### Added
