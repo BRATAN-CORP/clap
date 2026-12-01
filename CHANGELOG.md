@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+### Added
+
+- `clap init` now supports `--template c`, `--template cpp`, `--template mixed`, and `--template cmake` starting points while keeping strict overwrite protection.
+
 ## 0.13.0
 
 ### Added
