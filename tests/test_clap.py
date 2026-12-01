@@ -842,6 +842,20 @@ def test_clean_removes_clap_build_directories(tmp_path, monkeypatch, capsys):
     assert not build_dir.exists()
 
 
+def test_clean_cache_removes_private_toolchains(tmp_path, monkeypatch, capsys):
+    cache = tmp_path / "cache"
+    toolchains = cache / "toolchains"
+    toolchains.mkdir(parents=True)
+    (toolchains / "zig").write_text("toolchain", encoding="utf-8")
+    monkeypatch.setenv("CLAP_CACHE", str(cache))
+    monkeypatch.chdir(tmp_path)
+    assert main(["clean", "--cache", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert str(toolchains) in result["removed"]
+    assert not toolchains.exists()
+
+
 def test_doctor_reports_build_tool_paths(capsys):
     assert main(["doctor", "--json"]) in {0, 1}
     result = json.loads(capsys.readouterr().out)
