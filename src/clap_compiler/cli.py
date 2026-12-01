@@ -669,12 +669,26 @@ def _doctor(use_json, probe=False) -> int:
 
 def _bootstrap(use_json, warmup=False) -> int:
     try:
-        executable = download_zig()
+        download_needed = cached_zig() is None
+        with _activity(
+            "Preparing the pinned Zig toolchain...",
+            "Downloading and verifying Zig can take a minute on the first run.",
+            not use_json and download_needed,
+        ):
+            executable = download_zig()
         toolchain = toolchain_from_executable(executable, "private")
     except Exception as exc:
         _print_error(f"Could not bootstrap Zig: {exc}", use_json)
         return 1
-    warmup_results = _probe_compiler(toolchain) if warmup else None
+    if warmup:
+        with _activity(
+            "Warming the C and C++ compiler runtime caches...",
+            "The first warmup can take a minute or two, especially on Windows.",
+            not use_json,
+        ):
+            warmup_results = _probe_compiler(toolchain)
+    else:
+        warmup_results = None
     warmup_success = warmup_results is None or all(
         item["success"] for item in warmup_results.values()
     )
