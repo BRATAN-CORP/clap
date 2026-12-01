@@ -95,6 +95,7 @@ clap cmake .      # configure and build a CMake project
 clap cmake . -j 8  # parallel CMake build
 clap cmake . --release  # CMake Release configuration
 clap cmake . --install --prefix out  # build and install into ./out
+clap clean --cache  # remove build outputs and cached toolchains
 ```
 
 
