@@ -12,6 +12,8 @@
 
 ### Added
 
+- README now explicitly positions CLAP against CMake, Meson, and XMake for users evaluating the project from package registries and awesome lists.
+
 - Release builds now create GitHub artifact attestations for source/wheel distributions and request PyPI attestations during trusted publishing.
 
 - `--coverage` now enables compiler coverage instrumentation for direct GCC/Clang/Zig builds, with MSVC rejected explicitly instead of silently misconfigured.

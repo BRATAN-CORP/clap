@@ -301,6 +301,10 @@ This design is deliberately unglamorous. A compiler is not the sort of thing tha
 
 The GitHub Actions matrix runs unit tests on Windows, Linux, and macOS, plus separate native Windows and Linux-to-Windows smoke builds.
 
+## Why CLAP instead of CMake, Meson, or XMake?
+
+CLAP is not trying to replace large build systems inside mature projects. Its narrow job is the first ten minutes: install one Python package, get a verified compiler toolchain, compile or run ordinary C/C++, and optionally drive an existing CMake project with pinned CMake/Ninja. Use CMake/Meson/XMake when you need their full project model; use CLAP when compiler setup itself is the barrier, especially on Windows or in agent/CI environments.
+
 ## Honest limitations
 
 CLAP is not a full replacement for Visual Studio or the Windows SDK. Projects that require MSVC-specific extensions, MFC/ATL, proprietary SDK pieces, or exotic linker setups still need those Microsoft components installed. When they are installed, `clap --system` can discover MSVC through `vswhere` and use the correct `vcvars` environment even outside a Developer PowerShell; `--compiler cl` asks for that toolchain explicitly.
