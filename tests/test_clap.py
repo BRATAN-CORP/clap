@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 import clap_compiler.cli as cli
+import clap_compiler.cmake_backend as cmake_backend
 from clap_compiler import __version__
 from clap_compiler.cli import _target_matches_host, main
 from clap_compiler.builder import library_flag, object_file_suffix
@@ -2610,7 +2611,12 @@ def test_cmake_vcpkg_injects_toolchain_and_triplet(tmp_path, monkeypatch, capsys
     def fake_build_cmake(*args, **kwargs):
         captured["cmake_args"] = list(kwargs.get("cmake_args") or [])
         toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
-        return BuildResult(True, output=tmp_path / "build", toolchain=toolchain)
+        return BuildResult(
+            True,
+            output=tmp_path / "build",
+            toolchain=toolchain,
+            timing={"configure": 0.01, "build": 0.02},
+        )
 
     monkeypatch.setattr(cli, "build_cmake", fake_build_cmake)
     assert (
@@ -2689,12 +2695,43 @@ def test_cmake_timing_is_reported_in_json(tmp_path, monkeypatch, capsys):
 
     def fake_build_cmake(*args, **kwargs):
         toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
-        return BuildResult(True, output=tmp_path / "build", toolchain=toolchain)
+        return BuildResult(
+            True,
+            output=tmp_path / "build",
+            toolchain=toolchain,
+            timing={"configure": 0.01, "build": 0.02},
+        )
 
     monkeypatch.setattr(cli, "build_cmake", fake_build_cmake)
     assert main(["build", ".", "--offline", "--system", "--timing", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
     assert result["timing"]["toolchain"] >= 0
-    assert result["timing"]["compile"] >= 0
-    assert result["timing"]["total"] >= result["timing"]["compile"]
+    assert result["timing"]["configure"] >= 0
+    assert result["timing"]["build"] >= 0
+    assert result["timing"]["total"] >= 0
+
+
+def test_cmake_backend_separates_build_test_and_install_timing(tmp_path, monkeypatch):
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
+    )
+    toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
+
+    def fake_run(command, cwd, environment=None):
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(cmake_backend, "_run", fake_run)
+    result = cmake_backend.test_cmake(tmp_path, tmp_path / "build", toolchain)
+    assert result.success is True
+    assert result.timing["configure"] >= 0
+    assert result.timing["build"] >= 0
+    assert result.timing["test"] >= 0
+    assert "install" not in result.timing
+
+    result = cmake_backend.build_cmake(
+        tmp_path, tmp_path / "build", toolchain, install=True
+    )
+    assert result.success is True
+    assert result.timing["install"] >= 0
+    assert "test" not in result.timing

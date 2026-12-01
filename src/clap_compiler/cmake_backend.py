@@ -1,4 +1,5 @@
 import os
+import time
 import shutil
 import subprocess
 from pathlib import Path
@@ -296,12 +297,16 @@ def build_cmake(
     stderr_parts: List[str] = []
     diagnostics = []
     commands: List[List[str]] = []
-    for command in (configure, build_command):
+    timing = {}
+    for phase, command in (("configure", configure), ("build", build_command)):
         commands.append(list(command))
+        started = time.monotonic()
         try:
             completed = _run(command, source, compiler.environment)
         except OSError as exc:
             return _error(str(exc), build_dir, compiler)
+        finally:
+            timing[phase] = round(time.monotonic() - started, 6)
         stdout_parts.append(completed.stdout or "")
         stderr_parts.append(completed.stderr or "")
         diagnostics.extend(
@@ -327,10 +332,13 @@ def build_cmake(
     if install:
         install_command = [cmake, "--install", str(build_dir)]
         commands.append(list(install_command))
+        started = time.monotonic()
         try:
             completed = _run(install_command, source, compiler.environment)
         except OSError as exc:
             return _error(str(exc), build_dir, compiler)
+        finally:
+            timing["install"] = round(time.monotonic() - started, 6)
         final_command = install_command
         stdout_parts.append(completed.stdout or "")
         stderr_parts.append(completed.stderr or "")
@@ -351,6 +359,7 @@ def build_cmake(
         "".join(stderr_parts),
         compiler,
         commands=commands,
+        timing=timing,
     )
 
 
@@ -381,10 +390,13 @@ def test_cmake(
     if jobs:
         command.extend(["--parallel", str(jobs)])
     command.extend(ctest_args or [])
+    started = time.monotonic()
     try:
         completed = _run(command, result.output, compiler.environment)
     except OSError as exc:
         return _error(str(exc), result.output, compiler)
+    finally:
+        test_time = round(time.monotonic() - started, 6)
     stdout = result.stdout + (completed.stdout or "")
     stderr = result.stderr + (completed.stderr or "")
     diagnostics = result.diagnostics + parse(
@@ -402,4 +414,6 @@ def test_cmake(
         compiler,
     )
     test_result.commands = result.commands + [list(command)]
+    test_result.timing = dict(result.timing)
+    test_result.timing["test"] = test_time
     return test_result

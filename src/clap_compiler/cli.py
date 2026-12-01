@@ -1556,7 +1556,6 @@ def _cmake(args, program_args=None) -> int:
         if not prefix.is_absolute():
             prefix = (Path.cwd() / prefix).resolve()
         cmake_args.insert(0, "-DCMAKE_INSTALL_PREFIX=" + str(prefix))
-    compile_started = time.monotonic()
     result = cmake_action(
         source,
         args.build_dir,
@@ -1579,7 +1578,7 @@ def _cmake(args, program_args=None) -> int:
             else {}
         ),
     )
-    timing["compile"] = round(time.monotonic() - compile_started, 6)
+    timing.update(result.timing)
     if cross_tests and result.success:
         target = getattr(args, "target", None)
         result.success = False

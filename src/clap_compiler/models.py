@@ -34,3 +34,4 @@ class BuildResult:
     toolchain: Optional[Toolchain] = None
     error: Optional[str] = None
     commands: List[List[str]] = field(default_factory=list)
+    timing: Dict[str, float] = field(default_factory=dict)
