@@ -66,6 +66,11 @@ python -m pip install git+https://github.com/BRATAN-CORP/clap.git
 clap init hello
 cd hello
 clap run
+
+# другие заготовки:
+# clap init app --template cpp
+# clap init app --template mixed
+# clap init app --template cmake
 ```
 
 Можно и без проекта:
