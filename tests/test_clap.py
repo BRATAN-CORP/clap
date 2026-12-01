@@ -1446,6 +1446,9 @@ def test_single_source_direct_build_is_incremental_by_default(
     second = json.loads(capsys.readouterr().out)
     assert second["success"] is True
     assert "no work to do" in second["stdout"]
+    assert main(["build", "main.c", "--offline", "--system"]) == 0
+    captured = capsys.readouterr()
+    assert "Up to date: " in captured.out
 
 
 def test_no_ninja_preserves_legacy_multi_source_commands(tmp_path, monkeypatch, capsys):
