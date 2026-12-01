@@ -114,6 +114,7 @@ def _compile_object(
     cwd: Path,
     dry_run: bool = False,
     assembly: bool = False,
+    preprocess: bool = False,
 ) -> Optional[BuildResult]:
     try:
         command = _base_command(toolchain, cpp, target)
@@ -131,6 +132,23 @@ def _compile_object(
                 *_std_flag(toolchain, std),
                 str(source),
                 "-S",
+                "-o",
+                str(object_file),
+                *flags,
+            ]
+        )
+    elif preprocess:
+        if toolchain.name == "msvc":
+            return _error(
+                "preprocessed artifacts are not supported by the MSVC backend",
+                object_file,
+                toolchain,
+            )
+        command.extend(
+            [
+                *_std_flag(toolchain, std),
+                str(source),
+                "-E",
                 "-o",
                 str(object_file),
                 *flags,
@@ -190,6 +208,7 @@ def _compile_command(
     std: Optional[str],
     depfile: Optional[Path] = None,
     assembly: bool = False,
+    preprocess: bool = False,
 ) -> List[str]:
     command = _base_command(toolchain, cpp, target)
     if assembly:
@@ -200,6 +219,21 @@ def _compile_command(
             *_std_flag(toolchain, std),
             str(source),
             "-S",
+            "-o",
+            str(object_file),
+            *(["-MMD", "-MF", str(depfile)] if depfile else []),
+            *flags,
+        ]
+    if preprocess:
+        if toolchain.name == "msvc":
+            raise ValueError(
+                "preprocessed artifacts are not supported by the MSVC backend"
+            )
+        return [
+            *command,
+            *_std_flag(toolchain, std),
+            str(source),
+            "-E",
             "-o",
             str(object_file),
             *(["-MMD", "-MF", str(depfile)] if depfile else []),
@@ -299,6 +333,7 @@ def _compile_objects(
     jobs: Optional[int] = None,
     dry_run: bool = False,
     assembly: bool = False,
+    preprocess: bool = False,
 ) -> Tuple[
     Optional[List[Path]],
     Optional[BuildResult],
@@ -328,6 +363,7 @@ def _compile_objects(
             cwd,
             dry_run,
             assembly,
+            preprocess,
         )
 
     pairs = list(zip(files, object_files))
@@ -502,8 +538,14 @@ def _build_with_ninja(
     object_dir = build_dir / "obj"
     object_dir.mkdir(parents=True, exist_ok=True)
     object_suffix = object_file_suffix(target)
-    if artifact in {"object", "asm"}:
-        suffix = ".s" if artifact == "asm" else object_suffix
+    if artifact in {"object", "asm", "preprocess"}:
+        suffix = (
+            ".s"
+            if artifact == "asm"
+            else ".i"
+            if artifact == "preprocess"
+            else object_suffix
+        )
         if len(files) == 1:
             object_files = [output]
         else:
@@ -533,6 +575,7 @@ def _build_with_ninja(
                 language_standard(std, c_std, cpp_std, is_cpp_file(source)),
                 depfile,
                 artifact == "asm",
+                artifact == "preprocess",
             )
             objects.append(object_file)
             dependency_lines = (
@@ -554,7 +597,7 @@ def _build_with_ninja(
                     "",
                 ]
             )
-        if artifact in {"object", "asm"}:
+        if artifact in {"object", "asm", "preprocess"}:
             final_command = None
         elif artifact == "static":
             final_command = _archive_command(objects, output, toolchain)
@@ -568,7 +611,7 @@ def _build_with_ninja(
             )
     except ValueError as exc:
         return _error(str(exc), output, toolchain)
-    if artifact in {"object", "asm"}:
+    if artifact in {"object", "asm", "preprocess"}:
         phony_inputs = " ".join(_ninja_path(item, build_dir) for item in objects)
     else:
         output_name = _ninja_path(output, build_dir)
@@ -749,21 +792,21 @@ def build(
             jobs,
         )
 
-    if artifact not in {"exe", "object", "static", "shared", "asm"}:
+    if artifact not in {"exe", "object", "static", "shared", "asm", "preprocess"}:
         return _error(
-            "artifact must be one of: exe, object, static, shared, asm",
+            "artifact must be one of: exe, object, static, shared, asm, preprocess",
             output,
             toolchain,
         )
-    if artifact in {"object", "static", "asm"} and link_flags:
+    if artifact in {"object", "static", "asm", "preprocess"} and link_flags:
         return _error(
-            "linker flags cannot be used when building object, static, or assembly artifacts",
+            "linker flags cannot be used when building object, static, assembly, or preprocessed artifacts",
             output,
             toolchain,
         )
-    if artifact in {"object", "static", "shared", "asm"}:
+    if artifact in {"object", "static", "shared", "asm", "preprocess"}:
         object_suffix = object_file_suffix(target)
-        if artifact in {"object", "asm"}:
+        if artifact in {"object", "asm", "preprocess"}:
             if len(files) == 1:
                 object_files = [output]
                 artifact_output = output
@@ -774,7 +817,13 @@ def build(
                         output,
                         toolchain,
                     )
-                suffix = ".s" if artifact == "asm" else object_suffix
+                suffix = (
+                    ".s"
+                    if artifact == "asm"
+                    else ".i"
+                    if artifact == "preprocess"
+                    else object_suffix
+                )
                 object_files = [
                     output / f"{index}-{source.stem}{suffix}"
                     for index, source in enumerate(files)
@@ -813,12 +862,13 @@ def build(
             jobs,
             dry_run,
             artifact == "asm",
+            artifact == "preprocess",
         )
         if failure:
             if temporary:
                 temporary.cleanup()
             return failure
-        if artifact in {"object", "asm"}:
+        if artifact in {"object", "asm", "preprocess"}:
             if temporary:
                 temporary.cleanup()
             return BuildResult(
