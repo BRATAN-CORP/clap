@@ -179,7 +179,10 @@ For a CMake project, `clap test` builds the project and runs CTest. For a direct
 
 ```bash
 clap test . -- --verbose
+clap test . --junit-xml build/test-results.xml
 ```
+
+`--junit-xml` writes a simple JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests report the CTest invocation result.
 
 ## CMake projects
 

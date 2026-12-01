@@ -178,7 +178,10 @@ clap cmake . --target x86_64-windows-gnu  # CMake-проекты тоже уме
 
 ```bash
 clap test . -- --verbose
+clap test . --junit-xml build/test-results.xml
 ```
+
+`--junit-xml` записывает простой JUnit XML report для CI. Для direct-тестов в него попадает runtime executable; для CMake-тестов — результат запуска CTest.
 
 ## CMake-проекты
 

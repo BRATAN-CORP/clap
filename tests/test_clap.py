@@ -5,6 +5,7 @@ import os
 import shutil
 import stat
 import subprocess
+import xml.etree.ElementTree as ET
 import time
 import sys
 import tarfile
@@ -1433,12 +1434,18 @@ def test_cmake_test_command_runs_ctest(tmp_path, monkeypatch, capsys):
                 "2",
                 "--ctest-arg=-R",
                 "--ctest-arg=demo",
+                "--junit-xml",
+                "ctest-junit.xml",
             ]
         )
         == 0
     )
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
+    assert result["junit_xml"] == str((tmp_path / "ctest-junit.xml").resolve())
+    junit = ET.parse(tmp_path / "ctest-junit.xml").getroot()
+    assert junit.attrib["tests"] == "1"
+    assert junit.attrib["failures"] == "0"
     assert "ctest" in Path(result["command"][0]).name.lower()
     assert "--parallel" in result["command"]
     assert "-R" in result["command"]
@@ -1877,10 +1884,31 @@ def test_direct_test_runs_executable_with_program_arguments(
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
-    assert main(["test", "main.c", "--offline", "--system", "--json", "--", "ok"]) == 0
+    junit_path = tmp_path / "direct-junit.xml"
+    assert (
+        main(
+            [
+                "test",
+                "main.c",
+                "--offline",
+                "--system",
+                "--json",
+                "--junit-xml",
+                str(junit_path),
+                "--",
+                "ok",
+            ]
+        )
+        == 0
+    )
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
     assert result["run"]["exit_code"] == 0
+    assert result["junit_xml"] == str(junit_path.resolve())
+    junit = ET.parse(junit_path).getroot()
+    assert junit.attrib["tests"] == "1"
+    assert junit.attrib["failures"] == "0"
+    assert float(junit.find("testcase").attrib["time"]) >= 0
 
 
 def test_direct_test_discovers_project_from_directory(tmp_path, monkeypatch, capsys):
