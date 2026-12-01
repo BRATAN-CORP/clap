@@ -85,7 +85,7 @@ def _completed_result(
     stderr = completed.stderr or ""
     stdout = completed.stdout or ""
     diagnostics = parse(stderr + ("\n" if stderr and stdout else "") + stdout)
-    return BuildResult(
+    result = BuildResult(
         completed.returncode == 0,
         list(command),
         output,
@@ -94,6 +94,8 @@ def _completed_result(
         stderr,
         toolchain,
     )
+    result.commands = [list(command)]
+    return result
 
 
 def _compile_object(
@@ -309,6 +311,7 @@ def _compile_objects(
                     "".join(stderr_parts),
                     toolchain,
                     compiled.error,
+                    commands,
                 ),
                 commands,
                 "".join(stdout_parts),
@@ -637,6 +640,7 @@ def check(
         "".join(stderr_parts),
         toolchain,
         "; ".join(errors) if errors else None,
+        commands,
     )
 
 
@@ -767,6 +771,7 @@ def build(
                 object_stdout,
                 object_stderr,
                 toolchain,
+                commands=commands,
             )
         try:
             if artifact == "static":
@@ -789,6 +794,7 @@ def build(
         result.diagnostics = object_diagnostics + result.diagnostics
         result.stdout = object_stdout + result.stdout
         result.stderr = object_stderr + result.stderr
+        result.commands = commands + result.commands
         if temporary:
             temporary.cleanup()
         return result
@@ -836,6 +842,7 @@ def build(
             result.diagnostics = object_diagnostics + result.diagnostics
             result.stdout = object_stdout + result.stdout
             result.stderr = object_stderr + result.stderr
+            result.commands = _commands + result.commands
             return result
 
     try:
