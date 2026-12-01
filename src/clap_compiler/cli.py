@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import time
+import xml.etree.ElementTree as ET
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
@@ -348,6 +349,11 @@ def _parser() -> argparse.ArgumentParser:
         default=[],
         help="forward one exact argument to CTest",
     )
+    test.add_argument(
+        "--junit-xml",
+        type=Path,
+        help="write a JUnit XML report for the test invocation",
+    )
     optimization = test.add_mutually_exclusive_group()
     optimization.add_argument(
         "--release", action="store_true", help="configure CMAKE_BUILD_TYPE=Release"
@@ -425,6 +431,7 @@ def _result_json(
     sbom=None,
     compile_commands=None,
     dry_run=False,
+    junit_xml=None,
 ):
     return json.dumps(
         {
@@ -442,6 +449,7 @@ def _result_json(
             "run": run_result,
             "sbom": str(sbom) if sbom else None,
             "compile_commands": str(compile_commands) if compile_commands else None,
+            "junit_xml": str(junit_xml) if junit_xml else None,
             "commands": result.commands or ([result.command] if result.command else []),
             "dry_run": dry_run,
         },
@@ -903,6 +911,47 @@ def _clean(args) -> int:
     return 0
 
 
+def _write_junit_xml(
+    destination: Path,
+    name: str,
+    success: bool,
+    stdout: str = "",
+    stderr: str = "",
+    message: Optional[str] = None,
+    time_seconds: Optional[float] = None,
+) -> Path:
+    destination = destination.resolve()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    suite = ET.Element(
+        "testsuite",
+        {
+            "name": "clap",
+            "tests": "1",
+            "failures": "0" if success else "1",
+            "errors": "0",
+        },
+    )
+    attributes = {"classname": "clap", "name": name}
+    if time_seconds is not None:
+        attributes["time"] = f"{time_seconds:.6f}"
+    testcase = ET.SubElement(suite, "testcase", attributes)
+    if not success:
+        failure = ET.SubElement(
+            testcase,
+            "failure",
+            {"message": message or (stderr.strip().splitlines() or ["test failed"])[-1]},
+        )
+        failure.text = (stderr or stdout or message or "test failed").strip()
+    system_out = ET.SubElement(testcase, "system-out")
+    system_out.text = stdout or ""
+    system_err = ET.SubElement(testcase, "system-err")
+    system_err.text = stderr or ""
+    ET.ElementTree(suite).write(
+        destination, encoding="utf-8", xml_declaration=True, short_empty_elements=True
+    )
+    return destination
+
+
 def _cmake_project_path(path: Path) -> Optional[Path]:
     candidate = path.resolve()
     if candidate.is_file():
@@ -989,6 +1038,20 @@ def _cmake(args, program_args=None) -> int:
         target = getattr(args, "target", None)
         result.success = False
         result.error = f"Built for target {target}; its tests cannot run on this host"
+    junit_path = None
+    if args.action == "test" and getattr(args, "junit_xml", None):
+        try:
+            junit_path = _write_junit_xml(
+                args.junit_xml,
+                args.cmake_target or source.stem,
+                result.success,
+                result.stdout,
+                result.stderr,
+                result.error,
+            )
+        except OSError as exc:
+            result.success = False
+            result.error = f"JUnit XML generation failed: {exc}"
     warning = None
     if toolchain.source == "system" and bootstrap_error and not args.system:
         warning = "Using a system compiler because the pinned Zig toolchain could not be installed."
@@ -1065,7 +1128,7 @@ def _cmake(args, program_args=None) -> int:
                     print(f"Could not execute {executable}: {exc}", file=sys.stderr)
                     return 1
     if args.json:
-        print(_result_json(result, warning, run_result, sbom=sbom_path))
+        print(_result_json(result, warning, run_result, sbom=sbom_path, junit_xml=junit_path))
     else:
         if warning:
             print(warning, file=sys.stderr)
@@ -1085,6 +1148,8 @@ def _cmake(args, program_args=None) -> int:
                 )
             if sbom_path:
                 print(f"SBOM written to {sbom_path}")
+            if junit_path:
+                print(f"JUnit XML written to {junit_path}")
         else:
             print(
                 result.stderr or result.error or "CMake build failed", file=sys.stderr
@@ -1392,7 +1457,8 @@ def _build_or_run(args, program_args) -> int:
         result.error = f"Built for target {target}; it cannot run on this host"
         run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
     if result.success and args.action in {"run", "test"}:
-        if args.json:
+        if args.json or getattr(args, "junit_xml", None):
+            started = time.monotonic()
             try:
                 completed = subprocess.run(
                     [str(result.output), *program_args],
@@ -1404,6 +1470,7 @@ def _build_or_run(args, program_args) -> int:
                     "exit_code": completed.returncode,
                     "stdout": completed.stdout,
                     "stderr": completed.stderr,
+                    "time": round(time.monotonic() - started, 6),
                 }
                 result.success = completed.returncode == 0
             except OSError as exc:
@@ -1421,6 +1488,22 @@ def _build_or_run(args, program_args) -> int:
                 print(f"Could not execute {result.output}: {exc}", file=sys.stderr)
                 return 1
 
+    junit_path = None
+    if args.action == "test" and getattr(args, "junit_xml", None):
+        try:
+            junit_path = _write_junit_xml(
+                args.junit_xml,
+                output.stem,
+                result.success,
+                (run_result or {}).get("stdout", result.stdout),
+                (run_result or {}).get("stderr", result.stderr),
+                result.error,
+                (run_result or {}).get("time"),
+            )
+        except OSError as exc:
+            result.success = False
+            result.error = f"JUnit XML generation failed: {exc}"
+
     if args.json:
         print(
             _result_json(
@@ -1430,6 +1513,7 @@ def _build_or_run(args, program_args) -> int:
                 sbom=sbom_path,
                 compile_commands=compile_commands_path,
                 dry_run=getattr(args, "dry_run", False),
+                junit_xml=junit_path,
             )
         )
     else:
@@ -1462,6 +1546,8 @@ def _build_or_run(args, program_args) -> int:
                 print(f"SBOM written to {sbom_path}")
             if compile_commands_path:
                 print(f"Compilation database written to {compile_commands_path}")
+            if junit_path:
+                print(f"JUnit XML written to {junit_path}")
         else:
             print(result.stderr or result.error or "Build failed", file=sys.stderr)
     return 0 if result.success else 1
@@ -1520,6 +1606,7 @@ def _main(argv=None) -> int:
             "compile_commands_output": None,
             "sbom": False,
             "sbom_output": None,
+            "junit_xml": None,
             "artifact": None,
             "dry_run": False,
             "check": False,

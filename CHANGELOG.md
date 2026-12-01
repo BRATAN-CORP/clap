@@ -6,6 +6,8 @@
 
 - `clap inspect` now emits stable additive JSON metadata (`schema_version: 1`) about the discovered project, outputs, profiles, dependencies, and available toolchain for editor and agent integrations.
 
+- `clap test --junit-xml PATH` now writes JUnit XML reports for direct executable tests and CMake/CTest runs so CI systems can ingest test results.
+
 - The release workflow now appends SHA-256 artifact hashes to maintainer-owned GitHub release notes automatically after uploading distributions.
 
 ## 0.36.0
