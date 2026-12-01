@@ -269,6 +269,28 @@ def test_project_artifact_rejects_invalid_value(tmp_path):
         load_project(tmp_path)
 
 
+def test_project_release_default_adds_optimization_flags(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\nrelease = true\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "-O2" in result["command"] or "/O2" in result["command"]
+    assert "-DNDEBUG" in result["command"] or "/DNDEBUG" in result["command"]
+
+
+def test_project_release_and_debug_are_mutually_exclusive(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        "[project]\nrelease = true\ndebug = true\n", encoding="utf-8"
+    )
+    with pytest.raises(ProjectError, match="cannot both be true"):
+        load_project(tmp_path)
+
+
 def test_project_metadata_defaults_generate_outputs(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")

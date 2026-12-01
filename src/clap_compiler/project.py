@@ -38,6 +38,8 @@ class Project:
     jobs: Optional[int] = None
     compile_commands: bool = False
     sbom: bool = False
+    release: bool = False
+    debug: bool = False
 
 
 def find_config(start: Path) -> Optional[Path]:
@@ -116,6 +118,8 @@ def load_project(start: Path) -> Optional[Project]:
         "jobs",
         "compile_commands",
         "sbom",
+        "release",
+        "debug",
     }
     unknown = sorted(set(section) - allowed)
     if unknown:
@@ -162,6 +166,10 @@ def load_project(start: Path) -> Optional[Project]:
         section.get("compile_commands", False), "project.compile_commands"
     )
     sbom = _bool(section.get("sbom", False), "project.sbom")
+    release = _bool(section.get("release", False), "project.release")
+    debug = _bool(section.get("debug", False), "project.debug")
+    if release and debug:
+        raise ProjectError("project.release and project.debug cannot both be true")
     if std is not None:
         std = _string(std, "project.std")
     if c_std is not None:
@@ -202,4 +210,6 @@ def load_project(start: Path) -> Optional[Project]:
         jobs,
         compile_commands,
         sbom,
+        release,
+        debug,
     )

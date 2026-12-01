@@ -962,23 +962,27 @@ def _build_or_run(args, program_args) -> int:
     warnings_as_errors = args.warnings_as_errors or bool(
         project and project.warnings_as_errors
     )
+    release_enabled = args.release or bool(
+        project and project.release and not args.debug
+    )
+    debug_enabled = args.debug or bool(project and project.debug and not args.release)
     if toolchain.name == "msvc":
         if warnings_enabled:
             flags.append("/W4")
         if warnings_as_errors:
             flags.append("/WX")
-        if args.release:
+        if release_enabled:
             flags.extend(["/O2", "/DNDEBUG"])
-        if args.debug:
+        if debug_enabled:
             flags.append("/Zi")
     else:
         if warnings_enabled:
             flags.extend(["-Wall", "-Wextra"])
         if warnings_as_errors:
             flags.append("-Werror")
-        if args.release:
+        if release_enabled:
             flags.extend(["-O2", "-DNDEBUG"])
-        if args.debug:
+        if debug_enabled:
             flags.append("-g")
 
     for include in args.include:
