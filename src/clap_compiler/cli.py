@@ -31,7 +31,7 @@ from .builder import (
     SOURCE_SUFFIXES,
 )
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
-from .processes import short_process_cwd, windows_executable_image
+from .processes import run_captured, short_process_cwd, windows_executable_image
 from .project import ProjectError, load_project
 from .sbom import (
     SbomError,
@@ -206,6 +206,13 @@ def _parser() -> argparse.ArgumentParser:
             "--coverage",
             action="store_true",
             help="compile and link with compiler coverage instrumentation",
+        )
+        command.add_argument(
+            "--coverage-report",
+            nargs="?",
+            const=Path("coverage-report"),
+            type=Path,
+            help="write gcov files and coverage summaries to a directory for direct GCC/Clang runs",
         )
         command.add_argument(
             "--timing",
@@ -530,6 +537,7 @@ def _result_json(
     dry_run=False,
     junit_xml=None,
     timing=None,
+    coverage_report=None,
 ):
     return json.dumps(
         {
@@ -551,6 +559,7 @@ def _result_json(
             "commands": result.commands or ([result.command] if result.command else []),
             "dry_run": dry_run,
             "timing": timing,
+            "coverage_report": str(coverage_report) if coverage_report else None,
         },
         ensure_ascii=False,
         indent=2,
@@ -1621,6 +1630,12 @@ def _cmake(args, program_args=None) -> int:
     if not source:
         _print_error("Not a CMake project: missing CMakeLists.txt", args.json)
         return 2
+    if getattr(args, "coverage_report", None):
+        _print_error(
+            "--coverage-report is currently supported only for direct GCC/Clang builds",
+            args.json,
+        )
+        return 2
     toolchain_started = time.monotonic()
     toolchain, bootstrap_error = discover(
         args.compiler,
@@ -1960,6 +1975,89 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
     return 0 if success else 1
 
 
+def _coverage_tool(toolchain):
+    if toolchain.name == "gcc":
+        executable = shutil.which("gcov")
+        return [executable] if executable else None
+    if toolchain.name == "clang":
+        executable = shutil.which("llvm-cov")
+        return [executable, "gcov"] if executable else None
+    return None
+
+
+def _write_coverage_report(output: Path, destination: Path, toolchain) -> Path:
+    object_dir = output.parent / ".clap-ninja" / "obj"
+    notes = sorted(object_dir.glob("*.gcno"))
+    if not notes:
+        raise ValueError(
+            "no GCC/Clang coverage notes found; use direct Ninja builds with --coverage"
+        )
+    if not any(note.with_suffix(".gcda").is_file() for note in notes):
+        raise ValueError(
+            "no coverage data files found; run the instrumented executable before generating a report"
+        )
+    tool = _coverage_tool(toolchain)
+    if not tool:
+        if toolchain.name == "clang":
+            raise ValueError(
+                "Clang coverage reports require llvm-cov in PATH for `llvm-cov gcov`"
+            )
+        raise ValueError(
+            f"{toolchain.name} coverage reports are not supported; use GCC or Clang"
+        )
+    destination = destination if destination.is_absolute() else Path.cwd() / destination
+    destination = destination.resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    files = {}
+    errors = []
+    for note in notes:
+        completed = run_captured([*tool, str(note)], destination)
+        output_text = (completed.stdout or "") + (completed.stderr or "")
+        if completed.returncode != 0:
+            errors.append(f"{note.name}: {output_text.strip()}")
+            continue
+        matches = list(
+            re.finditer(
+                r"File '([^']+)'\nLines executed:([0-9.]+)% of ([0-9]+)",
+                completed.stdout or "",
+            )
+        )
+        for match in matches:
+            percent = float(match.group(2))
+            lines = int(match.group(3))
+            files[match.group(1)] = {
+                "lines": lines,
+                "covered_lines": round(lines * percent / 100),
+                "line_rate": percent / 100,
+            }
+    if errors:
+        raise ValueError("coverage report generation failed: " + "; ".join(errors))
+    total_lines = sum(item["lines"] for item in files.values())
+    covered_lines = sum(item["covered_lines"] for item in files.values())
+    line_rate = covered_lines / total_lines if total_lines else 0.0
+    summary = {
+        "line_rate": line_rate,
+        "lines": total_lines,
+        "covered_lines": covered_lines,
+        "files": [
+            {"file": file, **data} for file, data in sorted(files.items())
+        ],
+    }
+    (destination / "coverage-summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    lines = [
+        f"Line coverage: {line_rate * 100:.2f}% ({covered_lines}/{total_lines})",
+        "",
+    ]
+    lines.extend(
+        f"{item['file']}: {item['line_rate'] * 100:.2f}% ({item['covered_lines']}/{item['lines']})"
+        for item in summary["files"]
+    )
+    (destination / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return destination
+
+
 def _build_or_run(args, program_args) -> int:
     total_started = time.monotonic()
     timing = {}
@@ -2176,6 +2274,22 @@ def _build_or_run(args, program_args) -> int:
     elif sanitizers:
         flags.append("-fsanitize=" + ",".join(sanitizers))
 
+    coverage_report = getattr(args, "coverage_report", None)
+    if coverage_report:
+        if args.no_ninja:
+            _print_error(
+                "--coverage-report requires Ninja direct builds and cannot be combined with --no-ninja",
+                args.json,
+            )
+            return 2
+        if getattr(args, "dry_run", False) or getattr(args, "check", False):
+            _print_error(
+                "--coverage-report cannot be combined with --dry-run or --check",
+                args.json,
+            )
+            return 2
+        args.coverage = True
+
     if getattr(args, "coverage", False):
         if toolchain.name in {"msvc", "zig"}:
             _print_error(
@@ -2357,9 +2471,18 @@ def _build_or_run(args, program_args) -> int:
                 )
                 timing["run"] = round(time.monotonic() - run_started, 6)
                 timing["total"] = round(time.monotonic() - total_started, 6)
-                if getattr(args, "timing", False):
-                    _print_timing(timing)
-                return completed.returncode
+                if coverage_report:
+                    result.success = completed.returncode == 0
+                    run_result = {
+                        "exit_code": completed.returncode,
+                        "stdout": "",
+                        "stderr": "",
+                        "time": timing["run"],
+                    }
+                else:
+                    if getattr(args, "timing", False):
+                        _print_timing(timing)
+                    return completed.returncode
             except OSError as exc:
                 print(f"Could not execute {result.output}: {exc}", file=sys.stderr)
                 return 1
@@ -2384,6 +2507,16 @@ def _build_or_run(args, program_args) -> int:
             result.success = False
             result.error = f"JUnit XML generation failed: {exc}"
 
+    coverage_report_path = None
+    if coverage_report and result.output and Path(result.output).exists():
+        try:
+            coverage_report_path = _write_coverage_report(
+                result.output, coverage_report, toolchain
+            )
+        except (OSError, ValueError) as exc:
+            result.success = False
+            result.error = str(exc)
+
     if args.json:
         print(
             _result_json(
@@ -2395,6 +2528,7 @@ def _build_or_run(args, program_args) -> int:
                 dry_run=getattr(args, "dry_run", False),
                 junit_xml=junit_path,
                 timing=timing,
+                coverage_report=coverage_report_path,
             )
         )
     else:
@@ -2429,6 +2563,8 @@ def _build_or_run(args, program_args) -> int:
                 print(f"Compilation database written to {compile_commands_path}")
             if junit_path:
                 print(f"JUnit XML written to {junit_path}")
+            if coverage_report_path:
+                print(f"Coverage report written to {coverage_report_path}")
         else:
             print(result.stderr or result.error or "Build failed", file=sys.stderr)
         if getattr(args, "timing", False):
@@ -2495,6 +2631,7 @@ def _main(argv=None) -> int:
             "warnings_as_errors": False,
             "sanitize": [],
             "coverage": False,
+            "coverage_report": None,
             "timing": False,
             "ninja": False,
             "no_ninja": False,

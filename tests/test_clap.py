@@ -2811,3 +2811,73 @@ def test_toolchain_prune_removes_only_stale_or_incomplete(tmp_path, capsys):
         platform_key(),
         "aarch64-linux",
     }
+
+
+
+def test_coverage_report_generates_gcov_and_summaries(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text(
+        "#include <stdio.h>\nint main(void){puts(\"ok\");return 0;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    report_dir = tmp_path / "cov"
+    assert (
+        main(
+            [
+                "run",
+                "main.c",
+                "--offline",
+                "--system",
+                "--compiler",
+                "gcc",
+                "--coverage-report",
+                str(report_dir),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["coverage_report"] == str(report_dir)
+    assert (report_dir / "main.c.gcov").is_file()
+    summary = json.loads((report_dir / "coverage-summary.json").read_text())
+    assert summary["lines"] > 0
+    assert summary["covered_lines"] > 0
+    assert 0 < summary["line_rate"] <= 1
+    text = (report_dir / "summary.txt").read_text(encoding="utf-8")
+    assert "Line coverage:" in text
+    assert "main.c" in text
+
+
+def test_coverage_report_rejects_no_ninja(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "run",
+                "main.c",
+                "--offline",
+                "--system",
+                "--coverage-report",
+                "--no-ninja",
+                "--json",
+            ]
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert "cannot be combined with --no-ninja" in result["error"]
+
+
+def test_coverage_report_rejects_cmake_projects(tmp_path, monkeypatch, capsys):
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", ".", "--coverage-report", "--json"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "only for direct GCC/Clang builds" in result["error"]
