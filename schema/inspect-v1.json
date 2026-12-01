@@ -44,6 +44,7 @@
         "packages": { "type": "array", "items": { "type": "string" } },
         "vcpkg_root": { "type": ["string", "null"] },
         "vcpkg_triplet": { "type": ["string", "null"] },
+        "object_cache": { "type": "boolean" },
         "profiles": { "type": "array", "items": { "type": "string" } }
       }
     },
@@ -58,6 +59,25 @@
       }
     },
     "toolchain_error": { "type": ["string", "null"] },
+    "cache": {
+      "type": "object",
+      "required": [
+        "root",
+        "toolchains",
+        "objects",
+        "object_cache_entries",
+        "object_cache_bytes",
+        "object_cache_max_bytes"
+      ],
+      "properties": {
+        "root": { "type": "string" },
+        "toolchains": { "type": "string" },
+        "objects": { "type": "string" },
+        "object_cache_entries": { "type": "integer", "minimum": 0 },
+        "object_cache_bytes": { "type": "integer", "minimum": 0 },
+        "object_cache_max_bytes": { "type": "integer", "minimum": 0 }
+      }
+    },
     "cmake": { "type": ["string", "null"] },
     "ctest": { "type": ["string", "null"] },
     "ninja": { "type": ["string", "null"] }

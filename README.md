@@ -108,7 +108,7 @@ clap toolchain list    # show cached toolchains and sizes
 clap toolchain info    # show pinned/active toolchain details
 clap toolchain prune   # remove stale or incomplete cached toolchains
 clap toolchain delete --yes  # remove the current cached toolchain
-clap inspect .      # stable JSON project/toolchain metadata for editors and agents
+clap inspect .      # stable JSON project/toolchain/cache metadata for editors and agents
 clap vscode         # write VS Code tasks and IntelliSense configuration
 clap lock           # record pkg-config dependency versions and flags
 clap deps           # check dependency lock, paths, and vcpkg status
@@ -285,7 +285,7 @@ clap build main.c --json
 clap run main.c --json
 ```
 
-The JSON report includes the primary compiler command, the full `commands` list for multi-step builds, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON. `clap inspect` follows the versioned schema in [`schema/inspect-v1.json`](https://github.com/BRATAN-CORP/clap/blob/main/schema/inspect-v1.json); schema version 1 is additive-stable, so integrations can rely on the documented fields while ignoring future additions.
+The JSON report includes the primary compiler command, the full `commands` list for multi-step builds, output path, toolchain name/version/source, parsed diagnostics, warnings, stdout/stderr, and the child process result for `run`. It is meant to be useful to editor integrations and coding agents, not just decorative JSON. `clap inspect` follows the versioned schema in [`schema/inspect-v1.json`](https://github.com/BRATAN-CORP/clap/blob/main/schema/inspect-v1.json); schema version 1 is additive-stable, so integrations can rely on the documented fields while ignoring future additions. The report also exposes the configured object-cache setting, cache locations, entry count, byte usage, and cache size limit.
 
 `clap vscode` writes mergeable `.vscode/tasks.json`, `c_cpp_properties.json`, and `extensions.json` files. The default **CLAP: Build** task generates `${workspaceFolder}/compile_commands.json`, which the recommended Microsoft C/C++ extension uses for IntelliSense. Existing unrelated VS Code tasks and settings are preserved; CLAP refuses to overwrite malformed existing JSON instead of destroying it.
 

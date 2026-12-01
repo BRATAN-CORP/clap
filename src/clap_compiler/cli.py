@@ -31,6 +31,7 @@ from .builder import (
     SOURCE_SUFFIXES,
 )
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
+from .object_cache import max_cache_bytes
 from .processes import run_captured, short_process_cwd, windows_executable_image
 from .project import ProjectError, load_project
 from .sbom import (
@@ -1361,6 +1362,31 @@ def _deps(directory: Path, args) -> int:
     return 0 if data["success"] else 1
 
 
+
+def _object_cache_info():
+    root = cache_root()
+    objects = root / "objects"
+    entries = []
+    size = 0
+    if objects.is_dir():
+        entries = sorted(objects.glob("*/*/*/meta.json"))
+        for meta in entries:
+            try:
+                for path in meta.parent.rglob("*"):
+                    if path.is_file():
+                        size += path.stat().st_size
+            except OSError:
+                continue
+    return {
+        "root": str(root),
+        "toolchains": str(root / "toolchains"),
+        "objects": str(objects),
+        "object_cache_entries": len(entries),
+        "object_cache_bytes": size,
+        "object_cache_max_bytes": max_cache_bytes(),
+    }
+
+
 def _inspect(directory: Path) -> int:
     try:
         project = load_project(directory)
@@ -1399,10 +1425,12 @@ def _inspect(directory: Path) -> int:
             "packages": project.packages if project else [],
             "vcpkg_root": project.vcpkg_root if project else None,
             "vcpkg_triplet": project.vcpkg_triplet if project else None,
+            "object_cache": project.object_cache if project else False,
             "profiles": sorted(BUILD_PROFILES),
         },
         "toolchain": _toolchain_json(toolchain),
         "toolchain_error": bootstrap_error,
+        "cache": _object_cache_info(),
         "cmake": find_cmake(),
         "ctest": find_ctest(),
         "ninja": find_ninja(),
