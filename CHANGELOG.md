@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The release workflow now appends SHA-256 artifact hashes to maintainer-owned GitHub release notes automatically after uploading distributions.
+
 ## 0.36.0
 
 ### Fixed
