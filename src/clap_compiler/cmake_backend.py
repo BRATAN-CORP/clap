@@ -6,6 +6,7 @@ from typing import List, Optional, Sequence
 
 from .diagnostics import parse
 from .models import BuildResult, Toolchain
+from .processes import run_captured
 from .toolchains import toolchain_for_language
 
 
@@ -56,14 +57,7 @@ def _error(message: str, build_dir: Path, toolchain: Toolchain) -> BuildResult:
 def _run(
     command: Sequence[str], cwd: Path, environment: Optional[dict] = None
 ) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        list(command),
-        capture_output=True,
-        text=True, encoding="utf-8", errors="replace",
-        cwd=str(cwd),
-        check=False,
-        env=environment,
-    )
+    return run_captured(command, cwd, environment)
 
 
 def _compiler_definitions(toolchain: Toolchain) -> List[str]:

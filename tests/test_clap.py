@@ -24,6 +24,7 @@ from clap_compiler.builder import library_flag, object_file_suffix
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
 from clap_compiler.models import BuildResult, Toolchain
 from clap_compiler.project import ProjectError, load_project
+from clap_compiler.processes import _controlled_popen_kwargs, run_captured, terminate_process_tree
 from clap_compiler.sbom import _cmake_external_name, _link_libraries
 from clap_compiler.toolchains import (
     _cache_lock,
@@ -46,6 +47,57 @@ def require_compilers(*names):
     missing = [name for name in names if not shutil.which(name)]
     if missing:
         pytest.skip("missing compiler(s): " + ", ".join(missing))
+
+
+def _pid_running(pid: int) -> bool:
+    if os.name == "nt":
+        import ctypes
+
+        process = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+        if not process:
+            return False
+        ctypes.windll.kernel32.CloseHandle(process)
+        return True
+    if Path(f"/proc/{pid}").exists():
+        return True
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def test_terminate_process_tree_kills_child_and_grandchild(tmp_path):
+    child_code = (
+        "import subprocess,sys,time;"
+        "grandchild=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
+        "print(grandchild.pid,flush=True);"
+        "time.sleep(60)"
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-c", child_code],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        cwd=tmp_path,
+        **_controlled_popen_kwargs(),
+    )
+    assert process.stdout is not None
+    grandchild_pid = int(process.stdout.readline().strip())
+    assert _pid_running(process.pid)
+    assert _pid_running(grandchild_pid)
+    terminate_process_tree(process)
+    process.communicate(timeout=5)
+    assert not _pid_running(process.pid)
+    assert not _pid_running(grandchild_pid)
+
+
+def test_run_captured_collects_output(tmp_path):
+    completed = run_captured(
+        [sys.executable, "-c", "print('ok')"], tmp_path, None
+    )
+    assert completed.returncode == 0
+    assert completed.stdout.strip() == "ok"
 
 
 def test_release_notes_extracts_exact_version_section():
