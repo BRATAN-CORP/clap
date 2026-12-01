@@ -260,6 +260,11 @@ def _parser() -> argparse.ArgumentParser:
         help="CMake build directory, relative to the project unless absolute",
     )
     clean.add_argument(
+        "--cache",
+        action="store_true",
+        help="also remove downloaded private compiler toolchains",
+    )
+    clean.add_argument(
         "--json", action="store_true", help="machine-readable result for agents"
     )
     doctor = sub.add_parser("doctor", help="explain the local compiler setup")
@@ -622,6 +627,8 @@ def _clean(args) -> int:
     if not build_dir.is_absolute():
         build_dir = root / build_dir
     candidates = [root / ".clap-ninja", build_dir.resolve()]
+    if args.cache:
+        candidates.append(cache_root() / "toolchains")
     removed = []
     for candidate in candidates:
         if candidate.exists():
