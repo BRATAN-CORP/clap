@@ -1049,6 +1049,16 @@ def _toolchain_command(args) -> int:
 
     if args.toolchain_action == "verify":
         results = []
+        temporary_entries = [
+            entry
+            for entry in entries
+            if entry["platform"].startswith(("clap-download-", "clap-extract-"))
+        ]
+        entries = [
+            entry
+            for entry in entries
+            if not entry["platform"].startswith(("clap-download-", "clap-extract-"))
+        ]
         for entry in entries:
             issues = []
             artifact = ZIG_ARTIFACTS.get(entry["platform"])
@@ -1086,10 +1096,20 @@ def _toolchain_command(args) -> int:
                 }
             )
         success = all(item["ok"] for item in results)
-        data = {"success": success, "toolchains": results}
+        data = {
+            "success": success,
+            "toolchains": results,
+            "ignored_temporary_entries": [
+                _toolchain_entry_json(entry) for entry in temporary_entries
+            ],
+        }
         if args.json:
             _print_toolchain_json(data)
         else:
+            if temporary_entries:
+                print(
+                    "Ignoring interrupted temporary cache entries; run `clap toolchain prune` to remove them."
+                )
             if not results:
                 print("No cached toolchains to verify.")
             for item in results:
