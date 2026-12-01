@@ -1,4 +1,7 @@
 import argparse
+import copy
+import hashlib
+import io
 import json
 import os
 import platform
@@ -11,7 +14,7 @@ import tempfile
 import threading
 import time
 import xml.etree.ElementTree as ET
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Optional
 
@@ -316,7 +319,7 @@ def _parser() -> argparse.ArgumentParser:
         "--sbom-output", type=Path, help="explicit SPDX SBOM output path"
     )
     test = sub.add_parser("test", help="build a CMake project and run CTest")
-    test.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    test.add_argument("paths", nargs="*", type=Path)
     test.add_argument(
         "-j",
         "--jobs",
@@ -896,6 +899,7 @@ def _clean(args) -> int:
     candidates = [
         root / ".clap-ninja",
         root / ".clap-assembly-objects",
+        root / ".clap-tests",
         build_dir.resolve(),
     ]
     if args.cache:
@@ -916,6 +920,44 @@ def _clean(args) -> int:
     return 0
 
 
+def _write_junit_xml_cases(destination: Path, cases) -> Path:
+    destination = destination.resolve()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    failures = sum(1 for case in cases if not case.get("success"))
+    suite = ET.Element(
+        "testsuite",
+        {
+            "name": "clap",
+            "tests": str(len(cases)),
+            "failures": str(failures),
+            "errors": "0",
+        },
+    )
+    for case in cases:
+        attributes = {"classname": "clap", "name": str(case.get("name") or "test")}
+        if case.get("time") is not None:
+            attributes["time"] = f"{float(case['time']):.6f}"
+        testcase = ET.SubElement(suite, "testcase", attributes)
+        stdout = case.get("stdout") or ""
+        stderr = case.get("stderr") or ""
+        if not case.get("success"):
+            message = case.get("error") or case.get("message")
+            failure = ET.SubElement(
+                testcase,
+                "failure",
+                {"message": message or (stderr.strip().splitlines() or ["test failed"])[-1]},
+            )
+            failure.text = (stderr or stdout or message or "test failed").strip()
+        system_out = ET.SubElement(testcase, "system-out")
+        system_out.text = stdout
+        system_err = ET.SubElement(testcase, "system-err")
+        system_err.text = stderr
+    ET.ElementTree(suite).write(
+        destination, encoding="utf-8", xml_declaration=True, short_empty_elements=True
+    )
+    return destination
+
+
 def _write_junit_xml(
     destination: Path,
     name: str,
@@ -925,37 +967,19 @@ def _write_junit_xml(
     message: Optional[str] = None,
     time_seconds: Optional[float] = None,
 ) -> Path:
-    destination = destination.resolve()
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    suite = ET.Element(
-        "testsuite",
-        {
-            "name": "clap",
-            "tests": "1",
-            "failures": "0" if success else "1",
-            "errors": "0",
-        },
+    return _write_junit_xml_cases(
+        destination,
+        [
+            {
+                "name": name,
+                "success": success,
+                "stdout": stdout,
+                "stderr": stderr,
+                "message": message,
+                "time": time_seconds,
+            }
+        ],
     )
-    attributes = {"classname": "clap", "name": name}
-    if time_seconds is not None:
-        attributes["time"] = f"{time_seconds:.6f}"
-    testcase = ET.SubElement(suite, "testcase", attributes)
-    if not success:
-        failure = ET.SubElement(
-            testcase,
-            "failure",
-            {"message": message or (stderr.strip().splitlines() or ["test failed"])[-1]},
-        )
-        failure.text = (stderr or stdout or message or "test failed").strip()
-    system_out = ET.SubElement(testcase, "system-out")
-    system_out.text = stdout or ""
-    system_err = ET.SubElement(testcase, "system-err")
-    system_err.text = stderr or ""
-    ET.ElementTree(suite).write(
-        destination, encoding="utf-8", xml_declaration=True, short_empty_elements=True
-    )
-    return destination
-
 
 def _cmake_project_path(path: Path) -> Optional[Path]:
     candidate = path.resolve()
@@ -965,7 +989,12 @@ def _cmake_project_path(path: Path) -> Optional[Path]:
 
 
 def _cmake_input(args) -> Optional[Path]:
-    if args.action in {"cmake", "test"}:
+    if args.action == "test":
+        paths = getattr(args, "paths", None)
+        if paths is not None and len(paths) > 1:
+            return None
+        return _cmake_project_path(args.directory)
+    if args.action == "cmake":
         return _cmake_project_path(args.directory)
     if args.action not in {"build", "run"} or len(args.files) != 1:
         return None
@@ -1160,6 +1189,118 @@ def _cmake(args, program_args=None) -> int:
                 result.stderr or result.error or "CMake build failed", file=sys.stderr
             )
     return 0 if result.success else 1
+
+
+def _multi_test_output(source: Path, target=None) -> Path:
+    digest = hashlib.sha1(str(source.resolve()).encode("utf-8")).hexdigest()[:10]
+    windows = os.name == "nt" or bool(target and "windows" in target.lower())
+    suffix = ".exe" if windows else ""
+    return (Path.cwd() / ".clap-tests" / f"{source.stem}-{digest}{suffix}").resolve()
+
+
+def _run_multiple_direct_tests(args, program_args, files) -> int:
+    files = [path.resolve() for path in files]
+    missing = [str(path) for path in files if not path.is_file()]
+    if missing:
+        _print_error("test source file not found: " + ", ".join(missing), args.json)
+        return 2
+    profile = BUILD_PROFILES.get(getattr(args, "profile", None) or "", {})
+    target = getattr(args, "target", None) or profile.get("target")
+    cases = []
+    for source in files:
+        child_args = copy.copy(args)
+        child_args.files = [source]
+        child_args.output = _multi_test_output(source, target)
+        child_args.junit_xml = None
+        child_args.json = True
+        stdout_buffer = io.StringIO()
+        stderr_buffer = io.StringIO()
+        with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
+            exit_status = _build_or_run(child_args, program_args)
+        child_stdout = stdout_buffer.getvalue()
+        child_stderr = stderr_buffer.getvalue()
+        try:
+            payload = json.loads(child_stdout)
+        except json.JSONDecodeError:
+            payload = {
+                "success": False,
+                "error": "could not parse direct test result",
+                "stdout": child_stdout,
+                "stderr": child_stderr,
+                "run": None,
+            }
+        run = payload.get("run") or {}
+        success = exit_status == 0 and bool(payload.get("success"))
+        cases.append(
+            {
+                "name": source.stem,
+                "source": str(source),
+                "success": success,
+                "output": payload.get("output"),
+                "exit_code": run.get("exit_code"),
+                "time": run.get("time"),
+                "stdout": run.get("stdout") or "",
+                "stderr": run.get("stderr") or payload.get("stderr") or child_stderr,
+                "error": payload.get("error"),
+                "command": payload.get("command"),
+                "commands": payload.get("commands") or [],
+            }
+        )
+
+    passed = sum(1 for case in cases if case["success"])
+    failed = len(cases) - passed
+    junit_path = None
+    if getattr(args, "junit_xml", None):
+        try:
+            junit_path = str(_write_junit_xml_cases(args.junit_xml, cases))
+        except OSError as exc:
+            for case in cases:
+                case["success"] = False
+            failed = len(cases)
+            passed = 0
+            junit_error = f"JUnit XML generation failed: {exc}"
+        else:
+            junit_error = None
+    else:
+        junit_error = None
+
+    success = failed == 0 and junit_error is None
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "success": success,
+                    "total": len(cases),
+                    "passed": passed,
+                    "failed": failed,
+                    "tests": cases,
+                    "junit_xml": junit_path,
+                    "error": junit_error,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        for case in cases:
+            if case["success"]:
+                duration = (
+                    f" in {case['time']:.3f}s" if case.get("time") is not None else ""
+                )
+                print(f"PASS {case['name']}{duration}")
+            else:
+                detail = case.get("error") or (
+                    f"exit code {case['exit_code']}"
+                    if case.get("exit_code") is not None
+                    else "test failed"
+                )
+                print(f"FAIL {case['name']}: {detail}")
+        print(f"{len(cases)} tests: {passed} passed, {failed} failed")
+        if junit_path:
+            print(f"JUnit XML written to {junit_path}")
+        if junit_error:
+            print(junit_error, file=sys.stderr)
+    return 0 if success else 1
 
 
 def _build_or_run(args, program_args) -> int:
@@ -1596,11 +1737,13 @@ def _main(argv=None) -> int:
         return _init(args.directory, args.template)
     if args.action == "clean":
         return _clean(args)
+    if args.action == "test":
+        args.directory = args.paths[0] if args.paths else Path(".")
     cmake_source = _cmake_input(args)
     if cmake_source:
         return _cmake(args, program_args)
     if args.action == "test":
-        args.files = [args.directory] if args.directory.is_file() else []
+        args.files = [args.directory] if len(args.paths) == 1 and args.directory.is_file() else []
         args.output = None
         for name, default in {
             "flag": [],
@@ -1631,6 +1774,8 @@ def _main(argv=None) -> int:
         }.items():
             if not hasattr(args, name):
                 setattr(args, name, default)
+        if len(args.paths) > 1:
+            return _run_multiple_direct_tests(args, program_args, args.paths)
     return _build_or_run(args, program_args)
 
 

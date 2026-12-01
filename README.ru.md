@@ -179,8 +179,11 @@ clap cmake . --target x86_64-windows-gnu  # CMake-проекты тоже уме
 
 ```bash
 clap test . -- --verbose
+clap test test_math.c test_string.c  # независимые test executables
 clap test . --junit-xml build/test-results.xml
 ```
+
+Если в `clap test` передано несколько исходников, CLAP собирает каждый файл как отдельный executable в `.clap-tests/`, запускает их последовательно и собирает aggregate pass/fail результат. Это режим для независимых test binaries; общий production code лучше линковать через project configuration или CMake.
 
 `--junit-xml` записывает простой JUnit XML report для CI. Для direct-тестов в него попадает runtime executable; для CMake-тестов — результат запуска CTest. `--coverage` включает compiler coverage instrumentation для direct GCC/Clang/Zig сборок; сами отчёты затем строятся платформенными инструментами `gcov`/`llvm-cov`.
 

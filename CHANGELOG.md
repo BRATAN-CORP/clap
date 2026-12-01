@@ -12,6 +12,8 @@
 
 ### Added
 
+- `clap test` now accepts multiple direct source files, builds each as an independent executable under `.clap-tests/`, aggregates results, and emits multi-case JUnit XML.
+
 - `clap inspect` output now has a formal additive-stable JSON Schema at `schema/inspect-v1.json`, validated in tests for editor and agent integrations.
 
 - README now explicitly positions CLAP against CMake, Meson, and XMake for users evaluating the project from package registries and awesome lists.
