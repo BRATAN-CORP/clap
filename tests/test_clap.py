@@ -3438,6 +3438,20 @@ def test_toolchain_list_info_and_delete(tmp_path, capsys):
     assert not current.exists()
 
 
+def test_toolchain_inventory_ignores_interrupted_download_directories(tmp_path, capsys):
+    cache = tmp_path / "cache"
+    _fake_cached_zig(cache)
+    residue = cache / "toolchains" / ZIG_VERSION / "clap-download-interrupted"
+    residue.mkdir(parents=True)
+    assert main(["toolchain", "list", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert len(result["toolchains"]) == 2
+    assert {item["platform"] for item in result["toolchains"]} == {platform_key(), "clap-download-interrupted"}
+    assert main(["toolchain", "verify", "--json"]) in {0, 1}
+    verify = json.loads(capsys.readouterr().out)
+    assert len(verify["toolchains"]) == 1
+    assert len(verify["ignored_temporary_entries"]) == 1
+
 def test_toolchain_verify_reports_corrupt_cache_entries(tmp_path, monkeypatch, capsys):
     cache = tmp_path / "cache"
     current = _fake_cached_zig(cache)
