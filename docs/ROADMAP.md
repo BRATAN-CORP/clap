@@ -17,6 +17,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - `clap deps` dependency, lock, manual-path, and vcpkg status introspection.
 - Reproducible local benchmark measurements for cold, no-op, incremental, coverage-report, and object-cache builds.
 - Opt-in content-addressed object cache for direct GCC/Clang/Zig Ninja builds.
+- Runnable `pkg-config` zlib and `vcpkg` fmt dependency examples with explicit prerequisites.
 - Aggregate coverage reports for multiple independent direct test binaries.
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
 
@@ -28,7 +29,6 @@ Goal: make non-trivial C/C++ projects reproducible without turning CLAP into ano
 
 - Validate locked dependencies before building and explain version drift.
 - Support project-level dependency metadata for include paths, library paths, libraries, and platform constraints.
-- Add examples that consume one `pkg-config` dependency and one `vcpkg` dependency.
 
 ### 2. Build performance and cache behavior
 

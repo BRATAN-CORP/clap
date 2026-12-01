@@ -2614,6 +2614,42 @@ def test_coverage_build_forwards_compiler_and_linker_flags(tmp_path, monkeypatch
     assert flattened.count("--coverage") >= 2
 
 
+def test_dependency_examples_load_as_valid_projects():
+    examples = Path(__file__).parents[1] / "examples"
+    pkg_project = load_project(examples / "pkg-config-zlib")
+    assert pkg_project is not None
+    assert pkg_project.sources == [(examples / "pkg-config-zlib" / "main.c").resolve()]
+    assert pkg_project.packages == ["zlib"]
+
+    vcpkg_project = load_project(examples / "vcpkg-fmt")
+    assert vcpkg_project is not None
+    assert vcpkg_project.sources == [(examples / "vcpkg-fmt" / "main.cpp").resolve()]
+    assert vcpkg_project.libraries == ["fmt"]
+    assert vcpkg_project.cpp_std == "c++17"
+
+
+def test_pkg_config_zlib_example_builds_when_dependency_exists(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    if not shutil.which("pkg-config"):
+        pytest.skip("pkg-config is not available")
+    probe = subprocess.run(
+        ["pkg-config", "--modversion", "zlib"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if probe.returncode != 0:
+        pytest.skip("zlib is not visible through pkg-config")
+    project = tmp_path / "pkg-config-zlib"
+    shutil.copytree(Path(__file__).parents[1] / "examples" / "pkg-config-zlib", project)
+    monkeypatch.chdir(project)
+    assert main(["run", "--offline", "--system", "--compiler", "gcc", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "roundtrip" in result["run"]["stdout"]
+
 def test_multiple_direct_test_binaries_are_built_and_aggregated(
     tmp_path, monkeypatch, capsys
 ):

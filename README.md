@@ -134,6 +134,7 @@ clap test examples/tests/test_arithmetic.c examples/tests/test_boolean.c
 
 (cd examples/zero-config && clap run)       # autodiscover main.c + util.c
 (cd examples/library && clap build)          # build libanswer.a / answer.lib
+(cd examples/pkg-config-zlib && clap run) # with zlib pkg-config installed
 ```
 
 The mixed example is the important one: `answer.c` is compiled as C, `main.cpp` as C++, and the final link uses the C++ driver.

@@ -133,6 +133,7 @@ clap test examples/tests/test_arithmetic.c examples/tests/test_boolean.c
 
 (cd examples/zero-config && clap run)       # autodiscover main.c + util.c
 (cd examples/library && clap build)          # собрать libanswer.a / answer.lib
+(cd examples/pkg-config-zlib && clap run) # если zlib виден через pkg-config
 ```
 
 Смешанный пример здесь самый важный: `answer.c` компилируется как C, `main.cpp` как C++, а финальная линковка идёт через C++ driver.
