@@ -56,11 +56,15 @@ PyPI is the canonical package. The other links are packaging targets or drafts u
 | Package manager | Package | Status |
 | --- | --- | --- |
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | published: `python -m pip install clap-compiler` |
-| npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | wrapper placeholder |
+| npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | locally validated unpublished wrapper draft |
+| Homebrew | `clap-compiler` | natively validated unpublished formula draft |
+| Scoop | `clap-compiler` | natively validated unpublished manifest draft |
+| Chocolatey | `clap-compiler` | natively validated unpublished package draft |
+| winget | `clap-compiler` | design note only; blocked on a truthful Windows installer/portable artifact |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | `.deb` placeholder |
-| Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | placeholder |
-| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | placeholder |
-| Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | placeholder |
+| Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |
+| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | Docker-validated unpublished draft |
+| Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | Docker-validated unpublished draft |
 | GitHub Releases | [releases](https://github.com/BRATAN-CORP/clap/releases) | release artifacts land here |
 
 ## Quick start
