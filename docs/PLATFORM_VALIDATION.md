@@ -68,7 +68,7 @@ The Nix draft was validated in a clean `nixos/nix:latest` Docker container on 20
 
 
 
-The Chocolatey draft was validated on Windows Server 2022 with real Chocolatey 2.7.5 on 2026-12-02. The initial manual-shim draft installed successfully with all dependencies, passed hash verification, `clap --version`, a private-Zig hello-world compile in 3.9s, doctor detection of Chocolatey CMake/Ninja, and uninstall. Review of that run led to a cleaner implementation using `Install-BinFile`/`Uninstall-BinFile` plus `tools\clap.cmd`. The corrected draft was then packed and installed end-to-end: the generated `clap.exe` shim resolved the payload correctly, `clap --version` printed `clap 0.42.0`, a compile smoke printed `choco194-ok`, and uninstall removed the shim artifact. This validates local draft behavior; it is still not published to Chocolatey.
+The Chocolatey package was validated on Windows Server 2022 with real Chocolatey 2.7.5 on 2026-12-02. The initial manual-shim version installed successfully with all dependencies, passed hash verification, `clap --version`, a private-Zig hello-world compile in 3.9s, doctor detection of Chocolatey CMake/Ninja, and uninstall. Review of that run led to a cleaner implementation using `Install-BinFile`/`Uninstall-BinFile` plus `tools\clap.cmd`. The corrected package was then packed and installed end-to-end: the generated `clap.exe` shim resolved the payload correctly, `clap --version` printed `clap 0.42.0`, a compile smoke printed `choco194-ok`, and uninstall removed the shim artifact. Tagged-release publication is automated through `.github/workflows/release.yml` once the `CHOCOLATEY_API_KEY` Actions environment secret is configured.
 
 ## Scoop manifest validation
 
