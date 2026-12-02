@@ -8,6 +8,8 @@
 
 ### Added
 
+- Added a manual, environment-protected Chocolatey publication workflow for backfilling an already released PyPI version without rerunning release jobs.
+
 - Improved VS Code extension UX with one-click editor-title build/run buttons, icons, and a status-bar item that starts a build; rewrote the Marketplace page as a user-facing guide with working absolute screenshot links.
 
 - Published the VS Code extension to the Visual Studio Marketplace through GitHub OIDC Trusted Publishing.

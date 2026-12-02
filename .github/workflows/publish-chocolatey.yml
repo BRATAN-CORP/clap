@@ -1,0 +1,90 @@
+name: publish-chocolatey
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published clap-compiler version to submit
+        required: true
+        default: "0.43.0"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    environment:
+      name: chocolatey
+      url: https://community.chocolatey.org/packages/clap-compiler
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate version input
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:INPUT_VERSION -notmatch '^\d+\.\d+\.\d+(?:[A-Za-z0-9.+-]*)?$') {
+            throw "Invalid Chocolatey package version: $env:INPUT_VERSION"
+          }
+      - name: Pin Chocolatey package to the verified PyPI release
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: python scripts/update_packaging.py $env:INPUT_VERSION
+      - name: Build Chocolatey package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/chocolatey | Out-Null
+          choco pack packaging/chocolatey/clap-compiler.nuspec --outputdirectory dist/chocolatey
+          if ($LASTEXITCODE -ne 0) {
+            throw "Chocolatey pack failed with exit code $LASTEXITCODE."
+          }
+      - name: Determine publication state
+        id: publication
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $filter = [uri]::EscapeDataString("Id eq 'clap-compiler' and Version eq '$env:INPUT_VERSION'")
+          $uri = "https://community.chocolatey.org/api/v2/Packages()?`$filter=$filter"
+          try {
+            $response = Invoke-WebRequest -Uri $uri -UseBasicParsing -TimeoutSec 30
+            [xml]$feed = $response.Content
+          } catch {
+            throw "Could not query the Chocolatey Community Repository for clap-compiler ${env:INPUT_VERSION}: $($_.Exception.Message)"
+          }
+          $published = @($feed.feed.entry).Count -gt 0
+          "published=$($published.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          if ($published) {
+            Write-Host "Chocolatey already contains clap-compiler $env:INPUT_VERSION; publication will be skipped."
+          }
+      - name: Publish to Chocolatey Community Repository
+        if: steps.publication.outputs.published != 'true'
+        shell: pwsh
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CHOCOLATEY_API_KEY)) {
+            throw "Set the CHOCOLATEY_API_KEY secret in the chocolatey Actions environment before running this workflow."
+          }
+          $package = Get-ChildItem dist/chocolatey/clap-compiler.*.nupkg
+          if (@($package).Count -ne 1) {
+            throw "Expected one built clap-compiler package; found $(@($package).Count)."
+          }
+          choco push $package.FullName --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY
+          if ($LASTEXITCODE -ne 0) {
+            throw "Chocolatey push failed with exit code $LASTEXITCODE."
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chocolatey-package
+          path: dist/chocolatey/*.nupkg
+          if-no-files-found: ignore
+          retention-days: 14
