@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- Platform validation now handles Windows console encoding and process-launch failures robustly, orders doctor after bootstrap, validates deep paths from a short working directory as documented, and reports unsupported deep-path creation as an environment skip on Windows.
 - The platform validation harness now fails fast with an explicit editable-install instruction when runtime dependencies are missing instead of repeating confusing per-command import errors.
 - The terminal demo now uses the published PyPI package installation command instead of a stale repository URL.
 
