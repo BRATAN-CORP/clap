@@ -1,53 +1,92 @@
 ---
-layout: default
+layout: landing
 title: CLAP — zero-setup C/C++ compiler frontend
+description: Compile C and C++ on a clean machine with nothing but pip. No MinGW, no Visual Studio, no Xcode.
 ---
 
-# CLAP Compiler
+<div class="hero wrap">
+<h1>Compile C/C++ with <em>nothing but pip</em></h1>
+<p>No MinGW. No Visual Studio. No Xcode. CLAP bootstraps a pinned, hash-verified private toolchain and builds your code on a completely clean machine.</p>
+<div class="install"><span class="p">$</span> pip install clap-compiler<br><span class="p">$</span> clap init hello && cd hello<br><span class="p">$</span> clap run<br><span class="c"># → Hello from CLAP</span></div>
+<div><img class="demo" src="assets/demo-quickstart.gif" alt="CLAP quickstart: install, init, run in seconds"></div>
+<div><a class="btn primary" href="https://github.com/BRATAN-CORP/clap#readme">Get started</a><a class="btn ghost" href="README.html">Documentation</a></div>
+</div>
 
-**Compile C and C++ on a clean machine with nothing but `pip`.** No MinGW, no Visual Studio, no Xcode, no manual toolchain setup.
+<section class="wrap">
+<h2>Everything a toolchain day-one needs</h2>
+<div class="grid">
+<div class="card"><h3>Zero setup</h3><p>A pinned, SHA-256-verified Zig-based toolchain lives in your user cache. No admin rights, no system pollution, reproducible everywhere.</p></div>
+<div class="card"><h3>Real C and C++</h3><p>Not a toy language, not a subset — actual C/C++ through a production compiler, including mixed C/C++ projects linked correctly.</p></div>
+<div class="card"><h3>Cross-compile out of the box</h3><p>Build Windows .exe, Linux ARM64, or macOS binaries from any host with one flag. Validated by real artifact inspection.</p></div>
+<div class="card"><h3>Tests with real assertions</h3><p>doctest bootstraps itself pinned and verified — write TEST_CASE/CHECK with zero package hunting. Parallel execution, JUnit XML, fail-fast.</p></div>
+<div class="card"><h3>Coverage that gates CI</h3><p>HTML, JSON, and Cobertura reports with line/branch thresholds, validated natively on Windows GCC/MinGW and Linux.</p></div>
+<div class="card"><h3>Watch mode</h3><p><code>clap run --watch</code> rebuilds and restarts on every save — including killing a still-running program's process tree.</p></div>
+<div class="card"><h3>VS Code integration</h3><p>Published extension: one-click build/run/test, compiler diagnostics as you type, debugger launch configs, walkthrough onboarding.</p></div>
+<div class="card"><h3>CMake projects too</h3><p>Real CMake/Ninja backend when your project outgrows single files — with the same zero-setup toolchain underneath.</p></div>
+<div class="card"><h3>Agent-friendly</h3><p>Stable <code>--json</code> output on every command, designed for CI pipelines and AI coding agents alike.</p></div>
+</div>
+</section>
 
-```bash
-pip install clap-compiler
-clap init hello && cd hello
-clap run
-# → Hello from CLAP
-```
+<section class="wrap">
+<div class="split">
+<div>
+<h3>Watch mode: save and it reloads</h3>
+<p>Edit your source and CLAP notices, rebuilds incrementally, and restarts the program — no manual loop, no stale binaries.</p>
+<pre>$ clap run main.c --watch
+Watching for changes (1 files)...
+v1
+Change detected; restarting...
+<span class="k">v2 - reloaded</span></pre>
+</div>
+<img src="assets/demo-watch.gif" alt="CLAP watch mode rebuilding on file change">
+</div>
+</section>
 
-## Why
+<section class="wrap">
+<div class="split">
+<img src="assets/demo-doctest.gif" alt="doctest assertions running with zero setup">
+<div>
+<h3>Real test assertions, zero hunting</h3>
+<p>Include <code>&lt;doctest/doctest.h&gt;</code> and it just compiles — the pinned, hash-verified single header bootstraps itself into the cache on first use.</p>
+<pre>[doctest] test cases: 2 | <span class="k">2 passed</span> | 0 failed
+[doctest] Status: <span class="k">SUCCESS!</span></pre>
+</div>
+</div>
+</section>
 
-Onboarding a C/C++ environment usually means installing a compiler, a build system, a generator, and making them find each other — differently on every OS. CLAP collapses that to one command: it bootstraps a pinned, SHA-256-verified private Zig toolchain into your user cache and wires CMake/Ninja in automatically. Your system stays clean; your builds stay reproducible.
+<section class="wrap">
+<div class="split">
+<div>
+<h3>One host, every target</h3>
+<p>Cross-compilation profiles turn any machine into a build box for the others — verified end to end on real PE, ELF, and Mach-O artifacts.</p>
+<pre>$ clap build main.c --profile windows-x86_64
+$ file main-windows-x86_64.exe
+<span class="k">PE32+ executable (console) x86-64</span></pre>
+</div>
+<img src="assets/demo-cross.gif" alt="Cross-compiling Windows and macOS binaries from Linux">
+</div>
+</section>
 
-## What you get
+<section class="wrap">
+<h2>Install</h2>
+<table>
+<tr><th>Channel</th><th>Command</th><th>Status</th></tr>
+<tr><td>PyPI</td><td><code>pip install clap-compiler</code></td><td>published, validated on Windows/macOS/Linux</td></tr>
+<tr><td>Scoop</td><td><code>scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap</code></td><td>published, validated end to end</td></tr>
+<tr><td>Portable zip</td><td><code>clap-portable.zip</code> from releases</td><td>fully self-contained — no Python needed, validated on stripped-PATH Windows</td></tr>
+<tr><td>VS Code</td><td><a href="https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler">CLAP Compiler extension</a></td><td>published on the Marketplace</td></tr>
+<tr><td>Snap / winget / Chocolatey</td><td colspan="2">artifacts built and validated — store submission in progress</td></tr>
+</table>
+</section>
 
-- **Zero setup** — private pinned toolchain, verified by hash, no admin rights needed
-- **C and C++** — mixed projects link correctly with the C++ driver
-- **Direct and CMake modes** — single-file quick runs or real CMake/Ninja projects
-- **Tests and coverage** — parallel test execution, HTML/JSON/Cobertura coverage, line/branch gates
-- **Dependency metadata** — pkg-config integration with lock files and actionable diagnostics
-- **Cross-platform** — validated natively on Windows, macOS, and Linux
-- **IDE integration** — VS Code extension with one-click build/run/test, diagnostics, walkthrough
-- **Agent-friendly** — stable `--json` output for CI and AI tooling
-
-## Install
-
-| Channel | Command |
-| --- | --- |
-| PyPI | `pip install clap-compiler` |
-| Scoop | `scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap` + `scoop install clap` |
-| Portable zip | `clap-portable.zip` from [releases](https://github.com/BRATAN-CORP/clap/releases) — fully self-contained, no Python needed |
-| VS Code | [CLAP Compiler on the Marketplace](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler) |
-
-## Documentation
-
-- [README and quickstart](https://github.com/BRATAN-CORP/clap#readme) · [на русском](https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md)
-- [Documentation index](README.md)
-- [Troubleshooting](TROUBLESHOOTING.md)
-- [Coverage guide](COVERAGE.md)
-- [Performance measurements](PERFORMANCE.md)
-- [Platform validation evidence](PLATFORM_VALIDATION.md)
-- [Roadmap](ROADMAP.md)
-
-## Status
-
-MIT-licensed open source. [Changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) · [Issues](https://github.com/BRATAN-CORP/clap/issues) · [Releases](https://github.com/BRATAN-CORP/clap/releases)
+<section class="wrap">
+<h2>Documentation</h2>
+<div class="grid">
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="https://github.com/BRATAN-CORP/clap#readme">README</a></h3><p>Full guide, examples, project configuration. <a href="https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md">На русском</a>.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="TROUBLESHOOTING.html">Troubleshooting</a></h3><p>Real problems with real fixes — every entry reproduced before documenting.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="COVERAGE.html">Coverage</a></h3><p>HTML/JSON/Cobertura reports and CI threshold gates.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="PERFORMANCE.html">Performance</a></h3><p>Measured cold/no-op/incremental/parallel benchmark evidence.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="PLATFORM_VALIDATION.html">Platform validation</a></h3><p>Native Windows/macOS/Linux evidence, not assumptions.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="ROADMAP.html">Roadmap</a></h3><p>Where the project is heading, with completed milestones visible.</p></div>
+</div>
+</section>
