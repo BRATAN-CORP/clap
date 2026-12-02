@@ -25,6 +25,7 @@ A report directory contains:
 | File | Consumer |
 | --- | --- |
 | `coverage.xml` | Cobertura-compatible CI coverage ingestion |
+| `index.html` | small self-contained human-readable summary for build artifacts |
 | `coverage-summary.json` | scripts, agents, and custom dashboards |
 | `summary.txt` | humans reading job logs/artifacts |
 | `*.gcov` | detailed compiler-native annotated source output |

@@ -3928,6 +3928,11 @@ def test_coverage_report_includes_branch_coverage(tmp_path, monkeypatch, capsys)
     assert summary["files"][0]["branches"] == 2
     text = (report_dir / "summary.txt").read_text(encoding="utf-8")
     assert "Branch coverage: 50.00% (1/2)" in text
+    html_report = (report_dir / "index.html").read_text(encoding="utf-8")
+    assert "CLAP coverage report" in html_report
+    assert "Branch coverage" in html_report
+    assert "50.00%" in html_report
+    assert "main.c" in html_report
     xml = ET.parse(report_dir / "coverage.xml").getroot()
     assert xml.attrib["branch-rate"] == "0.5000"
     line = xml.find("./packages/package/classes/class/lines/line")
