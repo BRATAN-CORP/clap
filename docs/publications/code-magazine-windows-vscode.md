@@ -1,6 +1,6 @@
 # How to keep C++ builds and IntelliSense aligned in VS Code on Windows
 
-Editorial draft for CODE Magazine. Prepared with AI assistance. A Windows check in a fresh Python environment confirmed that CLAP 0.43.0 generated the workspace settings, compiled `main.cpp` with private Zig and produced a `compile_commands.json` entry for that source file. The editor walkthrough still needs fresh screenshots.
+Editorial draft for CODE Magazine. Prepared with AI assistance. A Windows check in a fresh Python environment confirmed that CLAP 0.44.0 generated the workspace settings, compiled `main.cpp` with private Zig and produced a `compile_commands.json` entry for that source file. The editor walkthrough still needs fresh screenshots.
 
 There are two places a Windows C++ project can learn how to compile a source file. The build system has the compiler invocation it actually runs. IntelliSense has its own configuration for parsing the same file. If one sees a project macro that the other is missing, the editor can flag working code or silently accept code that the build rejects. A compilation database gives the editor a way to reuse the flags that came from the build.
 
@@ -9,7 +9,7 @@ There are two places a Windows C++ project can learn how to compile a source fil
 In PowerShell, with a Python environment available, install the CLAP command line tool and initialize a C++ project. CLAP is an open-source build frontend. The VS Code extension is installed separately and calls the configured CLI executable.
 
 ```powershell
-python -m pip install 'clap-compiler==0.43.0'
+python -m pip install 'clap-compiler==0.44.0'
 clap init hello --template cpp
 Set-Location hello
 clap bootstrap
