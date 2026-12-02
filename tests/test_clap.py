@@ -1319,12 +1319,43 @@ def test_lock_includes_host_platform_packages(tmp_path, monkeypatch, capsys):
 
 
 def test_pkg_config_error_is_reported(monkeypatch):
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/pkg-config")
+
     def missing(*args, **kwargs):
         raise OSError("not installed")
 
     monkeypatch.setattr(cli.subprocess, "run", missing)
-    with pytest.raises(ValueError, match="pkg-config is not available"):
+    with pytest.raises(ValueError, match="pkg-config could not be executed"):
         cli._pkg_config_flags(["anything"])
+
+
+def test_pkg_config_missing_executable_error_is_actionable(monkeypatch):
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    with pytest.raises(ValueError, match="pkg-config executable not found on PATH"):
+        cli._pkg_config_flags(["anything"])
+
+
+def test_deps_missing_pkg_config_executable_recommends_installing_tool(monkeypatch, tmp_path, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\npackages = ["zlib"]\n', encoding="utf-8"
+    )
+    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    monkeypatch.chdir(tmp_path)
+    assert main(["deps", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    package = result["pkg_config"]["packages"][0]
+    assert package["status"] == "unavailable"
+    assert "executable not found on PATH" in package["error"]
+    assert "install pkg-config/pkgconf" in package["recommended_action"]
+    assert "PKG_CONFIG_PATH" not in package["recommended_action"]
+
+
+def test_run_accepts_ignore_lock_alias(monkeypatch):
+    parser = cli._parser()
+    for action in ("build", "run", "test"):
+        args, _ = parser.parse_known_args([action, "--ignore-lock"])
+        assert args.no_lock is True
 
 
 def test_release_profile_adds_optimization_and_separate_output(
@@ -1477,7 +1508,7 @@ def test_verbose_prints_exact_commands(tmp_path, monkeypatch, capsys):
     captured = capsys.readouterr()
     assert "Command: " in captured.out
     assert "main.c" in captured.out
-    assert "Compiling 1 source file(s) with" in captured.err
+    assert "Checking and building 1 source file(s) with" in captured.err
 
 
 def test_keyboard_interrupt_returns_130_without_traceback(monkeypatch, capsys):
