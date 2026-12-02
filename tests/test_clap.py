@@ -2885,6 +2885,20 @@ def test_direct_tests_expand_explicit_glob_patterns(tmp_path, monkeypatch, capsy
     assert [case["name"] for case in result["tests"]] == ["test_one", "test_two"]
 
 
+def test_init_direct_test_template_creates_runnable_tests(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    target = tmp_path / "test-project"
+    assert main(["init", str(target), "--template", "test"]) == 0
+    capsys.readouterr()
+    assert (target / "tests" / "test_arithmetic.c").is_file()
+    assert (target / "tests" / "test_boolean.c").is_file()
+    monkeypatch.chdir(target)
+    assert main(["test", "tests", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["total"] == 2
+
+
 def test_parallel_direct_tests_use_concurrent_child_processes(tmp_path, monkeypatch, capsys):
     (tmp_path / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")

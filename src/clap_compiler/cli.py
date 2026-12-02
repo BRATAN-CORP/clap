@@ -541,7 +541,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library"],
+        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -2102,6 +2102,12 @@ def _init(directory: Path, template: str = "c") -> int:
             "include/clap_greeting.h": "#ifndef CLAP_GREETING_H\n#define CLAP_GREETING_H\n\nconst char *clap_greeting(void);\n\n#endif\n",
             "src/clap_greeting.c": '#include "clap_greeting.h"\n\nconst char *clap_greeting(void) {\n    return "Hello from a CLAP library";\n}\n',
             "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["src/clap_greeting.c"]\nincludes = ["include"]\nartifact = "static"\n{warning_flags}\n',
+        }
+    elif template == "test":
+        files = {
+            "tests/test_arithmetic.c": "int main(void) {\n    return 2 + 2 == 4 ? 0 : 1;\n}\n",
+            "tests/test_boolean.c": "int main(void) {\n    return 1 ? 0 : 1;\n}\n",
+            "tests/README.md": "# Direct tests\n\nRun these independent test executables with:\n\n```bash\nclap test tests\n```\n\nUse `clap test tests -j 2` for opt-in parallel execution or `clap test tests --fail-fast` for sequential early exit.\n",
         }
     elif template == "cmake":
         cmake_name = (
