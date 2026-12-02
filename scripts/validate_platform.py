@@ -7,6 +7,7 @@ and Linux validation runs can be compared without relying on shell scripts.
 """
 
 import argparse
+import importlib
 import json
 import os
 import platform
@@ -303,6 +304,14 @@ def validate(args):
     }
 
 
+def missing_runtime_dependency():
+    try:
+        importlib.import_module("clap_compiler.cli")
+    except ModuleNotFoundError as exc:
+        return exc
+    return None
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="never download the private toolchain")
@@ -313,6 +322,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.offline and args.cold_cache:
         parser.error("--offline and --cold-cache cannot be combined")
+    missing = missing_runtime_dependency()
+    if missing:
+        parser.exit(
+            2,
+            "error: missing CLAP runtime dependency "
+            f"{missing.name!r}; run `python -m pip install -e .` "
+            "from the source checkout before validation\n",
+        )
     report = validate(args)
     text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:

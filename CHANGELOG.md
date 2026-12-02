@@ -14,6 +14,7 @@
 
 ### Fixed
 
+- The platform validation harness now fails fast with an explicit editable-install instruction when runtime dependencies are missing instead of repeating confusing per-command import errors.
 - The terminal demo now uses the published PyPI package installation command instead of a stale repository URL.
 
 ## 0.39.0
