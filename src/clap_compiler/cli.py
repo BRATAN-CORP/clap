@@ -470,6 +470,11 @@ def _parser() -> argparse.ArgumentParser:
         help="write a JUnit XML report for the test invocation",
     )
     test.add_argument(
+        "--fail-fast",
+        action="store_true",
+        help="stop sequential independent direct tests after the first failure",
+    )
+    test.add_argument(
         "--coverage",
         action="store_true",
         help="compile tests with compiler coverage instrumentation",
@@ -2832,6 +2837,9 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
     target = getattr(args, "target", None) or profile.get("target")
     cases = []
     jobs = getattr(args, "jobs", None)
+    if getattr(args, "fail_fast", False) and jobs and jobs > 1 and len(files) > 1:
+        _print_error("--fail-fast cannot be combined with parallel direct tests (-j/--jobs greater than 1)", args.json)
+        return 2
     if jobs and jobs > 1 and len(files) > 1:
         with concurrent.futures.ThreadPoolExecutor(
             max_workers=min(jobs, len(files))
@@ -2845,10 +2853,12 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
                 )
             )
     else:
-        results = [
-            _run_direct_test_in_process(args, program_args, source, target)
-            for source in files
-        ]
+        results = []
+        for source in files:
+            result = _run_direct_test_in_process(args, program_args, source, target)
+            results.append(result)
+            if getattr(args, "fail_fast", False) and not result[1]["success"]:
+                break
     for exit_status, case, payload in results:
         if exit_status == 2 and payload.get("error"):
             _print_error(payload["error"], args.json)
