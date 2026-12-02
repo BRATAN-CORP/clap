@@ -835,8 +835,10 @@ def _read_package_lock(lock_path: Path):
     for package, entry in data["packages"].items():
         if (
             not isinstance(package, str)
+            or not package
             or not isinstance(entry, dict)
             or not isinstance(entry.get("version"), str)
+            or not entry["version"]
             or not isinstance(entry.get("cflags"), list)
             or not all(isinstance(flag, str) for flag in entry["cflags"])
             or not isinstance(entry.get("libs"), list)

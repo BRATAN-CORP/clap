@@ -3262,6 +3262,51 @@ def test_lock_command_writes_versioned_pkg_config_flags(tmp_path, monkeypatch, c
     }
 
 
+def test_dependency_lock_matches_versioned_schema(tmp_path, monkeypatch, capsys):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\npackages = ["fakepkg"]\n', encoding="utf-8"
+    )
+    responses = {
+        ("fakepkg", "--modversion"): "1.2.3\n",
+        ("fakepkg", "--cflags"): "-DTEST_VALUE=1\n",
+        ("fakepkg", "--libs"): "-lm\n",
+    }
+    monkeypatch.setattr(
+        cli, "_pkg_config_output", lambda package, option: responses[(package, option)]
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["lock", "--json"]) == 0
+    capsys.readouterr()
+    locked = json.loads((tmp_path / "clap.lock.json").read_text(encoding="utf-8"))
+    schema = json.loads(
+        (Path(__file__).parents[1] / "schema" / "lock-v1.json").read_text(encoding="utf-8")
+    )
+    jsonschema.validate(locked, schema)
+
+
+def test_dependency_lock_schema_rejects_malformed_entries():
+    schema = json.loads(
+        (Path(__file__).parents[1] / "schema" / "lock-v1.json").read_text(encoding="utf-8")
+    )
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"schema_version": 2, "packages": {}}, schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"schema_version": 1, "packages": {"": {"version": "1", "cflags": [], "libs": []}}},
+            schema,
+        )
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"schema_version": 1, "packages": {"pkg": {"version": "", "cflags": [], "libs": []}}},
+            schema,
+        )
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(
+            {"schema_version": 1, "packages": {"pkg": {"version": "1", "cflags": [1], "libs": []}}},
+            schema,
+        )
+
+
 def test_locked_pkg_config_uses_locked_flags_and_verifies_version(
     tmp_path, monkeypatch, capsys
 ):
