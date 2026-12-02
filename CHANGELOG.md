@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- Added `packaging/winget/build_portable.py`, which assembles a self-contained Windows portable zip (embedded CPython 3.12.8, exact PyPI wheel, win_amd64 CMake/Ninja binaries, native `clap.exe` launcher cross-compiled with pinned Zig) as the truthful artifact path for a future winget manifest; validated on stripped-PATH Windows.
+
+### Fixed
+
+- Reduced fixed startup overhead by lazy-importing `urllib.request`, `tarfile`, `zipfile`, `xml.etree`, `html`, and `concurrent.futures`; measured module import drops from ~47ms to ~30ms and the system-compiler no-op direct build median from ~0.077s to ~0.063s.
+- Fixed the Snap build by declaring `python3.12` stage-packages and validated the resulting snap end to end in a managed core24 LXD instance.
+- Fixed the release workflow tag pattern so `vscode-v*` extension tags no longer trigger failing release runs.
+- Fixed VS Code interactive-terminal focus/duplication defects and the Windows PowerShell invocation parse error in extension 0.2.6.
+
+
 ## 0.44.0
 
 ### Changed
