@@ -40,4 +40,4 @@ Rules for future packages:
 
 The Debian draft is intentionally simple: it requires Python 3.11+ so `tomllib` comes from the standard library, then uses system CMake and Ninja instead of bundling their pip packages. The npm draft deliberately avoids a second compiler implementation: package preparation verifies and vendors the exact PyPI wheel, installation extracts it through Python's standard library, and the Node launcher delegates to `python -m clap_compiler`. Python remains an explicit runtime prerequisite.
 
-The Homebrew, AUR, Snap, and Nix drafts are pinned to the published 0.42.0 source archive; the Scoop draft is pinned to the published 0.42.0 wheel. Both artifact classes carry SHA-256 verification. Publishing Homebrew/Scoop/npm/Snap/AUR/Nix packages still requires accounts and credentials that are not stored in this repository.
+The Homebrew, AUR, Snap, and Nix drafts are pinned to the published 0.43.0 source archive; the Scoop draft is pinned to the published 0.43.0 wheel. Both artifact classes carry SHA-256 verification. Publishing Homebrew/Scoop/npm/Snap/AUR/Nix packages still requires accounts and credentials that are not stored in this repository.

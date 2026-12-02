@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Corrected the Docker packaging validation harness to install the PKGBUILD Python build backend dependencies explicitly and to pass the expected Nix version from the host because the minimal Nix image lacks `sed`.
+
 ## 0.43.0
 
 ### Fixed
