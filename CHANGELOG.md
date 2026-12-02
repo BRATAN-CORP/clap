@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.42.0
 
 ### Fixed
 
@@ -19,6 +19,14 @@
 - Added native macOS/Windows PyPI 0.41.0 smoke-validation evidence covering install/version/init/run/completions, coverage behavior, timings, and leftover-process checks.
 
 - Added real VS Code extension-host validation using `@vscode/test-electron`: the scaffold is launched in a temporary workspace, command registration is verified, and build/configure invocations are validated through a fake local executable; command handlers now return success booleans to programmatic callers.
+- `clap deps` now reports vcpkg prerequisite guidance for missing `pkg-config` on POSIX systems and for MSVC-required Windows triplets, based on real manifest-mode validation findings.
+- Added `windows-arm64` and `linux-arm64` build profiles for Zig/Clang AArch64 cross-compilation targets, validated by real ELF/PE ARM64 artifact inspection.
+- Added transparent unpublished npm and Chocolatey packaging drafts plus an honest winget design note; both drafts pin the published wheel and preserve SHA-256 verification.
+- Added `scripts/update_packaging.py` to refresh all packaging drafts and their consistency tests from published PyPI artifact URLs and SHA-256 metadata instead of editing hashes manually.
+- The VS Code extension now parses GCC/Clang-style compiler output into native source-located diagnostics; extension-host validation covers diagnostic publication with a synthetic warning.
+- `clap test` can now build/run multiple independent direct test binaries in parallel with `-j/--jobs`; result ordering, JUnit output, coverage aggregation, and failure reporting remain deterministic.
+- `clap test tests/` now expands direct `.c`/`.cpp` children of conventional `test`/`tests` directories when those directories are not themselves CLAP/CMake projects.
+- `clap vscode` now recommends Even Better TOML and conservatively merges a `clap.toml` schema association into `.vscode/settings.json` while preserving unrelated settings.
 
 ### Changed
 

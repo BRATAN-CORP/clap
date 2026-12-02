@@ -89,6 +89,7 @@ def update(version, artifacts):
     replace_regex(chocolatey, r"\$sha256 = '[0-9a-f]{64}'", f"$sha256 = '{wheel_sha}'")
 
     tests = ROOT / "tests/test_packaging_manifests.py"
+    replace_regex(tests, r'PUBLISHED_VERSION = "[^"]+"', f'PUBLISHED_VERSION = "{version}"')
     replace_regex(tests, r'SDIST_SHA256 = "[0-9a-f]{64}"', f'SDIST_SHA256 = "{sdist_sha}"')
     replace_regex(tests, r'WHEEL_SHA256 = "[0-9a-f]{64}"', f'WHEEL_SHA256 = "{wheel_sha}"')
 
