@@ -5,6 +5,7 @@
 ### Added
 
 - Added VS Code Test Explorer integration (extension 0.2.7): direct test executables are discovered by `tests/` layout and `test_*`/`*_test` naming, runnable in the native testing UI with per-test pass/fail and output.
+- Added `clap init --template doctest` scaffolding a runnable assertion-based test project.
 - Added zero-setup [doctest](https://github.com/doctest/doctest) support: sources including `<doctest/doctest.h>` trigger a pinned, SHA-256-verified single-header bootstrap into the user cache and receive the include path automatically, with fail-closed offline diagnostics.
 - Added VS Code debugger launch configuration generation to `clap vscode`: gdb/lldb `cppdbg` entries where a debugger exists, `cppvsdbg` on Windows, merged without clobbering user configurations, with a `CLAP: Build` pre-launch task.
 - Added `--watch`/`-w` to `clap build`, `clap run`, and `clap test`: sources, headers, CMake files, and project configuration are polled for changes, builds restart automatically, and a still-running program's process tree is terminated before rebuilding.
