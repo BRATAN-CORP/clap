@@ -31,6 +31,7 @@
   ],
   "main": "./out/extension.js",
   "activationEvents": [
+    "onTaskType:clap",
     "workspaceContains:**/clap.toml",
     "onCommand:clap.bootstrap",
     "onCommand:clap.build",
@@ -116,7 +117,33 @@
           "description": "Show a compact CLAP project status item in the status bar."
         }
       }
-    }
+    },
+    "taskDefinitions": [
+      {
+        "type": "clap",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "bootstrap",
+              "build",
+              "run",
+              "test",
+              "coverage",
+              "inspect",
+              "deps",
+              "toolchainInfo",
+              "configure",
+              "clean"
+            ],
+            "description": "CLAP command to run."
+          }
+        }
+      }
+    ]
   },
   "scripts": {
     "compile": "tsc -p ./",

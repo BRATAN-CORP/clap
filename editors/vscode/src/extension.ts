@@ -1,7 +1,7 @@
 import * as cp from "child_process";
 import * as path from "path";
 import * as vscode from "vscode";
-import { commandArguments, CommandKind, displayCommand, inspectSummary } from "./commands";
+import { commandArguments, commandKinds, CommandKind, displayCommand, inspectSummary } from "./commands";
 import { parseCompilerDiagnostics, ParsedCompilerDiagnostic } from "./diagnostics";
 
 let output: vscode.OutputChannel;
@@ -170,11 +170,51 @@ async function refreshStatus(reportMissing: boolean): Promise<void> {
   showStatus(true);
 }
 
+
+function createClapTask(kind: CommandKind, root: string): vscode.Task {
+  const definition: vscode.TaskDefinition = { type: "clap", command: kind };
+  const execution = new vscode.ProcessExecution(executablePath(), commandArguments(kind, root), {
+    cwd: root,
+  });
+  return new vscode.Task(
+    definition,
+    vscode.TaskScope.Workspace,
+    `CLAP ${kind}`,
+    "clap",
+    execution,
+    "$gcc",
+  );
+}
+
+class ClapTaskProvider implements vscode.TaskProvider {
+  provideTasks(): vscode.Task[] {
+    try {
+      const root = workspaceRoot();
+      return commandKinds.map((kind) => createClapTask(kind, root));
+    } catch {
+      return [];
+    }
+  }
+
+  resolveTask(task: vscode.Task): vscode.Task | undefined {
+    const kind = task.definition.command;
+    if (!commandKinds.includes(kind)) {
+      return undefined;
+    }
+    try {
+      return createClapTask(kind, workspaceRoot());
+    } catch {
+      return undefined;
+    }
+  }
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   output = vscode.window.createOutputChannel("CLAP Compiler");
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 90);
   compilerDiagnostics = vscode.languages.createDiagnosticCollection("clap");
   context.subscriptions.push(output, status, compilerDiagnostics);
+  context.subscriptions.push(vscode.tasks.registerTaskProvider("clap", new ClapTaskProvider()));
 
   const registrations: Array<[string, CommandKind | "refresh"]> = [
     ["clap.bootstrap", "bootstrap"],

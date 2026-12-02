@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added a native VS Code task provider for CLAP build/run/test/coverage and maintenance commands, including extension-host validation and GCC-style problem matcher integration.
+
 - `clap deps` now reports dependency-lock package-set staleness with declared/locked package counts and fails dependency inspection when a valid lock no longer matches the project package set.
 
 - Added a release verification guide covering exact artifact hashes, post-install version consistency, provenance verification, and maintainer release checks.
