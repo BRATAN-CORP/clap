@@ -11,8 +11,8 @@ Current state:
 | PyPI | published | canonical install: `python -m pip install clap-compiler` |
 | npm | packaging draft | `npm/` wraps the hash-verified Python wheel with Node/Python launch glue; locally packed and smoke-validated, not published |
 | Homebrew | packaging draft | `homebrew/clap-compiler.rb` installs the pinned PyPI sdist in a Python virtualenv and uses Homebrew CMake/Ninja; natively validated on macOS but not submitted or published |
-| Scoop | packaging draft | `scoop/clap-compiler.json` extracts the pinned PyPI wheel as a zip payload, depends on Scoop Python/CMake/Ninja, and generates a Python launcher; natively validated on Windows but not submitted or published |
-| Chocolatey | tagged-release publication | `chocolatey/` downloads and checksum-verifies the pinned PyPI wheel, extracts it, and uses Chocolatey shim helpers; the tagged-release job publishes after PyPI/GitHub artifact verification |
+| Scoop | published in `BRATAN-CORP/scoop-clap` | `scoop/clap-compiler.json` extracts the pinned PyPI wheel as a zip payload, depends on Scoop Python/CMake/Ninja, and generates a Python launcher; natively validated on Windows and published in the existing public bucket |
+| Chocolatey | submitted; in moderation | `chocolatey/` downloads and checksum-verifies the pinned PyPI wheel, extracts it, and uses Chocolatey shim helpers; version 0.43.0 was pushed to the Community Repository and awaits moderation approval |
 | winget | design note only | `winget/README.md` explains why no truthful manifest exists before a validated Windows installer/portable zip artifact |
 | Debian/Ubuntu `.deb` | buildable draft | `debian/build-deb.sh` generates a local binary package from the wheel |
 | Snap | packaging draft | `snap/snapcraft.yaml` uses classic confinement because compilers need workspace access |
@@ -42,4 +42,4 @@ Rules for future packages:
 
 The Debian draft is intentionally simple: it requires Python 3.11+ so `tomllib` comes from the standard library, then uses system CMake and Ninja instead of bundling their pip packages. The npm draft deliberately avoids a second compiler implementation: package preparation verifies and vendors the exact PyPI wheel, installation extracts it through Python's standard library, and the Node launcher delegates to `python -m clap_compiler`. Python remains an explicit runtime prerequisite.
 
-The Homebrew, AUR, Snap, and Nix drafts are pinned to the published 0.43.0 source archive; the Scoop draft is pinned to the published 0.43.0 wheel. Both artifact classes carry SHA-256 verification. Publishing Homebrew/Scoop/npm/Snap/AUR/Nix packages still requires accounts and credentials that are not stored in this repository.
+The Homebrew, AUR, Snap, and Nix drafts are pinned to the published 0.43.0 source archive; the Scoop draft is pinned to the published 0.43.0 wheel. Both artifact classes carry SHA-256 verification. Publishing Homebrew/npm/Snap/AUR/Nix packages still requires accounts, credentials, or approved public infrastructure that is not stored in this repository. Scoop and the VS Code Marketplace are already published; Chocolatey is submitted and awaiting moderation.

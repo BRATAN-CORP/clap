@@ -25,7 +25,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Versioned dependency lock schema plus concrete dependency remediation actions in `clap deps`.
 - Parallel-scaling benchmark scenarios and refreshed measured performance evidence.
 - Real VS Code extension-host validation.
-- Homebrew and Scoop packaging drafts validated natively on macOS/Windows while remaining unpublished.
+- Homebrew packaging validated natively on macOS while remaining unpublished; the Scoop package is validated natively and published in the existing public bucket.
 - Direct static-library project scaffolding.
 - Manifest-mode vcpkg validation with explicit `pkg-config`/MSVC prerequisite guidance in `clap deps`.
 - ARM64 Linux/Windows cross-build profiles validated through real AArch64 artifact inspection.
@@ -72,7 +72,7 @@ Goal: make editor setup close to zero while remaining honest about what is gener
 Goal: meet users in the package managers they already use.
 
 - Keep PyPI as the primary install path.
-- Validate Snap packaging in current Snapcraft tooling where practical; npm, Homebrew, Scoop, Chocolatey, AUR, and Nix drafts now have validation evidence, while winget remains blocked on a truthful Windows installer/portable artifact.
+- Validate Snap packaging in current Snapcraft tooling where practical; npm, Homebrew, Chocolatey, AUR, and Nix drafts now have validation evidence, Scoop is published, Chocolatey is submitted for moderation, and winget remains blocked on a truthful Windows installer/portable artifact.
 - Publish externally only when the required accounts and credentials exist; drafts must never be represented as published packages.
 
 ### 6. Cross-platform validation
