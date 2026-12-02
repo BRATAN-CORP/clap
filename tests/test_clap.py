@@ -377,6 +377,23 @@ def test_vscode_refuses_to_destroy_invalid_existing_json(tmp_path, capsys):
     assert tasks_path.read_text(encoding="utf-8") == original
 
 
+def test_init_ci_generates_cross_platform_workflow(tmp_path, capsys):
+    target = tmp_path / "ciapp"
+    assert main(["init", str(target), "--ci"]) == 0
+    workflow = target / ".github" / "workflows" / "ci.yml"
+    assert workflow.is_file()
+    text = workflow.read_text(encoding="utf-8")
+    assert "ubuntu-latest" in text and "windows-latest" in text and "macos-latest" in text
+    assert "pip install clap-compiler" in text
+    assert "clap build ." in text
+
+
+def test_init_without_ci_writes_no_workflow(tmp_path, capsys):
+    target = tmp_path / "plainapp"
+    assert main(["init", str(target)]) == 0
+    assert not (target / ".github" / "workflows" / "ci.yml").exists()
+
+
 def test_init_cmake_template_sanitizes_target_name(tmp_path, capsys):
     target = tmp_path / "space app"
     assert main(["init", str(target), "--template", "cmake"]) == 0
