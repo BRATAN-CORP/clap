@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Corrected the Homebrew formula draft for current Homebrew Python virtualenv APIs after native macOS validation exposed a missing virtualenv mixin and deprecated formula lookup style.
+
 ### Added
 
 - Added a Scoop manifest draft pinned to the published 0.41.0 PyPI wheel, using Scoop’s Python dependency plus a generated PowerShell launcher rather than pretending the wheel is a native installer.

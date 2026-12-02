@@ -22,6 +22,8 @@ def test_homebrew_formula_is_pinned_to_published_sdist():
     assert f'clap_compiler-{VERSION}.tar.gz' in formula
     assert f'sha256 "{SDIST_SHA256}"' in formula
     assert "not been submitted" in formula
+    assert "include Language::Python::Virtualenv" in formula
+    assert 'formula_opt_bin("python@3.13")' in formula
 
 
 def test_scoop_manifest_is_pinned_to_published_wheel():
