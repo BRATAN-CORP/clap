@@ -2830,6 +2830,42 @@ def test_multiple_direct_test_binaries_are_built_and_aggregated(
     assert junit.attrib["failures"] == "0"
 
 
+
+def test_parallel_direct_tests_use_concurrent_child_processes(tmp_path, monkeypatch, capsys):
+    (tmp_path / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    active = 0
+    max_active = 0
+    lock = threading.Lock()
+
+    def fake_run(command, **kwargs):
+        nonlocal active, max_active
+        with lock:
+            active += 1
+            max_active = max(max_active, active)
+        time.sleep(0.05)
+        with lock:
+            active -= 1
+        payload = json.dumps(
+            {
+                "success": True,
+                "output": str(tmp_path / "out" / Path(command[4]).stem),
+                "run": {"exit_code": 0, "time": 0, "stdout": "", "stderr": ""},
+                "commands": [],
+                "toolchain": {},
+            }
+        )
+        return subprocess.CompletedProcess(command, 0, payload, "")
+
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    assert main(["test", "test_one.c", "test_two.c", "--json", "-j", "2"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["passed"] == 2
+    assert max_active == 2
+
+
 def test_multiple_direct_tests_write_aggregate_coverage_report(
     tmp_path, monkeypatch, capsys
 ):
