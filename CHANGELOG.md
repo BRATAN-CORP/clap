@@ -8,7 +8,7 @@
 
 ### Added
 
-- Added an original CLAP icon for the VS Code extension, combining clapping hands, impact sparks, and a terminal/compiler cue.
+- Added an original CLAP icon for the VS Code extension, using the familiar clapping-hands emoji style on a dark VS Code-style rounded square.
 
 - Added a package publication setup guide separating account/credential requirements from validated draft evidence.
 
