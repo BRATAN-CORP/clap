@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Corrected the Scoop draft to depend on Scoop CMake and Ninja as well as Python after native Windows validation showed that extracting the wheel bypasses pip’s runtime dependency installation.
+
 - Corrected the Homebrew formula draft for current Homebrew Python virtualenv APIs after native macOS validation exposed a missing virtualenv mixin, deprecated formula lookup style, and manual pip invocation incompatible with Homebrew’s --without-pip virtualenvs; native Homebrew install/test/audit validation now passes.
 
 ### Added

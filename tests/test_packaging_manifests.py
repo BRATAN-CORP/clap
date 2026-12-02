@@ -32,7 +32,7 @@ def test_scoop_manifest_is_pinned_to_published_wheel():
         (PACKAGING / "scoop" / "clap-compiler.json").read_text(encoding="utf-8")
     )
     assert manifest["version"] == VERSION
-    assert manifest["depends"] == "python"
+    assert manifest["depends"] == ["python", "cmake", "ninja"]
     assert manifest["url"].endswith(f"clap_compiler-{VERSION}-py3-none-any.whl#/clap-compiler.zip")
     assert manifest["hash"] == f"sha256:{WHEEL_SHA256}"
     assert manifest["bin"] == "clap.ps1"
