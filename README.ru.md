@@ -199,6 +199,15 @@ clap build main.c --profile macos-arm64
 
 `debug` и `release` используют те же portable optimization/debug флаги, что `--debug` и `--release`. Cross-профили выбирают Zig/Clang target triples (`windows-x86_64` = `x86_64-windows-gnu`, `linux-x86_64` = `x86_64-linux-gnu`, `windows-arm64` = `aarch64-windows-gnu`, `linux-arm64` = `aarch64-linux-gnu`, macOS-профили используют соответствующие macOS triples). Явные `--target`, `--release`, `--debug` или `--output` всё ещё важнее. Профильные сборки получают отдельные output names вроде `main-windows-x86_64.exe`, чтобы cross build не перезаписывал host binary.
 
+Повторите `--profile`, чтобы собрать матрицу целей одной командой — каждая цель получает свой бинарь с суффиксом профиля:
+
+```bash
+clap build main.c --profile windows-x86_64 --profile macos-arm64 --profile linux-arm64
+```
+
+Матричные сборки работают только для `clap build`; комбинации с `run`/`test` и явным `--target` падают сразу, потому что запускать несколько cross-бинарей одной командой бессмысленно.
+
+
 
 
 ### Объектники и библиотеки
@@ -259,6 +268,43 @@ Explicit glob patterns вроде `"tests/*.c"` deterministic раскрываю
 Локальные maintainer measurements для cold/no-op/incremental/coverage-report, raw-compiler/CMake comparison и object-cache builds лежат в [docs/PERFORMANCE.md](docs/PERFORMANCE.md) и обновляются через `python scripts/benchmark.py --format markdown --output docs/PERFORMANCE.md`.
 
 `--junit-xml` записывает JUnit XML report для CI. Для direct-тестов в него попадает runtime executable; для CMake-тестов используется нативный per-test JUnit output CTest, когда он доступен, с простым fallback report, если CTest не смог записать файл. `--coverage` включает compiler coverage instrumentation для GCC/Clang direct и CMake builds. `--coverage-report [DIR]` дополнительно включает её, вызывает `gcov` (или `llvm-cov gcov` для Clang) и пишет `.gcov` files, line/branch `summary.txt`, `coverage-summary.json` и Cobertura-style `coverage.xml` с branch condition coverage, когда compiler сообщает branches; для CMake projects CLAP recursively использует test/run coverage data из CMake build tree и исключает compiler-probe files. Multiple independent direct test binaries получают isolated object directories, per-test reports и explicit aggregate summary; shared headers могут считаться один раз на test binary, потому что aggregate суммирует instrumented line instances. `--coverage-fail-under` и `--coverage-branch-fail-under` enforce line/branch thresholds из generated summary и fail CI при coverage regression; им нужен `--coverage-report`. `--timing` печатает время этапов toolchain, compile, run (если применимо) и total; в JSON те же значения доступны в поле `timing`. Для direct Ninja builds дополнительно выводятся conservative `timing_steps` entries для compile/link/archive edges, которые реально выполнялись в этом invocation, с per-edge millisecond durations и source mapping, когда object name можно связать с input. Поэтому no-op rebuild возвращает empty step list, а не делает вид, что cached edges выполнялись снова.
+
+### Watch mode
+
+`--watch` (`-w`) пересобирает и перезапускает автоматически при изменении исходников:
+
+```bash
+clap run main.c --watch
+```
+
+### Тестирование с doctest
+
+Любая translation unit с `<doctest/doctest.h>` просто работает — CLAP сам скачивает pinned, SHA-256-проверенный single header [doctest](https://github.com/doctest/doctest) в user cache при первом использовании и добавляет include path автоматически. Без submodule, системного пакета или ручного скачивания:
+
+```cpp
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
+TEST_CASE("addition") {
+    CHECK(2 + 2 == 4);
+}
+```
+
+```bash
+clap run test_math.cpp
+```
+
+### Vendoring single-header библиотек
+
+Для других header-only зависимостей `clap vendor` скачивает pinned, hash-проверенную копию в проект — без submodule и пакетного менеджера:
+
+```bash
+clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp \
+  --sha256 9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6
+clap run main.cpp -I vendor
+```
+
+SHA-256 обязателен: при mismatch ничего не записывается, повторный запуск с правильным hash идемпотентен, а существующий файл с другим hash никогда не перезаписывается молча. Коммитьте `vendor/` как обычный исходник.
 
 ## CMake-проекты
 

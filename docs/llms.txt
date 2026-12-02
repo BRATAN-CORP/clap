@@ -1,0 +1,21 @@
+# CLAP
+
+> CLAP is a zero-setup C/C++ compiler frontend: `pip install clap-compiler` gives a working pinned Zig/Clang toolchain with no manual compiler installation on Windows, macOS, or Linux. It builds, runs, tests, cross-compiles, coverage-reports, and matrix-builds C and C++ with honest, machine-readable output designed for both humans and AI agents.
+
+Key facts for agents:
+
+- Install: `pip install clap-compiler`; every command supports `--json` with an additive-stable schema.
+- Zero-setup features: pinned SHA-256-verified Zig toolchain bootstrap, doctest single-header bootstrap, `--sanitize undefined` through Zig's runtime, `clap vendor URL --sha256` for header-only libraries.
+- Cross-compilation: `--profile windows-x86_64|windows-arm64|linux-x86_64|linux-arm64|macos-x86_64|macos-arm64`; repeating `--profile` matrix-builds all targets in one invocation.
+- Tests: `clap test` runs independent test executables; doctest assertions work out of the box; JUnit XML via `--junit-xml`.
+- CLAP never installs system packages and never writes outside the project and the user cache.
+
+## Documentation
+
+- [README](https://github.com/BRATAN-CORP/clap#readme): install, quick start, full feature documentation
+- [Agent guidance](https://github.com/BRATAN-CORP/clap/blob/main/AGENTS.md): how AI agents should drive CLAP
+- [Troubleshooting](https://github.com/BRATAN-CORP/clap/blob/main/docs/TROUBLESHOOTING.md): reproduced failure modes and fixes
+- [Coverage](https://github.com/BRATAN-CORP/clap/blob/main/docs/COVERAGE.md): coverage reports and CI gates
+- [Compilation database](https://github.com/BRATAN-CORP/clap/blob/main/docs/COMPILE_COMMANDS.md): compile_commands.json for clangd
+- [Performance](https://github.com/BRATAN-CORP/clap/blob/main/docs/PERFORMANCE.md): measured local benchmark numbers
+- [Roadmap](https://github.com/BRATAN-CORP/clap/blob/main/docs/ROADMAP.md): engineering direction with completed-evidence log
