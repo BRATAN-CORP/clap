@@ -39,6 +39,12 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Native Windows/macOS validation of the published PyPI 0.42.0 artifact.
 - VS Code zero-config activation, cancellable process-tree-aware commands, file-watch status refresh, native task metadata, MSVC-style diagnostic parsing, multi-root workspace-aware command/task resolution, and real-CLAP extension-host validation.
 - VS Code Marketplace publication through GitHub OIDC Trusted Publishing, ordinary-emoji icon/attribution, project-template creation, Marketplace-ready README/one-click editor actions, Getting Started walkthrough, configure/build follow-through, and running-state status cancellation.
+- Watch mode (`--watch`/`-w`) for build/run/test with dependency-free polling and process-tree-aware restarts.
+- VS Code debugger launch configuration generation in `clap vscode` (gdb/lldb/cppvsdbg, merge-safe).
+- Interactive integrated-terminal execution validated natively on Windows PowerShell and macOS, including focus/reuse fixes in extension 0.2.6.
+- Truthful Windows portable artifact (embedded CPython + pinned CMake/Ninja + native launcher) validated on stripped-PATH Windows, attached to the 0.44.0 release, with a winget manifest draft; Snap package built in managed core24 LXD and validated end to end.
+- GitHub Pages project site published from `docs/` with a landing page and documentation index.
+- Pinned-by-SHA GitHub Actions with grouped Dependabot updates and lazy-import startup reduction (~35% faster module import).
 
 ## Active engineering priorities
 
@@ -65,7 +71,8 @@ Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavi
 
 Goal: make editor setup close to zero while remaining honest about what is generated.
 
-- Continue measuring real VS Code extension usability in ordinary editing sessions beyond the now-validated command/task/cancellation/status/multi-root basics: language-server-adjacent navigation, simultaneous per-root execution, and configuration generation ergonomics.
+- Native VS Code Test Explorer integration so direct/CTest tests appear in the standard testing UI instead of only behind commands.
+- Continue measuring real VS Code extension usability in ordinary editing sessions beyond the validated command/task/cancellation/status/multi-root/terminal basics.
 - Keep `clap vscode` merge behavior conservative and covered by regression tests.
 
 ### 5. Distribution and installation
@@ -73,7 +80,7 @@ Goal: make editor setup close to zero while remaining honest about what is gener
 Goal: meet users in the package managers they already use.
 
 - Keep PyPI as the primary install path.
-- Validate Snap packaging in current Snapcraft tooling where practical; npm, Homebrew, Chocolatey, AUR, and Nix drafts now have validation evidence, Scoop is published, Chocolatey is submitted for moderation, and winget remains blocked on a truthful Windows installer/portable artifact.
+- npm, Homebrew, Chocolatey, AUR, and Nix drafts now have validation evidence, Scoop is published, Chocolatey is submitted for moderation, the Snap package is built/validated and the winget portable artifact plus manifest draft exist; both are attached to/drafted against the 0.44.0 release. Store submissions remain maintainer-credential-gated.
 - Publish externally only when the required accounts and credentials exist; drafts must never be represented as published packages.
 
 ### 6. Cross-platform validation
@@ -91,6 +98,14 @@ Goal: make the project easy to evaluate without marketing claims.
 - Add terminal screenshots or lightweight SVG demos for important workflows when they communicate something README text cannot.
 - Keep README, README.ru, examples, schemas, shell completions, and changelog synchronized with real behavior.
 - Add troubleshooting entries only after reproducing the underlying problem.
+
+### 8. Developer-experience features
+
+Goal: grow the core workflows that make CLAP feel like a complete toolchain rather than a bootstrapper.
+
+- Bootstrap a single-header test framework (doctest) into the toolchain cache so `clap test` supports real assertions/matchers out of the box, pinned and hash-verified like the Zig toolchain.
+- Release automation that rebuilds and attaches the Windows portable zip and Snap artifact during the release workflow instead of manual maintainer steps.
+- Lightweight terminal demos (SVG/GIF) for the init/run/watch/coverage workflows in the README and project site.
 
 ## Explicit non-goals
 
