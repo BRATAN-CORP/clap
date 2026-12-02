@@ -4635,3 +4635,34 @@ def test_watch_mode_restarts_on_change(tmp_path):
     out = child.stdout.read() if child.stdout else ""
     assert "Watching for changes" in out
     assert "Change detected; restarting..." in out
+
+
+def test_vscode_launch_generation_and_merge(tmp_path, monkeypatch):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    monkeypatch.chdir(tmp_path)
+    assert cli._vscode(tmp_path, False) == 0
+    launch = json.loads((tmp_path / ".vscode" / "launch.json").read_text(encoding="utf-8"))
+    assert launch["version"] == "0.2.0"
+    configs = launch["configurations"]
+    assert configs
+    entry = configs[0]
+    assert entry["preLaunchTask"] == "CLAP: Build"
+    assert entry["program"] == "${workspaceFolder}/main" + (".exe" if os.name == "nt" else "")
+    if os.name != "nt":
+        assert entry["MIMode"] in {"gdb", "lldb"}
+    # a user-defined configuration survives regeneration and generated entries update in place
+    configs.append({"name": "User config", "type": "custom", "request": "launch"})
+    (tmp_path / ".vscode" / "launch.json").write_text(json.dumps(launch), encoding="utf-8")
+    assert cli._vscode(tmp_path, False) == 0
+    merged = json.loads((tmp_path / ".vscode" / "launch.json").read_text(encoding="utf-8"))
+    names = [entry["name"] for entry in merged["configurations"]]
+    assert "User config" in names
+    assert len(names) == len(set(names)), "generated entries must not duplicate"
+
+
+def test_vscode_launch_omitted_without_debugger(monkeypatch):
+    monkeypatch.setattr(cli.shutil, "which", lambda _name: None)
+    if os.name == "nt":
+        pytest.skip("Windows uses the bundled cppvsdbg engine")
+    generated = cli._vscode_launch_configurations()
+    assert generated["configurations"] == []
