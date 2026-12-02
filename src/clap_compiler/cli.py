@@ -51,6 +51,7 @@ from .toolchains import (
     cache_root,
     cached_zig,
     discover,
+    msvc_toolchain,
     download_zig,
     platform_key,
     toolchain_from_executable,
@@ -1486,6 +1487,34 @@ def _lock_recommended_action(lock_path: Path, lock_error, package_names) -> Opti
     return None
 
 
+def _vcpkg_prerequisite_status(triplet: str) -> dict:
+    normalized = (triplet or "").lower()
+    pkg_config_available = shutil.which("pkg-config") is not None
+    pkg_config_needed = os.name != "nt"
+    msvc_needed = os.name == "nt" and normalized in {
+        "x86-windows",
+        "x64-windows",
+        "arm64-windows",
+    }
+    msvc_available = bool(msvc_toolchain()) if msvc_needed else False
+    actions = []
+    if pkg_config_needed and not pkg_config_available:
+        actions.append(
+            "install pkg-config; vcpkg commonly requires it while building or fixing up packages"
+        )
+    if msvc_needed and not msvc_available:
+        actions.append(
+            f"install Visual Studio Build Tools with the MSVC C++ workload; vcpkg triplet {triplet} requires MSVC even when CLAP uses Zig"
+        )
+    return {
+        "pkg_config_available": pkg_config_available,
+        "pkg_config_needed": pkg_config_needed,
+        "msvc_available": msvc_available if msvc_needed else None,
+        "msvc_needed": msvc_needed,
+        "recommended_actions": actions,
+    }
+
+
 def _dependency_report(directory: Path, args) -> dict:
     project = load_project(directory)
     if not project:
@@ -1578,6 +1607,7 @@ def _dependency_report(directory: Path, args) -> dict:
                 "include_exists": include.is_dir(),
                 "lib": str(lib),
                 "lib_exists": lib.is_dir(),
+                **_vcpkg_prerequisite_status(resolved["triplet"]),
             }
 
     success = (
@@ -1655,6 +1685,8 @@ def _print_deps(data) -> None:
     if vcpkg["configured"]:
         state = "installed" if vcpkg["installed_exists"] else "not installed"
         print(f"vcpkg: {vcpkg['triplet']} at {vcpkg['root']} ({state})")
+        for action in vcpkg.get("recommended_actions", []):
+            print(f"  action: {action}")
     elif vcpkg["error"]:
         print(f"vcpkg: {vcpkg['error']}")
 
