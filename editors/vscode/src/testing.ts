@@ -77,6 +77,19 @@ export function registerTestController(
   watcher.onDidCreate(() => void refresh());
   watcher.onDidDelete(() => void refresh());
   watcher.onDidChange(() => undefined);
+  context.subscriptions.push(
+    vscode.workspace.onDidSaveTextDocument((document) => {
+      try {
+        const root = rootFor();
+        const relative = path.relative(root, document.uri.fsPath);
+        if (isTestSource(relative)) {
+          void refresh();
+        }
+      } catch {
+        // no workspace folder
+      }
+    }),
+  );
 
   const runProfile = controller.createRunProfile(
     "Run",
@@ -124,6 +137,9 @@ async function runTests(
     const started = Date.now();
     const result = await executeClapTest(executable(), root, item.uri.fsPath, output);
     const elapsed = Date.now() - started;
+    if (result.output.trim()) {
+      run.appendOutput(result.output.replace(/\n/g, "\r\n"), undefined, item);
+    }
     if (result.code === 0) {
       run.passed(item, elapsed);
     } else {
