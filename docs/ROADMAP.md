@@ -20,7 +20,13 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
 - A reproducible cross-platform validation script with recorded Linux, macOS, and Windows evidence.
 - A source-built VS Code extension scaffold with compile/tests/local `.vsix` packaging and explicit non-Marketplace positioning.
-- Bash, Zsh, and Fish completion generation from live CLI parser metadata.
+- Bash, Zsh, and Fish completion generation from live CLI parser metadata, with Bash/Fish runtime and zsh syntax validation where shells exist.
+- Coverage threshold gates and self-contained HTML coverage summaries.
+- Versioned dependency lock schema plus concrete dependency remediation actions in `clap deps`.
+- Parallel-scaling benchmark scenarios and refreshed measured performance evidence.
+- Real VS Code extension-host validation.
+- Homebrew and Scoop packaging drafts validated natively on macOS/Windows while remaining unpublished.
+- Direct static-library project scaffolding.
 
 ## Active engineering priorities
 
@@ -28,16 +34,12 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 Goal: make coverage enforceable in ordinary CI, not only visible after the fact.
 
-- Add line/branch coverage threshold options with clear failure output for direct, aggregate multi-test, and CMake reports.
 - Validate coverage reports on Windows when a real GCC/Clang-compatible coverage toolchain is available; keep the pinned-Zig limitation explicit.
-- Consider a small self-contained HTML coverage report only if it adds value beyond `.gcov` plus Cobertura XML without requiring a large JavaScript toolchain.
 
 ### 2. Dependency workflows
 
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
-- Add a versioned schema for `clap.lock.json` and validate lock files in tests.
-- Improve drift/error output so users can tell whether to refresh a lock, fix `PKG_CONFIG_PATH`, or install a system package.
 - Validate a manifest-mode vcpkg example end-to-end where vcpkg is already installed; do not bootstrap or vendor vcpkg implicitly.
 
 ### 3. Build performance and cache behavior
@@ -45,15 +47,13 @@ Goal: make non-trivial C/C++ projects reproducible without turning CLAP into ano
 Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior and make regressions visible.
 
 - Investigate lower-overhead object-cache execution for many small translation units.
-- Add benchmark coverage for parallel compile scaling and repeated no-op timing stability.
 - Keep per-edge timing semantics conservative: cache hits and no-op edges must not be presented as fresh compiler work.
 
 ### 4. IDE integration
 
 Goal: make editor setup close to zero while remaining honest about what is generated.
 
-- Validate the VS Code extension scaffold in a real extension host before considering Marketplace publication; publication requires a real publisher account and must not be implied beforehand.
-- Integrate the `clap.toml` schema into editor workflows where schema-aware TOML tooling supports external schema references.
+- Integrate the `clap.toml` schema further into editor workflows where schema-aware TOML tooling supports external schema references.
 - Keep `clap vscode` merge behavior conservative and covered by regression tests.
 
 ### 5. Distribution and installation
@@ -61,7 +61,7 @@ Goal: make editor setup close to zero while remaining honest about what is gener
 Goal: meet users in the package managers they already use.
 
 - Keep PyPI as the primary install path.
-- Prepare and locally validate Homebrew, winget, Scoop, npm wrapper, AUR, and Nix packaging drafts where their formats can honestly represent a Python application.
+- Prepare and locally validate winget, npm wrapper, AUR, and Nix packaging drafts where their formats can honestly represent a Python application; Homebrew and Scoop drafts now have native validation evidence.
 - Publish externally only when the required accounts and credentials exist; drafts must never be represented as published packages.
 
 ### 6. Cross-platform validation
