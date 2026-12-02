@@ -33,6 +33,7 @@ from .builder import (
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
 from .completion import generate_completion
 from .object_cache import max_cache_bytes
+from .doctest_dev import doctest_include_dir, uses_doctest
 from .processes import (
     _controlled_popen_kwargs,
     run_captured,
@@ -3725,6 +3726,20 @@ def _build_or_run(args, program_args) -> int:
             link_flags.append(library_path_flag(toolchain, library_path_value))
         for library in project.libraries:
             link_flags.append(library_flag(toolchain, library))
+
+    doctest_units = [path for path in sources if uses_doctest(path)]
+    if doctest_units:
+        doctest_root = doctest_include_dir(
+            cache_root(), allow_download=not getattr(args, "offline", False)
+        )
+        if doctest_root is None:
+            _print_error(
+                "Sources include <doctest/doctest.h> but the pinned doctest "
+                "header is unavailable (offline or download failed).",
+                getattr(args, "json", False),
+            )
+            return 1
+        flags.append(include_flag(toolchain, str(doctest_root)))
     for library_path in args.library_path:
         library_path_value = (
             library_path

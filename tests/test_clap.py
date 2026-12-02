@@ -4671,3 +4671,70 @@ def test_vscode_launch_omitted_without_debugger(monkeypatch):
         pytest.skip("Windows uses the bundled cppvsdbg engine")
     generated = cli._vscode_launch_configurations()
     assert generated["configurations"] == []
+
+
+def test_doctest_bootstrap_downloads_verified_header(tmp_path):
+    from clap_compiler.doctest_dev import (
+        DOCTEST_SHA256,
+        DOCTEST_VERSION,
+        doctest_include_dir,
+        uses_doctest,
+    )
+
+    root = doctest_include_dir(tmp_path)
+    assert root is not None
+    header = root / "doctest" / "doctest.h"
+    assert header.is_file()
+    import hashlib
+
+    assert hashlib.sha256(header.read_bytes()).hexdigest() == DOCTEST_SHA256
+    # second call is a cache hit and returns the same include root
+    assert doctest_include_dir(tmp_path) == root
+    assert str(tmp_path / "doctest" / DOCTEST_VERSION) == str(root)
+
+
+def test_doctest_offline_without_cache_fails_closed(tmp_path):
+    from clap_compiler.doctest_dev import doctest_include_dir
+
+    assert doctest_include_dir(tmp_path, allow_download=False) is None
+
+
+def test_doctest_corrupted_cache_is_refetched(tmp_path):
+    from clap_compiler.doctest_dev import doctest_include_dir
+
+    root = doctest_include_dir(tmp_path)
+    header = root / "doctest" / "doctest.h"
+    header.write_bytes(b"corrupted")
+    refetched = doctest_include_dir(tmp_path)
+    assert refetched is not None
+    assert header.read_bytes() != b"corrupted"
+
+
+def test_uses_doctest_probe(tmp_path):
+    from clap_compiler.doctest_dev import uses_doctest
+
+    positive = tmp_path / "test_a.cpp"
+    positive.write_text('#include <doctest/doctest.h>\nTEST_CASE("x"){}\n')
+    negative = tmp_path / "main.c"
+    negative.write_text("int main(void){return 0;}\n")
+    assert uses_doctest(positive)
+    assert not uses_doctest(negative)
+    assert not uses_doctest(tmp_path / "missing.cpp")
+
+
+def test_doctest_end_to_end_run(tmp_path):
+    source = tmp_path / "test_math.cpp"
+    source.write_text(
+        "#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN\n"
+        "#include <doctest/doctest.h>\n"
+        'TEST_CASE("addition") { CHECK(2 + 2 == 4); }\n'
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "run", str(source)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Status: SUCCESS" in result.stdout
