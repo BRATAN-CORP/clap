@@ -13,12 +13,23 @@ let activeCommand: CommandKind | undefined;
 let activeChild: cp.ChildProcess | undefined;
 let activeCancellationRequested = false;
 
-function workspaceRoot(): string {
-  const folder = vscode.workspace.workspaceFolders?.[0];
-  if (!folder) {
+function workspaceFolder(): vscode.WorkspaceFolder {
+  const folders = vscode.workspace.workspaceFolders;
+  if (!folders?.length) {
     throw new Error("Open a workspace folder before running CLAP commands.");
   }
-  return folder.uri.fsPath;
+  const active = vscode.window.activeTextEditor?.document.uri;
+  if (active) {
+    const containing = vscode.workspace.getWorkspaceFolder(active);
+    if (containing) {
+      return containing;
+    }
+  }
+  return folders[0];
+}
+
+function workspaceRoot(): string {
+  return workspaceFolder().uri.fsPath;
 }
 
 function executablePath(): string {
@@ -222,7 +233,7 @@ async function refreshStatus(reportMissing: boolean): Promise<void> {
     showStatus(false);
     return;
   }
-  const summary = await inspect(folders[0].uri.fsPath);
+  const summary = await inspect(workspaceFolder().uri.fsPath);
   if (!summary) {
     status.text = "$(warning) CLAP";
     status.tooltip = "CLAP project metadata is unavailable. Run CLAP: Inspect Project for details.";
@@ -265,16 +276,18 @@ function taskLabel(kind: CommandKind): string {
   }
 }
 
-function createClapTask(kind: CommandKind, root: string): vscode.Task {
-  const definition: vscode.TaskDefinition = { type: "clap", command: kind };
+function createClapTask(kind: CommandKind, folder: vscode.WorkspaceFolder, disambiguate = false): vscode.Task {
+  const root = folder.uri.fsPath;
+  const definition: vscode.TaskDefinition = { type: "clap", command: kind, folder: root };
   const execution = new vscode.ProcessExecution(executablePath(), commandArguments(kind, root), {
     cwd: root,
   });
   const compilerOutput = kind === "build" || kind === "run" || kind === "test" || kind === "coverage";
+  const label = disambiguate ? `${taskLabel(kind)} (${folder.name})` : taskLabel(kind);
   const task = new vscode.Task(
     definition,
-    vscode.TaskScope.Workspace,
-    taskLabel(kind),
+    folder,
+    label,
     "clap",
     execution,
     compilerOutput ? "$gcc" : [],
@@ -295,12 +308,11 @@ function createClapTask(kind: CommandKind, root: string): vscode.Task {
 
 class ClapTaskProvider implements vscode.TaskProvider {
   provideTasks(): vscode.Task[] {
-    try {
-      const root = workspaceRoot();
-      return commandKinds.map((kind) => createClapTask(kind, root));
-    } catch {
-      return [];
-    }
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    const disambiguate = folders.length > 1;
+    return folders.flatMap((folder) =>
+      commandKinds.map((kind) => createClapTask(kind, folder, disambiguate)),
+    );
   }
 
   resolveTask(task: vscode.Task): vscode.Task | undefined {
@@ -309,7 +321,10 @@ class ClapTaskProvider implements vscode.TaskProvider {
       return undefined;
     }
     try {
-      return createClapTask(kind, workspaceRoot());
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      const configuredRoot = typeof task.definition.folder === "string" ? task.definition.folder : undefined;
+      const folder = folders.find((candidate) => candidate.uri.fsPath === configuredRoot) ?? workspaceFolder();
+      return createClapTask(kind, folder, folders.length > 1);
     } catch {
       return undefined;
     }

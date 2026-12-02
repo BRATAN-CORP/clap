@@ -2,7 +2,7 @@
 
 This directory contains a local, source-built VS Code extension scaffold for CLAP. It is intentionally not presented as a published Marketplace extension yet.
 
-The extension contributes Command Palette commands for toolchain bootstrap, build, run, test, coverage reports, project inspection, dependency status, workspace configuration, cleanup, cancellation, and a compact project status item. It activates for `clap.toml`, `CMakeLists.txt`, and ordinary C/C++ workspaces. Commands invoke the configured `clap` executable directly in the first workspace folder without shell interpolation.
+The extension contributes Command Palette commands for toolchain bootstrap, build, run, test, coverage reports, project inspection, dependency status, workspace configuration, cleanup, cancellation, and a compact project status item. It activates for `clap.toml`, `CMakeLists.txt`, and ordinary C/C++ workspaces. Commands invoke the configured `clap` executable directly without shell interpolation. In multi-root workspaces they use the folder containing the active editor, falling back to the first folder when no editor is active.
 
 Build and test commands are guarded against overlapping execution, show cancellable progress, and terminate the child process tree on cancellation. Project status refreshes after `clap.toml`/`CMakeLists.txt` changes and after C/C++ sources are created or deleted. Missing executable errors include an action that opens the `clap.executablePath` setting.
 
@@ -41,6 +41,6 @@ These screenshots come from a real VS Code Extension Development Host running th
 
 ## Current limitations
 
-- Multi-root workspaces currently use the first workspace folder.
+- Multi-root task discovery is folder-qualified, but command selection still depends on which editor is active; there is no per-root simultaneous command execution.
 - The extension does not implement a language server; IntelliSense still comes from the recommended Microsoft C/C++ extension and generated `compile_commands.json`.
 - MSVC-style parsing is unit-tested, while end-to-end MSVC compiler validation requires a Windows/MSVC environment.
