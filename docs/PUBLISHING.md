@@ -1,3 +1,8 @@
+---
+layout: doc
+title: Package publication setup
+---
+
 # Package publication setup
 
 CLAP's packaging drafts are validated locally where possible, but external publication requires accounts, legal acceptance, and credentials that must not be committed. This guide separates what maintainers can do with GitHub alone from what requires a new account.

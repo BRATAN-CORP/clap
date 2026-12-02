@@ -226,6 +226,26 @@ def scenario_doctest(d, work):
     d.finish(1.8)
 
 
+
+def scenario_ubsan(d, work):
+    bug = work / "ub.c"
+    bug.write_text(
+        "#include <stdio.h>\n"
+        "int main(void) {\n"
+        "    int x = 1 << 31;\n"
+        '    printf("result: %d\\n", x);\n'
+        "    return 0;\n"
+        "}\n"
+    )
+    d.type_cmd("cat ub.c", settle=0.8)
+    d.wait(1.4)
+    d.type_cmd("clap run ub.c", settle=1.0)
+    d.wait_text("result:", 120)
+    d.wait(1.2)
+    d.type_cmd("clap run ub.c --sanitize undefined", settle=1.0)
+    d.wait_text("cannot be represented", 120)
+    d.finish(2.0)
+
 def scenario_cross(d, work):
     (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("cross");return 0;}\n')
     d.type_cmd("clap build main.c --profile windows-x86_64", settle=0.8)
@@ -256,6 +276,7 @@ SCENARIOS = {
     "doctest": scenario_doctest,
     "cross": scenario_cross,
     "watch": scenario_watch,
+    "ubsan": scenario_ubsan,
 }
 
 

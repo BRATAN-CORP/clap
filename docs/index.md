@@ -20,6 +20,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <div class="card"><h3>Cross-compile out of the box</h3><p>Build Windows .exe, Linux ARM64, or macOS binaries from any host with one flag. Validated by real artifact inspection.</p></div>
 <div class="card"><h3>Tests with real assertions</h3><p>doctest bootstraps itself pinned and verified — write TEST_CASE/CHECK with zero package hunting. Parallel execution, JUnit XML, fail-fast.</p></div>
 <div class="card"><h3>Coverage that gates CI</h3><p>HTML, JSON, and Cobertura reports with line/branch thresholds, validated natively on Windows GCC/MinGW and Linux.</p></div>
+<div class="card"><h3>UBSan zero-setup</h3><p><code>--sanitize undefined</code> works out of the box with the pinned toolchain — undefined behaviour crashes with a precise diagnostic instead of silently corrupting results.</p></div>
 <div class="card"><h3>Watch mode</h3><p><code>clap run --watch</code> rebuilds and restarts on every save — including killing a still-running program's process tree.</p></div>
 <div class="card"><h3>VS Code integration</h3><p>Published extension: one-click build/run/test, compiler diagnostics as you type, debugger launch configs, walkthrough onboarding.</p></div>
 <div class="card"><h3>CMake projects too</h3><p>Real CMake/Ninja backend when your project outgrows single files — with the same zero-setup toolchain underneath.</p></div>
@@ -50,6 +51,23 @@ Change detected; restarting...
 <p>Include <code>&lt;doctest/doctest.h&gt;</code> and it just compiles — the pinned, hash-verified single header bootstraps itself into the cache on first use.</p>
 <pre markdown="0">[doctest] test cases: 2 | <span class="k">2 passed</span> | 0 failed
 [doctest] Status: <span class="k">SUCCESS!</span></pre>
+</div>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<img src="assets/demo-ubsan.gif" alt="Undefined behaviour caught at runtime with one flag">
+<div>
+<h3>Undefined behaviour, caught</h3>
+<p>The same program that silently prints a wrong answer aborts with the exact line and operation when built with <code>--sanitize undefined</code>. No runtime hunting — the pinned toolchain carries what it needs.</p>
+<pre markdown="0">$ clap run ub.c
+result: -2147483648
+
+$ clap run ub.c --sanitize undefined
+<span style="color:#e06c75">panic: left shift of 1 by 31 places cannot
+be represented in type 'int'</span>
+ub.c:3: int x = 1 &lt;&lt; 31;</pre>
 </div>
 </div>
 </section>

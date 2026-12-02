@@ -1,3 +1,8 @@
+---
+layout: doc
+title: CLAP roadmap
+---
+
 # CLAP roadmap
 
 This roadmap is a working engineering plan, not a promise of dates. Items are ordered by user value and implementation risk. Completed entries stay visible so the next milestone can be understood from the repository itself.

@@ -1,3 +1,8 @@
+---
+layout: doc
+title: Troubleshooting
+---
+
 # Troubleshooting
 
 This page collects the failure modes that have been reproduced on real Windows, macOS, and Linux machines. It intentionally distinguishes product limitations from environment problems.
