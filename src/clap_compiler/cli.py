@@ -112,7 +112,9 @@ BUILD_PROFILES = {
     "debug": {"debug": True},
     "release": {"release": True},
     "windows-x86_64": {"target": "x86_64-windows-gnu"},
+    "windows-arm64": {"target": "aarch64-windows-gnu"},
     "linux-x86_64": {"target": "x86_64-linux-gnu"},
+    "linux-arm64": {"target": "aarch64-linux-gnu"},
     "macos-x86_64": {"target": "x86_64-macos"},
     "macos-arm64": {"target": "aarch64-macos"},
 }
