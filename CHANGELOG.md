@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added versioned `schema/lock-v1.json` for pkg-config dependency lock files and tightened malformed empty package/version validation.
 - Added `--coverage-fail-under` and `--coverage-branch-fail-under` CI quality gates for direct, aggregate multi-test, and CMake coverage reports.
 - Added `clap completion bash|zsh|fish`, generating shell completions from live argparse metadata so command/flag completion does not drift from the installed CLI.
 - Added `schema/project-v1.json`, a versioned JSON Schema for `clap.toml` project configuration, covering platform overrides, dependency metadata, artifact types, cache/SBOM/compile-command settings, and validation examples.
