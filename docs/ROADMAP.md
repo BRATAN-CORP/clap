@@ -15,7 +15,9 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Build timing diagnostics and cached toolchain lifecycle/integrity commands.
 - Direct GCC/Clang coverage report generation.
 - `clap deps` dependency, lock, manual-path, and vcpkg status introspection.
-- Reproducible local benchmark measurements for cold, no-op, incremental, coverage-report, and object-cache builds.
+- Locked pkg-config dependency validation with version-drift reporting and project-level platform-specific dependency metadata.
+
+- Reproducible local benchmark measurements for cold, no-op, incremental, coverage-report, object-cache, raw-compiler, and raw-CMake comparison builds.
 - Opt-in content-addressed object cache for direct GCC/Clang/Zig Ninja builds.
 - Runnable `pkg-config` zlib and `vcpkg` fmt dependency examples with explicit prerequisites.
 - Aggregate coverage reports for multiple independent direct test binaries.
@@ -31,15 +33,12 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
-- Validate locked dependencies before building and explain version drift.
-- Support project-level dependency metadata for include paths, library paths, libraries, and platform constraints.
 
 ### 2. Build performance and cache behavior
 
 Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior.
 
 - Extend `--timing` measurements with Windows and macOS examples from the existing validation sessions.
-- Measure cold, warm, no-op, and cache-hit builds across platforms.
 - Investigate lower-overhead cache execution for many small translation units.
 
 ### 3. Coverage and test reporting
@@ -75,7 +74,6 @@ Goal: keep Windows and macOS behavior real instead of assumed.
 
 Goal: make the project easy to evaluate without marketing claims.
 
-- Add measured comparisons between direct `zig cc`, raw CMake invocation, and CLAP workflows.
 - Add terminal screenshots or lightweight SVG demos for important workflows.
 - Keep README, README.ru, examples, and changelog synchronized with real behavior.
 - Add troubleshooting entries only after reproducing the underlying problem.

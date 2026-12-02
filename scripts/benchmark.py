@@ -32,6 +32,18 @@ def write_project(directory: Path) -> None:
     )
 
 
+def write_cmake_project(directory: Path) -> None:
+    write_project(directory)
+    (directory / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(ClapBenchmark C)\n"
+        "add_executable(main main.c util.c)\n"
+        "enable_testing()\n"
+        "add_test(NAME main COMMAND main)\n",
+        encoding="utf-8",
+    )
+
+
 def write_heavy_project(directory: Path) -> None:
     count = 250
     parts = []
@@ -49,6 +61,28 @@ def write_heavy_project(directory: Path) -> None:
         '#include "util.h"\nint main(int argc,char**argv){(void)argv;return answer(argc)==0;}\n',
         encoding="utf-8",
     )
+
+
+def run_command(command, cwd: Path) -> float:
+    started = time.monotonic()
+    completed = subprocess.run(
+        command,
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    elapsed = time.monotonic() - started
+    if completed.returncode:
+        raise SystemExit(
+            "benchmark command failed: "
+            + " ".join(str(part) for part in command)
+            + "\n"
+            + (completed.stderr.strip() or completed.stdout.strip())
+        )
+    return elapsed
 
 
 def run_clap(project: Path, arguments, extra_env=None):
@@ -85,11 +119,30 @@ def os_environ():
     return os.environ.copy()
 
 
+def require_cmake_ninja() -> None:
+    missing = [name for name in ("cmake", "ninja") if not shutil.which(name)]
+    if missing:
+        raise SystemExit(
+            "benchmark requires cmake and ninja in PATH for raw CMake comparisons; "
+            f"missing: {', '.join(missing)}"
+        )
+
+
 def require_gcc() -> str:
     compiler = shutil.which("gcc")
     if not compiler:
         raise SystemExit("benchmark requires gcc in PATH for reproducible system-compiler measurements")
     return compiler
+
+
+def scenario_raw_compiler_cold(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-raw-compiler-") as temporary:
+            project = Path(temporary)
+            write_project(project)
+            samples.append(run_command(["gcc", "main.c", "util.c", "-o", "main"], project))
+    return samples
 
 
 def scenario_direct_cold(repetitions: int):
@@ -173,6 +226,54 @@ def scenario_coverage_report(repetitions: int):
     return samples
 
 
+def scenario_raw_cmake_cold(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-raw-cmake-") as temporary:
+            project = Path(temporary)
+            write_cmake_project(project)
+            elapsed = run_command(
+                [
+                    "cmake",
+                    "-S",
+                    ".",
+                    "-B",
+                    "build",
+                    "-G",
+                    "Ninja",
+                    "-DCMAKE_C_COMPILER=gcc",
+                ],
+                project,
+            )
+            elapsed += run_command(["cmake", "--build", "build"], project)
+            samples.append(elapsed)
+    return samples
+
+
+def scenario_clap_cmake_cold(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-clap-cmake-") as temporary:
+            project = Path(temporary)
+            write_cmake_project(project)
+            result = run_clap(
+                project,
+                [
+                    "cmake",
+                    ".",
+                    "--system",
+                    "--offline",
+                    "--compiler",
+                    "gcc",
+                    "--json",
+                ],
+            )
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"CLAP CMake cold build failed: {result['payload'].get('error')}")
+            samples.append(result["elapsed"])
+    return samples
+
+
 def scenario_object_cache_cold(repetitions: int):
     samples = []
     for _ in range(repetitions):
@@ -241,10 +342,13 @@ def scenario_object_cache_hit(repetitions: int):
 
 
 SCENARIOS = {
+    "raw-compiler-cold": scenario_raw_compiler_cold,
     "direct-cold": scenario_direct_cold,
     "direct-noop": scenario_direct_noop,
     "direct-incremental": scenario_direct_incremental,
     "coverage-report": scenario_coverage_report,
+    "raw-cmake-cold": scenario_raw_cmake_cold,
+    "clap-cmake-cold": scenario_clap_cmake_cold,
     "object-cache-cold": scenario_object_cache_cold,
     "object-cache-hit-small": scenario_object_cache_hit_small,
     "object-cache-hit": scenario_object_cache_hit,
@@ -253,6 +357,7 @@ SCENARIOS = {
 
 def measure(repetitions: int):
     require_gcc()
+    require_cmake_ninja()
     results = {}
     for name, scenario in SCENARIOS.items():
         samples = scenario(repetitions)
@@ -302,10 +407,13 @@ def markdown(data) -> str:
         "| --- | ---: | ---: | ---: | --- |",
     ]
     meanings = {
-        "direct-cold": "first build of a fresh two-source direct project",
+        "raw-compiler-cold": "one direct GCC compile/link invocation without CLAP",
+        "direct-cold": "first CLAP build of a fresh two-source direct project",
         "direct-noop": "unchanged Ninja rebuild check",
         "direct-incremental": "rebuild after changing a shared header",
         "coverage-report": "instrumented run plus gcov summary generation",
+        "raw-cmake-cold": "raw CMake configure plus Ninja build without CLAP",
+        "clap-cmake-cold": "CLAP configure plus build of the same fresh CMake project",
         "object-cache-cold": "first opt-in object-cache build of an optimization-heavy project",
         "object-cache-hit-small": "clean rebuild of a small two-source project with matching cached objects",
         "object-cache-hit": "clean rebuild of the same heavy project with matching cached objects",
@@ -316,6 +424,12 @@ def markdown(data) -> str:
         )
     lines.extend(
         [
+            "",
+            "How to read the comparisons:",
+            "",
+            "- `raw-compiler-cold` is only the compiler driver invocation. `direct-cold` additionally includes Python startup, project/config discovery, Ninja file generation, dependency-file setup, JSON result construction, and CLAP's incremental-build bookkeeping.",
+            "- `raw-cmake-cold` and `clap-cmake-cold` both configure and build the same CMake project with Ninja. CLAP additionally performs compiler discovery/probing setup, exports compile commands, and emits structured metadata; small median differences at this scale should be treated as noise unless they persist across machines.",
+            "- The object-cache comparison is the meaningful scaling signal: a heavy clean rebuild with matching cached objects is close to the small-project cache-hit cost instead of the heavy cold-compile cost.",
             "",
             "Refresh this file with:",
             "",
