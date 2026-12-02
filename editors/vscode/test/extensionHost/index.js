@@ -1,4 +1,5 @@
 const fs = require("fs");
+const path = require("path");
 const vscode = require("vscode");
 
 function sleep(ms) {
@@ -73,6 +74,19 @@ async function run() {
     () => fs.readFileSync(log, "utf8").includes("build --compile-commands-output"),
     "build invocation",
   );
+
+  const sourceUri = vscode.Uri.file(path.join(workspace, "main.c"));
+  await waitFor(
+    () => vscode.languages.getDiagnostics(sourceUri).length === 1,
+    "compiler diagnostic publication",
+  );
+  const [diagnostic] = vscode.languages.getDiagnostics(sourceUri);
+  if (diagnostic.severity !== vscode.DiagnosticSeverity.Warning) {
+    throw new Error(`unexpected diagnostic severity ${diagnostic.severity}`);
+  }
+  if (!diagnostic.message.includes("synthetic extension-host warning")) {
+    throw new Error(`unexpected diagnostic message ${diagnostic.message}`);
+  }
 }
 
 module.exports = { run };
