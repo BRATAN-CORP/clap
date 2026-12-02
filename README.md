@@ -58,12 +58,12 @@ PyPI is the canonical package. The project Scoop bucket and the pending WinGet s
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | published: `python -m pip install clap-compiler` |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | locally validated unpublished wrapper draft |
 | Homebrew | `clap-compiler` | natively validated unpublished formula draft |
-| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | project bucket for portable Windows x64 0.35.1; newer wheel-based manifest validated locally |
+| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | published bucket for portable Windows x64 0.35.1; wheel-based 0.42.0 manifest draft validated locally |
 | Chocolatey | `clap-compiler` | natively validated unpublished package draft |
 | WinGet | [`BRATAN-CORP.CLAP`](https://github.com/microsoft/winget-pkgs/pull/493908) | portable Windows x64 0.35.1 submitted for review |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | `.deb` placeholder |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |
-| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | Docker-validated unpublished draft |
+| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | locally validated draft; not submitted |
 | Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | Docker-validated unpublished draft |
 | GitHub Releases | [releases](https://github.com/BRATAN-CORP/clap/releases) | release artifacts land here |
 
