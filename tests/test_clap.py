@@ -2617,6 +2617,38 @@ def test_coverage_build_forwards_compiler_and_linker_flags(tmp_path, monkeypatch
     assert coverage_counts == [1, 1]
 
 
+def test_vscode_extension_scaffold_manifest_is_consistent():
+    root = Path(__file__).parents[1] / "editors" / "vscode"
+    manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
+    expected = [
+        "bootstrap",
+        "build",
+        "run",
+        "test",
+        "coverage",
+        "inspect",
+        "deps",
+        "toolchainInfo",
+        "configure",
+        "clean",
+        "refresh",
+    ]
+    contributed = [item["command"] for item in manifest["contributes"]["commands"]]
+    assert contributed == [f"clap.{name}" for name in expected]
+    activations = set(manifest["activationEvents"])
+    assert "workspaceContains:**/clap.toml" in activations
+    for command in contributed:
+        assert f"onCommand:{command}" in activations
+    assert manifest["main"] == "./out/extension.js"
+    assert manifest["scripts"]["test"] == "npm run compile && node --test test/*.test.js"
+    assert (root / "LICENSE").is_file()
+    assert (root / "package-lock.json").is_file()
+    assert (root / "src" / "extension.ts").is_file()
+    assert (root / "src" / "commands.ts").is_file()
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "not presented as a published Marketplace extension" in readme
+
+
 def test_dependency_examples_load_as_valid_projects():
     examples = Path(__file__).parents[1] / "examples"
     pkg_project = load_project(examples / "pkg-config-zlib")

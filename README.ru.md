@@ -302,6 +302,8 @@ JSON содержит основную команду компилятора, п
 
 `clap vscode` пишет mergeable `.vscode/tasks.json`, `c_cpp_properties.json` и `extensions.json`. Default task **CLAP: Build** генерирует `${workspaceFolder}/compile_commands.json`, который рекомендуемое Microsoft C/C++ extension использует для IntelliSense. Дополнительные generated tasks покрывают tests, JUnit reports, project inspection, dependency status, toolchain information и cleanup. Существующие unrelated VS Code tasks/settings сохраняются; malformed existing JSON CLAP не перезаписывает, чтобы не разрушить пользовательскую конфигурацию.
 
+В [`editors/vscode`](editors/vscode) также лежит source-built scaffold VS Code extension. Он добавляет Command Palette commands для bootstrap/build/run/test/coverage/dependency/toolchain operations и компактный project status item, вызывая configured `clap` executable без shell interpolation. Scaffold можно локально compile/test/package в `.vsix`; это честно не published Marketplace extension.
+
 CLAP автоматически использует Ninja для CMake-проектов и direct builds, когда bundled Ninja dependency доступна. `--ninja` остаётся явным opt-in флагом, а `--no-ninja` возвращает legacy immediate compile/link behavior:
 
 ```bash

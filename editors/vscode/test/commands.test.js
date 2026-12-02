@@ -1,0 +1,65 @@
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const test = require("node:test");
+
+const { commandArguments, commandKinds, displayCommand, inspectSummary } = require("../out/commands.js");
+
+test("every public command kind has arguments", () => {
+  assert.deepEqual(commandKinds, [
+    "bootstrap",
+    "build",
+    "run",
+    "test",
+    "coverage",
+    "inspect",
+    "deps",
+    "toolchainInfo",
+    "configure",
+    "clean",
+  ]);
+  for (const kind of commandKinds) {
+    assert.ok(commandArguments(kind, "/workspace").length > 0, kind);
+  }
+});
+
+test("build regenerates a workspace compilation database", () => {
+  assert.deepEqual(commandArguments("build", "/workspace"), [
+    "build",
+    "--compile-commands-output",
+    path.join("/workspace", "compile_commands.json"),
+  ]);
+});
+
+test("test writes a workspace JUnit report", () => {
+  assert.deepEqual(commandArguments("test", "/workspace"), [
+    "test",
+    "--junit-xml",
+    path.join("/workspace", "test-results.xml"),
+  ]);
+});
+
+test("coverage writes workspace report artifacts", () => {
+  assert.deepEqual(commandArguments("coverage", "/workspace"), [
+    "test",
+    "--coverage-report",
+    path.join("/workspace", "coverage"),
+    "--junit-xml",
+    path.join("/workspace", "test-results.xml"),
+  ]);
+});
+
+test("configure targets the current workspace without shell interpolation", () => {
+  assert.deepEqual(commandArguments("configure", "/workspace with spaces"), [
+    "vscode",
+    "/workspace with spaces",
+  ]);
+  assert.equal(displayCommand("clap", ["vscode", "/workspace with spaces"]), 'clap vscode "/workspace with spaces"');
+});
+
+test("inspectSummary reads the stable nested inspect schema", () => {
+  assert.deepEqual(
+    inspectSummary({ project: { sources: ["main.c", "util.c"], output: "/workspace/main" } }),
+    { count: 2, output: "/workspace/main" },
+  );
+  assert.deepEqual(inspectSummary({ project: null }), { count: 0, output: undefined });
+});

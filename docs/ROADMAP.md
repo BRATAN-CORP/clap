@@ -51,7 +51,7 @@ Goal: make coverage useful in ordinary CI instead of only producing instrumentat
 Goal: make editor setup close to zero while remaining honest about what is generated.
 
 - Improve `clap vscode` with clearer merge behavior and schema-backed settings where possible.
-- Evaluate a real VS Code extension only after the CLI surface is stable.
+- Validate the source-built VS Code extension scaffold in real editor use before considering Marketplace publication; publication requires a real publisher account and must not be implied beforehand.
 
 ### 5. Distribution and installation
 
