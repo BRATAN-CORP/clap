@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Added `clap init --ci`, which generates a GitHub Actions workflow building and testing the project on Linux, Windows, and macOS runners with the published pip package.
+
 ## 0.45.0
 
 ### Added

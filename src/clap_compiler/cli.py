@@ -565,6 +565,11 @@ def _parser() -> argparse.ArgumentParser:
         default="c",
         help="project template to create (default: c)",
     )
+    init.add_argument(
+        "--ci",
+        action="store_true",
+        help="also generate a GitHub Actions workflow that builds and tests the project on Linux, Windows, and macOS",
+    )
     lock = sub.add_parser(
         "lock", help="record resolved pkg-config dependency versions and flags"
     )
@@ -2219,7 +2224,7 @@ PROJECT_SCHEMA_HINT = (
 )
 
 
-def _init(directory: Path, template: str = "c") -> int:
+def _init(directory: Path, template: str = "c", ci: bool = False) -> int:
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
     project_name = directory.name or "hello-clap"
@@ -2280,6 +2285,35 @@ def _init(directory: Path, template: str = "c") -> int:
             "main.c": c_source,
             "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n',
         }
+    if ci:
+        verify = {
+            "test": "clap test tests",
+            "doctest": "clap run test_math.cpp",
+            "cmake": "clap cmake .",
+            "cmake-library": "clap test .",
+        }.get(template, "clap build .")
+        files[".github/workflows/ci.yml"] = (
+            "name: ci\n"
+            "on:\n"
+            "  push:\n"
+            "    branches: [main]\n"
+            "  pull_request:\n"
+            "\n"
+            "jobs:\n"
+            "  test:\n"
+            "    strategy:\n"
+            "      fail-fast: false\n"
+            "      matrix:\n"
+            "        os: [ubuntu-latest, windows-latest, macos-latest]\n"
+            "    runs-on: ${{ matrix.os }}\n"
+            "    steps:\n"
+            "      - uses: actions/checkout@v4\n"
+            "      - uses: actions/setup-python@v5\n"
+            "        with:\n"
+            "          python-version: '3.12'\n"
+            "      - run: python -m pip install clap-compiler\n"
+            f"      - run: {verify}\n"
+        )
     paths = {name: directory / name for name in files}
     existing = [str(path) for path in paths.values() if path.exists()]
     if existing:
@@ -4294,7 +4328,7 @@ def _main(argv=None) -> int:
     if args.action == "bootstrap":
         return _bootstrap(args.json, args.warmup)
     if args.action == "init":
-        return _init(args.directory, args.template)
+        return _init(args.directory, args.template, ci=getattr(args, "ci", False))
     if args.action == "clean":
         return _clean(args)
     if args.action == "completion":
