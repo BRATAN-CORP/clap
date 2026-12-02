@@ -206,3 +206,23 @@ def test_manual_chocolatey_publication_workflow_is_explicit_and_secret_safe():
     assert "--api-key $env:CHOCOLATEY_API_KEY" in workflow
     assert "secrets.CHOCOLATEY_API_KEY" in workflow
     assert "echo $env:CHOCOLATEY_API_KEY" not in workflow
+
+def test_npm_and_openvsx_manual_publication_workflows_are_secret_safe():
+    npm = (ROOT / ".github" / "workflows" / "publish-npm.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch:" in npm
+    assert "name: npm" in npm
+    assert "python scripts/update_packaging.py" in npm
+    assert "npm run prepare:package" in npm
+    assert "npm view" in npm and "published=false" in npm
+    assert "npm publish --access public" in npm
+    assert "secrets.NPM_TOKEN" in npm
+    assert "echo $NODE_AUTH_TOKEN" not in npm
+
+    openvsx = (ROOT / ".github" / "workflows" / "publish-openvsx.yml").read_text(encoding="utf-8")
+    assert "workflow_dispatch:" in openvsx
+    assert "name: openvsx" in openvsx
+    assert "npm test" in openvsx
+    assert "ovsx@1.4.0 create-namespace bratan-corp" in openvsx
+    assert "ovsx@1.4.0 publish" in openvsx
+    assert "secrets.OVSX_PAT" in openvsx
+    assert "echo $OVSX_PAT" not in openvsx

@@ -1,0 +1,83 @@
+name: publish-npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published clap-compiler version to submit
+        required: true
+        default: "0.43.0"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/clap-compiler
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - name: Validate version input
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+
+          version = os.environ["INPUT_VERSION"]
+          if not re.fullmatch(r"\d+\.\d+\.\d+(?:[A-Za-z0-9.+-]*)?", version):
+              raise SystemExit(f"Invalid npm package version: {version}")
+          PY
+      - name: Pin npm package to the verified PyPI release
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: python scripts/update_packaging.py "$INPUT_VERSION"
+      - name: Prepare the pinned Python wheel payload
+        working-directory: packaging/npm
+        run: npm run prepare:package
+      - name: Build npm package artifact
+        working-directory: packaging/npm
+        run: |
+          mkdir -p ../../dist/npm
+          npm pack --pack-destination ../../dist/npm
+      - name: Determine publication state
+        id: publication
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if npm view "clap-compiler@$INPUT_VERSION" version --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "npm already contains clap-compiler $INPUT_VERSION; publication will be skipped."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish to npm
+        if: steps.publication.outputs.published != 'true'
+        working-directory: packaging/npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "Set the NPM_TOKEN secret in the npm Actions environment before running this workflow." >&2
+            exit 1
+          fi
+          npm publish --access public
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: npm-package
+          path: dist/npm/*.tgz
+          if-no-files-found: ignore
+          retention-days: 14

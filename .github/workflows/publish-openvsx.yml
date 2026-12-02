@@ -1,0 +1,42 @@
+name: publish-openvsx
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: openvsx
+      url: https://open-vsx.org/extension/bratan-corp/clap-compiler
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - name: Install extension dependencies
+        working-directory: editors/vscode
+        run: npm ci
+      - name: Test extension
+        working-directory: editors/vscode
+        run: npm test
+      - name: Publish extension to Open VSX
+        working-directory: editors/vscode
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "Set the OVSX_PAT secret in the openvsx Actions environment before running this workflow." >&2
+            exit 1
+          fi
+          if ! npx --yes ovsx@1.4.0 create-namespace bratan-corp --pat "$OVSX_PAT"; then
+            echo "Namespace creation did not succeed; continuing because the namespace may already exist. Publication will still fail loudly if it does not."
+          fi
+          npx --yes ovsx@1.4.0 publish --pat "$OVSX_PAT"
