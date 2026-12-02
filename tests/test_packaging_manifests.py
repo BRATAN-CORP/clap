@@ -112,6 +112,52 @@ def test_packaging_update_script_covers_every_draft_format():
     assert "--dry-run" in script
 
 
+def test_packaging_update_script_rewrites_every_pinned_reference(tmp_path, monkeypatch):
+    import importlib.util
+    import shutil
+
+    spec = importlib.util.spec_from_file_location(
+        "update_packaging", ROOT / "scripts" / "update_packaging.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    shutil.copytree(PACKAGING, tmp_path / "packaging")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_packaging_manifests.py").write_text(
+        'PUBLISHED_VERSION = "0.42.0"\n'
+        f'SDIST_SHA256 = "{SDIST_SHA256}"\n'
+        f'WHEEL_SHA256 = "{WHEEL_SHA256}"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+
+    artifacts = {
+        "sdist": {
+            "digests": {"sha256": "a" * 64},
+            "url": "https://files.pythonhosted.org/packages/aa/clap_compiler-9.9.9.tar.gz",
+        },
+        "wheel": {
+            "digests": {"sha256": "b" * 64},
+            "url": "https://files.pythonhosted.org/packages/bb/clap_compiler-9.9.9-py3-none-any.whl",
+        },
+    }
+    result = module.update("9.9.9", artifacts)
+    assert result["version"] == "9.9.9"
+
+    assert 'clap_compiler-9.9.9.tar.gz' in (tmp_path / "packaging/homebrew/clap-compiler.rb").read_text()
+    assert '"version": "9.9.9"' in (tmp_path / "packaging/scoop/clap-compiler.json").read_text()
+    assert "pkgver=9.9.9" in (tmp_path / "packaging/aur/PKGBUILD").read_text()
+    assert "version: '9.9.9'" in (tmp_path / "packaging/snap/snapcraft.yaml").read_text()
+    assert 'version = "9.9.9";' in (tmp_path / "packaging/nix/package.nix").read_text()
+    assert '"version": "9.9.9"' in (tmp_path / "packaging/npm/package.json").read_text()
+    assert "clap_compiler-9.9.9-py3-none-any.whl" in (tmp_path / "packaging/npm/scripts/prepare.js").read_text()
+    assert "<version>9.9.9</version>" in (tmp_path / "packaging/chocolatey/clap-compiler.nuspec").read_text()
+    assert "$version = '9.9.9'" in (tmp_path / "packaging/chocolatey/tools/chocolateyInstall.ps1").read_text()
+    assert 'PUBLISHED_VERSION = "9.9.9"' in (tmp_path / "tests/test_packaging_manifests.py").read_text()
+    assert "published 9.9.9 source archive" in (tmp_path / "packaging/README.md").read_text()
+
+
 def test_packaging_readme_keeps_drafts_honest():
     readme = (PACKAGING / "README.md").read_text(encoding="utf-8")
     assert "not submitted or published" in readme

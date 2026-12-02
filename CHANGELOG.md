@@ -25,6 +25,7 @@
 
 ### Changed
 
+- Added a functional regression test that runs the packaging pin-update script against a copied packaging tree and verifies every draft format is rewritten consistently.
 - Refreshed the roadmap and platform evidence after packaging validation, including an explicit explanation of why Snap remains an unvalidated draft rather than a silently assumed package.
 - Refreshed measured performance evidence after object-cache pruning batching; results remain within noise of prior measurements and preserve the fixed-cost cache-hit interpretation.
 - Added native Windows/macOS PyPI 0.42.0 release validation evidence covering install, version, init/run, and parallel direct-test directory workflows.
