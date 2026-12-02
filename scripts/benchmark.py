@@ -44,6 +44,33 @@ def write_cmake_project(directory: Path) -> None:
     )
 
 
+def write_parallel_project(directory: Path, count: int = 32) -> None:
+    sources = []
+    declarations = []
+    calls = []
+    for index in range(count):
+        name = f"part{index}.c"
+        sources.append(name)
+        declarations.append(f"int part{index}(int x);")
+        calls.append(f"t+=part{index}(x+{index});")
+        (directory / name).write_text(
+            f"int part{index}(int x){{int y=x+{index};for(int z=0;z<160;z++){{y=(y*31+z)^(y>>3);}}return y;}}\n",
+            encoding="utf-8",
+        )
+    (directory / "main.c").write_text(
+        "\n".join(declarations)
+        + "\nint main(int argc,char**argv){(void)argv;int x=argc;int t=0;"
+        + "".join(calls)
+        + "return t==0;}\n",
+        encoding="utf-8",
+    )
+    sources.append("main.c")
+    quoted = ", ".join(f'"{source}"' for source in sources)
+    (directory / "clap.toml").write_text(
+        f'[project]\nname = "parallel"\nsources = [{quoted}]\n', encoding="utf-8"
+    )
+
+
 def write_heavy_project(directory: Path) -> None:
     count = 250
     parts = []
@@ -413,11 +440,32 @@ def scenario_object_cache_hit(repetitions: int):
     return samples
 
 
+def scenario_parallel_scaling(jobs: int):
+    def run(repetitions: int):
+        samples = []
+        for _ in range(repetitions):
+            with tempfile.TemporaryDirectory(prefix=f"clap-bench-parallel-j{jobs}-") as temporary:
+                project = Path(temporary)
+                write_parallel_project(project)
+                result = run_clap(
+                    project,
+                    ["build", "--system", "--offline", "--compiler", "gcc", "-j", str(jobs), "--json"],
+                )
+                if result["returncode"] or not result["payload"].get("success"):
+                    raise SystemExit(f"parallel scaling build failed: {result['payload'].get('error')}")
+                samples.append(result["elapsed"])
+        return samples
+
+    return run
+
+
 SCENARIOS = {
     "raw-compiler-cold": scenario_raw_compiler_cold,
     "direct-cold": scenario_direct_cold,
     "direct-noop": scenario_direct_noop,
     "direct-incremental": scenario_direct_incremental,
+    "parallel-j1": scenario_parallel_scaling(1),
+    "parallel-j4": scenario_parallel_scaling(4),
     "coverage-report": scenario_coverage_report,
     "raw-cmake-cold": scenario_raw_cmake_cold,
     "clap-cmake-cold": scenario_clap_cmake_cold,
@@ -487,6 +535,8 @@ def markdown(data) -> str:
         "direct-cold": "first CLAP build of a fresh two-source direct project",
         "direct-noop": "unchanged Ninja rebuild check",
         "direct-incremental": "rebuild after changing a shared header",
+        "parallel-j1": "first Ninja build of 33 independent translation units with one job",
+        "parallel-j4": "first Ninja build of 33 independent translation units with four jobs",
         "coverage-report": "instrumented run plus gcov summary generation",
         "raw-cmake-cold": "raw CMake configure plus Ninja build without CLAP",
         "clap-cmake-cold": "CLAP configure plus build of the same fresh CMake project",
