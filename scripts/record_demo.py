@@ -228,6 +228,19 @@ def scenario_doctest(d, work):
 
 
 
+
+def scenario_matrix(d, work):
+    (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("hello");return 0;}\n')
+    d.type_cmd("cat main.c", settle=0.8)
+    d.wait(1.2)
+    d.type_cmd("clap build main.c --profile windows-x86_64 --profile macos-arm64 --profile linux-arm64", settle=1.2)
+    d.wait_text("linux-arm64", 240)
+    d.wait_text("Built", 240)
+    d.wait(1.0)
+    d.type_cmd("file main-windows-x86_64.exe main-macos-arm64 main-linux-arm64", settle=0.8)
+    d.wait(2.6)
+    d.finish(1.6)
+
 def scenario_coverage(d, work):
     test = work / "test_math.c"
     test.write_text(
@@ -302,6 +315,7 @@ SCENARIOS = {
     "watch": scenario_watch,
     "ubsan": scenario_ubsan,
     "coverage": scenario_coverage,
+    "matrix": scenario_matrix,
 }
 
 
