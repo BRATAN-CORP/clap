@@ -40,13 +40,13 @@ v1
 Change detected; restarting...
 <span class="k">v2 - reloaded</span></pre>
 </div>
-<img src="assets/demo-watch.gif" alt="CLAP watch mode rebuilding on file change">
+<video autoplay muted loop playsinline preload="metadata" aria-label="CLAP watch mode rebuilding on file change" src="assets/demo-watch.mp4"></video>
 </div>
 </section>
 
 <section class="wrap">
 <div class="split">
-<img src="assets/demo-doctest.gif" alt="doctest assertions running with zero setup">
+<video autoplay muted loop playsinline preload="metadata" aria-label="doctest assertions running with zero setup" src="assets/demo-doctest.mp4"></video>
 <div>
 <h3>Real test assertions, zero hunting</h3>
 <p>Include <code>&lt;doctest/doctest.h&gt;</code> and it just compiles — the pinned, hash-verified single header bootstraps itself into the cache on first use.</p>
@@ -66,13 +66,13 @@ Change detected; restarting...
 Line coverage:   87.50% (7/8)
 Branch coverage: 50.00% (2/4)</pre>
 </div>
-<img src="assets/demo-coverage.gif" alt="Coverage report generation with gcov">
+<video autoplay muted loop playsinline preload="metadata" aria-label="Coverage report generation with gcov" src="assets/demo-coverage.mp4"></video>
 </div>
 </section>
 
 <section class="wrap">
 <div class="split">
-<img src="assets/demo-ubsan.gif" alt="Undefined behaviour caught at runtime with one flag">
+<video autoplay muted loop playsinline preload="metadata" aria-label="Undefined behaviour caught at runtime with one flag" src="assets/demo-ubsan.mp4"></video>
 <div>
 <h3>Undefined behaviour, caught</h3>
 <p>The same program that silently prints a wrong answer aborts with the exact line and operation when built with <code>--sanitize undefined</code>. No runtime hunting — the pinned toolchain carries what it needs.</p>
@@ -96,7 +96,7 @@ ub.c:3: int x = 1 &lt;&lt; 31;</pre>
 $ file main-windows-x86_64.exe
 <span class="k">PE32+ executable (console) x86-64</span></pre>
 </div>
-<img src="assets/demo-cross.gif" alt="Cross-compiling Windows and macOS binaries from Linux">
+<video autoplay muted loop playsinline preload="metadata" aria-label="Cross-compiling Windows and macOS binaries from Linux" src="assets/demo-cross.mp4"></video>
 </div>
 </section>
 
