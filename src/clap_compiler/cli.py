@@ -531,7 +531,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "cmake", "cmake-library"],
+        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -2025,6 +2025,12 @@ def _init(directory: Path, template: str = "c") -> int:
             "answer.c": "int answer(void) {\n    return 42;\n}\n",
             "main.cpp": '#include <iostream>\n\nextern "C" int answer(void);\n\nint main() {\n    std::cout << answer() << "\\n";\n    return 0;\n}\n',
             "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["answer.c", "main.cpp"]\n{warning_flags}\nc_std = "c11"\ncpp_std = "c++17"\n',
+        }
+    elif template == "library":
+        files = {
+            "include/clap_greeting.h": "#ifndef CLAP_GREETING_H\n#define CLAP_GREETING_H\n\nconst char *clap_greeting(void);\n\n#endif\n",
+            "src/clap_greeting.c": '#include "clap_greeting.h"\n\nconst char *clap_greeting(void) {\n    return "Hello from a CLAP library";\n}\n',
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["src/clap_greeting.c"]\nincludes = ["include"]\nartifact = "static"\n{warning_flags}\n',
         }
     elif template == "cmake":
         cmake_name = (
