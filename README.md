@@ -119,8 +119,21 @@ clap cmake . -j 8  # parallel CMake build
 clap cmake . --release  # CMake Release configuration
 clap cmake . --install --prefix out  # build and install into ./out
 clap clean --cache  # remove build outputs and cached toolchains
+clap completion bash  # print shell completion for the current CLI
 ```
 
+
+### Shell completion
+
+CLAP generates completion scripts from the same argparse surface as the running CLI, so new commands and flags do not drift from a hand-written completion file:
+
+```bash
+eval "$(clap completion bash)"   # current Bash shell
+eval "$(clap completion zsh)"    # current Zsh shell
+clap completion fish > ~/.config/fish/completions/clap.fish
+```
+
+For persistent Bash installation, write the output as `~/.local/share/bash-completion/completions/clap`. For persistent Zsh installation, write it as `_clap` in a directory listed in `fpath`. Bash completion behavior is regression-tested directly; all three shells are generated from the same parser metadata.
 
 ## Examples
 

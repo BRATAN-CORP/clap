@@ -31,6 +31,7 @@ from .builder import (
     SOURCE_SUFFIXES,
 )
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
+from .completion import generate_completion
 from .object_cache import max_cache_bytes
 from .processes import run_captured, short_process_cwd, windows_executable_image
 from .project import ProjectError, apply_platform_overrides, load_project
@@ -558,6 +559,10 @@ def _parser() -> argparse.ArgumentParser:
     delete.add_argument(
         "--yes", action="store_true", help="confirm deletion without prompting"
     )
+    completion = sub.add_parser(
+        "completion", help="print a shell completion script"
+    )
+    completion.add_argument("shell", choices=("bash", "zsh", "fish"))
     return parser
 
 
@@ -3545,6 +3550,9 @@ def _main(argv=None) -> int:
         return _init(args.directory, args.template)
     if args.action == "clean":
         return _clean(args)
+    if args.action == "completion":
+        print(generate_completion(args.shell, _parser()), end="")
+        return 0
     if args.action == "test":
         args.directory = args.paths[0] if args.paths else Path(".")
     cmake_source = _cmake_input(args)
