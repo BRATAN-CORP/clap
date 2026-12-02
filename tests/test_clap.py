@@ -4544,8 +4544,8 @@ def test_release_verification_docs_include_current_hashes():
     text = (Path(__file__).parent.parent / "docs" / "RELEASE_VERIFICATION.md").read_text(
         encoding="utf-8"
     )
-    assert "a46dfb761b9726880cb2ceaeb441437a7206e463a881cc7511ffe94fe7f96d28" in text
-    assert "71d79e476e1ed294044828f9d00ab4ae68499ff5e6fe8de65c04c639891b6e1e" in text
+    assert "df2838c4854c8536f2d8f9033d1eab42e6dcd9e0ed4f0dfb5ac7442c3b25aea0" in text
+    assert "5eb42379a33f1b1ea2f979ae1850fb5cf586c1bae2f0a862c801bf3061ae6b02" in text
     assert "gh attestation verify" in text
 
 
