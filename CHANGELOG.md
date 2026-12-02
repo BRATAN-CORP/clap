@@ -25,6 +25,7 @@
 
 ### Changed
 
+- Recorded native Windows GCC/MinGW coverage validation, including report artifacts, nonzero line/branch rates, and the explicit pinned-Zig unsupported control.
 - Added a repeatable local Docker validation script for the Arch/AUR and Nix packaging drafts, explicitly limited to validation rather than publication.
 - Added a functional regression test that runs the packaging pin-update script against a copied packaging tree and verifies every draft format is rewritten consistently.
 - Refreshed the roadmap and platform evidence after packaging validation, including an explicit explanation of why Snap remains an unvalidated draft rather than a silently assumed package.
