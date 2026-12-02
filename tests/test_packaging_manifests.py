@@ -184,6 +184,8 @@ def test_chocolatey_release_automation_skips_cleanly_without_credentials():
     assert "Chocolatey pack failed" in workflow
     assert "CHOCOLATEY_API_KEY is not configured" in workflow
     assert "configured=false" in workflow
+    assert "$published = $null -ne $feed.feed.entry" in workflow
+    assert "$published = @($feed.feed.entry).Count -gt 0" not in workflow
     assert "steps.publication.outputs.configured == 'true'" in workflow
     assert "choco push $package.FullName" in workflow
     assert "clap-compiler ${version}" in workflow
@@ -198,6 +200,8 @@ def test_manual_chocolatey_publication_workflow_is_explicit_and_secret_safe():
     assert "python scripts/update_packaging.py $env:INPUT_VERSION" in workflow
     assert "choco pack packaging/chocolatey/clap-compiler.nuspec" in workflow
     assert "community.chocolatey.org/api/v2/Packages" in workflow
+    assert "$published = $null -ne $feed.feed.entry" in workflow
+    assert "$published = @($feed.feed.entry).Count -gt 0" not in workflow
     assert "choco push $package.FullName" in workflow
     assert "--api-key $env:CHOCOLATEY_API_KEY" in workflow
     assert "secrets.CHOCOLATEY_API_KEY" in workflow

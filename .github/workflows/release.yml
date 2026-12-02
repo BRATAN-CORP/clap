@@ -243,7 +243,7 @@ jobs:
           } catch {
             throw "Could not query the Chocolatey Community Repository for clap-compiler ${version}: $($_.Exception.Message)"
           }
-          $published = @($feed.feed.entry).Count -gt 0
+          $published = $null -ne $feed.feed.entry
           "published=$($published.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           if ($published) {
             Write-Host "Chocolatey already contains clap-compiler $version; publication will be skipped."
