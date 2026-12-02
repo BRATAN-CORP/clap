@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added multi-profile matrix builds: repeating `--profile` on `clap build` produces one profile-suffixed binary per target in a single invocation (for example Windows, macOS, and Linux cross binaries from one command); `run`/`test` and `--target` combinations fail fast with actionable errors.
 - Added `clap init --ci`, which generates a GitHub Actions workflow building and testing the project on Linux, Windows, and macOS runners with the published pip package.
 
 ## 0.45.0

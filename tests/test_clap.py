@@ -377,6 +377,33 @@ def test_vscode_refuses_to_destroy_invalid_existing_json(tmp_path, capsys):
     assert tasks_path.read_text(encoding="utf-8") == original
 
 
+def test_matrix_build_rejects_run_action(tmp_path, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch = None
+    import os
+    old = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        assert main(["run", "main.c", "--offline", "--profile", "debug", "--profile", "release"]) == 2
+    finally:
+        os.chdir(old)
+    err = capsys.readouterr().err
+    assert "only supported for build" in err
+
+
+def test_matrix_build_rejects_target_combination(tmp_path, capsys):
+    import os
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    old = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        assert main(["build", "main.c", "--offline", "--target", "x86_64-linux-gnu", "--profile", "debug", "--profile", "release"]) == 2
+    finally:
+        os.chdir(old)
+    err = capsys.readouterr().err
+    assert "cannot be combined" in err
+
+
 def test_init_ci_generates_cross_platform_workflow(tmp_path, capsys):
     target = tmp_path / "ciapp"
     assert main(["init", str(target), "--ci"]) == 0

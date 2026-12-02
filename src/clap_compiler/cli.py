@@ -344,8 +344,9 @@ def _parser() -> argparse.ArgumentParser:
         )
         command.add_argument(
             "--profile",
+            action="append",
             choices=sorted(BUILD_PROFILES),
-            help="build preset: debug, release, or a documented cross target",
+            help="build preset: debug, release, or a documented cross target; repeat for a multi-target matrix build",
         )
     cmake = sub.add_parser("cmake", help="configure and build a CMake project")
     cmake.add_argument("directory", nargs="?", type=Path, default=Path("."))
@@ -3583,6 +3584,41 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
 
 
 def _build_or_run(args, program_args) -> int:
+    profiles = getattr(args, "profile", None)
+    if isinstance(profiles, list):
+        if len(profiles) > 1:
+            if args.action in {"run", "test"}:
+                _print_error(
+                    "multiple --profile selections are only supported for build; "
+                    "run and test execute a single target binary",
+                    args.json,
+                )
+                return 2
+            if getattr(args, "target", None):
+                _print_error(
+                    "--target cannot be combined with multiple --profile selections",
+                    args.json,
+                )
+                return 2
+            failures = []
+            for name in profiles:
+                sub_args = argparse.Namespace(**vars(args))
+                sub_args.profile = name
+                if not args.json:
+                    print(f"=== profile {name} ===")
+                result = _build_or_run(sub_args, program_args)
+                if result != 0:
+                    failures.append(name)
+            if failures:
+                if not args.json:
+                    print(
+                        "matrix build failed for: " + ", ".join(failures),
+                        file=sys.stderr,
+                    )
+                return 1
+            return 0
+        args.profile = profiles[0] if profiles else None
+
     total_started = time.monotonic()
     timing = {}
     project_start = (
