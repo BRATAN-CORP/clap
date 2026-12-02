@@ -163,7 +163,8 @@
     "vscode:prepublish": "npm run compile",
     "package": "npx --yes @vscode/vsce@4.1.1 package",
     "test:extension-host": "npm run compile && node scripts/run-extension-host-tests.js",
-    "test:extension-host-real": "npm run compile && node scripts/run-extension-host-real-tests.js"
+    "test:extension-host-real": "npm run compile && node scripts/run-extension-host-real-tests.js",
+    "test:extension-host-multiroot": "npm run compile && node scripts/run-extension-host-multiroot-tests.js"
   },
   "devDependencies": {
     "@types/node": "24.10.4",

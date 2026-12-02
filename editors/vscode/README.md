@@ -16,10 +16,11 @@ npm ci
 npm test
 xvfb-run -a npm run test:extension-host       # fake-clap editor integration validation
 xvfb-run -a npm run test:extension-host-real  # real CLAP build/test/run/configure validation
+xvfb-run -a npm run test:extension-host-multiroot  # concurrent multi-root command/diagnostic validation
 npm run package
 ```
 
-`test:extension-host` downloads the official VS Code test build into `.vscode-test/` (ignored), starts a real extension host against a temporary `clap.toml` workspace, registers all CLAP commands, verifies native task metadata, rejects overlapping commands, exercises cancellation, and verifies diagnostic publication through a fake local `clap` executable. It validates editor integration rather than compiler correctness.
+`test:extension-host` downloads the official VS Code test build into `.vscode-test/` (ignored), starts a real extension host against a temporary `clap.toml` workspace, registers all CLAP commands, verifies native task metadata, rejects overlapping commands, exercises cancellation, and verifies diagnostic publication through a fake local `clap` executable. It validates editor integration rather than compiler correctness. The separate multi-root host test opens a two-folder workspace, verifies folder-qualified tasks, runs builds concurrently in both roots, and verifies that diagnostics from both roots remain published simultaneously.
 
 `test:extension-host-real` uses the repository Python package as the configured executable in another temporary workspace and verifies real build, test, run, generated tasks, `compile_commands.json`, and JUnit output. Set `CLAP_SKIP_VSCODE_HOST=1` when running `scripts/ci-local.sh` in an environment where downloading VS Code is undesirable.
 
