@@ -22,6 +22,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <div class="card"><h3>Coverage that gates CI</h3><p>HTML, JSON, and Cobertura reports with line/branch thresholds, validated natively on Windows GCC/MinGW and Linux.</p></div>
 <div class="card"><h3>Compiler-instrumented coverage</h3><p>gcov/llvm-cov coverage with Cobertura XML, HTML summary, and CI thresholds — one flag, no plugins.</p></div>
 <div class="card"><h3>UBSan zero-setup</h3><p><code>--sanitize undefined</code> works out of the box with the pinned toolchain — undefined behaviour crashes with a precise diagnostic instead of silently corrupting results.</p></div>
+<div class="card"><h3>Matrix builds</h3><p>One command, every target: repeat <code>--profile</code> and ship Windows, macOS, and Linux binaries from a single build invocation.</p></div>
 <div class="card"><h3>Watch mode</h3><p><code>clap run --watch</code> rebuilds and restarts on every save — including killing a still-running program's process tree.</p></div>
 <div class="card"><h3>VS Code integration</h3><p>Published extension: one-click build/run/test, compiler diagnostics as you type, debugger launch configs, walkthrough onboarding.</p></div>
 <div class="card"><h3>CMake projects too</h3><p>Real CMake/Ninja backend when your project outgrows single files — with the same zero-setup toolchain underneath.</p></div>
@@ -52,6 +53,16 @@ Change detected; restarting...
 <p>Include <code>&lt;doctest/doctest.h&gt;</code> and it just compiles — the pinned, hash-verified single header bootstraps itself into the cache on first use.</p>
 <pre markdown="0">[doctest] test cases: 2 | <span class="k">2 passed</span> | 0 failed
 [doctest] Status: <span class="k">SUCCESS!</span></pre>
+</div>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<video autoplay muted loop playsinline preload="metadata" poster="assets/vscode-demo-poster.jpg" aria-label="CLAP VS Code extension demo" src="assets/vscode-demo.mp4"></video>
+<div>
+<h3>Your editor, already set up</h3>
+<p>The VS Code extension builds and runs with one click, streams output into the integrated terminal, surfaces real compiler diagnostics in Problems, and discovers tests in the native Test Explorer — no launch.json or tasks.json surgery. And when you do want those files, <code>clap vscode</code> generates them merge-safely, debugger configurations included.</p>
 </div>
 </div>
 </section>
@@ -97,6 +108,24 @@ $ file main-windows-x86_64.exe
 <span class="k">PE32+ executable (console) x86-64</span></pre>
 </div>
 <video autoplay muted loop playsinline preload="metadata" aria-label="Cross-compiling Windows and macOS binaries from Linux" src="assets/demo-cross.mp4"></video>
+</div>
+
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
+<h3>Every target, one command</h3>
+<p>Repeat <code>--profile</code> and CLAP matrix-builds each target in a single invocation — release engineering for a multi-platform binary without a CI matrix just to produce artifacts.</p>
+<pre markdown="0">$ clap build main.c \
+    --profile windows-x86_64 \
+    --profile macos-arm64 \
+    --profile linux-arm64
+<span class="k">Built main-windows-x86_64.exe</span>
+<span class="k">Built main-macos-arm64</span>
+<span class="k">Built main-linux-arm64</span></pre>
+</div>
+<video autoplay muted loop playsinline preload="metadata" aria-label="Matrix build producing Windows, macOS, and Linux binaries in one command" src="assets/demo-matrix.mp4"></video>
 </div>
 </section>
 
