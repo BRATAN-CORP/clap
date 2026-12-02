@@ -25,3 +25,79 @@ export function testItemLabel(relativePath: string): string {
   return base.replace(/\.(c|cc|cpp|cxx)$/i, "");
 }
 
+
+/** Statically scan doctest TEST_CASE declarations in a source file.
+ *
+ * Heuristic by design: discovery must not require a build, so this matches
+ * the ordinary `TEST_CASE("name")` / `TEST_CASE_FIXTURE(..., "name")` spellings
+ * and ignores macro-generated or commented-out declarations.
+ */
+const TEST_CASE_PATTERN = /TEST_CASE(?:_FIXTURE)?\s*\(\s*(?:[^,"()]+\s*,\s*)?"([^"\n]+)"/g;
+
+export function scanTestCases(source: string): string[] {
+  const names: string[] = [];
+  const withoutComments = source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/[^\n"]*/g, "$1");
+  for (const match of withoutComments.matchAll(TEST_CASE_PATTERN)) {
+    names.push(match[1]);
+  }
+  return names;
+}
+
+export interface DoctestCaseResult {
+  name: string;
+  success: boolean;
+  failure?: string;
+  line?: number;
+}
+
+/** Parse doctest's `--reporters=xml` output into per-test-case results.
+ *
+ * The XML is machine-generated with a stable shape: each <TestCase> carries
+ * an <OverallResultsAsserts test_case_success="true|false"/> element, and a
+ * failing case contains one or more <Expression> elements whose
+ * Original/Expanded bodies explain the failure.
+ */
+export function parseDoctestXml(xml: string): DoctestCaseResult[] {
+  const results: DoctestCaseResult[] = [];
+  const casePattern = /<TestCase\s+name="([^"]*)"(?:[^>]*)>([\s\S]*?)<\/TestCase>/g;
+  for (const match of xml.matchAll(casePattern)) {
+    const [, rawName, body] = match;
+    const name = unescapeXml(rawName);
+    const success = /test_case_success="true"/.test(body);
+    let failure: string | undefined;
+    let line: number | undefined;
+    const lineMatch = body.match(/<Expression[^>]*\sline="(\d+)"/);
+    if (lineMatch) {
+      line = Number(lineMatch[1]);
+    }
+    if (!success) {
+      const original = body.match(/<Original>\s*([\s\S]*?)\s*<\/Original>/);
+      const expanded = body.match(/<Expanded>\s*([\s\S]*?)\s*<\/Expanded>/);
+      const parts: string[] = [];
+      if (original) {
+        parts.push(`CHECK( ${original[1].trim()} )`);
+      }
+      if (expanded) {
+        parts.push(`expanded: ${expanded[1].trim()}`);
+      }
+      const exception = body.match(/<Exception[^>]*>([\s\S]*?)<\/Exception>/);
+      if (exception) {
+        parts.push(`exception: ${exception[1].trim()}`);
+      }
+      failure = parts.join("\n") || "assertion failed";
+    }
+    results.push({ name, success, failure, line });
+  }
+  return results;
+}
+
+function unescapeXml(value: string): string {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
