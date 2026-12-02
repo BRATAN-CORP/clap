@@ -103,6 +103,10 @@ sources = ["main.c", "util.c"]
 
 `clap inspect` shows the same source list that zero-config direct builds will use.
 
+## pkg-config itself is missing
+
+If errors say `pkg-config executable not found on PATH`, adjusting `PKG_CONFIG_PATH` cannot help because the tool itself is absent. Install `pkg-config` or `pkgconf` with the platform package manager and restart the shell so PATH updates are visible. Debian/Ubuntu use `pkg-config`, Fedora uses `pkgconf-pkg-config` or `pkgconf`, macOS/Homebrew uses `pkgconf`, and Windows users can use a package manager such as Scoop when it provides a working executable. After installation verify `pkg-config --version` before retrying CLAP.
+
 ## pkg-config lock validation fails
 
 `clap lock` records exact resolved pkg-config versions and flags. A later build verifies that lock by default. Failure usually means the system package version changed, the package disappeared, or the lock was copied to a machine with different dependency flags.
@@ -120,7 +124,7 @@ Then either refresh the lock intentionally:
 clap lock
 ```
 
-or bypass it for one diagnosis-only build with `--no-lock`. Do not treat `--no-lock` as the normal workflow; it removes the reproducibility check.
+or bypass it for one diagnosis-only build with `--no-lock`/`--ignore-lock`. Do not treat lock bypass as the normal workflow; it removes the reproducibility check.
 
 ## vcpkg is configured but headers or libraries are missing
 

@@ -8,6 +8,10 @@
 
 ### Added
 
+- Accepted `--ignore-lock` as a clearer alias for `--no-lock` on direct build/run/test commands.
+- Improved missing-pkg-config diagnostics and `clap deps` remediation so a missing executable is distinguished from a package that merely cannot be found through `PKG_CONFIG_PATH`.
+- Recorded native Windows/macOS pkg-config zlib validation evidence and made no-op direct-build progress wording less misleading.
+
 - Added VS Code post-build follow-through actions so a successful build can continue directly to Run or Run Tests without opening the command palette.
 
 - Made the VS Code status item show active command progress as a spinner and become a click-to-cancel action while CLAP work is running.

@@ -198,6 +198,8 @@ def _parser() -> argparse.ArgumentParser:
         )
         command.add_argument(
             "--no-lock",
+            "--ignore-lock",
+            dest="no_lock",
             action="store_true",
             help="ignore clap.lock.json when resolving pkg-config dependencies",
         )
@@ -489,6 +491,8 @@ def _parser() -> argparse.ArgumentParser:
     _add_coverage_threshold_args(test, "tests")
     test.add_argument(
         "--no-lock",
+        "--ignore-lock",
+        dest="no_lock",
         action="store_true",
         help="ignore clap.lock.json when resolving direct pkg-config dependencies",
     )
@@ -813,15 +817,21 @@ def _positive_int(value):
 
 
 def _pkg_config_output(package: str, option: str) -> str:
+    executable = shutil.which("pkg-config")
+    if executable is None:
+        raise ValueError(
+            "pkg-config executable not found on PATH; install pkg-config/pkgconf "
+            "and ensure it is visible to CLAP"
+        )
     try:
         completed = subprocess.run(
-            ["pkg-config", option, package],
+            [executable, option, package],
             capture_output=True,
             text=True, encoding="utf-8", errors="replace",
             check=False,
         )
     except OSError as exc:
-        raise ValueError(f"pkg-config is not available: {exc}") from exc
+        raise ValueError(f"pkg-config could not be executed: {exc}") from exc
     if completed.returncode != 0:
         detail = completed.stderr.strip()
         raise ValueError(
@@ -1489,9 +1499,12 @@ def _package_recommended_action(package) -> Optional[str]:
     if status == "unlocked":
         return "run `clap lock` to add this package to the dependency lock"
     if status == "unavailable":
-        action = (
-            "install the pkg-config package or adjust PKG_CONFIG_PATH so pkg-config can find it"
-        )
+        if shutil.which("pkg-config") is None:
+            action = "install pkg-config/pkgconf and ensure the executable is on PATH"
+        else:
+            action = (
+                "install the pkg-config package or adjust PKG_CONFIG_PATH so pkg-config can find it"
+            )
         if package["locked"]:
             action += "; if the dependency was removed intentionally, run `clap lock` to refresh the lock"
         return action
@@ -3717,7 +3730,7 @@ def _build_or_run(args, program_args) -> int:
 
     progress_enabled = not args.json and not getattr(args, "dry_run", False)
     progress_message = (
-        f"Compiling {len(sources)} source file(s) with {toolchain.name}..."
+        f"Checking and building {len(sources)} source file(s) with {toolchain.name}..."
     )
     slow_hint = (
         "The first Zig build can take a minute or two while it warms the local runtime cache."

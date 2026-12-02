@@ -34,6 +34,14 @@ On macOS arm64 with Python 3.9.6, install passed, `clap --version` printed `clap
 
 Parallel direct tests were validated locally on Linux x86_64 on 2026-12-02 with two independent C test binaries that each slept for one second. `clap test test_one.c test_two.c --offline --system --json -j 2` completed in about 1.13 seconds wall time, demonstrating overlap rather than sequential two-second execution, and both test cases retained deterministic source order in the JSON report. The feature is explicitly opt-in because independent test binaries may still share external files or resources.
 
+## pkg-config zlib validation
+
+The `examples/pkg-config-zlib` direct dependency workflow was validated on current main commit `7e0b5e6a313b3cb9c09efd1727794817ca4f5f07` on 2026-12-02.
+
+On Windows Server 2022 with Python 3.13.12, a machine without `pkg-config` failed fast in `clap lock`/`clap run`. After a non-destructive Scoop `pkg-config` installation plus a locally built pkg-config-visible zlib 1.3.1, `clap lock` wrote exact cflags/libs, `clap run` printed `zlib 1.3.1 roundtrip: 24 -> 32 bytes`, `clap deps` reported ok, and a deliberately mismatched `zlib.pc` version produced the exact lock mismatch error until restored. The validation exposed missing-executable error/action wording gaps rather than flag-resolution defects.
+
+On macOS arm64, `pkg-config` was initially absent; `clap lock`, `clap build`, and `clap run` failed fast while `clap deps` reported zlib unavailable. With Homebrew `pkgconf` temporarily installed, the macOS SDK's system zlib 1.2.12 pkg-config file was visible. Lock, build, run (`zlib 1.2.12 roundtrip: 24 -> 32 bytes`), deps, deliberate lock mismatch detection, and lock refresh all passed; pkgconf was removed afterward. The validation exposed the same missing-executable guidance gap and an overstated no-op progress label.
+
 ## npm wrapper validation
 
 
