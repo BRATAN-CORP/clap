@@ -9,9 +9,13 @@ let output: vscode.OutputChannel;
 let status: vscode.StatusBarItem;
 let compilerDiagnostics: vscode.DiagnosticCollection;
 let statusRefreshTimer: NodeJS.Timeout | undefined;
-let activeCommand: CommandKind | undefined;
-let activeChild: cp.ChildProcess | undefined;
-let activeCancellationRequested = false;
+interface ActiveExecution {
+  kind: CommandKind;
+  child: cp.ChildProcess;
+  cancellationRequested: boolean;
+}
+
+const activeExecutions = new Map<string, ActiveExecution>();
 
 function workspaceFolder(): vscode.WorkspaceFolder {
   const folders = vscode.workspace.workspaceFolders;
@@ -86,21 +90,50 @@ function publishCompilerDiagnostics(root: string, text: string): void {
     existing.push(diagnostic);
     grouped.set(key, existing);
   }
-  compilerDiagnostics.clear();
   for (const [key, items] of grouped) {
     compilerDiagnostics.set(vscode.Uri.parse(key), items);
   }
 }
 
+function clearCompilerDiagnostics(root: string): void {
+  const rootWithSeparator = root.endsWith(path.sep) ? root : root + path.sep;
+  compilerDiagnostics.forEach((uri) => {
+    if (uri.fsPath === root || uri.fsPath.startsWith(rootWithSeparator)) {
+      compilerDiagnostics.delete(uri);
+    }
+  });
+}
+
+function cancelExecution(root: string, execution: ActiveExecution): boolean {
+  execution.cancellationRequested = true;
+  output.appendLine(`Cancellation requested for CLAP ${execution.kind} in ${root}.`);
+  terminateProcessTree(execution.child);
+  return true;
+}
+
 function cancelActiveCommand(): boolean {
-  if (!activeCommand || !activeChild) {
+  if (!activeExecutions.size) {
     void vscode.window.showInformationMessage("No CLAP command is currently running.");
     return false;
   }
-  activeCancellationRequested = true;
-  output.appendLine(`Cancellation requested for CLAP ${activeCommand}.`);
-  terminateProcessTree(activeChild);
-  return true;
+  if (activeExecutions.size === 1) {
+    const [root, execution] = activeExecutions.entries().next().value as [string, ActiveExecution];
+    return cancelExecution(root, execution);
+  }
+  let root: string;
+  try {
+    root = workspaceRoot();
+  } catch {
+    root = "";
+  }
+  const execution = activeExecutions.get(root);
+  if (!execution) {
+    void vscode.window.showInformationMessage(
+      "Several CLAP commands are running; activate an editor in the workspace to cancel.",
+    );
+    return false;
+  }
+  return cancelExecution(root, execution);
 }
 
 async function runClap(kind: CommandKind): Promise<boolean> {
@@ -112,9 +145,10 @@ async function runClap(kind: CommandKind): Promise<boolean> {
     return false;
   }
 
-  if (activeCommand) {
+  const running = activeExecutions.get(root);
+  if (running) {
     void vscode.window.showInformationMessage(
-      `CLAP ${activeCommand} is already running; wait for it before starting ${kind}.`,
+      `CLAP ${running.kind} is already running in this workspace; wait for it before starting ${kind}.`,
     );
     return false;
   }
@@ -123,8 +157,6 @@ async function runClap(kind: CommandKind): Promise<boolean> {
   const args = commandArguments(kind, root);
   output.appendLine(`$ ${displayCommand(executable, args)}`);
   output.show(true);
-  activeCommand = kind;
-  activeCancellationRequested = false;
 
   return vscode.window.withProgress(
     {
@@ -133,7 +165,7 @@ async function runClap(kind: CommandKind): Promise<boolean> {
       cancellable: true,
     },
     (_progress, token) => new Promise<boolean>((resolve) => {
-      compilerDiagnostics.clear();
+      clearCompilerDiagnostics(root);
       const captured: Buffer[] = [];
       const child = cp.spawn(executable, args, {
         cwd: root,
@@ -143,9 +175,14 @@ async function runClap(kind: CommandKind): Promise<boolean> {
         windowsHide: true,
       });
       let startupError = false;
-      activeChild = child;
+      const execution: ActiveExecution = {
+        kind,
+        child,
+        cancellationRequested: false,
+      };
+      activeExecutions.set(root, execution);
       const cancellationSubscription = token.onCancellationRequested(() => {
-        cancelActiveCommand();
+        cancelExecution(root, execution);
       });
       child.stdout.on("data", (data: Buffer) => {
         captured.push(data);
@@ -172,19 +209,19 @@ async function runClap(kind: CommandKind): Promise<boolean> {
           void vscode.window.showErrorMessage(detail);
         }
         cancellationSubscription.dispose();
-        activeCommand = undefined;
-        activeChild = undefined;
-        activeCancellationRequested = false;
+        if (activeExecutions.get(root) === execution) {
+          activeExecutions.delete(root);
+        }
         resolve(false);
       });
       child.on("close", (code) => {
         publishCompilerDiagnostics(root, Buffer.concat(captured).toString());
         output.appendLine("");
         cancellationSubscription.dispose();
-        const wasCancellation = activeCancellationRequested;
-        activeCommand = undefined;
-        activeChild = undefined;
-        activeCancellationRequested = false;
+        const wasCancellation = execution.cancellationRequested;
+        if (activeExecutions.get(root) === execution) {
+          activeExecutions.delete(root);
+        }
         if (code === 0) {
           void refreshStatus(false);
         } else if (wasCancellation) {
