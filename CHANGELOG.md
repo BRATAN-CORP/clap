@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added a package publication setup guide separating account/credential requirements from validated draft evidence.
+
 - Added multi-root VS Code workspace handling: commands follow the active editor folder, task discovery is folder-qualified, and the status item identifies the active root when multiple roots are open.
 
 - Recorded native Windows/macOS validation evidence for the published 0.43.0 PyPI release and made the packaging update helper keep clean-machine demo plus release-verification pins synchronized.

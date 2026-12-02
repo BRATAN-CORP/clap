@@ -177,6 +177,15 @@ def test_run_captured_collects_output(tmp_path):
     assert completed.stdout.strip() == "ok"
 
 
+def test_publishing_guide_distinguishes_credentials_and_validated_drafts():
+    text = (Path(__file__).parent.parent / "docs" / "PUBLISHING.md").read_text(encoding="utf-8")
+    for channel in ["npm", "VS Code Marketplace", "Chocolatey", "Snapcraft", "AUR", "winget"]:
+        assert channel in text
+    assert "must not be committed" in text
+    assert "validated draft behavior" in text
+    assert "Python wheel is not sufficient" in text
+
+
 def test_clean_machine_demo_is_present_and_pinned():
     root = Path(__file__).parents[1]
     script = (root / "scripts" / "clean-machine-demo.ps1").read_text(encoding="utf-8")
