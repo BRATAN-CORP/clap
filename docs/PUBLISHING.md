@@ -7,7 +7,7 @@ CLAP's packaging drafts are validated locally where possible, but external publi
 | Channel | Account/setup | Secret or maintainer input | Current status |
 | --- | --- | --- | --- |
 | npm | Create an npm account and reserve/publish `clap-compiler` | Granular publish token, or npm trusted publishing after first publication | Wrapper validated locally; unpublished |
-| VS Code Marketplace | Create publisher `bratan-corp` in the publisher management portal and accept the publisher agreement | Marketplace Trusted Publishing for GitHub Actions; global PATs are retired | Extension builds local `.vsix`; unpublished |
+| VS Code Marketplace | Publisher `bratan-corp` and a Trusted Publishing policy for `.github/workflows/publish-vscode.yml` already exist | No PAT; the publish job uses GitHub OIDC with `id-token: write` | Trusted publishing configured; first publication workflow prepared |
 | Chocolatey | Create a Chocolatey community account, confirm email, and create the `chocolatey` GitHub Actions environment with its `CHOCOLATEY_API_KEY` secret | Chocolatey Community Repository API key | Automated tagged-release job is on `main`; requires the account and secret before publication |
 | Snapcraft | Create Ubuntu One/Snap Store developer account; register `clap-compiler` | Exported Snap Store credentials after validation | Draft unvalidated in current Snapcraft tooling |
 | AUR | Create an AUR account and add a maintainer SSH public key | Separate AUR SSH private key | Draft Docker-validated; not submitted |
@@ -26,6 +26,10 @@ The Chocolatey automation is present on `main`. Configure it once when the exter
 The `release` workflow runs automatically for every matching version tag. It waits for the PyPI publication and artifact verification, refreshes the Chocolatey wheel URL and SHA-256 from PyPI, and builds the package on `windows-latest`. If the secret is absent, publication is skipped successfully so releases do not turn red before the account exists. If the secret exists, the job checks whether that exact version already exists and pushes only when it is new. Re-running a completed release does not push the same version twice.
 
 The workflow must be run from a tag matching the project version, for example `v0.43.0`. A new Chocolatey package version cannot be published by reusing an existing version number.
+
+### VS Code Marketplace trusted publishing
+
+The publisher already has a GitHub Actions Trusted Publishing policy bound to `BRATAN-CORP/clap` and `.github/workflows/publish-vscode.yml`. The workflow intentionally does not use a GitHub environment because the policy screenshot shows no environment. It runs only manually or from `vscode-v*` tags, tests the extension, and publishes with `npx @vscode/vsce@4.1.1 publish --oidc --skip-duplicate`; no PAT or Marketplace secret is stored in the repository.
 
 ## GitHub-only distribution work
 
