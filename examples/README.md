@@ -10,5 +10,6 @@
 | `tests/` | Multiple independent direct test binaries |
 | `pkg-config-zlib/` | Reproducible system dependency resolution through pkg-config and dependency locking |
 | `vcpkg-fmt/` | Direct-build wiring for an existing vcpkg installation |
+| `vcpkg-manifest-fmt/` | CMake manifest-mode `fmt` project using an existing vcpkg installation |
 
 Dependency examples have external prerequisites documented beside them; they are intentionally not represented as self-contained or automatically installed dependencies.
