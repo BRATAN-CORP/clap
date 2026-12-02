@@ -350,7 +350,7 @@ This design is deliberately unglamorous. A compiler is not the sort of thing tha
 | Linux | yes | yes | yes |
 | macOS | yes | yes | yes |
 
-Automatic GitHub CI runs Linux unit, packaging, and Linux-to-Windows smoke checks. Native Windows smoke remains available as a manual workflow, while maintainers use `scripts/ci-local.sh` plus real Windows/macOS validation for platform-sensitive changes. After installing checkout dependencies with `python -m pip install -e .`, `python scripts/validate_platform.py --output report.json` runs a reproducible end-to-end platform smoke covering direct/CMake builds, Unicode paths, process-tree termination, toolchain verification, coverage when GCC/Clang tools exist, and optionally `--deep-path`; `--cold-cache` uses an isolated empty CLAP cache to measure first-run bootstrap behavior.
+Automatic GitHub CI runs Linux unit, packaging, and Linux-to-Windows smoke checks. Native Windows smoke remains available as a manual workflow, while maintainers use `scripts/ci-local.sh` plus real Windows/macOS validation for platform-sensitive changes. After installing checkout dependencies with `python -m pip install -e .`, `python scripts/validate_platform.py --output report.json` runs a reproducible end-to-end platform smoke covering direct/CMake builds, Unicode paths, process-tree termination, toolchain verification, coverage when GCC/Clang tools exist, and optionally `--deep-path`; `--cold-cache` uses an isolated empty CLAP cache to measure first-run bootstrap behavior. Recorded baseline results and exact semantics live in [docs/PLATFORM_VALIDATION.md](docs/PLATFORM_VALIDATION.md).
 
 ## Why CLAP instead of CMake, Meson, or XMake?
 
