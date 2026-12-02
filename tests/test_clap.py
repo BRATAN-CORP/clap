@@ -286,6 +286,12 @@ def test_vscode_writes_mergeable_configuration(tmp_path, capsys):
     }
     extensions = json.loads(extensions_path.read_text(encoding="utf-8"))
     assert "ms-vscode.cpptools" in extensions["recommendations"]
+    assert "tamasfe.even-better-toml" in extensions["recommendations"]
+    settings = json.loads(
+        (tmp_path / ".vscode" / "settings.json").read_text(encoding="utf-8")
+    )
+    associations = settings["evenBetterToml.schema.associations"]
+    assert associations["(^|/)clap\\.toml$"].endswith("/schema/project-v1.json")
 
 
 def test_vscode_preserves_existing_settings_and_is_idempotent(tmp_path, capsys):
@@ -304,6 +310,11 @@ def test_vscode_preserves_existing_settings_and_is_idempotent(tmp_path, capsys):
         ),
         encoding="utf-8",
     )
+    settings_path = vscode_dir / "settings.json"
+    settings_path.write_text(
+        json.dumps({"editor.tabSize": 2, "evenBetterToml.schema.associations": {"custom": "schema.json"}}),
+        encoding="utf-8",
+    )
     assert main(["vscode", str(tmp_path), "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
@@ -313,6 +324,10 @@ def test_vscode_preserves_existing_settings_and_is_idempotent(tmp_path, capsys):
     builds = [task for task in tasks["tasks"] if task["label"] == "CLAP: Build"]
     assert len(builds) == 1
     assert builds[0]["command"] == "clap"
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    assert settings["editor.tabSize"] == 2
+    assert settings["evenBetterToml.schema.associations"]["custom"] == "schema.json"
+    assert "(^|/)clap\\.toml$" in settings["evenBetterToml.schema.associations"]
     assert main(["vscode", str(tmp_path), "--json"]) == 0
     capsys.readouterr()
     assert tasks_path.read_text(encoding="utf-8") == first

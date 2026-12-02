@@ -1979,6 +1979,21 @@ def _merge_cpp_properties(existing):
     return data
 
 
+
+def _merge_vscode_settings(existing):
+    data = dict(existing)
+    associations = data.get("evenBetterToml.schema.associations", {})
+    if not isinstance(associations, dict):
+        raise ValueError(
+            "cannot safely merge settings.json with non-object evenBetterToml.schema.associations"
+        )
+    associations = dict(associations)
+    associations["(^|/)clap\\.toml$"] = (
+        "https://raw.githubusercontent.com/BRATAN-CORP/clap/main/schema/project-v1.json"
+    )
+    data["evenBetterToml.schema.associations"] = associations
+    return data
+
 def _merge_vscode_extensions(existing):
     data = dict(existing)
     recommendations = data.get("recommendations", [])
@@ -1986,8 +2001,9 @@ def _merge_vscode_extensions(existing):
         raise ValueError(
             "cannot safely merge extensions.json with non-list recommendations"
         )
-    if "ms-vscode.cpptools" not in recommendations:
-        recommendations.append("ms-vscode.cpptools")
+    for extension in ("ms-vscode.cpptools", "tamasfe.even-better-toml"):
+        if extension not in recommendations:
+            recommendations.append(extension)
     data["recommendations"] = recommendations
     return data
 
@@ -2002,6 +2018,7 @@ def _vscode(directory: Path, use_json: bool) -> int:
         "tasks": vscode_dir / "tasks.json",
         "cpp_properties": vscode_dir / "c_cpp_properties.json",
         "extensions": vscode_dir / "extensions.json",
+        "settings": vscode_dir / "settings.json",
     }
     try:
         documents = {
@@ -2012,13 +2029,17 @@ def _vscode(directory: Path, use_json: bool) -> int:
             "extensions": _merge_vscode_extensions(
                 _read_json_object(paths["extensions"])
             ),
+            "settings": _merge_vscode_settings(_read_json_object(paths["settings"])),
         }
         for name, data in documents.items():
             _write_json_object(paths[name], data)
     except (OSError, ValueError) as exc:
         _print_error(f"Could not write VS Code configuration: {exc}", use_json)
         return 1
-    files = [str(paths[name]) for name in ("tasks", "cpp_properties", "extensions")]
+    files = [
+        str(paths[name])
+        for name in ("tasks", "cpp_properties", "extensions", "settings")
+    ]
     if use_json:
         print(
             json.dumps(
