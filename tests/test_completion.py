@@ -95,3 +95,41 @@ def test_generated_bash_completion_runtime_behavior(tmp_path):
     ]
     assert complete(["clap", "completion", ""], 2) == ["bash", "zsh", "fish"]
     assert complete(["clap", "build", "--compiler", ""], 3) == []
+
+
+@pytest.mark.skipif(shutil.which("fish") is None, reason="fish is unavailable")
+def test_generated_fish_completion_runtime_behavior(tmp_path):
+    script = tmp_path / "clap.fish"
+    script.write_text(generate_completion("fish", _parser()), encoding="utf-8")
+    subprocess.run(["fish", "-n", str(script)], check=True)
+
+    def complete(words):
+        command = f'source {script}; complete -C "{words}"'
+        completed = subprocess.run(
+            ["fish", "-c", command],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return completed.stdout
+
+    root = complete("clap ")
+    assert "build\tbuild C/C++ source files" in root
+    assert "toolchain\tinspect and manage cached compiler toolchains" in root
+    nested = complete("clap toolchain ")
+    for action in ("list", "info", "verify", "prune", "delete"):
+        assert action in nested
+    choices = complete("clap completion ")
+    assert "bash" in choices
+    assert "zsh" in choices
+    assert "fish" in choices
+    build = complete("clap build --")
+    assert "--coverage-report" in build
+    assert "--object-cache" in build
+
+
+@pytest.mark.skipif(shutil.which("zsh") is None, reason="zsh is unavailable")
+def test_generated_zsh_completion_is_valid_zsh_syntax(tmp_path):
+    script = tmp_path / "_clap"
+    script.write_text(generate_completion("zsh", _parser()), encoding="utf-8")
+    subprocess.run(["zsh", "-n", str(script)], check=True)
