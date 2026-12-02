@@ -66,7 +66,12 @@ The Chocolatey draft was validated on Windows Server 2022 with real Chocolatey 2
 
 The initial Scoop draft was validated on Windows Server 2022 with Scoop 0.6.0 on 2026-12-02. Installation, hash verification, launcher generation, shim creation, `clap --version`, a warm-cache direct hello-world build, and uninstall all passed. Native validation also exposed a real packaging defect: extracting the wheel bypasses pip dependency installation, so CMake and Ninja were absent. The corrected draft declares Scoop `cmake` and `ninja` dependencies instead of relying on missing pip-installed Python wheels. Revalidation passed install, version, doctor detection of CMake/Ninja, a CMake+CTest scenario in 1.38s, and uninstall cleanup. This validates local draft behavior; it is still not submitted to or published by Scoop.
 
+## Windows GCC/MinGW coverage validation
+
+Windows coverage reporting was validated on 2026-12-02 against main commit `4bfdc7ac10abf84e0e2318ee9d48e39348884cbe` on Windows Server 2022 with Python 3.13.12, MinGW-Builds GCC 16.2.0, and gcov 16.2.0. `clap test branchy.c --system --compiler gcc --coverage-report coverage-out --coverage-fail-under 1 --json` exited 0 in 0.254s; the report contained `.gcov`, `coverage-summary.json`, `coverage.xml`, `index.html`, and text output with line rate 0.8889 and branch rate 0.75 on the branch fixture. The pinned-Zig control still failed fast in 0.218s with the explicit unsupported-toolchain error. During validation, the Chocolatey `mingw` package reported success but did not deploy usable compiler binaries on that VM; the successful toolchain came from Scoop's winlibs MinGW package. This is packaging-environment evidence, not a CLAP defect.
+
 ## Homebrew formula validation
+
 
 
 The Homebrew draft was validated on macOS arm64 with Homebrew 7 on 2026-12-02. Initial validation exposed real draft defects: the formula missed `include Language::Python::Virtualenv`, used deprecated formula lookup style, and manually invoked a `pip` executable that is absent because Homebrew creates virtualenvs with `--without-pip`. After correction, the exact draft passed `ruby -c`, `brew audit --strict`, `brew install --build-from-source`, `brew test`, and manual smoke checks: `clap --version` printed `clap 0.41.0` and `clap completion bash` emitted the expected bash completion. The temporary tap and installed dependencies were removed afterward. This validates the local draft behavior; it is still not submitted to or published by Homebrew.

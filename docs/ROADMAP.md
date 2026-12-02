@@ -44,7 +44,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 Goal: make coverage enforceable in ordinary CI, not only visible after the fact.
 
-- Validate coverage reports on Windows when a real GCC/Clang-compatible coverage toolchain is available; keep the pinned-Zig limitation explicit.
+- Keep Windows GCC/MinGW coverage expectations visible in docs and revalidate after changes to report generation; the pinned-Zig limitation remains explicit.
 
 ### 2. Dependency workflows
 
