@@ -4570,3 +4570,68 @@ def test_vcpkg_manifest_example_shape():
     readme = (root / "README.md").read_text(encoding="utf-8")
     assert "--vcpkg-root" in readme
     assert "does not bootstrap vcpkg" in readme
+
+
+def test_watch_candidates_cover_sources_and_exclude_build(tmp_path):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "util.h").write_text("#pragma once\n")
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "main.c").write_text("generated\n")
+
+    class Args:
+        files = [tmp_path / "main.c"]
+        paths = []
+        directory = tmp_path
+
+    watched = cli._watch_candidates(Args())
+    assert tmp_path / "main.c" in watched
+    assert tmp_path / "util.h" in watched
+    assert not any("build" in path.parts for path in watched)
+
+
+def test_watch_snapshot_detects_content_and_deletion(tmp_path):
+    source = tmp_path / "main.c"
+    source.write_text("int main(void){return 0;}\n")
+    paths = {source.resolve()}
+    snapshot = cli._watch_snapshot(paths)
+    assert cli._watch_changed(snapshot, paths) is None
+    source.write_text("int main(void){return 1;}\n// changed\n")
+    assert cli._watch_changed(snapshot, paths) is not None
+    snapshot = cli._watch_snapshot(paths)
+    source.unlink()
+    assert cli._watch_changed(snapshot, paths) is not None
+
+
+def test_watch_flag_is_accepted_by_build_run_and_test():
+    parser = cli._parser()
+    for argv in (["build", "main.c", "--watch"], ["run", "main.c", "-w"], ["test", "--watch"]):
+        args = parser.parse_args(argv)
+        assert args.watch is True
+
+
+def test_watch_mode_restarts_on_change(tmp_path):
+    source = tmp_path / "main.c"
+    source.write_text('#include <stdio.h>\nint main(void){puts("wv1");return 0;}\n')
+    child = subprocess.Popen(
+        [sys.executable, "-m", "clap_compiler", "run", str(source), "--watch"],
+        cwd=tmp_path,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        **_controlled_popen_kwargs(),
+    )
+    try:
+        # give the first build a moment to start, then rewrite the source;
+        # output accumulates in the pipe and is read after termination
+        time.sleep(3)
+        source.write_text('#include <stdio.h>\nint main(void){puts("wv2");return 0;}\n')
+        time.sleep(8)
+    finally:
+        terminate_process_tree(child)
+        try:
+            child.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
+    out = child.stdout.read() if child.stdout else ""
+    assert "Watching for changes" in out
+    assert "Change detected; restarting..." in out
