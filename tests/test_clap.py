@@ -3248,6 +3248,30 @@ def test_cmake_object_cache_rejects_generator_and_launcher_overrides(
     assert "cannot be combined with CMAKE_C_COMPILER" in result["error"]
 
 
+
+def test_direct_object_cache_defers_wrapper_pruning_and_prunes_once(tmp_path, monkeypatch):
+    import clap_compiler.builder as builder_mod
+
+    source = tmp_path / "main.c"
+    source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    captured = {}
+
+    def fake_run(command, cwd, environment=None, dry_run=False):
+        captured["environment"] = environment
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    pruned = []
+    monkeypatch.setattr(builder_mod, "_run", fake_run)
+    monkeypatch.setattr(builder_mod, "prune_cache", lambda root: pruned.append(root))
+    toolchain = Toolchain("gcc", "gcc", version="gcc 1", source="system")
+    result = builder_mod.build(
+        [source], tmp_path / "main", toolchain, use_ninja=True, object_cache=True
+    )
+    assert result.success
+    assert captured["environment"]["CLAP_OBJECT_CACHE_DEFER_PRUNE"] == "1"
+    assert len(pruned) == 1
+
+
 def test_object_cache_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
@@ -3267,6 +3291,30 @@ def test_object_cache_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
     )
     result = json.loads(capsys.readouterr().out)
     assert "--object-cache cannot be combined" in result["error"]
+
+
+
+def test_object_cache_store_defers_prune_when_parent_batches_it(tmp_path, monkeypatch):
+    import clap_compiler.object_cache as object_cache_mod
+
+    monkeypatch.setenv("CLAP_OBJECT_CACHE_DEFER_PRUNE", "1")
+    monkeypatch.setattr(
+        object_cache_mod,
+        "prune_cache",
+        lambda root: pytest.fail("wrapper pruned despite deferred parent pruning"),
+    )
+    source_dir = tmp_path / "src"
+    source_dir.mkdir()
+    source = source_dir / "main.c"
+    source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    object_file = tmp_path / "main.o"
+    object_file.write_bytes(b"object")
+    depfile = tmp_path / "main.d"
+    depfile.write_text("main.o: main.c\n", encoding="utf-8")
+    object_cache_mod.store_cached_object(
+        tmp_path / "cache", "key", object_file, depfile, source_dir
+    )
+    assert list((tmp_path / "cache" / "objects").glob("*/*/*/meta.json"))
 
 
 def test_object_cache_prune_removes_oldest_entries(tmp_path, monkeypatch):

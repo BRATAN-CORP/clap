@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Direct object-cache builds now defer per-object cache eviction scans to one parent-level prune per Ninja invocation, reducing scaling overhead for many translation units while preserving bounded cache cleanup.
+
 ## 0.42.0
 
 ### Fixed
