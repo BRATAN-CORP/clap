@@ -4,11 +4,13 @@
 
 ### Added
 
+- Added `schema/project-v1.json`, a versioned JSON Schema for `clap.toml` project configuration, covering platform overrides, dependency metadata, artifact types, cache/SBOM/compile-command settings, and validation examples.
 - `--timing` for direct Ninja builds now reports conservative per-edge `timing_steps` in JSON and human output, distinguishing compile/link/archive work that actually ran from no-op rebuild cache reuse.
 - Added a source-built VS Code extension scaffold in `editors/vscode` with Command Palette build/run/test/coverage/dependency/toolchain commands, workspace status from `clap inspect`, TypeScript compilation/tests, local `.vsix` packaging instructions, and explicit non-Marketplace positioning.
 
 ### Fixed
 
+- Empty single-string project list values such as `flags = ""` are now rejected consistently instead of being accepted while empty array items were rejected.
 - Direct coverage builds no longer duplicate `--coverage` on link command lines; compile and link commands each receive the instrumentation flag exactly once.
 
 ### Changed
