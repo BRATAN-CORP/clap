@@ -22,10 +22,4 @@ if (Test-Path $payload) {
 }
 Expand-Archive -Path $zipPath -DestinationPath $payload
 
-$shim = Join-Path $env:ChocolateyInstall 'bin\clap.cmd'
-$shimContent = @"
-@echo off
-set `"PYTHONPATH=$payload;%PYTHONPATH%`"
-python -m clap_compiler %*
-"@
-Set-Content -Path $shim -Value $shimContent -Encoding ASCII
+Install-BinFile -Name 'clap' -Path (Join-Path $toolsDir 'clap.cmd')

@@ -77,7 +77,11 @@ def test_npm_and_chocolatey_drafts_are_honest_and_pinned():
     install = (PACKAGING / "chocolatey" / "tools" / "chocolateyInstall.ps1").read_text(encoding="utf-8")
     assert WHEEL_SHA256 in install
     assert "Get-ChocolateyWebFile" in install
-    assert "python -m clap_compiler" in install
+    assert "Install-BinFile" in install
+    launcher = (PACKAGING / "chocolatey" / "tools" / "clap.cmd").read_text(encoding="utf-8")
+    assert "python -m clap_compiler" in launcher
+    uninstall = (PACKAGING / "chocolatey" / "tools" / "chocolateyUninstall.ps1").read_text(encoding="utf-8")
+    assert "Uninstall-BinFile" in uninstall
 
     winget = (PACKAGING / "winget" / "README.md").read_text(encoding="utf-8")
     assert "intentionally no winget manifest" in winget
