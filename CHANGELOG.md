@@ -8,6 +8,8 @@
 
 ### Added
 
+- Improved VS Code extension UX with one-click editor-title build/run buttons, icons, and a status-bar item that starts a build; rewrote the Marketplace page as a user-facing guide with working absolute screenshot links.
+
 - Published the VS Code extension to the Visual Studio Marketplace through GitHub OIDC Trusted Publishing.
 
 - Added a Trusted Publishing workflow for the VS Code extension using GitHub OIDC, manual/`vscode-v*` triggers, extension tests, and no long-lived Marketplace PAT.

@@ -354,8 +354,8 @@ async function refreshStatus(reportMissing: boolean): Promise<void> {
   const summary = await inspect(workspaceFolder().uri.fsPath);
   if (!summary) {
     status.text = "$(warning) CLAP";
-    status.tooltip = "CLAP project metadata is unavailable. Run CLAP: Inspect Project for details.";
-    status.command = "clap.inspect";
+    status.tooltip = "CLAP project metadata is unavailable. Click to try a build and see the actual error.";
+    status.command = "clap.build";
     showStatus(reportMissing);
     return;
   }
@@ -365,9 +365,9 @@ async function refreshStatus(reportMissing: boolean): Promise<void> {
   status.text = `$(tools) ${prefix}CLAP ${details.count} src`;
   const rootDetail = folders.length > 1 ? ` in ${folder.name}` : "";
   status.tooltip = details.output
-    ? `CLAP project${rootDetail}: ${details.count} source file(s), output ${details.output}`
-    : `CLAP project${rootDetail}: ${details.count} source file(s)`;
-  status.command = "clap.inspect";
+    ? `CLAP project${rootDetail}: ${details.count} source file(s), output ${details.output}. Click to build.`
+    : `CLAP project${rootDetail}: ${details.count} source file(s). Click to build.`;
+  status.command = "clap.build";
   showStatus(true);
 }
 

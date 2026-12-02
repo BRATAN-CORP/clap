@@ -2820,7 +2820,7 @@ def test_vscode_extension_scaffold_manifest_is_consistent():
     assert (root / "src" / "extension.ts").is_file()
     assert (root / "src" / "commands.ts").is_file()
     readme = (root / "README.md").read_text(encoding="utf-8")
-    assert "published [CLAP Compiler VS Code extension]" in readme
+    assert "Build, run, test, and inspect C/C++ projects" in readme
 
 
 def test_vscode_marketplace_trusted_publishing_workflow_is_secret_free():

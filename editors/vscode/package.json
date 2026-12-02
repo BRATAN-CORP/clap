@@ -2,7 +2,7 @@
   "name": "clap-compiler",
   "displayName": "CLAP Compiler",
   "description": "Run CLAP C/C++ builds, tests, coverage, dependency inspection, and toolchain commands from VS Code.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "bratan-corp",
   "license": "MIT",
   "private": true,
@@ -67,12 +67,14 @@
       {
         "command": "clap.build",
         "title": "Build",
-        "category": "CLAP"
+        "category": "CLAP",
+        "icon": "$(tools)"
       },
       {
         "command": "clap.run",
         "title": "Run",
-        "category": "CLAP"
+        "category": "CLAP",
+        "icon": "$(play)"
       },
       {
         "command": "clap.test",
@@ -160,7 +162,21 @@
           }
         }
       }
-    ]
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "clap.build",
+          "when": "resourceExtname =~ /\\.(c|cc|cpp|cxx|h|hpp)$/ || resourceFilename == 'clap.toml' || resourceFilename == 'CMakeLists.txt'",
+          "group": "navigation@1"
+        },
+        {
+          "command": "clap.run",
+          "when": "resourceExtname =~ /\\.(c|cc|cpp|cxx|h|hpp)$/ || resourceFilename == 'clap.toml' || resourceFilename == 'CMakeLists.txt'",
+          "group": "navigation@2"
+        }
+      ]
+    }
   },
   "scripts": {
     "compile": "tsc -p ./",
