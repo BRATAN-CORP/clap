@@ -4,6 +4,8 @@
 
 ### Added
 
+- `clap deps` now emits concrete `recommended_action` guidance in schema-versioned JSON and human output for lock drift, missing pkg-config packages, unlocked dependencies, missing manual paths, and absent/invalid locks.
+
 - Added an honest Homebrew formula draft pinned to the published 0.41.0 PyPI source archive; it is locally inspectable but not submitted or published.
 
 - Added native macOS/Windows PyPI 0.41.0 smoke-validation evidence covering install/version/init/run/completions, coverage behavior, timings, and leftover-process checks.

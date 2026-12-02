@@ -3415,6 +3415,7 @@ def test_deps_command_reports_locked_vcpkg_and_manual_dependencies(
     assert result["success"] is True
     package = result["pkg_config"]["packages"][0]
     assert package["status"] == "ok"
+    assert package["recommended_action"] is None
     assert package["locked_version"] == "1.2.3"
     assert package["installed_version"] == "1.2.3"
     assert result["manual"]["includes"][0]["exists"] is True
@@ -3455,8 +3456,11 @@ def test_deps_command_reports_lock_drift_and_missing_paths(
     assert main(["deps", "--json"]) == 1
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is False
-    assert result["pkg_config"]["packages"][0]["status"] == "mismatch"
+    package = result["pkg_config"]["packages"][0]
+    assert package["status"] == "mismatch"
+    assert "run `clap lock` to accept the installed version" in package["recommended_action"]
     assert result["manual"]["includes"][0]["exists"] is False
+    assert "correct the project.includes entry" in result["manual"]["includes"][0]["recommended_action"]
 
 
 def test_deps_command_human_output_and_schema_shape(tmp_path, monkeypatch, capsys):
@@ -3476,6 +3480,7 @@ def test_deps_command_human_output_and_schema_shape(tmp_path, monkeypatch, capsy
     assert main(["deps"]) == 0
     output = capsys.readouterr().out
     assert "Dependency status: ok" in output
+    assert "pkg-config lock action: run `clap lock`" in output
     assert "fakepkg: ok (1.2.3)" in output
     schema = json.loads(
         (Path(__file__).parent.parent / "schema" / "deps-v1.json").read_text(

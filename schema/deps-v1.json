@@ -13,31 +13,79 @@
     "vcpkg"
   ],
   "properties": {
-    "schema_version": { "const": 1 },
-    "clap": { "type": "string" },
-    "success": { "type": "boolean" },
+    "schema_version": {
+      "const": 1
+    },
+    "clap": {
+      "type": "string"
+    },
+    "success": {
+      "type": "boolean"
+    },
     "project": {
       "type": "object",
-      "required": ["path", "root", "name"],
+      "required": [
+        "path",
+        "root",
+        "name"
+      ],
       "properties": {
-        "path": { "type": "string" },
-        "root": { "type": "string" },
-        "name": { "type": "string" }
+        "path": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
       }
     },
     "pkg_config": {
       "type": "object",
-      "required": ["declared", "lock", "packages"],
+      "required": [
+        "declared",
+        "lock",
+        "packages"
+      ],
       "properties": {
-        "declared": { "type": "array", "items": { "type": "string" } },
+        "declared": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "lock": {
           "type": "object",
-          "required": ["path", "exists", "valid", "error"],
+          "required": [
+            "path",
+            "exists",
+            "valid",
+            "error",
+            "recommended_action"
+          ],
           "properties": {
-            "path": { "type": "string" },
-            "exists": { "type": "boolean" },
-            "valid": { "type": "boolean" },
-            "error": { "type": ["string", "null"] }
+            "path": {
+              "type": "string"
+            },
+            "exists": {
+              "type": "boolean"
+            },
+            "valid": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "recommended_action": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         },
         "packages": {
@@ -53,20 +101,64 @@
               "libs",
               "installed_version",
               "status",
-              "error"
+              "error",
+              "recommended_action"
             ],
             "properties": {
-              "name": { "type": "string" },
-              "declared": { "type": "boolean" },
-              "locked": { "type": "boolean" },
-              "locked_version": { "type": ["string", "null"] },
-              "cflags": { "type": "array", "items": { "type": "string" } },
-              "libs": { "type": "array", "items": { "type": "string" } },
-              "installed_version": { "type": ["string", "null"] },
-              "status": {
-                "enum": ["ok", "mismatch", "unlocked", "unavailable", "unknown"]
+              "name": {
+                "type": "string"
               },
-              "error": { "type": ["string", "null"] }
+              "declared": {
+                "type": "boolean"
+              },
+              "locked": {
+                "type": "boolean"
+              },
+              "locked_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cflags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "libs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "installed_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "ok",
+                  "mismatch",
+                  "unlocked",
+                  "unavailable",
+                  "unknown"
+                ]
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "recommended_action": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           }
         }
@@ -74,29 +166,76 @@
     },
     "manual": {
       "type": "object",
-      "required": ["includes", "library_paths", "libraries", "defines"],
+      "required": [
+        "includes",
+        "library_paths",
+        "libraries",
+        "defines"
+      ],
       "properties": {
-        "includes": { "$ref": "#/definitions/path_entries" },
-        "library_paths": { "$ref": "#/definitions/path_entries" },
-        "libraries": { "type": "array", "items": { "type": "string" } },
-        "defines": { "type": "array", "items": { "type": "string" } }
+        "includes": {
+          "$ref": "#/definitions/path_entries"
+        },
+        "library_paths": {
+          "$ref": "#/definitions/path_entries"
+        },
+        "libraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "defines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "vcpkg": {
       "type": "object",
-      "required": ["configured", "error"],
+      "required": [
+        "configured",
+        "error"
+      ],
       "properties": {
-        "configured": { "type": "boolean" },
-        "error": { "type": ["string", "null"] },
-        "root": { "type": "string" },
-        "triplet": { "type": "string" },
-        "toolchain_file": { "type": "string" },
-        "installed": { "type": "string" },
-        "installed_exists": { "type": "boolean" },
-        "include": { "type": "string" },
-        "include_exists": { "type": "boolean" },
-        "lib": { "type": "string" },
-        "lib_exists": { "type": "boolean" }
+        "configured": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "root": {
+          "type": "string"
+        },
+        "triplet": {
+          "type": "string"
+        },
+        "toolchain_file": {
+          "type": "string"
+        },
+        "installed": {
+          "type": "string"
+        },
+        "installed_exists": {
+          "type": "boolean"
+        },
+        "include": {
+          "type": "string"
+        },
+        "include_exists": {
+          "type": "boolean"
+        },
+        "lib": {
+          "type": "string"
+        },
+        "lib_exists": {
+          "type": "boolean"
+        }
       }
     }
   },
@@ -105,11 +244,28 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["value", "path", "exists"],
+        "required": [
+          "value",
+          "path",
+          "exists",
+          "recommended_action"
+        ],
         "properties": {
-          "value": { "type": "string" },
-          "path": { "type": "string" },
-          "exists": { "type": "boolean" }
+          "value": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "recommended_action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       }
     }

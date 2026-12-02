@@ -1452,6 +1452,40 @@ def _dependency_path(project_root: Path, value: str) -> Path:
     return path.resolve()
 
 
+def _package_recommended_action(package) -> Optional[str]:
+    status = package["status"]
+    if status == "mismatch":
+        return (
+            "run `clap lock` to accept the installed version, or install "
+            f"version {package['locked_version']} to match the lock"
+        )
+    if status == "unlocked":
+        return "run `clap lock` to add this package to the dependency lock"
+    if status == "unavailable":
+        action = (
+            "install the pkg-config package or adjust PKG_CONFIG_PATH so pkg-config can find it"
+        )
+        if package["locked"]:
+            action += "; if the dependency was removed intentionally, run `clap lock` to refresh the lock"
+        return action
+    return None
+
+
+def _path_recommended_action(kind: str, value: str, exists: bool) -> Optional[str]:
+    if exists:
+        return None
+    key = "project.includes" if kind == "include" else "project.library_paths"
+    return f"create {value} or correct the {key} entry in clap.toml"
+
+
+def _lock_recommended_action(lock_path: Path, lock_error, package_names) -> Optional[str]:
+    if lock_error:
+        return "fix or remove clap.lock.json, then run `clap lock` to regenerate it"
+    if package_names and not lock_path.is_file():
+        return "run `clap lock` to pin resolved pkg-config versions and flags"
+    return None
+
+
 def _dependency_report(directory: Path, args) -> dict:
     project = load_project(directory)
     if not project:
@@ -1482,6 +1516,7 @@ def _dependency_report(directory: Path, args) -> dict:
             "installed_version": None,
             "status": "unknown",
             "error": None,
+            "recommended_action": None,
         }
         try:
             entry["installed_version"] = _pkg_config_output(
@@ -1504,17 +1539,24 @@ def _dependency_report(directory: Path, args) -> dict:
         except ValueError as exc:
             entry["error"] = str(exc)
             entry["status"] = "unavailable"
+        entry["recommended_action"] = _package_recommended_action(entry)
         packages.append(entry)
 
-    def path_entries(values):
-        return [
-            {
-                "value": value,
-                "path": str(_dependency_path(project.root, value)),
-                "exists": _dependency_path(project.root, value).exists(),
-            }
-            for value in values
-        ]
+    def path_entries(values, kind):
+        entries = []
+        for value in values:
+            path = _dependency_path(project.root, value)
+            entries.append(
+                {
+                    "value": value,
+                    "path": str(path),
+                    "exists": path.exists(),
+                    "recommended_action": _path_recommended_action(
+                        kind, value, path.exists()
+                    ),
+                }
+            )
+        return entries
 
     vcpkg_error = None
     vcpkg = None
@@ -1542,8 +1584,8 @@ def _dependency_report(directory: Path, args) -> dict:
         lock_error is None
         and vcpkg_error is None
         and all(package["status"] == "ok" for package in packages)
-        and all(item["exists"] for item in path_entries(project.includes))
-        and all(item["exists"] for item in path_entries(project.library_paths))
+        and all(item["exists"] for item in path_entries(project.includes, "include"))
+        and all(item["exists"] for item in path_entries(project.library_paths, "library path"))
     )
     return {
         "schema_version": 1,
@@ -1561,12 +1603,15 @@ def _dependency_report(directory: Path, args) -> dict:
                 "exists": lock_path.is_file(),
                 "valid": lock_data is not None,
                 "error": lock_error,
+                "recommended_action": _lock_recommended_action(
+                    lock_path, lock_error, package_names
+                ),
             },
             "packages": packages,
         },
         "manual": {
-            "includes": path_entries(project.includes),
-            "library_paths": path_entries(project.library_paths),
+            "includes": path_entries(project.includes, "include"),
+            "library_paths": path_entries(project.library_paths, "library path"),
             "libraries": list(project.libraries),
             "defines": list(project.defines),
         },
@@ -1581,6 +1626,9 @@ def _dependency_report(directory: Path, args) -> dict:
 def _print_deps(data) -> None:
     print(f"Dependency status: {'ok' if data['success'] else 'problems found'}")
     packages = data["pkg_config"]["packages"]
+    lock_action = data["pkg_config"]["lock"].get("recommended_action")
+    if lock_action:
+        print(f"pkg-config lock action: {lock_action}")
     if packages:
         print("pkg-config:")
         for package in packages:
@@ -1588,6 +1636,8 @@ def _print_deps(data) -> None:
             print(f"  {package['name']}: {package['status']} ({version})")
             if package["error"]:
                 print(f"    {package['error']}")
+            if package.get("recommended_action"):
+                print(f"    action: {package['recommended_action']}")
     manual = data["manual"]
     paths = [("include", item) for item in manual["includes"]] + [
         ("library path", item) for item in manual["library_paths"]
@@ -1597,6 +1647,8 @@ def _print_deps(data) -> None:
         for kind, item in paths:
             state = "exists" if item["exists"] else "missing"
             print(f"  {kind} {item['value']}: {state}")
+            if item.get("recommended_action"):
+                print(f"    action: {item['recommended_action']}")
         for library in manual["libraries"]:
             print(f"  library: {library}")
     vcpkg = data["vcpkg"]
