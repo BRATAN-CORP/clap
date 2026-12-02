@@ -2453,6 +2453,117 @@ def _coverage_tool(toolchain):
     return None
 
 
+def _parse_gcov_file(path: Path):
+    source = None
+    line_hits = {}
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return source, line_hits
+    for raw_line in lines:
+        parts = raw_line.split(":", 2)
+        if len(parts) != 3:
+            continue
+        count_text = parts[0].strip()
+        try:
+            line_number = int(parts[1].strip())
+        except ValueError:
+            continue
+        content = parts[2]
+        if line_number == 0:
+            if content.startswith("Source:"):
+                source = content.split(":", 1)[1].strip()
+            continue
+        if count_text == "-":
+            continue
+        if count_text.startswith(("#####", "$$$$$", "=====")):
+            hits = 0
+        else:
+            try:
+                hits = int(count_text.rstrip("*"))
+            except ValueError:
+                continue
+        line_hits[line_number] = max(hits, line_hits.get(line_number, 0))
+    return source, line_hits
+
+
+def _write_cobertura_xml(destination: Path, recursive: bool = False) -> Path:
+    merged = {}
+    pattern = "**/*.gcov" if recursive else "*.gcov"
+    for gcov_file in sorted(destination.glob(pattern)):
+        source, line_hits = _parse_gcov_file(gcov_file)
+        if not source or not line_hits:
+            continue
+        target = merged.setdefault(source, {})
+        for number, hits in line_hits.items():
+            target[number] = max(hits, target.get(number, 0))
+    classes = []
+    total_lines = 0
+    covered_lines = 0
+    for source, line_hits in sorted(merged.items()):
+        valid = len(line_hits)
+        covered = sum(1 for hits in line_hits.values() if hits > 0)
+        total_lines += valid
+        covered_lines += covered
+        line_rate = covered / valid if valid else 0.0
+        classes.append((source, line_hits, valid, covered, line_rate))
+    line_rate = covered_lines / total_lines if total_lines else 0.0
+    root = ET.Element(
+        "coverage",
+        {
+            "line-rate": f"{line_rate:.4f}",
+            "branch-rate": "0",
+            "lines-covered": str(covered_lines),
+            "lines-valid": str(total_lines),
+            "complexity": "0",
+            "version": f"clap {__version__}",
+            "timestamp": str(int(time.time())),
+        },
+    )
+    ET.SubElement(root, "sources")
+    packages = ET.SubElement(root, "packages")
+    package = ET.SubElement(
+        packages,
+        "package",
+        {
+            "name": "clap",
+            "line-rate": f"{line_rate:.4f}",
+            "branch-rate": "0",
+            "complexity": "0",
+        },
+    )
+    class_elements = ET.SubElement(package, "classes")
+    for source, line_hits, valid, covered, class_rate in classes:
+        class_element = ET.SubElement(
+            class_elements,
+            "class",
+            {
+                "name": Path(source).name,
+                "filename": source,
+                "line-rate": f"{class_rate:.4f}",
+                "branch-rate": "0",
+                "complexity": "0",
+            },
+        )
+        ET.SubElement(class_element, "methods")
+        lines_element = ET.SubElement(class_element, "lines")
+        for number, hits in sorted(line_hits.items()):
+            ET.SubElement(
+                lines_element,
+                "line",
+                {
+                    "number": str(number),
+                    "hits": str(hits),
+                    "branch": "false",
+                },
+            )
+    destination_xml = destination / "coverage.xml"
+    ET.ElementTree(root).write(
+        destination_xml, encoding="utf-8", xml_declaration=True, short_empty_elements=True
+    )
+    return destination_xml
+
+
 def _write_coverage_report(
     output: Path, destination: Path, toolchain, search_root: Optional[Path] = None
 ) -> Path:
@@ -2530,6 +2641,7 @@ def _write_coverage_report(
         for item in summary["files"]
     )
     (destination / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _write_cobertura_xml(destination)
     return destination
 
 
@@ -2611,6 +2723,7 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
         for item in file_items
     )
     (destination / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _write_cobertura_xml(destination, recursive=True)
     return destination
 
 
