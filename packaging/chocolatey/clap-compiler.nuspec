@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>clap-compiler</id>
+    <version>0.41.0</version>
+    <title>CLAP Compiler</title>
+    <authors>Miroslav Lavrov</authors>
+    <projectUrl>https://github.com/BRATAN-CORP/clap</projectUrl>
+    <licenseUrl>https://github.com/BRATAN-CORP/clap/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <description>Zero-setup C/C++ compiler frontend. This unpublished Chocolatey draft extracts the pinned PyPI wheel and launches it with Python.</description>
+    <summary>Zero-setup C/C++ compiler frontend</summary>
+    <tags>clap compiler c cpp zig cmake ninja</tags>
+    <dependencies>
+      <dependency id="python" version="[3.10,)" />
+      <dependency id="cmake" />
+      <dependency id="ninja" />
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

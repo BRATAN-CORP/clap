@@ -56,6 +56,33 @@ def test_aur_snap_and_nix_versions_and_hashes_match_release_sdist():
     assert f'hash = "{sri_sha256(SDIST_SHA256)}";' in nix
 
 
+def test_npm_and_chocolatey_drafts_are_honest_and_pinned():
+    npm_package = json.loads((PACKAGING / "npm" / "package.json").read_text(encoding="utf-8"))
+    assert npm_package["version"] == VERSION
+    assert npm_package["bin"] == {"clap": "bin/clap.js"}
+    assert "prepare:package" in npm_package["scripts"]
+
+    prepare = (PACKAGING / "npm" / "scripts" / "prepare.js").read_text(encoding="utf-8")
+    assert WHEEL_SHA256 in prepare
+    assert f"clap_compiler-{VERSION}-py3-none-any.whl" in prepare
+    assert "SHA-256 mismatch" in prepare
+
+    launcher = (PACKAGING / "npm" / "bin" / "clap.js").read_text(encoding="utf-8")
+    assert "python" in launcher and "clap_compiler" in launcher
+
+    nuspec = (PACKAGING / "chocolatey" / "clap-compiler.nuspec").read_text(encoding="utf-8")
+    assert f"<version>{VERSION}</version>" in nuspec
+    assert "unpublished Chocolatey draft" in nuspec
+    install = (PACKAGING / "chocolatey" / "tools" / "chocolateyInstall.ps1").read_text(encoding="utf-8")
+    assert WHEEL_SHA256 in install
+    assert "Get-ChocolateyWebFile" in install
+    assert "python -m clap_compiler" in install
+
+    winget = (PACKAGING / "winget" / "README.md").read_text(encoding="utf-8")
+    assert "intentionally no winget manifest" in winget
+    assert "not a published or installable winget package" in winget
+
+
 def test_packaging_readme_keeps_drafts_honest():
     readme = (PACKAGING / "README.md").read_text(encoding="utf-8")
     assert "not submitted or published" in readme

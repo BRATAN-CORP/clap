@@ -1,0 +1,27 @@
+{
+  "name": "clap-compiler",
+  "version": "0.41.0",
+  "description": "Zero-setup C/C++ compiler frontend (Python-powered npm wrapper draft)",
+  "license": "MIT",
+  "homepage": "https://github.com/BRATAN-CORP/clap",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BRATAN-CORP/clap.git"
+  },
+  "bin": {
+    "clap": "bin/clap.js"
+  },
+  "scripts": {
+    "prepare:package": "node scripts/prepare.js",
+    "postinstall": "node scripts/postinstall.js"
+  },
+  "files": [
+    "bin/",
+    "scripts/",
+    "vendor/*.whl",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  }
+}
