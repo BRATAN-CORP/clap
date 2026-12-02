@@ -1,4 +1,3 @@
-import urllib.request
 import hashlib
 import io
 import json
