@@ -16,13 +16,13 @@ async function main() {
   if (process.platform === "win32") {
     fs.writeFileSync(
       executable,
-      `@echo off\r\necho %*>> "${log}"\r\nif "%1"=="inspect" echo {"project":{"sources":["main.c"],"output":"main"}}\r\nif "%1"=="build" echo main.c:1:1: warning: synthetic extension-host warning 1>&2\r\nexit /b 0\r\n`,
+      `@echo off\r\necho %*>> "${log}"\r\nif "%1"=="inspect" echo {"project":{"sources":["main.c"],"output":"main"}}\r\nif "%1"=="build" timeout /t 1 /nobreak ^>nul\r\nif "%1"=="build" echo main.c:1:1: warning: synthetic extension-host warning 1>&2\r\nexit /b 0\r\n`,
       "utf8",
     );
   } else {
     fs.writeFileSync(
       executable,
-      `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nif [ "$1" = inspect ]; then printf '%s' '{"project":{"sources":["main.c"],"output":"main"}}'; fi\nif [ "$1" = build ]; then printf '%s\n' 'main.c:1:1: warning: synthetic extension-host warning' >&2; fi\nexit 0\n`,
+      `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nif [ "$1" = inspect ]; then printf '%s' '{"project":{"sources":["main.c"],"output":"main"}}'; fi\nif [ "$1" = build ]; then sleep 1; printf '%s\n' 'main.c:1:1: warning: synthetic extension-host warning' >&2; fi\nexit 0\n`,
       "utf8",
     );
     fs.chmodSync(executable, 0o755);

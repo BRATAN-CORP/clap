@@ -680,6 +680,14 @@ def _ninja_timing_steps(
     return steps
 
 
+def _failure_output(result) -> str:
+    parts = []
+    for text in (result.stderr, result.stdout, result.error):
+        if text and text not in parts:
+            parts.append(text.rstrip())
+    return "\n".join(part for part in parts if part) or "Build failed"
+
+
 def _print_timing(timing, steps=None):
     if timing:
         parts = [
@@ -1886,14 +1894,14 @@ def _vscode_tasks():
     return [
         {
             "label": "CLAP: Bootstrap",
-            "type": "shell",
+            "type": "process",
             "command": "clap",
             "args": ["bootstrap", "--warmup"],
             "problemMatcher": [],
         },
         {
             "label": "CLAP: Build",
-            "type": "shell",
+            "type": "process",
             "command": "clap",
             "args": [
                 "build",
@@ -1905,22 +1913,35 @@ def _vscode_tasks():
         },
         {
             "label": "CLAP: Run",
-            "type": "shell",
+            "type": "process",
             "command": "clap",
             "args": ["run"],
             "problemMatcher": "$gcc",
         },
         {
             "label": "CLAP: Test",
-            "type": "shell",
+            "type": "process",
             "command": "clap",
             "args": ["test"],
             "group": {"kind": "test", "isDefault": True},
             "problemMatcher": "$gcc",
         },
         {
+            "label": "CLAP: Test Coverage Report",
+            "type": "process",
+            "command": "clap",
+            "args": [
+                "test",
+                "--coverage-report",
+                "${workspaceFolder}/coverage",
+                "--junit-xml",
+                "${workspaceFolder}/test-results.xml",
+            ],
+            "problemMatcher": "$gcc",
+        },
+        {
             "label": "CLAP: Test JUnit Report",
-            "type": "shell",
+            "type": "process",
             "command": "clap",
             "args": [
                 "test",
@@ -1930,29 +1951,36 @@ def _vscode_tasks():
             "problemMatcher": "$gcc",
         },
         {
+            "label": "CLAP: Configure",
+            "type": "process",
+            "command": "clap",
+            "args": ["vscode", "${workspaceFolder}"],
+            "problemMatcher": [],
+        },
+        {
             "label": "CLAP: Inspect",
-            "type": "shell",
+            "type": "process",
             "command": "clap",
             "args": ["inspect"],
             "problemMatcher": [],
         },
         {
             "label": "CLAP: Dependencies",
-            "type": "shell",
+            "type": "process",
             "command": "clap",
             "args": ["deps"],
             "problemMatcher": [],
         },
         {
             "label": "CLAP: Toolchain Info",
-            "type": "shell",
+            "type": "process",
             "command": "clap",
             "args": ["toolchain", "info"],
             "problemMatcher": [],
         },
         {
             "label": "CLAP: Clean",
-            "type": "shell",
+            "type": "process",
             "command": "clap",
             "args": ["clean"],
             "problemMatcher": [],
@@ -3957,7 +3985,7 @@ def _build_or_run(args, program_args) -> int:
             if coverage_report_path:
                 print(f"Coverage report written to {coverage_report_path}")
         else:
-            print(result.stderr or result.error or "Build failed", file=sys.stderr)
+            print(_failure_output(result), file=sys.stderr)
         if getattr(args, "timing", False):
             _print_timing(timing, timing_steps)
     return 0 if result.success else 1

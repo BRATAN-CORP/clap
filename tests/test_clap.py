@@ -266,19 +266,30 @@ def test_vscode_writes_mergeable_configuration(tmp_path, capsys):
         "CLAP: Build",
         "CLAP: Run",
         "CLAP: Test",
+        "CLAP: Test Coverage Report",
         "CLAP: Test JUnit Report",
+        "CLAP: Configure",
         "CLAP: Inspect",
         "CLAP: Dependencies",
         "CLAP: Toolchain Info",
         "CLAP: Clean",
     ]
     build = tasks["tasks"][1]
+    assert build["type"] == "process"
     assert build["command"] == "clap"
     assert build["group"] == {"kind": "build", "isDefault": True}
     assert "${workspaceFolder}/compile_commands.json" in build["args"]
-    junit = tasks["tasks"][4]
+    coverage = tasks["tasks"][4]
+    assert coverage["args"][:3] == [
+        "test",
+        "--coverage-report",
+        "${workspaceFolder}/coverage",
+    ]
+    junit = tasks["tasks"][5]
     assert junit["args"][-1] == "${workspaceFolder}/test-results.xml"
-    assert tasks["tasks"][6]["args"] == ["deps"]
+    configure = tasks["tasks"][6]
+    assert configure["args"] == ["vscode", "${workspaceFolder}"]
+    assert tasks["tasks"][8]["args"] == ["deps"]
     cpp = json.loads(cpp_path.read_text(encoding="utf-8"))
     assert cpp["configurations"][0] == {
         "name": "CLAP",
@@ -1527,6 +1538,16 @@ def test_build_check_reports_syntax_errors(tmp_path, monkeypatch, capsys):
     assert result["diagnostics"]
 
 
+def test_build_failure_prints_compiler_output_from_ninja_stdout(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "bad.c").write_text("int broken(\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "bad.c", "--offline", "--system"]) == 1
+    captured = capsys.readouterr()
+    assert "bad.c" in captured.err
+    assert "error" in captured.err.lower()
+
+
 def test_address_sanitizer_builds_and_runs_on_linux(tmp_path, monkeypatch, capsys):
     if sys.platform != "linux":
         pytest.skip("ASan end-to-end behavior is platform/toolchain dependent")
@@ -2760,11 +2781,15 @@ def test_vscode_extension_scaffold_manifest_is_consistent():
         "configure",
         "clean",
         "refresh",
+        "cancel",
     ]
     contributed = [item["command"] for item in manifest["contributes"]["commands"]]
     assert contributed == [f"clap.{name}" for name in expected]
     activations = set(manifest["activationEvents"])
     assert "workspaceContains:**/clap.toml" in activations
+    assert "workspaceContains:**/CMakeLists.txt" in activations
+    assert "workspaceContains:**/*.c" in activations
+    assert "workspaceContains:**/*.cpp" in activations
     for command in contributed:
         assert f"onCommand:{command}" in activations
     assert manifest["main"] == "./out/extension.js"

@@ -4,13 +4,17 @@
 
 ### Fixed
 
+- Human-readable build failures now include compiler output captured on stdout as well as stderr, so default Ninja builds surface the real compiler diagnostics needed by editor problem matchers instead of only printing `Build failed`.
 - Corrected the Nix draft to use the Nix Python `cmake`/`ninja` distributions as propagated runtime inputs; the draft now explicitly disables the irrelevant CMake configure phase while keeping Python runtime dependency checking satisfied. Docker-based Nix validation passed build, version, doctor CMake/Ninja detection, and a private-Zig compile smoke.
 
 - Corrected the Chocolatey draft to use Chocolatey's `Install-BinFile`/`Uninstall-BinFile` shim generation instead of manually writing and deleting files in the central bin directory. Real Chocolatey 2.7.5 validation on Windows Server 2022 passed install, shim execution, compile smoke, and uninstall cleanup.
 
 ### Added
 
-- Added a native VS Code task provider for CLAP build/run/test/coverage and maintenance commands, including extension-host validation and GCC-style problem matcher integration.
+- Added a native VS Code task provider for CLAP build/run/test/coverage and maintenance commands, including extension-host validation, stable task labels, build/test groups, shared-terminal presentation, and compiler problem matchers where useful.
+- The VS Code extension now activates for CLAP, CMake, and ordinary C/C++ workspaces; refreshes status from project/source file watchers; guards overlapping commands; provides cancellable process-tree-aware execution; and offers a settings shortcut when the configured executable is missing.
+- Added MSVC-style compiler diagnostic parsing to the VS Code extension alongside GCC/Clang-style output.
+- Added real-CLAP VS Code extension-host validation covering actual build/test/run/configure behavior, generated tasks, compilation database output, and JUnit output.
 
 - `clap deps` now reports dependency-lock package-set staleness with declared/locked package counts and fails dependency inspection when a valid lock no longer matches the project package set.
 
@@ -25,6 +29,8 @@
 
 ### Changed
 
+- Generated VS Code tasks now use process execution rather than shell execution and include dedicated coverage-report and workspace-configuration tasks.
+- Local VS Code extension packaging now excludes source/tests/scripts/source maps and produces a smaller runtime-only `.vsix`.
 - Corrected the README package-status table to distinguish validated unpublished Homebrew/Scoop/Chocolatey/npm/AUR/Nix drafts from placeholders and blocked winget/Snap work.
 - Recorded native Windows GCC/MinGW coverage validation, including report artifacts, nonzero line/branch rates, and the explicit pinned-Zig unsupported control.
 - Added a repeatable local Docker validation script for the Arch/AUR and Nix packaging drafts, explicitly limited to validation rather than publication.

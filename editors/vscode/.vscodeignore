@@ -1,6 +1,9 @@
 .vscode/**
+.vscode-test/**
 src/**
 test/**
+scripts/**
 node_modules/**/.bin/**
-*.map
+**/*.map
 tsconfig.json
+*.vsix

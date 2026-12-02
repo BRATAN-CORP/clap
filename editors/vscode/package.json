@@ -2,7 +2,7 @@
   "name": "clap-compiler",
   "displayName": "CLAP Compiler",
   "description": "Run CLAP C/C++ builds, tests, coverage, dependency inspection, and toolchain commands from VS Code.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "bratan-corp",
   "license": "MIT",
   "private": true,
@@ -33,6 +33,11 @@
   "activationEvents": [
     "onTaskType:clap",
     "workspaceContains:**/clap.toml",
+    "workspaceContains:**/*.cxx",
+    "workspaceContains:**/*.cpp",
+    "workspaceContains:**/*.cc",
+    "workspaceContains:**/*.c",
+    "workspaceContains:**/CMakeLists.txt",
     "onCommand:clap.bootstrap",
     "onCommand:clap.build",
     "onCommand:clap.run",
@@ -43,7 +48,8 @@
     "onCommand:clap.toolchainInfo",
     "onCommand:clap.configure",
     "onCommand:clap.clean",
-    "onCommand:clap.refresh"
+    "onCommand:clap.refresh",
+    "onCommand:clap.cancel"
   ],
   "contributes": {
     "commands": [
@@ -101,6 +107,11 @@
         "command": "clap.refresh",
         "title": "Refresh Project Status",
         "category": "CLAP"
+      },
+      {
+        "command": "clap.cancel",
+        "title": "Cancel Running Command",
+        "category": "CLAP"
       }
     ],
     "configuration": {
@@ -151,7 +162,8 @@
     "test": "npm run compile && node --test test/*.test.js",
     "vscode:prepublish": "npm run compile",
     "package": "npx --yes @vscode/vsce@4.1.1 package",
-    "test:extension-host": "npm run compile && node scripts/run-extension-host-tests.js"
+    "test:extension-host": "npm run compile && node scripts/run-extension-host-tests.js",
+    "test:extension-host-real": "npm run compile && node scripts/run-extension-host-real-tests.js"
   },
   "devDependencies": {
     "@types/node": "24.10.4",
