@@ -16,10 +16,7 @@ class ClapCompiler < Formula
   depends_on "python@3.13"
 
   def install
-    python = formula_opt_bin("python@3.13")/"python3.13"
-    virtualenv_create(libexec, python)
-    system libexec/"bin/pip", "install", "--no-deps", buildpath
-    bin.install_symlink libexec/"bin/clap"
+    virtualenv_install_with_resources
   end
 
   test do
