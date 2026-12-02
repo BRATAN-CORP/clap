@@ -32,17 +32,17 @@ The workflow must be run from a tag matching the project version, for example `v
 | Channel | Required action |
 | --- | --- |
 | Homebrew tap | Create public `BRATAN-CORP/homebrew-tap`; official `homebrew-core` is a later reviewed PR |
-| Scoop bucket | Create public `BRATAN-CORP/scoop-bucket` from the Scoop bucket template; official buckets are later reviewed PRs |
+| Scoop bucket | Public `BRATAN-CORP/scoop-clap` already exists for legacy portable 0.35.1; update it to the validated current wheel-based manifest before calling current versions installable |
 | Nixpkgs | Fork `NixOS/nixpkgs` and open a reviewed PR |
-| winget | Sign the Microsoft CLA once, but first produce a truthful Windows installer or portable executable artifact; the Python wheel is not sufficient |
+| winget | A legacy portable 0.35.1 submission is already pending in `microsoft/winget-pkgs#493908`; current releases still need a truthful updated installer/portable artifact and manifest update; the Python wheel is not sufficient |
 | PyPI | Already operational through the tagged release trusted-publishing workflow |
 
 ## Publication order
 
 1. Keep PyPI as the canonical artifact source and verify exact hashes for every release.
-2. Publish low-friction channels first after accounts exist: npm, Homebrew tap, Scoop bucket.
+2. Publish low-friction channels first after accounts exist: npm and Homebrew tap; update the existing Scoop bucket only after validating the current wheel-based manifest on Windows.
 3. Submit moderated/reviewed channels after their drafts are revalidated against the current release: Chocolatey, AUR, Nixpkgs.
 4. Publish Snap only after the draft builds and installs in current Snapcraft tooling.
-5. Attempt winget only after a real Windows artifact exists; do not publish a wrapper that misrepresents the Python package as a native installer.
+5. Handle winget only after a real current Windows artifact exists; do not publish a wrapper that misrepresents the Python package as a native installer, and do not treat the legacy 0.35.1 submission as current-release coverage.
 
 Every publication PR or release note must distinguish validated draft behavior from actual availability in the public package repository.

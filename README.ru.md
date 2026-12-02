@@ -60,9 +60,9 @@ PyPI — canonical-пакет. Остальные ссылки пока явля
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | опубликован: `python -m pip install clap-compiler` |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | локально проверенная unpublished wrapper-заготовка |
 | Homebrew | `clap-compiler` | нативно проверенная unpublished formula-заготовка |
-| Scoop | `clap-compiler` | нативно проверенная unpublished manifest-заготовка |
+| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | публичный bucket для legacy portable Windows x64 0.35.1; текущий wheel-based manifest остаётся локально проверенной заготовкой |
 | Chocolatey | `clap-compiler` | локально проверен; tagged-release automation подготовлена, но неактивна до настройки Actions secret |
-| winget | `clap-compiler` | только design note; blocked on truthful Windows installer/portable artifact |
+| winget | [`BRATAN-CORP.CLAP`](https://github.com/microsoft/winget-pkgs/pull/493908) | legacy portable 0.35.1 submission ожидает review; для текущих releases нужен truthful updated artifact |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | заготовка `.deb` |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |
 | AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | Docker-validated unpublished draft |
