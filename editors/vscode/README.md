@@ -26,7 +26,7 @@ No shell interpolation is used for command construction. Builds and tests show c
 
 - One-click **build** and **run** buttons for C/C++ editors, `clap.toml`, and `CMakeLists.txt`.
 - A Getting Started walkthrough that opens for new users and links directly to project creation, configuration, build, run, and test commands.
-- A compact CLAP status-bar item that identifies the active workspace, starts a build, shows a spinner while work is running, and becomes a cancellation action.
+- A compact CLAP status-bar item that identifies the active workspace, starts a build, shows a spinner while work is running, becomes a cancellation action, and offers Run/Test follow-through after a successful build.
 - Template-based project creation for C, C++, mixed, library, CMake, and test projects.
 - Native VS Code tasks for bootstrap, build, run, tests, coverage, inspection, dependencies, toolchain information, configuration, and cleanup.
 - GCC/Clang-style and MSVC-style compiler diagnostics in the native Problems view.

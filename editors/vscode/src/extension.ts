@@ -233,10 +233,10 @@ async function initProject(): Promise<boolean> {
   });
 }
 
-async function runClap(kind: CommandKind): Promise<boolean> {
+async function runClap(kind: CommandKind, explicitRoot?: string): Promise<boolean> {
   let root: string;
   try {
-    root = workspaceRoot();
+    root = explicitRoot ?? workspaceRoot();
   } catch (error) {
     void vscode.window.showErrorMessage((error as Error).message);
     return false;
@@ -329,12 +329,24 @@ async function runClap(kind: CommandKind): Promise<boolean> {
               "Open tasks.json",
             ).then((selection) => {
               if (selection === "Build Now") {
-                void runClap("build");
+                void runClap("build", root);
               } else if (selection === "Open tasks.json") {
                 const tasksPath = path.join(root, ".vscode", "tasks.json");
                 void vscode.workspace.openTextDocument(tasksPath).then((document) => {
                   void vscode.window.showTextDocument(document);
                 });
+              }
+            });
+          } else if (kind === "build") {
+            void vscode.window.showInformationMessage(
+              "CLAP build completed.",
+              "Run",
+              "Run Tests",
+            ).then((selection) => {
+              if (selection === "Run") {
+                void runClap("run", root);
+              } else if (selection === "Run Tests") {
+                void runClap("test", root);
               }
             });
           }
