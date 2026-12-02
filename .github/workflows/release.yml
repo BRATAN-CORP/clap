@@ -219,27 +219,41 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist/chocolatey | Out-Null
           choco pack packaging/chocolatey/clap-compiler.nuspec --outputdirectory dist/chocolatey
-      - name: Check whether this Chocolatey version is already published
-        id: published
-        shell: pwsh
-        run: |
-          $version = $env:GITHUB_REF_NAME.Substring(1)
-          $uri = "https://community.chocolatey.org/api/v2/Packages()?`$filter=Id%20eq%20%27clap-compiler%27%20and%20Version%20eq%20%27$version%27"
-          $response = Invoke-WebRequest -Uri $uri -UseBasicParsing
-          $published = $response.Content -match '<entry>'
-          "published=$($published.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-          if ($published) {
-            Write-Host "Chocolatey already contains clap-compiler $version; nothing to push."
+          if ($LASTEXITCODE -ne 0) {
+            throw "Chocolatey pack failed with exit code $LASTEXITCODE."
           }
-      - name: Publish to Chocolatey Community Repository
-        if: steps.published.outputs.published != 'true'
+      - name: Determine publication state
+        id: publication
         env:
           CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
         shell: pwsh
         run: |
           if ([string]::IsNullOrWhiteSpace($env:CHOCOLATEY_API_KEY)) {
-            throw "Set the CHOCOLATEY_API_KEY Actions secret in the chocolatey environment."
+            "configured=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "CHOCOLATEY_API_KEY is not configured; package build validation passed and publication is skipped."
+            exit 0
           }
+          "configured=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $filter = [uri]::EscapeDataString("Id eq 'clap-compiler' and Version eq '$version'")
+          $uri = "https://community.chocolatey.org/api/v2/Packages()?`$filter=$filter"
+          try {
+            $response = Invoke-WebRequest -Uri $uri -UseBasicParsing -TimeoutSec 30
+            [xml]$feed = $response.Content
+          } catch {
+            throw "Could not query the Chocolatey Community Repository for clap-compiler $version: $($_.Exception.Message)"
+          }
+          $published = @($feed.feed.entry).Count -gt 0
+          "published=$($published.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          if ($published) {
+            Write-Host "Chocolatey already contains clap-compiler $version; publication will be skipped."
+          }
+      - name: Publish to Chocolatey Community Repository
+        if: steps.publication.outputs.configured == 'true' && steps.publication.outputs.published != 'true'
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        shell: pwsh
+        run: |
           $package = Get-ChildItem dist/chocolatey/clap-compiler.*.nupkg
           if (@($package).Count -ne 1) {
             throw "Expected one built clap-compiler package; found $(@($package).Count)."
@@ -248,4 +262,3 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Chocolatey push failed with exit code $LASTEXITCODE."
           }
-
