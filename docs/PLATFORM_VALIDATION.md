@@ -36,7 +36,7 @@ Parallel direct tests were validated locally on Linux x86_64 on 2026-12-02 with 
 
 ## pkg-config zlib validation
 
-The `examples/pkg-config-zlib` direct dependency workflow was validated on current main commit `7e0b5e6a313b3cb9c09efd1727794817ca4f5f07` on 2026-12-02.
+The `examples/pkg-config-zlib` direct dependency workflow was validated on 2026-12-02 against the main-branch content that is now tagged `v0.44.0` (pre-rewrite commit references were invalidated by the history cleanup; the validated content is unchanged).
 
 On Windows Server 2022 with Python 3.13.12, a machine without `pkg-config` failed fast in `clap lock`/`clap run`. After a non-destructive Scoop `pkg-config` installation plus a locally built pkg-config-visible zlib 1.3.1, `clap lock` wrote exact cflags/libs, `clap run` printed `zlib 1.3.1 roundtrip: 24 -> 32 bytes`, `clap deps` reported ok, and a deliberately mismatched `zlib.pc` version produced the exact lock mismatch error until restored. The validation exposed missing-executable error/action wording gaps rather than flag-resolution defects.
 
@@ -86,7 +86,7 @@ The initial Scoop draft was validated on Windows Server 2022 with Scoop 0.6.0 on
 
 ## Windows GCC/MinGW coverage validation
 
-Windows coverage reporting was validated on 2026-12-02 against main commit `4bfdc7ac10abf84e0e2318ee9d48e39348884cbe` on Windows Server 2022 with Python 3.13.12, MinGW-Builds GCC 16.2.0, and gcov 16.2.0. `clap test branchy.c --system --compiler gcc --coverage-report coverage-out --coverage-fail-under 1 --json` exited 0 in 0.254s; the report contained `.gcov`, `coverage-summary.json`, `coverage.xml`, `index.html`, and text output with line rate 0.8889 and branch rate 0.75 on the branch fixture. The pinned-Zig control still failed fast in 0.218s with the explicit unsupported-toolchain error. During validation, the Chocolatey `mingw` package reported success but did not deploy usable compiler binaries on that VM; the successful toolchain came from Scoop's winlibs MinGW package. This is packaging-environment evidence, not a CLAP defect.
+Windows coverage reporting was validated on 2026-12-02 against the main-branch content now tagged `v0.44.0` on Windows Server 2022 with Python 3.13.12, MinGW-Builds GCC 16.2.0, and gcov 16.2.0. `clap test branchy.c --system --compiler gcc --coverage-report coverage-out --coverage-fail-under 1 --json` exited 0 in 0.254s; the report contained `.gcov`, `coverage-summary.json`, `coverage.xml`, `index.html`, and text output with line rate 0.8889 and branch rate 0.75 on the branch fixture. The pinned-Zig control still failed fast in 0.218s with the explicit unsupported-toolchain error. During validation, the Chocolatey `mingw` package reported success but did not deploy usable compiler binaries on that VM; the successful toolchain came from Scoop's winlibs MinGW package. This is packaging-environment evidence, not a CLAP defect.
 
 ## Homebrew formula validation
 
@@ -112,7 +112,7 @@ The macOS cold run decomposes into toolchain preparation 15.414s, compile 6.467s
 
 ## Baseline single-run results
 
-These are single validation runs recorded on 2026-12-02 with the harness at commit `5800cd86fdeaccbc5d14f02d453ec62dff8c140c`. They are evidence of real platform behavior, not performance guarantees or statistically rigorous benchmarks.
+These are single validation runs recorded on 2026-12-02 with the platform-validation harness as of the `v0.44.0` tag. They are evidence of real platform behavior, not performance guarantees or statistically rigorous benchmarks.
 
 | Scenario | Linux x86_64, Python 3.10 | macOS arm64, Python 3.9 | Windows Server 2022, Python 3.13 |
 | --- | ---: | ---: | ---: |
@@ -128,7 +128,7 @@ All non-skipped scenarios passed in these runs. The Windows cold-cache direct ti
 
 ## Phase-level warm-cache timings
 
-The harness also preserves the structured `timing` object emitted by CLAP for successful direct and CMake scenarios. The following single-run phase timings were recorded with `--offline --deep-path` at commit `b71007465d3c393883ed9b43b3a1cd927f7172e2`; unlike the cold-cache table above, these runs used already installed toolchains. Wall-clock elapsed time additionally includes Python startup, JSON rendering, and harness process management.
+The harness also preserves the structured `timing` object emitted by CLAP for successful direct and CMake scenarios. The following single-run phase timings were recorded with `--offline --deep-path` as of the `v0.44.0` tag; unlike the cold-cache table above, these runs used already installed toolchains. Wall-clock elapsed time additionally includes Python startup, JSON rendering, and harness process management.
 
 | Scenario / phase | Linux x86_64, GCC | macOS arm64, Apple Clang | Windows Server 2022, Zig |
 | --- | ---: | ---: | ---: |
