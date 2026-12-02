@@ -216,12 +216,13 @@ clap cmake . --target x86_64-windows-gnu  # CMake-проекты тоже уме
 
 ```bash
 clap test . -- --verbose
+clap test tests/                 # .c/.cpp файлы внутри tests
 clap test test_math.c test_string.c  # независимые test executables
 clap test test_math.c test_string.c -j 2  # параллельный запуск независимых тестов
 clap test . --junit-xml build/test-results.xml
 ```
 
-Если в `clap test` передано несколько исходников, CLAP собирает каждый файл как отдельный executable в `.clap-tests/`, запускает их последовательно по умолчанию или параллельно с `-j/--jobs` и собирает aggregate pass/fail результат. Это режим для независимых test binaries; общий production code лучше линковать через project configuration или CMake.
+Если передать директорию `test`/`tests` без собственных `clap.toml`/`CMakeLists.txt`, CLAP консервативно раскрывает direct child `.c`/`.cpp` файлы как independent test sources; project directories не меняются. Если в `clap test` передано несколько исходников, CLAP собирает каждый файл как отдельный executable в `.clap-tests/`, запускает их последовательно по умолчанию или параллельно с `-j/--jobs` и собирает aggregate pass/fail результат. Это режим для независимых test binaries; общий production code лучше линковать через project configuration или CMake.
 
 `--object-cache` (или `object_cache = true`) включает opt-in content-addressed object cache для direct и CMake GCC/Clang/Zig Ninja builds. Cache entries ключуются compiler identity/version, language mode, normalized compile flags, source content и содержимым compiler-reported dependencies; изменение project/system header запрещает stale reuse. Direct builds используют generated Ninja rules; CMake builds используют C/C++ compiler launchers, а CMake продолжает управлять configure/link/test logic. GCC/Clang `.gcno` coverage notes кэшируются как object sidecars при включённой coverage instrumentation. Relative project dependencies могут попадать в cache даже после переноса clean checkout. Cache ограничен 512 MiB по умолчанию (`CLAP_OBJECT_CACHE_MAX_BYTES` переопределяет это), битые entries игнорируются, а `clap clean --cache` удаляет его вместе с private toolchains. MSVC, dry-run/check, assembly и preprocessing вне scope. CMake object caching требует default Ninja generator CLAP и отклоняет user compiler or compiler-launcher overrides вместо silent replacement.
 

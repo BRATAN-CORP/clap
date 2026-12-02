@@ -421,7 +421,7 @@ def _parser() -> argparse.ArgumentParser:
         "-j",
         "--jobs",
         type=_positive_int,
-        help="parallel CMake build jobs or direct test binaries",
+        help="parallel CMake build jobs or independent direct test binaries",
     )
     test.add_argument(
         "--build-dir",
@@ -2762,6 +2762,25 @@ def _run_direct_test_subprocess(args, program_args, source: Path, target):
     return exit_status, _direct_test_case_payload(source, payload, exit_status, child_stderr), payload
 
 
+
+def _expand_direct_test_paths(paths):
+    expanded = []
+    for path in paths:
+        path = Path(path)
+        conventional_test_dir = path.is_dir() and path.name.lower() in {"test", "tests"}
+        has_project_config = (path / "clap.toml").is_file() or (path / "CMakeLists.txt").is_file()
+        if conventional_test_dir and not has_project_config:
+            matches = sorted(
+                item
+                for item in path.iterdir()
+                if item.is_file() and item.suffix.lower() in SOURCE_SUFFIXES
+            )
+            if matches:
+                expanded.extend(matches)
+                continue
+        expanded.append(path)
+    return expanded
+
 def _run_multiple_direct_tests(args, program_args, files) -> int:
     files = [path.resolve() for path in files]
     missing = [str(path) for path in files if not path.is_file()]
@@ -3926,6 +3945,8 @@ def _main(argv=None) -> int:
     if cmake_source:
         return _cmake(args, program_args)
     if args.action == "test":
+        args.paths = _expand_direct_test_paths(args.paths)
+        args.directory = args.paths[0] if args.paths else Path(".")
         args.files = [args.directory] if len(args.paths) == 1 and args.directory.is_file() else []
         args.output = None
         for name, default in {
