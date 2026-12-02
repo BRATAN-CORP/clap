@@ -6,6 +6,7 @@
 
 ### Added
 
+- Added zero-setup UBSan: `--sanitize undefined` now works with the pinned Zig toolchain through Zig's native undefined-behaviour runtime, producing precise runtime diagnostics; AddressSanitizer still requires `--system` with GCC or Clang because Zig does not ship the ASan runtime.
 - Added VS Code Test Explorer integration (extension 0.2.7): direct test executables are discovered by `tests/` layout and `test_*`/`*_test` naming, runnable in the native testing UI with per-test pass/fail and output.
 - Added `clap init --template doctest` scaffolding a runnable assertion-based test project.
 - Added zero-setup [doctest](https://github.com/doctest/doctest) support: sources including `<doctest/doctest.h>` trigger a pinned, SHA-256-verified single-header bootstrap into the user cache and receive the include path automatically, with fail-closed offline diagnostics.

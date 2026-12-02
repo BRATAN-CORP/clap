@@ -2788,8 +2788,18 @@ def test_sanitizers_reject_zig_with_actionable_error(tmp_path, monkeypatch, caps
     assert main(["build", "main.c", "--offline", "--sanitize", "address", "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is False
-    assert "Zig sanitizers are not supported" in result["error"]
+    assert "only the undefined sanitizer" in result["error"]
     assert "GCC or Clang" in result["error"]
+
+
+def test_zig_undefined_sanitizer_flags_are_emitted(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
+    assert main(["build", "main.c", "--offline", "--sanitize", "undefined", "--dry-run", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert "-fsanitize=undefined" in result["command"]
 
 
 def test_coverage_rejects_zig_with_actionable_error(tmp_path, monkeypatch, capsys):

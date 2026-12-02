@@ -3772,11 +3772,18 @@ def _build_or_run(args, program_args) -> int:
         if sanitizers:
             flags.append("/fsanitize=address")
     elif toolchain.name == "zig" and sanitizers:
-        _print_error(
-            "Zig sanitizers are not supported because the pinned runtime does not provide sanitizer runtimes; use --system with GCC or Clang",
-            args.json,
-        )
-        return 2
+        zig_supported = {"undefined"}
+        unsupported = [name for name in sanitizers if name not in zig_supported]
+        if unsupported:
+            _print_error(
+                "the pinned Zig runtime supports only the undefined sanitizer "
+                "(AddressSanitizer runtimes are not shipped); unsupported: "
+                + ", ".join(unsupported)
+                + "; use --system with GCC or Clang for full sanitizer support",
+                args.json,
+            )
+            return 2
+        flags.append("-fsanitize=" + ",".join(sanitizers))
     elif sanitizers:
         flags.append("-fsanitize=" + ",".join(sanitizers))
 
