@@ -379,7 +379,6 @@ def test_vscode_refuses_to_destroy_invalid_existing_json(tmp_path, capsys):
 
 def test_matrix_build_rejects_run_action(tmp_path, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
-    monkeypatch = None
     import os
     old = os.getcwd()
     os.chdir(tmp_path)
