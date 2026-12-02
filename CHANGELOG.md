@@ -25,6 +25,7 @@
 
 ### Changed
 
+- Corrected the README package-status table to distinguish validated unpublished Homebrew/Scoop/Chocolatey/npm/AUR/Nix drafts from placeholders and blocked winget/Snap work.
 - Recorded native Windows GCC/MinGW coverage validation, including report artifacts, nonzero line/branch rates, and the explicit pinned-Zig unsupported control.
 - Added a repeatable local Docker validation script for the Arch/AUR and Nix packaging drafts, explicitly limited to validation rather than publication.
 - Added a functional regression test that runs the packaging pin-update script against a copied packaging tree and verifies every draft format is rewritten consistently.

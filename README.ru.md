@@ -56,11 +56,15 @@ PyPI — canonical-пакет. Остальные ссылки пока явля
 | Пакетный менеджер | Пакет | Статус |
 | --- | --- | --- |
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | опубликован: `python -m pip install clap-compiler` |
-| npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | заготовка wrapper |
+| npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | локально проверенная unpublished wrapper-заготовка |
+| Homebrew | `clap-compiler` | нативно проверенная unpublished formula-заготовка |
+| Scoop | `clap-compiler` | нативно проверенная unpublished manifest-заготовка |
+| Chocolatey | `clap-compiler` | нативно проверенная unpublished package-заготовка |
+| winget | `clap-compiler` | только design note; blocked on truthful Windows installer/portable artifact |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | заготовка `.deb` |
-| Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | заготовка |
-| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | заготовка |
-| Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | заготовка |
+| Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |
+| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | Docker-validated unpublished draft |
+| Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | Docker-validated unpublished draft |
 | GitHub Releases | [releases](https://github.com/BRATAN-CORP/clap/releases) | сюда попадут артефакты релизов |
 
 ## Быстрый старт
