@@ -88,8 +88,14 @@ def test_npm_and_chocolatey_packages_are_honest_and_pinned():
     assert "Uninstall-BinFile" in uninstall
 
     winget = (PACKAGING / "winget" / "README.md").read_text(encoding="utf-8")
-    assert "intentionally no winget manifest" in winget
-    assert "not a published or installable winget package" in winget
+    assert "build_portable.py" in winget
+    assert "intentionally still absent" in winget
+    builder = (PACKAGING / "winget" / "build_portable.py").read_text(encoding="utf-8")
+    assert "python-3.12.8-embed-amd64.zip" in builder or "PYTHON_VERSION" in builder
+    assert "win_amd64" in builder
+    launcher_source = (PACKAGING / "winget" / "clap-launcher.c").read_text(encoding="utf-8")
+    assert "CreateProcessW" in launcher_source
+    assert "clap_compiler" in launcher_source
 
 
 def test_packaging_update_script_covers_every_draft_format():
