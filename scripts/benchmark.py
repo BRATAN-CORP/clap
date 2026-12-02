@@ -63,6 +63,16 @@ def write_heavy_project(directory: Path) -> None:
     )
 
 
+def write_heavy_cmake_project(directory: Path) -> None:
+    write_heavy_project(directory)
+    (directory / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(ClapHeavyBenchmark C)\n"
+        "add_executable(main main.c util.c)\n",
+        encoding="utf-8",
+    )
+
+
 def run_command(command, cwd: Path) -> float:
     started = time.monotonic()
     completed = subprocess.run(
@@ -274,6 +284,68 @@ def scenario_clap_cmake_cold(repetitions: int):
     return samples
 
 
+def scenario_cmake_object_cache_cold(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-cmake-cache-cold-") as temporary:
+            project = Path(temporary) / "project"
+            cache = Path(temporary) / "cache"
+            project.mkdir()
+            write_heavy_cmake_project(project)
+            result = run_clap(
+                project,
+                [
+                    "cmake",
+                    ".",
+                    "--system",
+                    "--offline",
+                    "--compiler",
+                    "gcc",
+                    "--release",
+                    "--object-cache",
+                    "--json",
+                ],
+                {"CLAP_CACHE": str(cache)},
+            )
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"CMake object-cache cold build failed: {result['payload'].get('error')}")
+            samples.append(result["elapsed"])
+    return samples
+
+
+def scenario_cmake_object_cache_hit(repetitions: int):
+    samples = []
+    for _ in range(repetitions):
+        with tempfile.TemporaryDirectory(prefix="clap-bench-cmake-cache-hit-") as temporary:
+            project = Path(temporary) / "project"
+            cache = Path(temporary) / "cache"
+            project.mkdir()
+            write_heavy_cmake_project(project)
+            command = [
+                "cmake",
+                ".",
+                "--system",
+                "--offline",
+                "--compiler",
+                "gcc",
+                "--release",
+                "--object-cache",
+                "--json",
+            ]
+            env = {"CLAP_CACHE": str(cache)}
+            initial = run_clap(project, command, env)
+            if initial["returncode"] or not initial["payload"].get("success"):
+                raise SystemExit(f"initial CMake object-cache build failed: {initial['payload'].get('error')}")
+            import shutil as shutil_module
+
+            shutil_module.rmtree(project / "build")
+            result = run_clap(project, command, env)
+            if result["returncode"] or not result["payload"].get("success"):
+                raise SystemExit(f"CMake object-cache hit build failed: {result['payload'].get('error')}")
+            samples.append(result["elapsed"])
+    return samples
+
+
 def scenario_object_cache_cold(repetitions: int):
     samples = []
     for _ in range(repetitions):
@@ -349,6 +421,8 @@ SCENARIOS = {
     "coverage-report": scenario_coverage_report,
     "raw-cmake-cold": scenario_raw_cmake_cold,
     "clap-cmake-cold": scenario_clap_cmake_cold,
+    "cmake-object-cache-cold": scenario_cmake_object_cache_cold,
+    "cmake-object-cache-hit": scenario_cmake_object_cache_hit,
     "object-cache-cold": scenario_object_cache_cold,
     "object-cache-hit-small": scenario_object_cache_hit_small,
     "object-cache-hit": scenario_object_cache_hit,
@@ -414,6 +488,8 @@ def markdown(data) -> str:
         "coverage-report": "instrumented run plus gcov summary generation",
         "raw-cmake-cold": "raw CMake configure plus Ninja build without CLAP",
         "clap-cmake-cold": "CLAP configure plus build of the same fresh CMake project",
+        "cmake-object-cache-cold": "first optimized CLAP CMake configure/build of a heavy project with object caching enabled",
+        "cmake-object-cache-hit": "clean optimized CLAP CMake configure/build of a heavy project after deleting the build directory with matching cached objects",
         "object-cache-cold": "first opt-in object-cache build of an optimization-heavy project",
         "object-cache-hit-small": "clean rebuild of a small two-source project with matching cached objects",
         "object-cache-hit": "clean rebuild of the same heavy project with matching cached objects",
@@ -430,6 +506,7 @@ def markdown(data) -> str:
             "- `raw-compiler-cold` is only the compiler driver invocation. `direct-cold` additionally includes Python startup, project/config discovery, Ninja file generation, dependency-file setup, JSON result construction, and CLAP's incremental-build bookkeeping.",
             "- `raw-cmake-cold` and `clap-cmake-cold` both configure and build the same CMake project with Ninja. CLAP additionally performs compiler discovery/probing setup, exports compile commands, and emits structured metadata; small median differences at this scale should be treated as noise unless they persist across machines.",
             "- The object-cache comparison is the meaningful scaling signal: a heavy clean rebuild with matching cached objects is close to the small-project cache-hit cost instead of the heavy cold-compile cost.",
+            "- For the heavy CMake project, deleting the build directory drops the measured median from the cold object-cache configure/build cost to roughly the configure-plus-cache-hit cost; CMake configure still dominates the small hit case, but the heavy compile work is avoided.",
             "",
             "Refresh this file with:",
             "",

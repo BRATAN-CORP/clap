@@ -131,10 +131,11 @@ def read_dependencies(depfile: Path, source_dir: Path):
     return list(dict.fromkeys(dependencies))
 
 
-def _dependency_metadata(depfile: Path, source_dir: Path):
+def _dependency_metadata(depfile: Path, depfile_base: Path, portability_root: Path = None):
     entries = []
-    source_root = Path(source_dir).resolve()
-    for path in read_dependencies(depfile, source_dir):
+    depfile_base = Path(depfile_base).resolve()
+    source_root = Path(portability_root or depfile_base).resolve()
+    for path in read_dependencies(depfile, depfile_base):
         if not path.is_file():
             return None
         try:
@@ -155,13 +156,13 @@ def _read_metadata(directory: Path):
     return data
 
 
-def _dependencies_match(dependencies, source_dir: Path) -> bool:
+def _dependencies_match(dependencies, portability_root: Path) -> bool:
     for entry in dependencies:
         if not isinstance(entry, dict):
             return False
         path = Path(entry.get("path") or "")
         if not path.is_absolute():
-            path = Path(source_dir) / path
+            path = Path(portability_root) / path
         if not path.is_file():
             return False
         try:
@@ -190,6 +191,7 @@ def find_cached_object(
     depfile: Path,
     source_dir: Path,
     require_coverage_note: bool = False,
+    portability_root: Path = None,
 ) -> bool:
     directory = cache_directory(root, key)
     if not directory.is_dir():
@@ -205,7 +207,9 @@ def find_cached_object(
             continue
         candidates.append((variant.stat().st_mtime, variant, metadata))
     for _, variant, metadata in sorted(candidates, reverse=True):
-        if not _dependencies_match(metadata["dependencies"], source_dir):
+        if not _dependencies_match(
+            metadata["dependencies"], portability_root or source_dir
+        ):
             continue
         try:
             shutil.copyfile(variant / "object", object_file)
@@ -228,13 +232,21 @@ def find_cached_object(
     return False
 
 
-def store_cached_object(root: Path, key: str, object_file: Path, depfile: Path, source_dir: Path) -> None:
-    dependencies = _dependency_metadata(depfile, source_dir)
+def store_cached_object(
+    root: Path,
+    key: str,
+    object_file: Path,
+    depfile: Path,
+    source_dir: Path,
+    portability_root: Path = None,
+) -> None:
+    dependencies = _dependency_metadata(depfile, source_dir, portability_root)
     if dependencies is None:
         return
     variant_payload = json.dumps(dependencies, sort_keys=True, separators=(",", ":")).encode("utf-8")
     variant_key = _sha256_bytes(variant_payload)
     destination = cache_directory(root, key) / variant_key
+    temporary = None
     try:
         cache_directory(root, key).parent.mkdir(parents=True, exist_ok=True)
         temporary = Path(
@@ -259,7 +271,8 @@ def store_cached_object(root: Path, key: str, object_file: Path, depfile: Path, 
             shutil.rmtree(destination)
         os.replace(temporary, destination)
     except OSError:
-        shutil.rmtree(temporary, ignore_errors=True)
+        if temporary is not None:
+            shutil.rmtree(temporary, ignore_errors=True)
         return
     try:
         prune_cache(root)
@@ -301,12 +314,132 @@ def prune_cache(root: Path) -> None:
             break
 
 
+def _resolve_compile_path(value: str, cwd: Path) -> str:
+    path = Path(value)
+    if not path.is_absolute():
+        path = cwd / path
+    try:
+        return str(path.resolve())
+    except OSError:
+        return str(path.absolute())
+
+
+def _normalized_launcher_flags(arguments, cwd: Path):
+    path_value_flags = {"-I", "-isystem", "-iquote", "-idirafter", "-include", "-imacros"}
+    concatenated_path_flags = ("-I", "-isystem", "-iquote", "-idirafter")
+    normalized = []
+    source = None
+    object_file = None
+    depfile = None
+    index = 0
+    while index < len(arguments):
+        argument = arguments[index]
+        if argument == "-c" and index + 1 < len(arguments):
+            source = Path(_resolve_compile_path(arguments[index + 1], cwd))
+            index += 2
+            continue
+        if argument == "-o" and index + 1 < len(arguments):
+            object_file = Path(_resolve_compile_path(arguments[index + 1], cwd))
+            index += 2
+            continue
+        if argument == "-MF" and index + 1 < len(arguments):
+            depfile = Path(_resolve_compile_path(arguments[index + 1], cwd))
+            index += 2
+            continue
+        if argument.startswith("-MF") and len(argument) > 3:
+            depfile = Path(_resolve_compile_path(argument[3:], cwd))
+            index += 1
+            continue
+        if argument == "-MT" and index + 1 < len(arguments):
+            index += 2
+            continue
+        if argument.startswith("-MT") and len(argument) > 3:
+            index += 1
+            continue
+        if argument in path_value_flags and index + 1 < len(arguments):
+            normalized.extend(
+                [argument, _resolve_compile_path(arguments[index + 1], cwd)]
+            )
+            index += 2
+            continue
+        matched_concatenated = False
+        for prefix in concatenated_path_flags:
+            if argument.startswith(prefix) and len(argument) > len(prefix):
+                normalized.append(prefix + _resolve_compile_path(argument[len(prefix):], cwd))
+                matched_concatenated = True
+                break
+        if matched_concatenated:
+            index += 1
+            continue
+        normalized.append(argument)
+        index += 1
+    return source, object_file, depfile, normalized
+
+
+def _launcher_command(command, compiler_version: str, language: str) -> int:
+    if len(command) < 2:
+        return 2
+    cwd = Path.cwd()
+    compile_input = list(command[1:])
+    compiler_name = Path(command[0]).name.lower()
+    if compiler_name.startswith("zig") and compile_input[:1] in (["cc"], ["c++"]):
+        compile_input = compile_input[1:]
+    source, object_file, depfile, flags = _normalized_launcher_flags(compile_input, cwd)
+    if not source or not object_file or not depfile or not source.is_file():
+        completed = subprocess.run(command, check=False)
+        return completed.returncode
+    key = lookup_key(
+        compiler=command[0],
+        compiler_version=compiler_version,
+        cpp=language == "cxx",
+        target=None,
+        std=None,
+        flags=flags,
+        source=source,
+        environment=os.environ,
+    )
+    root = cache_root()
+    object_file.parent.mkdir(parents=True, exist_ok=True)
+    depfile.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        cache_hit = find_cached_object(
+            root,
+            key,
+            object_file,
+            depfile,
+            cwd,
+            require_coverage_note=_command_needs_coverage_note(command),
+            portability_root=source.parent,
+        )
+    except Exception:
+        cache_hit = False
+    if cache_hit:
+        return 0
+    completed = subprocess.run(command, check=False)
+    if completed.returncode == 0 and object_file.is_file() and depfile.is_file():
+        try:
+            store_cached_object(
+                root,
+                key,
+                object_file,
+                depfile,
+                cwd,
+                portability_root=source.parent,
+            )
+        except Exception:
+            pass
+    return completed.returncode
+
+
 def _wrapper(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lookup-key", required=True)
-    parser.add_argument("--object", required=True, type=Path)
-    parser.add_argument("--depfile", required=True, type=Path)
-    parser.add_argument("--source-dir", required=True, type=Path)
+    parser.add_argument("--launcher", action="store_true")
+    parser.add_argument("--compiler-version")
+    parser.add_argument("--language", choices=["c", "cxx"])
+    parser.add_argument("--lookup-key")
+    parser.add_argument("--object", type=Path)
+    parser.add_argument("--depfile", type=Path)
+    parser.add_argument("--source-dir", type=Path)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     command = list(args.command)
@@ -314,6 +447,22 @@ def _wrapper(argv=None) -> int:
         command = command[1:]
     if not command:
         parser.error("missing compiler command after --")
+    if args.launcher:
+        if not args.compiler_version or not args.language:
+            parser.error("--launcher requires --compiler-version and --language")
+        return _launcher_command(command, args.compiler_version, args.language)
+    missing = [
+        name
+        for name, value in (
+            ("--lookup-key", args.lookup_key),
+            ("--object", args.object),
+            ("--depfile", args.depfile),
+            ("--source-dir", args.source_dir),
+        )
+        if value is None
+    ]
+    if missing:
+        parser.error("missing required arguments: " + ", ".join(missing))
     root = cache_root()
     args.object.parent.mkdir(parents=True, exist_ok=True)
     args.depfile.parent.mkdir(parents=True, exist_ok=True)

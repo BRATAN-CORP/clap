@@ -224,7 +224,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--object-cache",
             action="store_true",
-            help="cache direct GCC/Clang/Zig object files in the CLAP cache",
+            help="cache GCC/Clang/Zig object files in the CLAP cache",
         )
         command.add_argument("--c-std", help="C language standard, for example c17")
         command.add_argument(
@@ -344,6 +344,11 @@ def _parser() -> argparse.ArgumentParser:
         "--vcpkg-triplet",
         help="vcpkg target triplet; defaults to project config, VCPKG_DEFAULT_TRIPLET, or host",
     )
+    cmake.add_argument(
+        "--object-cache",
+        action="store_true",
+        help="cache GCC/Clang/Zig object files in the CLAP cache",
+    )
     optimization = cmake.add_mutually_exclusive_group()
     optimization.add_argument(
         "--release", action="store_true", help="configure CMAKE_BUILD_TYPE=Release"
@@ -446,6 +451,11 @@ def _parser() -> argparse.ArgumentParser:
         "--no-lock",
         action="store_true",
         help="ignore clap.lock.json when resolving direct pkg-config dependencies",
+    )
+    test.add_argument(
+        "--object-cache",
+        action="store_true",
+        help="cache GCC/Clang/Zig object files in the CLAP cache for CMake tests",
     )
     optimization = test.add_mutually_exclusive_group()
     optimization.add_argument(
@@ -2033,12 +2043,6 @@ def _junit_destination(path: Path) -> Path:
 
 
 def _cmake(args, program_args=None) -> int:
-    if getattr(args, "object_cache", False):
-        _print_error(
-            "--object-cache is currently supported only for direct GCC/Clang/Zig builds",
-            args.json,
-        )
-        return 2
     total_started = time.monotonic()
     timing = {}
     source = args.directory if args.action in {"cmake", "test"} else args.files[0]
@@ -2089,7 +2093,58 @@ def _cmake(args, program_args=None) -> int:
     except ValueError as exc:
         _print_error(str(exc), args.json)
         return 2
+    object_cache_enabled = bool(
+        getattr(args, "object_cache", False) or (project and project.object_cache)
+    )
     cmake_args = list(args.cmake_arg or [])
+    if object_cache_enabled:
+        if toolchain.name == "msvc":
+            _print_error(
+                "--object-cache is not supported for MSVC CMake builds; use GCC, Clang, or Zig",
+                args.json,
+            )
+            return 2
+        launcher_keys = {"CMAKE_C_COMPILER_LAUNCHER", "CMAKE_CXX_COMPILER_LAUNCHER"}
+        compiler_keys = {"CMAKE_C_COMPILER", "CMAKE_CXX_COMPILER"}
+        generator_override = False
+        launcher_override = False
+        compiler_override = False
+        index = 0
+        while index < len(cmake_args):
+            argument = cmake_args[index]
+            definition = None
+            if argument == "-G" or (argument.startswith("-G") and len(argument) > 2):
+                generator_override = True
+            if argument == "-D" and index + 1 < len(cmake_args):
+                definition = cmake_args[index + 1]
+                index += 1
+            elif argument.startswith("-D"):
+                definition = argument[2:]
+            if definition:
+                definition_key = definition.split("=", 1)[0].split(":", 1)[0]
+                if definition_key in launcher_keys:
+                    launcher_override = True
+                if definition_key in compiler_keys:
+                    compiler_override = True
+            index += 1
+        if generator_override:
+            _print_error(
+                "--object-cache for CMake requires CLAP's default Ninja generator and cannot be combined with -G",
+                args.json,
+            )
+            return 2
+        if launcher_override:
+            _print_error(
+                "--object-cache cannot be combined with CMAKE_C_COMPILER_LAUNCHER or CMAKE_CXX_COMPILER_LAUNCHER overrides",
+                args.json,
+            )
+            return 2
+        if compiler_override:
+            _print_error(
+                "--object-cache uses the compiler selected by CLAP and cannot be combined with CMAKE_C_COMPILER or CMAKE_CXX_COMPILER overrides",
+                args.json,
+            )
+            return 2
     ctest_args = list(getattr(args, "ctest_arg", None) or [])
     junit_destination = None
     if args.action == "test" and getattr(args, "junit_xml", None):
@@ -2128,6 +2183,7 @@ def _cmake(args, program_args=None) -> int:
         ),
         target=getattr(args, "target", None),
         jobs=getattr(args, "jobs", None),
+        object_cache=object_cache_enabled,
         **({"install": args.install} if args.action == "cmake" else {}),
         **(
             {"ctest_args": ctest_args}
