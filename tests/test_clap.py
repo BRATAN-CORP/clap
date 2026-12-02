@@ -4640,6 +4640,11 @@ def test_watch_mode_restarts_on_change(tmp_path):
 def test_vscode_launch_generation_and_merge(tmp_path, monkeypatch):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
     monkeypatch.chdir(tmp_path)
+    # make debugger discovery deterministic: CI runners do not ship gdb/lldb
+    if os.name != "nt":
+        monkeypatch.setattr(
+            cli.shutil, "which", lambda name: "/usr/bin/gdb" if name == "gdb" else None
+        )
     assert cli._vscode(tmp_path, False) == 0
     launch = json.loads((tmp_path / ".vscode" / "launch.json").read_text(encoding="utf-8"))
     assert launch["version"] == "0.2.0"
