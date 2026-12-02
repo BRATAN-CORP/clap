@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added a Scoop manifest draft pinned to the published 0.41.0 PyPI wheel, using Scoop’s Python dependency plus a generated PowerShell launcher rather than pretending the wheel is a native installer.
+
 - `clap deps` now emits concrete `recommended_action` guidance in schema-versioned JSON and human output for lock drift, missing pkg-config packages, unlocked dependencies, missing manual paths, and absent/invalid locks.
 
 - Added an honest Homebrew formula draft pinned to the published 0.41.0 PyPI source archive; it is locally inspectable but not submitted or published.
