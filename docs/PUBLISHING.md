@@ -48,6 +48,17 @@ The publisher already has a GitHub Actions Trusted Publishing policy bound to `B
 | winget | A legacy portable 0.35.1 submission is already pending in `microsoft/winget-pkgs#493908`; current releases still need a truthful updated installer/portable artifact and manifest update; the Python wheel is not sufficient |
 | PyPI | Already operational through the tagged release trusted-publishing workflow |
 
+## Release procedure
+
+Releases are maintainer-gated so GitHub release objects keep user authorship:
+
+1. Merge the release-prep PR that bumps `pyproject.toml` / `src/clap_compiler/__init__.py` and finalizes the `CHANGELOG.md` section.
+2. Create the empty GitHub release for the new tag first with the maintainer account (`gh release create vX.Y.Z --verify-tag` fails before the tag exists, so create it right after pushing the tag in step 3 — or create the release immediately after pushing). The `release` workflow intentionally refuses to create the release object itself with the machine token; it only uploads assets and fills in notes on an existing release.
+3. Push the version tag `vX.Y.Z` matching the package version. The `release` workflow validates the tag/version match, builds dist artifacts, publishes to PyPI through trusted publishing, uploads the same artifacts to the existing GitHub release, appends changelog notes plus SHA-256 hashes, and refreshes Chocolatey packaging.
+4. After the workflow is green, update packaging pins with `scripts/update_packaging.py X.Y.Z` and refresh the public Scoop bucket.
+
+If the tag is pushed before the release object exists, the workflow fails fast with `Create release ... with the maintainer account before pushing the tag`; create the release and re-run the failed workflow rather than weakening the check.
+
 ## Publication order
 
 1. Keep PyPI as the canonical artifact source and verify exact hashes for every release.
