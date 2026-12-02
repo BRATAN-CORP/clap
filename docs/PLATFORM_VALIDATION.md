@@ -11,6 +11,21 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## PyPI 0.41.0 release smoke validation
+
+These release-validation runs were performed on 2026-12-02 against the published PyPI artifact in clean virtual environments, using `pip --no-cache-dir install clap-compiler==0.41.0`. They validate the exact artifact users install rather than only a source checkout.
+
+| Check | macOS arm64, Python 3.9 | Windows Server 2022, Python 3.13 |
+| --- | ---: | ---: |
+| `clap --version` | `clap 0.41.0` in 0.367s | `clap 0.41.0` in 0.13s |
+| fresh `clap init` | passed in 0.067s | passed in 0.12s |
+| fresh `clap run` | passed in 21.956s isolated cold cache | passed in 3.95s with warm Zig runtime cache |
+| completion generation | bash/zsh/fish passed | bash/zsh/fish passed |
+| coverage behavior | Clang coverage passed in 0.984s; `index.html`, XML, JSON, text, and `.gcov` written | pinned-Zig coverage failed fast in 0.19s with the documented unsupported-toolchain error |
+| leftover compiler processes | none reported | zero orphaned `zig`/`ninja`/`clang` processes |
+
+The macOS cold run decomposes into toolchain preparation 15.414s, compile 6.467s, run 0.003s, total 21.884s in structured timing. The macOS coverage summary reported line rate 1.0 and branch rate 0.5 on the small branch fixture. These are single-machine smoke results, not performance guarantees.
+
 ## Baseline single-run results
 
 These are single validation runs recorded on 2026-12-02 with the harness at commit `5800cd86fdeaccbc5d14f02d453ec62dff8c140c`. They are evidence of real platform behavior, not performance guarantees or statistically rigorous benchmarks.
