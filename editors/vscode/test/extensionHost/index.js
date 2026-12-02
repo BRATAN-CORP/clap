@@ -26,6 +26,7 @@ async function run() {
 
   const commands = await vscode.commands.getCommands(true);
   for (const command of [
+    "clap.init",
     "clap.bootstrap",
     "clap.build",
     "clap.run",

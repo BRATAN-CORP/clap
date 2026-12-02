@@ -8,6 +8,8 @@
 
 ### Added
 
+- Added a VS Code `CLAP: New Project from Template` command with template selection, safe argument passing, output capture, and an open-folder action.
+
 - Added an original CLAP icon for the VS Code extension, using the familiar clapping-hands emoji style on a dark VS Code-style rounded square.
 
 - Added a package publication setup guide separating account/credential requirements from validated draft evidence.
