@@ -186,4 +186,6 @@ def test_chocolatey_release_automation_skips_cleanly_without_credentials():
     assert "configured=false" in workflow
     assert "steps.publication.outputs.configured == 'true'" in workflow
     assert "choco push $package.FullName" in workflow
+    assert "clap-compiler ${version}" in workflow
+    assert "clap-compiler $version:" not in workflow
     assert 'throw "Set the CHOCOLATEY_API_KEY' not in workflow
