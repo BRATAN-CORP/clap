@@ -148,9 +148,9 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.commands.registerCommand(id, async () => {
         if (kind === "refresh") {
           await refreshStatus(true);
-        } else {
-          await runClap(kind);
+          return true;
         }
+        return runClap(kind);
       }),
     );
   }

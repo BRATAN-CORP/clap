@@ -123,11 +123,13 @@
     "watch": "tsc -watch -p ./",
     "test": "npm run compile && node --test test/*.test.js",
     "vscode:prepublish": "npm run compile",
-    "package": "npx --yes @vscode/vsce@4.1.1 package"
+    "package": "npx --yes @vscode/vsce@4.1.1 package",
+    "test:extension-host": "npm run compile && node scripts/run-extension-host-tests.js"
   },
   "devDependencies": {
     "@types/node": "24.10.4",
     "@types/vscode": "1.85.0",
+    "@vscode/test-electron": "3.1.0",
     "typescript": "5.9.3"
   }
 }

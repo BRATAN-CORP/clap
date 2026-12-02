@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Added real VS Code extension-host validation using `@vscode/test-electron`: the scaffold is launched in a temporary workspace, command registration is verified, and build/configure invocations are validated through a fake local executable; command handlers now return success booleans to programmatic callers.
+
 ### Changed
 
 - AUR, Snap, and Nix packaging drafts are now pinned to the published 0.41.0 source archive and its SHA-256 hash; the Snap draft now declares the archive checksum explicitly.

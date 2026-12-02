@@ -10,8 +10,11 @@ The extension contributes Command Palette commands for toolchain bootstrap, buil
 cd editors/vscode
 npm ci
 npm test
+xvfb-run -a npm run test:extension-host   # Linux validation without opening a visible window
 npm run package
 ```
+
+`test:extension-host` downloads the official VS Code test build into `.vscode-test/` (ignored), starts a real extension host against a temporary `clap.toml` workspace, registers all CLAP commands, and verifies that `configure`/`build` spawn the configured executable without shell interpolation. It uses a fake local `clap` executable, so it validates editor integration rather than compiler correctness. Set `CLAP_SKIP_VSCODE_HOST=1` when running `scripts/ci-local.sh` in an environment where downloading VS Code is undesirable.
 
 `npm run package` creates a `.vsix` file through `@vscode/vsce`; install it locally with VS Code's “Extensions: Install from VSIX...” command. Marketplace publication still requires a real publisher account and credentials and is outside this repository draft.
 
