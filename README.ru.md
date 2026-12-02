@@ -348,7 +348,7 @@ CLAP закрепляет Zig `0.17.1` для каждой платформы и
 | Linux | да | да | да |
 | macOS | да | да | да |
 
-Автоматический GitHub CI прогоняет Linux unit, packaging и Linux → Windows smoke checks. Нативный Windows smoke остаётся доступным как manual workflow, а maintainers используют `scripts/ci-local.sh` плюс реальную Windows/macOS validation для platform-sensitive изменений.
+Автоматический GitHub CI прогоняет Linux unit, packaging и Linux → Windows smoke checks. Нативный Windows smoke остаётся доступным как manual workflow, а maintainers используют `scripts/ci-local.sh` плюс реальную Windows/macOS validation для platform-sensitive изменений. `python scripts/validate_platform.py --output report.json` запускает воспроизводимый end-to-end platform smoke: direct/CMake builds, Unicode paths, process-tree termination, toolchain verification, coverage при наличии GCC/Clang tools и опционально `--deep-path`; `--cold-cache` использует isolated empty CLAP cache для измерения first-run bootstrap behavior.
 
 ## Почему CLAP, а не CMake, Meson или XMake?
 

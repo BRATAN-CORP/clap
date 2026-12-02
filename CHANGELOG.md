@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added `scripts/validate_platform.py`, a cross-platform end-to-end validation harness with JSON output for direct/CMake builds, Unicode paths, process-tree termination, toolchain verification, coverage, optional deep paths, and isolated cold-cache runs.
 - Coverage reports now include Cobertura-style `coverage.xml` alongside `.gcov`, text, and JSON summaries; aggregate multi-test XML merges line hits by source file.
 - `--coverage` and `--coverage-report` now work for GCC/Clang CMake builds, tests, and executable runs. CLAP injects coverage flags without discarding user CMake flag definitions, recursively reads coverage data from the CMake build tree, and excludes compiler-probe artifacts from summaries.
 

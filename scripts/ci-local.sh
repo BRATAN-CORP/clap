@@ -8,7 +8,8 @@ distdir="$(mktemp -d)"
 work="$(mktemp -d)"
 trap 'rm -rf "$distdir" "$work"' EXIT
 
-python -m ruff check src tests
+python -m ruff check src tests scripts
+python -m py_compile scripts/validate_platform.py
 python -m pytest -q
 python -m build --wheel --outdir "$distdir/wheel" . >/dev/null
 bash packaging/debian/build-deb.sh "$distdir/deb" >/dev/null
