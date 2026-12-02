@@ -222,7 +222,7 @@ def test_init_creates_project_named_after_directory(tmp_path, capsys):
 
 
 def test_init_templates_create_expected_layouts(tmp_path, capsys):
-    for template in ("cpp", "mixed", "cmake"):
+    for template in ("cpp", "mixed", "library", "cmake"):
         target = tmp_path / template
         assert main(["init", str(target), "--template", template]) == 0
         capsys.readouterr()
@@ -238,6 +238,13 @@ def test_init_templates_create_expected_layouts(tmp_path, capsys):
             assert project is not None
             assert project.c_std == "c11"
             assert project.cpp_std == "c++17"
+        elif template == "library":
+            assert (target / "include" / "clap_greeting.h").is_file()
+            assert (target / "src" / "clap_greeting.c").is_file()
+            project = load_project(target)
+            assert project is not None
+            assert project.artifact == "static"
+            assert project.includes == ["include"]
         else:
             assert (target / "CMakeLists.txt").is_file()
             assert (target / "main.c").is_file()
@@ -4115,3 +4122,18 @@ def test_cmake_coverage_report_uses_ctest_coverage_data(tmp_path, monkeypatch, c
     )
     assert "Coverage report written to" in capsys.readouterr().out
     assert (tmp_path / "coverage-run" / "coverage-summary.json").is_file()
+
+
+
+def test_init_library_template_builds_static_archive(tmp_path, monkeypatch, capsys):
+    require_any_compiler()
+    target = tmp_path / "greeting-lib"
+    assert main(["init", str(target), "--template", "library"]) == 0
+    capsys.readouterr()
+    monkeypatch.chdir(target)
+    assert main(["build", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    output = Path(result["output"])
+    assert output.is_file()
+    assert output.suffix in {".a", ".lib"}

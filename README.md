@@ -73,6 +73,7 @@ clap run
 # other starting points:
 # clap init app --template cpp
 # clap init app --template mixed
+# clap init app --template library
 # clap init app --template cmake
 # clap init app --template cmake-library
 ```
