@@ -2790,6 +2790,7 @@ def test_vscode_extension_scaffold_manifest_is_consistent():
     root = Path(__file__).parents[1] / "editors" / "vscode"
     manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
     expected = [
+        "init",
         "bootstrap",
         "build",
         "run",
