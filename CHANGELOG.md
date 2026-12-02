@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Corrected the Chocolatey draft to use Chocolatey's `Install-BinFile`/`Uninstall-BinFile` shim generation instead of manually writing and deleting files in the central bin directory.
+
 ### Added
 
 - Added a native VS Code task provider for CLAP build/run/test/coverage and maintenance commands, including extension-host validation and GCC-style problem matcher integration.
