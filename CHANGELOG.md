@@ -24,6 +24,8 @@
 
 ### Fixed
 
+- Corrected a PowerShell variable-reference parse error in the Chocolatey publication-state step that would have made the credential-free skip path unreachable.
+
 - Included the required Twemoji CC-BY attribution inside the packaged VS Code extension, not only in repository documentation assets.
 
 - Corrected package status documentation for the already-existing public legacy Scoop bucket and pending legacy winget submission without presenting them as current-release coverage.

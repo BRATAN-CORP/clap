@@ -241,7 +241,7 @@ jobs:
             $response = Invoke-WebRequest -Uri $uri -UseBasicParsing -TimeoutSec 30
             [xml]$feed = $response.Content
           } catch {
-            throw "Could not query the Chocolatey Community Repository for clap-compiler $version: $($_.Exception.Message)"
+            throw "Could not query the Chocolatey Community Repository for clap-compiler ${version}: $($_.Exception.Message)"
           }
           $published = @($feed.feed.entry).Count -gt 0
           "published=$($published.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
