@@ -13,7 +13,7 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 ## Scoop manifest validation
 
-The initial Scoop draft was validated on Windows Server 2022 with Scoop 0.6.0 on 2026-12-02. Installation, hash verification, launcher generation, shim creation, `clap --version`, a warm-cache direct hello-world build, and uninstall all passed. Native validation also exposed a real packaging defect: extracting the wheel bypasses pip dependency installation, so CMake and Ninja were absent. The draft was corrected to declare Scoop `cmake` and `ninja` dependencies instead of relying on missing pip-installed Python wheels. This validates the local draft direction; it is still not submitted to or published by Scoop.
+The initial Scoop draft was validated on Windows Server 2022 with Scoop 0.6.0 on 2026-12-02. Installation, hash verification, launcher generation, shim creation, `clap --version`, a warm-cache direct hello-world build, and uninstall all passed. Native validation also exposed a real packaging defect: extracting the wheel bypasses pip dependency installation, so CMake and Ninja were absent. The corrected draft declares Scoop `cmake` and `ninja` dependencies instead of relying on missing pip-installed Python wheels. Revalidation passed install, version, doctor detection of CMake/Ninja, a CMake+CTest scenario in 1.38s, and uninstall cleanup. This validates local draft behavior; it is still not submitted to or published by Scoop.
 
 ## Homebrew formula validation
 
