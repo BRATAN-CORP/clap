@@ -416,7 +416,7 @@ def _parser() -> argparse.ArgumentParser:
     cmake.add_argument(
         "--sbom-output", type=Path, help="explicit SPDX SBOM output path"
     )
-    test = sub.add_parser("test", help="build a CMake project and run CTest")
+    test = sub.add_parser("test", help="run CTest for CMake projects or direct test executables")
     test.add_argument("paths", nargs="*", type=Path)
     test.add_argument(
         "-j",
