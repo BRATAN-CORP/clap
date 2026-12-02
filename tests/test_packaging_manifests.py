@@ -158,6 +158,20 @@ def test_packaging_update_script_rewrites_every_pinned_reference(tmp_path, monke
     assert "published 9.9.9 source archive" in (tmp_path / "packaging/README.md").read_text()
 
 
+def test_docker_packaging_validation_script_is_honest_and_covering_drafts():
+    script_path = ROOT / "scripts" / "validate-packaging-docker.sh"
+    script = script_path.read_text(encoding="utf-8")
+    assert "archlinux:latest" in script
+    assert "nixos/nix:latest" in script
+    assert "makepkg -f --nodeps" in script
+    assert "pacman -U" in script
+    assert "nix-build" in script
+    assert "aur-validation-pass" in script
+    assert "nix-validation-pass" in script
+    assert "docker push" not in script
+    assert "publish" not in script.lower()
+
+
 def test_packaging_readme_keeps_drafts_honest():
     readme = (PACKAGING / "README.md").read_text(encoding="utf-8")
     assert "not submitted or published" in readme
