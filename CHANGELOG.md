@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Corrected the Homebrew formula draft for current Homebrew Python virtualenv APIs after native macOS validation exposed a missing virtualenv mixin, deprecated formula lookup style, and manual pip invocation incompatible with Homebrew’s --without-pip virtualenvs.
+- Corrected the Homebrew formula draft for current Homebrew Python virtualenv APIs after native macOS validation exposed a missing virtualenv mixin, deprecated formula lookup style, and manual pip invocation incompatible with Homebrew’s --without-pip virtualenvs; native Homebrew install/test/audit validation now passes.
 
 ### Added
 
