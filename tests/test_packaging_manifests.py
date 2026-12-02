@@ -83,6 +83,26 @@ def test_npm_and_chocolatey_drafts_are_honest_and_pinned():
     assert "not a published or installable winget package" in winget
 
 
+def test_packaging_update_script_covers_every_draft_format():
+    script = (ROOT / "scripts" / "update_packaging.py").read_text(encoding="utf-8")
+    for path in [
+        "packaging/homebrew/clap-compiler.rb",
+        "packaging/scoop/clap-compiler.json",
+        "packaging/aur/PKGBUILD",
+        "packaging/snap/snapcraft.yaml",
+        "packaging/nix/package.nix",
+        "packaging/npm/package.json",
+        "packaging/npm/scripts/prepare.js",
+        "packaging/chocolatey/clap-compiler.nuspec",
+        "packaging/chocolatey/tools/chocolateyInstall.ps1",
+        "tests/test_packaging_manifests.py",
+    ]:
+        assert path in script
+    assert "https://pypi.org/pypi/clap-compiler/" in script
+    assert "digests" in script and "sha256" in script
+    assert "--dry-run" in script
+
+
 def test_packaging_readme_keeps_drafts_honest():
     readme = (PACKAGING / "README.md").read_text(encoding="utf-8")
     assert "not submitted or published" in readme

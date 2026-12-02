@@ -18,7 +18,19 @@ Current state:
 | Nix/NixOS | packaging draft | `nix/package.nix` builds the release sdist and wraps `clap` with system CMake/Ninja |
 | GitHub Releases | active | source and wheel artifacts are built by `.github/workflows/release.yml` |
 
+
+After a PyPI release is visible, maintainers can refresh every draft mechanically instead of editing hashes by hand:
+
+```bash
+python scripts/update_packaging.py 0.41.0 --dry-run   # inspect resolved artifact URLs/hashes
+python scripts/update_packaging.py 0.41.0             # rewrite drafts and packaging consistency tests
+python -m pytest tests/test_packaging_manifests.py
+```
+
+The script reads artifact metadata from PyPI, keeps the exact PyPI file URLs where a format consumes PyPI directly, converts the source SHA-256 for Nix's SRI representation, and fails if an expected replacement site is missing. It does not publish anything and does not update `pyproject.toml` or create the git tag; those remain release-process steps.
+
 Rules for future packages:
+
 
 1. Never download an unpinned toolchain.
 2. Never bypass the SHA-256 and size checks in `clap_compiler.toolchains`.
