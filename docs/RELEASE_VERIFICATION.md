@@ -1,3 +1,8 @@
+---
+layout: doc
+title: Release verification
+---
+
 # Release verification
 
 CLAP release artifacts are ordinary PyPI source/wheel files mirrored as GitHub release assets. Users and downstream packagers should verify the exact artifact they install rather than trusting a filename or release page alone.

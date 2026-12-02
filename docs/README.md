@@ -1,3 +1,8 @@
+---
+layout: doc
+title: CLAP documentation index
+---
+
 # CLAP documentation index
 
 User documentation:

@@ -1,3 +1,8 @@
+---
+layout: doc
+title: Local performance measurements
+---
+
 # Local performance measurements
 
 These are local maintainer measurements produced by `scripts/benchmark.py`, not universal performance guarantees. They use the system GCC offline so the numbers measure CLAP/Ninja orchestration rather than a first-time toolchain download.

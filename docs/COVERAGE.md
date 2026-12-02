@@ -1,3 +1,8 @@
+---
+layout: doc
+title: Coverage reports in CI
+---
+
 # Coverage reports in CI
 
 CLAP coverage reporting is compiler-instrumented coverage, not a Python approximation. Use GCC with `gcov` or Clang with `llvm-cov` in `PATH`. Zig coverage is rejected explicitly because the pinned Zig runtime does not ship usable LLVM gcov runtime pieces.

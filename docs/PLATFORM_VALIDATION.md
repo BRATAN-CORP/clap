@@ -1,3 +1,8 @@
+---
+layout: doc
+title: Platform validation evidence
+---
+
 # Platform validation evidence
 
 `scripts/validate_platform.py` is the repeatable end-to-end validation harness for platform-sensitive behavior. It exercises direct and CMake builds, a Unicode path containing spaces, incremental rebuilds, cached toolchain verification, doctor metadata, coverage reports when host GCC/Clang coverage tools exist, process-tree termination, and optional deep paths.

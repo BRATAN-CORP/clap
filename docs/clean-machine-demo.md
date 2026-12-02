@@ -1,3 +1,8 @@
+---
+layout: doc
+title: Try a first C/C++ build on Windows
+---
+
 # Try a first C/C++ build on Windows
 
 Can a fresh Windows x64 installation with Python build C, C++, and a small
