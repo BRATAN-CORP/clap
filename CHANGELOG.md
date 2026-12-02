@@ -4,6 +4,7 @@
 
 ### Added
 
+- `--timing` for direct Ninja builds now reports conservative per-edge `timing_steps` in JSON and human output, distinguishing compile/link/archive work that actually ran from no-op rebuild cache reuse.
 - Added a source-built VS Code extension scaffold in `editors/vscode` with Command Palette build/run/test/coverage/dependency/toolchain commands, workspace status from `clap inspect`, TypeScript compilation/tests, local `.vsix` packaging instructions, and explicit non-Marketplace positioning.
 
 ### Fixed
