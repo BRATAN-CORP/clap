@@ -43,7 +43,7 @@ On Windows Server 2022 the same manifest flow correctly entered vcpkg manifest m
 
 ## AUR package validation
 
-The AUR draft was validated in a clean `archlinux:latest` Docker container on 2026-12-02. After installing Arch build/runtime dependencies, `makepkg -f --nodeps` built the pinned 0.42.0 source archive, `pacman -U` installed the resulting package, `clap --version` printed `clap 0.42.0`, and an offline system-GCC compile/run printed `aur-ok` in about 0.22s of measured CLAP time. This validates the draft in Arch tooling; it is still not submitted to or published in the AUR.
+The AUR draft was validated in a clean `archlinux:latest` Docker container on 2026-12-02. After installing Arch build/runtime dependencies, `makepkg -f --nodeps` built the pinned 0.42.0 source archive, `pacman -U` installed the resulting package, `clap --version` printed `clap 0.42.0`, and an offline system-GCC compile/run printed `aur-ok` in about 0.22s of measured CLAP time. This validates the draft in Arch tooling; it is still not submitted to or published in the AUR. The 0.43.0 pin update was revalidated in the same clean container flow after the validation harness was corrected to install the declared Python build backend dependencies explicitly.
 
 ## Snap packaging validation status
 
@@ -52,7 +52,7 @@ The Snap draft has static version/hash consistency coverage, but no claimed nati
 ## Nix package validation
 
 
-The Nix draft was validated in a clean `nixos/nix:latest` Docker container on 2026-12-02. Initial validation exposed two real draft defects: top-level CMake/Ninja `buildInputs` activated an irrelevant CMake configure phase, and the Python runtime dependency checker could not reconcile exact pip helper-wheel pins with distro CMake/Ninja packaging. After correction, `nix-build` completed, `clap --version` printed `clap 0.42.0`, doctor output contained Nix store paths for CMake and Ninja, and a private-Zig compile/run smoke printed `nix-ok`. This validates the draft in real Nix tooling; it is still not submitted to or published in nixpkgs.
+The Nix draft was validated in a clean `nixos/nix:latest` Docker container on 2026-12-02. Initial validation exposed two real draft defects: top-level CMake/Ninja `buildInputs` activated an irrelevant CMake configure phase, and the Python runtime dependency checker could not reconcile exact pip helper-wheel pins with distro CMake/Ninja packaging. After correction, `nix-build` completed, `clap --version` printed `clap 0.42.0`, doctor output contained Nix store paths for CMake and Ninja, and a private-Zig compile/run smoke printed `nix-ok`. This validates the draft in real Nix tooling; it is still not submitted to or published in nixpkgs. The 0.43.0 pin update was revalidated in the same clean container flow after the harness was corrected to pass the expected version from the host because the minimal Nix image lacks `sed`.
 
 ## Chocolatey draft validation
 

@@ -29,7 +29,7 @@ validate_aur() {
     cat >"$script" <<'AUR'
 #!/usr/bin/env bash
 set -eux
-pacman -Syu --noconfirm --needed base-devel python cmake ninja git gcc
+pacman -Syu --noconfirm --needed base-devel python python-build python-installer python-setuptools python-wheel cmake ninja git gcc
 useradd -m builder
 cp /repo/packaging/aur/PKGBUILD /home/builder/PKGBUILD
 chown builder:builder /home/builder/PKGBUILD
@@ -58,8 +58,7 @@ validate_nix() {
 #!/usr/bin/env sh
 set -eux
 nix-build -E 'with import <nixpkgs> {}; callPackage /repo/packaging/nix/package.nix {}' -o /tmp/clap-result
-version=$(sed -n 's/^  version = "\([^"]*\)";/\1/p' /repo/packaging/nix/package.nix | head -n 1)
-test "$(/tmp/clap-result/bin/clap --version)" = "clap $version"
+test "$(/tmp/clap-result/bin/clap --version)" = "clap $CLAP_EXPECTED_VERSION"
 /tmp/clap-result/bin/clap doctor --json >/tmp/doctor.json 2>/dev/null || true
 grep -q '"cmake": "/nix/store' /tmp/doctor.json
 grep -q '"ninja": "/nix/store' /tmp/doctor.json
@@ -73,7 +72,10 @@ NIX
     if [ -n "${CLAP_DOCKER_CACHE_VOLUME:-}" ]; then
         cache_args=(-v "$CLAP_DOCKER_CACHE_VOLUME:/root/.cache/clap")
     fi
+    local version
+    version=$(sed -n 's/^  version = "\([^"]*\)";/\1/p' "$ROOT/packaging/nix/package.nix" | head -n 1)
     docker run --rm \
+        -e CLAP_EXPECTED_VERSION="$version" \
         -v "$ROOT:/repo:ro" \
         -v "$script:/validate-nix.sh:ro" \
         "${cache_args[@]}" \
