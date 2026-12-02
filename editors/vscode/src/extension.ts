@@ -1,9 +1,12 @@
 import * as cp from "child_process";
+import * as path from "path";
 import * as vscode from "vscode";
 import { commandArguments, CommandKind, displayCommand, inspectSummary } from "./commands";
+import { parseCompilerDiagnostics, ParsedCompilerDiagnostic } from "./diagnostics";
 
 let output: vscode.OutputChannel;
 let status: vscode.StatusBarItem;
+let compilerDiagnostics: vscode.DiagnosticCollection;
 
 function workspaceRoot(): string {
   const folder = vscode.workspace.workspaceFolders?.[0];
@@ -30,6 +33,39 @@ function showStatus(visible: boolean): void {
   }
 }
 
+
+function diagnosticSeverity(item: ParsedCompilerDiagnostic): vscode.DiagnosticSeverity {
+  if (item.severity === "warning") {
+    return vscode.DiagnosticSeverity.Warning;
+  }
+  if (item.severity === "note") {
+    return vscode.DiagnosticSeverity.Information;
+  }
+  return vscode.DiagnosticSeverity.Error;
+}
+
+function publishCompilerDiagnostics(root: string, text: string): void {
+  const grouped = new Map<string, vscode.Diagnostic[]>();
+  for (const item of parseCompilerDiagnostics(text)) {
+    const file = path.isAbsolute(item.file)
+      ? item.file
+      : path.resolve(root, item.file);
+    const line = Math.max(0, item.line - 1);
+    const column = Math.max(0, item.column - 1);
+    const range = new vscode.Range(line, column, line, column + 1);
+    const diagnostic = new vscode.Diagnostic(range, item.message, diagnosticSeverity(item));
+    diagnostic.source = "clap";
+    const key = vscode.Uri.file(file).toString();
+    const existing = grouped.get(key) ?? [];
+    existing.push(diagnostic);
+    grouped.set(key, existing);
+  }
+  compilerDiagnostics.clear();
+  for (const [key, items] of grouped) {
+    compilerDiagnostics.set(vscode.Uri.parse(key), items);
+  }
+}
+
 async function runClap(kind: CommandKind): Promise<boolean> {
   let root: string;
   try {
@@ -45,14 +81,22 @@ async function runClap(kind: CommandKind): Promise<boolean> {
   output.show(true);
 
   return new Promise((resolve) => {
+    compilerDiagnostics.clear();
+    const captured: Buffer[] = [];
     const child = cp.spawn(executable, args, {
       cwd: root,
       env: process.env,
       shell: false,
       windowsHide: true,
     });
-    child.stdout.on("data", (data: Buffer) => output.append(data.toString()));
-    child.stderr.on("data", (data: Buffer) => output.append(data.toString()));
+    child.stdout.on("data", (data: Buffer) => {
+      captured.push(data);
+      output.append(data.toString());
+    });
+    child.stderr.on("data", (data: Buffer) => {
+      captured.push(data);
+      output.append(data.toString());
+    });
     child.on("error", (error: NodeJS.ErrnoException) => {
       const detail = error.code === "ENOENT"
         ? `CLAP executable not found: ${executable}. Install clap-compiler or set clap.executablePath.`
@@ -62,6 +106,7 @@ async function runClap(kind: CommandKind): Promise<boolean> {
       resolve(false);
     });
     child.on("close", (code) => {
+      publishCompilerDiagnostics(root, Buffer.concat(captured).toString());
       output.appendLine("");
       if (code === 0) {
         void refreshStatus(false);
@@ -128,7 +173,8 @@ async function refreshStatus(reportMissing: boolean): Promise<void> {
 export function activate(context: vscode.ExtensionContext): void {
   output = vscode.window.createOutputChannel("CLAP Compiler");
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 90);
-  context.subscriptions.push(output, status);
+  compilerDiagnostics = vscode.languages.createDiagnosticCollection("clap");
+  context.subscriptions.push(output, status, compilerDiagnostics);
 
   const registrations: Array<[string, CommandKind | "refresh"]> = [
     ["clap.bootstrap", "bootstrap"],
@@ -167,5 +213,6 @@ export function activate(context: vscode.ExtensionContext): void {
 
 export function deactivate(): void {
   status?.dispose();
+  compilerDiagnostics?.dispose();
   output?.dispose();
 }
