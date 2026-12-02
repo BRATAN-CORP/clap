@@ -38,8 +38,10 @@ A portable CI job shape is:
 ```bash
 python -m pip install clap-compiler
 clap bootstrap --warmup
-clap test . --system --coverage-report coverage --junit-xml test-results.xml
+clap test . --system --coverage-report coverage --junit-xml test-results.xml   --coverage-fail-under 80 --coverage-branch-fail-under 60
 ```
+
+`--coverage-fail-under PERCENT` fails the command when total line coverage is below the threshold. `--coverage-branch-fail-under PERCENT` does the same for compiler-reported branch coverage and fails if branch data is missing. Thresholds require `--coverage-report`, because otherwise there is no machine-checked summary to enforce. They work for direct runs, aggregated multi-test reports, and CMake/CTest reports.
 
 Use `--system` when coverage is required because the pinned Zig toolchain is not a supported coverage backend. On Linux install GCC/gcov or Clang/llvm-cov through the platform package manager. On macOS use Xcode Command Line Tools; `gcc` is normally an Apple Clang alias, so `llvm-cov` must also be visible.
 

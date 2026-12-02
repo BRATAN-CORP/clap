@@ -81,6 +81,31 @@ def _activity(message: str, slow_hint: str, enabled: bool):
         thread.join(timeout=0.2)
 
 
+def _coverage_threshold(value):
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be a number from 0 to 100") from exc
+    if not 0 <= parsed <= 100:
+        raise argparse.ArgumentTypeError("must be a number from 0 to 100")
+    return parsed
+
+
+def _add_coverage_threshold_args(command, noun):
+    command.add_argument(
+        "--coverage-fail-under",
+        type=_coverage_threshold,
+        metavar="PERCENT",
+        help=f"fail if line coverage for {noun} is below PERCENT (requires --coverage-report)",
+    )
+    command.add_argument(
+        "--coverage-branch-fail-under",
+        type=_coverage_threshold,
+        metavar="PERCENT",
+        help=f"fail if branch coverage for {noun} is below PERCENT (requires --coverage-report)",
+    )
+
+
 BUILD_PROFILES = {
     "debug": {"debug": True},
     "release": {"release": True},
@@ -217,6 +242,7 @@ def _parser() -> argparse.ArgumentParser:
             type=Path,
             help="write gcov files and coverage summaries to a directory for GCC/Clang runs",
         )
+        _add_coverage_threshold_args(command, "runs")
         command.add_argument(
             "--timing",
             action="store_true",
@@ -372,6 +398,7 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="write gcov files and coverage summaries to a directory for GCC/Clang runs",
     )
+    _add_coverage_threshold_args(cmake, "runs")
     cmake.add_argument(
         "--prefix",
         type=Path,
@@ -448,6 +475,7 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="write gcov files and coverage summaries for GCC/Clang tests",
     )
+    _add_coverage_threshold_args(test, "tests")
     test.add_argument(
         "--no-lock",
         action="store_true",
@@ -2150,6 +2178,10 @@ def _cmake(args, program_args=None) -> int:
             args.json,
         )
         return 2
+    threshold_usage_error = _coverage_threshold_usage_error(args)
+    if threshold_usage_error:
+        _print_error(threshold_usage_error, args.json)
+        return 2
 
     cross_tests = args.action == "test" and not _target_matches_host(
         getattr(args, "target", None)
@@ -2397,6 +2429,11 @@ def _cmake(args, program_args=None) -> int:
         except (OSError, ValueError) as exc:
             result.success = False
             result.error = str(exc)
+    if result.success and coverage_report_path:
+        threshold_error = _apply_coverage_thresholds(args, coverage_report_path)
+        if threshold_error:
+            result.success = False
+            result.error = threshold_error
     if args.json:
         print(
             _result_json(
@@ -2441,6 +2478,55 @@ def _cmake(args, program_args=None) -> int:
     return 0 if result.success else 1
 
 
+def _coverage_threshold_error(report_path, line_minimum=None, branch_minimum=None):
+    if not report_path or (line_minimum is None and branch_minimum is None):
+        return None
+    try:
+        summary = json.loads(
+            (Path(report_path) / "coverage-summary.json").read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as exc:
+        return f"coverage threshold validation failed: could not read summary: {exc}"
+    failures = []
+    if line_minimum is not None:
+        actual = float(summary.get("line_rate", 0.0)) * 100
+        if actual + 1e-9 < line_minimum:
+            failures.append(
+                f"line coverage {actual:.2f}% is below required {line_minimum:.2f}%"
+            )
+    if branch_minimum is not None:
+        branches = int(summary.get("branches", 0) or 0)
+        actual = float(summary.get("branch_rate", 0.0)) * 100
+        if not branches:
+            failures.append("branch coverage data is missing")
+        elif actual + 1e-9 < branch_minimum:
+            failures.append(
+                f"branch coverage {actual:.2f}% is below required {branch_minimum:.2f}%"
+            )
+    if failures:
+        return "coverage threshold failed: " + "; ".join(failures)
+    return None
+
+
+def _coverage_threshold_usage_error(args):
+    if (
+        getattr(args, "coverage_fail_under", None) is None
+        and getattr(args, "coverage_branch_fail_under", None) is None
+    ):
+        return None
+    if getattr(args, "coverage_report", None):
+        return None
+    return "--coverage-fail-under and --coverage-branch-fail-under require --coverage-report"
+
+
+def _apply_coverage_thresholds(args, report_path):
+    return _coverage_threshold_error(
+        report_path,
+        getattr(args, "coverage_fail_under", None),
+        getattr(args, "coverage_branch_fail_under", None),
+    )
+
+
 def _multi_test_output(source: Path, target=None) -> Path:
     digest = hashlib.sha1(str(source.resolve()).encode("utf-8")).hexdigest()[:10]
     windows = os.name == "nt" or bool(target and "windows" in target.lower())
@@ -2467,6 +2553,8 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
             getattr(args, "coverage", False) or getattr(args, "coverage_report", None)
         )
         child_args.coverage_report = None
+        child_args.coverage_fail_under = None
+        child_args.coverage_branch_fail_under = None
         child_args.json = True
         stdout_buffer = io.StringIO()
         stderr_buffer = io.StringIO()
@@ -2530,6 +2618,8 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
             coverage_report_path = str(_write_multi_coverage_report(args.coverage_report, cases))
         except (OSError, ValueError) as exc:
             coverage_error = str(exc)
+    if coverage_report_path and coverage_error is None:
+        coverage_error = _apply_coverage_thresholds(args, coverage_report_path)
 
     success = failed == 0 and junit_error is None and coverage_error is None
     if args.json:
@@ -3215,6 +3305,10 @@ def _build_or_run(args, program_args) -> int:
             )
             return 2
         args.coverage = True
+    threshold_usage_error = _coverage_threshold_usage_error(args)
+    if threshold_usage_error:
+        _print_error(threshold_usage_error, args.json)
+        return 2
 
     if getattr(args, "coverage", False):
         if toolchain.name in {"msvc", "zig"}:
@@ -3454,6 +3548,11 @@ def _build_or_run(args, program_args) -> int:
         except (OSError, ValueError) as exc:
             result.success = False
             result.error = str(exc)
+    if result.success and coverage_report_path:
+        threshold_error = _apply_coverage_thresholds(args, coverage_report_path)
+        if threshold_error:
+            result.success = False
+            result.error = threshold_error
 
     if args.json:
         print(
