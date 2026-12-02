@@ -1,14 +1,64 @@
-# CLAP Compiler VS Code extension scaffold
+# CLAP Compiler
 
-<img src="media/icon.png" alt="CLAP icon" width="96">
+Build, run, test, and inspect C/C++ projects from VS Code without manually installing MinGW, Visual Studio Build Tools, CMake, or Ninja.
 
-This directory contains the source for the published [CLAP Compiler VS Code extension](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler).
+CLAP uses the `clap-compiler` Python package and its checksum-pinned Zig/Clang toolchain. The extension adds a fast editor surface on top of that toolchain: one-click builds, native tasks, compiler diagnostics, cancellation, dependency inspection, coverage reports, and project creation.
 
-The extension contributes Command Palette commands for template-based project creation, toolchain bootstrap, build, run, test, coverage reports, project inspection, dependency status, workspace configuration, cleanup, cancellation, and a compact project status item. It activates for `clap.toml`, `CMakeLists.txt`, and ordinary C/C++ workspaces. Commands invoke the configured `clap` executable directly without shell interpolation. In multi-root workspaces they use the folder containing the active editor, falling back to the first folder when no editor is active; independent roots may run commands concurrently while overlapping commands in the same root remain guarded.
+## Requirements
 
-Build and test commands are guarded against overlapping execution, show cancellable progress, and terminate the child process tree on cancellation. Project status refreshes after `clap.toml`/`CMakeLists.txt` changes and after C/C++ sources are created or deleted. Missing executable errors include an action that opens the `clap.executablePath` setting.
+Install CLAP once with Python 3.9 or newer:
 
-GCC/Clang-style and MSVC-style compiler diagnostics in command output are parsed into native VS Code diagnostics with source locations and severities. The extension also contributes native tasks with stable `CLAP: …` labels, build/test task groups, compiler problem matchers where useful, shared-terminal presentation, and exact command details.
+```bash
+python -m pip install clap-compiler
+```
+
+The extension invokes the configured `clap` executable directly. If it is not on `PATH`, set `clap.executablePath` in VS Code settings.
+
+## Quick start
+
+1. Open a C/C++ workspace or run **CLAP: New Project from Template**.
+2. Press the build button in the editor title area, click the CLAP status-bar item, or run **CLAP: Build**.
+3. Open **CLAP: Run**, **CLAP: Test**, or **CLAP: Test Coverage Report** when you need more than a compile.
+
+No shell interpolation is used for command construction. Builds and tests show cancellable progress and terminate the child process tree on cancellation.
+
+## What the extension adds
+
+- One-click **build** and **run** buttons for C/C++ editors, `clap.toml`, and `CMakeLists.txt`.
+- A compact CLAP status-bar item that identifies the active workspace and starts a build.
+- Template-based project creation for C, C++, mixed, library, CMake, and test projects.
+- Native VS Code tasks for bootstrap, build, run, tests, coverage, inspection, dependencies, toolchain information, configuration, and cleanup.
+- GCC/Clang-style and MSVC-style compiler diagnostics in the native Problems view.
+- Workspace-specific `compile_commands.json` generation for Microsoft C/C++ IntelliSense.
+- Multi-root workspace support: commands follow the active editor folder and independent roots may run concurrently.
+- Dependency, lock, toolchain, coverage, and project inspection commands backed by the real CLAP CLI.
+
+## Validated UI evidence
+
+These screenshots come from a real VS Code Extension Development Host running the extension against the real CLAP executable:
+
+| Command surface | Native tasks |
+|---|---|
+| ![CLAP commands in VS Code](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/vscode-command-palette.jpg) | ![Native CLAP tasks in VS Code](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/vscode-native-tasks.jpg) |
+
+| Cancellable execution | Compiler diagnostic |
+|---|---|
+| ![Cancellable CLAP run progress](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/vscode-cancellable-run.jpg) | ![Compiler diagnostic in VS Code Problems](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/vscode-compiler-diagnostic.jpg) |
+
+## Settings
+
+| Setting | Purpose |
+| --- | --- |
+| `clap.executablePath` | CLAP executable used by editor commands; defaults to `clap`. |
+| `clap.showStatusBar` | Show or hide the compact CLAP project status item. |
+
+The generated `.vscode/tasks.json` integration remains useful even without this extension. This extension is for users who also want editor commands, native diagnostics, cancellation, status integration, and one-click build/run actions.
+
+## Current limitations
+
+- Multi-root command selection depends on which editor is active; cancellation of several concurrent commands uses the active editor workspace.
+- The extension does not implement a language server; IntelliSense still comes from the recommended Microsoft C/C++ extension and generated `compile_commands.json`.
+- MSVC-style parsing is unit-tested, while end-to-end MSVC compiler validation requires a Windows/MSVC environment.
 
 ## Development
 
@@ -22,28 +72,4 @@ xvfb-run -a npm run test:extension-host-multiroot  # concurrent multi-root comma
 npm run package
 ```
 
-`test:extension-host` downloads the official VS Code test build into `.vscode-test/` (ignored), starts a real extension host against a temporary `clap.toml` workspace, registers all CLAP commands, verifies native task metadata, rejects overlapping commands, exercises cancellation, and verifies diagnostic publication through a fake local `clap` executable. It validates editor integration rather than compiler correctness. The separate multi-root host test opens a two-folder workspace, verifies folder-qualified tasks, runs builds concurrently in both roots, and verifies that diagnostics from both roots remain published simultaneously.
-
-`test:extension-host-real` uses the repository Python package as the configured executable in another temporary workspace and verifies real build, test, run, generated tasks, `compile_commands.json`, and JUnit output. Set `CLAP_SKIP_VSCODE_HOST=1` when running `scripts/ci-local.sh` in an environment where downloading VS Code is undesirable.
-
-`npm run package` creates a `.vsix` file through `@vscode/vsce`; install it locally with VS Code's “Extensions: Install from VSIX...” command. Marketplace publication uses `.github/workflows/publish-vscode.yml` with GitHub OIDC Trusted Publishing and no stored PAT.
-
-The generated `.vscode/tasks.json` integration remains useful even without this extension. This scaffold is for users who want commands, diagnostics, cancellation, native tasks, and status integration in the editor itself.
-
-## Validated UI evidence
-
-These screenshots come from a real VS Code Extension Development Host running the local extension against the real repository CLAP executable:
-
-| Command surface | Native tasks |
-|---|---|
-| ![CLAP commands in VS Code](../../docs/assets/vscode-command-palette.jpg) | ![Native CLAP tasks in VS Code](../../docs/assets/vscode-native-tasks.jpg) |
-
-| Cancellable execution | Compiler diagnostic |
-|---|---|
-| ![Cancellable CLAP run progress](../../docs/assets/vscode-cancellable-run.jpg) | ![Compiler diagnostic in VS Code Problems](../../docs/assets/vscode-compiler-diagnostic.jpg) |
-
-## Current limitations
-
-- Multi-root command selection still depends on which editor is active; cancellation of several concurrent commands uses the active editor workspace.
-- The extension does not implement a language server; IntelliSense still comes from the recommended Microsoft C/C++ extension and generated `compile_commands.json`.
-- MSVC-style parsing is unit-tested, while end-to-end MSVC compiler validation requires a Windows/MSVC environment.
+`test:extension-host` validates command registration, task metadata, overlap rejection, cancellation, and diagnostics in a real VS Code extension host with a fake local executable. The real and multi-root host tests validate actual CLAP builds and concurrent workspace behavior. `npm run package` creates a local `.vsix`; Marketplace publication uses `.github/workflows/publish-vscode.yml` with GitHub OIDC Trusted Publishing and no stored PAT.
