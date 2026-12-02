@@ -30,9 +30,12 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Manifest-mode vcpkg validation with explicit `pkg-config`/MSVC prerequisite guidance in `clap deps`.
 - ARM64 Linux/Windows cross-build profiles validated through real AArch64 artifact inspection.
 - Transparent npm and Chocolatey packaging drafts, local npm wrapper validation, and an honest winget design note.
-- VS Code native compiler diagnostics validated in a real extension host.
+- VS Code native compiler diagnostics and task-provider discovery validated in a real extension host.
 - Direct-test glob selection, opt-in parallel execution, sequential/CTest fail-fast behavior, aggregate JUnit output, and a generated test-project template.
 - `clap doctor` dependency/cache diagnostics covering pkg-config and object-cache usage.
+- Dependency-lock package-set staleness diagnostics with declared/locked counts and fail-closed `clap deps` behavior.
+- Release verification guidance covering exact hashes, post-install consistency, attestations, and maintainer checks.
+- End-to-end Chocolatey validation on real Windows Chocolatey plus Docker-based Arch/AUR and Nix build/install/compile validation.
 - Native Windows/macOS validation of the published PyPI 0.42.0 artifact.
 
 ## Active engineering priorities
@@ -47,7 +50,6 @@ Goal: make coverage enforceable in ordinary CI, not only visible after the fact.
 
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
-- Add lock freshness/staleness diagnostics that explain exactly when `clap.lock.json` no longer matches the project package set.
 - Validate more real pkg-config dependency shapes on Windows/macOS without implying that vcpkg or system package installation is automatic.
 
 ### 3. Build performance and cache behavior
@@ -61,7 +63,7 @@ Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavi
 
 Goal: make editor setup close to zero while remaining honest about what is generated.
 
-- Measure real VS Code extension usability beyond diagnostics: task discovery, problem matching, and configuration generation in ordinary projects.
+- Measure real VS Code extension usability in ordinary editing sessions beyond command/task registration: problem-matcher usefulness, status refresh behavior, and configuration generation ergonomics.
 - Keep `clap vscode` merge behavior conservative and covered by regression tests.
 
 ### 5. Distribution and installation
@@ -69,7 +71,7 @@ Goal: make editor setup close to zero while remaining honest about what is gener
 Goal: meet users in the package managers they already use.
 
 - Keep PyPI as the primary install path.
-- Validate AUR, Nix, Snap, and Chocolatey packaging drafts in their native tooling where practical; npm, Homebrew, and Scoop drafts now have validation evidence, while winget remains blocked on a truthful Windows installer/portable artifact.
+- Validate Snap packaging in current Snapcraft tooling where practical; npm, Homebrew, Scoop, Chocolatey, AUR, and Nix drafts now have validation evidence, while winget remains blocked on a truthful Windows installer/portable artifact.
 - Publish externally only when the required accounts and credentials exist; drafts must never be represented as published packages.
 
 ### 6. Cross-platform validation
