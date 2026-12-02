@@ -8,6 +8,8 @@
 
 ### Added
 
+- Added an original CLAP icon for the VS Code extension, combining clapping hands, impact sparks, and a terminal/compiler cue.
+
 - Added a package publication setup guide separating account/credential requirements from validated draft evidence.
 
 - Added multi-root VS Code workspace handling: commands follow the active editor folder, task discovery is folder-qualified, the status item identifies the active root, and independent roots can run commands concurrently while same-root overlap remains guarded.

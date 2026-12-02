@@ -1,5 +1,7 @@
 # 👏 CLAP
 
+<img src="docs/assets/clap-icon-512.png" alt="CLAP icon" width="96">
+
 **C Like A Python — simple as clap.**
 
 English | [Русский](https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md)
