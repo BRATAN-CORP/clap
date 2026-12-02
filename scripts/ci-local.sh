@@ -17,6 +17,15 @@ compgen -G "$distdir/deb/clap-compiler_*_all.deb" >/dev/null
 bash -n packaging/aur/PKGBUILD
 python scripts/benchmark.py --repetitions 1 --format json >/dev/null
 
+if ! command -v npm >/dev/null 2>&1; then
+    for node_bin in "$HOME/.local/node24/bin" "$HOME/.local/node/bin"; do
+        if [ -x "$node_bin/npm" ]; then
+            export PATH="$node_bin:$PATH"
+            break
+        fi
+    done
+fi
+
 if command -v npm >/dev/null 2>&1; then
     (cd editors/vscode && npm ci --ignore-scripts >/dev/null && npm test >/dev/null)
     if [ -z "${CLAP_SKIP_VSCODE_HOST:-}" ] && command -v xvfb-run >/dev/null 2>&1; then
