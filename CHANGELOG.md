@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- AUR, Snap, and Nix packaging drafts are now pinned to the published 0.39.0 source archive and its SHA-256 hash.
+
 ### Fixed
 
 - The terminal demo now uses the published PyPI package installation command instead of a stale repository URL.
