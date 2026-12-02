@@ -3147,7 +3147,6 @@ def _build_or_run(args, program_args) -> int:
             )
             return 2
         flags.append("--coverage")
-        link_flags.append("--coverage")
 
     if getattr(args, "dry_run", False) and (
         args.action == "run"

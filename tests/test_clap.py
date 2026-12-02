@@ -2610,8 +2610,11 @@ def test_coverage_build_forwards_compiler_and_linker_flags(tmp_path, monkeypatch
     assert main(["build", "main.c", "--offline", "--system", "--coverage", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
-    flattened = [str(part) for command in result["commands"] for part in command]
-    assert flattened.count("--coverage") >= 2
+    coverage_counts = [
+        sum(str(part) == "--coverage" for part in command)
+        for command in result["commands"]
+    ]
+    assert coverage_counts == [1, 1]
 
 
 def test_dependency_examples_load_as_valid_projects():
