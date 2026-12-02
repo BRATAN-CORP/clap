@@ -3887,6 +3887,77 @@ def test_coverage_report_includes_branch_coverage(tmp_path, monkeypatch, capsys)
     assert line.attrib["condition-coverage"] == "50% (1/2)"
 
 
+def test_coverage_thresholds_fail_low_coverage(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc", "gcov")
+    (tmp_path / "main.c").write_text(
+        "int main(int argc,char**argv){(void)argv;if(argc>1)return 1;return 0;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "run",
+                "main.c",
+                "--offline",
+                "--system",
+                "--compiler",
+                "gcc",
+                "--coverage-report",
+                "coverage",
+                "--coverage-fail-under",
+                "0",
+                "--coverage-branch-fail-under",
+                "75",
+                "--json",
+            ]
+        )
+        == 1
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert result["coverage_report"].endswith("coverage")
+    assert "branch coverage 50.00% is below required 75.00%" in result["error"]
+
+
+def test_coverage_thresholds_require_a_report(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--coverage-fail-under",
+                "80",
+                "--json",
+            ]
+        )
+        == 2
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert "require --coverage-report" in result["error"]
+
+
+def test_coverage_threshold_helper_checks_line_branch_and_missing_data(tmp_path):
+    report = tmp_path / "coverage"
+    report.mkdir()
+    (report / "coverage-summary.json").write_text(
+        json.dumps({"line_rate": 0.5, "branch_rate": 0.25, "branches": 4}),
+        encoding="utf-8",
+    )
+    assert cli._coverage_threshold_error(report, 50, 25) is None
+    assert "line coverage 50.00% is below required 75.00%" in cli._coverage_threshold_error(report, 75)
+    assert "branch coverage 25.00% is below required 50.00%" in cli._coverage_threshold_error(report, None, 50)
+    (report / "coverage-summary.json").write_text(
+        json.dumps({"line_rate": 1.0, "branch_rate": 0.0, "branches": 0}),
+        encoding="utf-8",
+    )
+    assert "branch coverage data is missing" in cli._coverage_threshold_error(report, None, 1)
+
+
 def test_coverage_report_rejects_no_ninja(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
