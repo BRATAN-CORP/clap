@@ -51,16 +51,16 @@ Python 3.9+ is required. The first private toolchain bootstrap needs internet ac
 
 ### Package homes
 
-PyPI is the canonical package. The other links are packaging targets or drafts until their maintainers publish them.
+PyPI is the canonical package. The project Scoop bucket and the pending WinGet submission below point to the older portable Windows x64 release.
 
 | Package manager | Package | Status |
 | --- | --- | --- |
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | published: `python -m pip install clap-compiler` |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | locally validated unpublished wrapper draft |
 | Homebrew | `clap-compiler` | natively validated unpublished formula draft |
-| Scoop | `clap-compiler` | natively validated unpublished manifest draft |
+| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | project bucket for portable Windows x64 0.35.1; newer wheel-based manifest validated locally |
 | Chocolatey | `clap-compiler` | natively validated unpublished package draft |
-| winget | `clap-compiler` | design note only; blocked on a truthful Windows installer/portable artifact |
+| WinGet | [`BRATAN-CORP.CLAP`](https://github.com/microsoft/winget-pkgs/pull/493908) | portable Windows x64 0.35.1 submitted for review |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | `.deb` placeholder |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |
 | AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | Docker-validated unpublished draft |
