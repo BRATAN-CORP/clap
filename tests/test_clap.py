@@ -2717,6 +2717,8 @@ def test_multiple_direct_tests_write_aggregate_coverage_report(
     assert (report_dir / "test_one.c.gcov").exists() is False
     child_summaries = sorted(report_dir.glob("*/coverage-summary.json"))
     assert len(child_summaries) == 2
+    assert len(list(report_dir.glob("*/coverage.xml"))) == 2
+    assert (report_dir / "coverage.xml").is_file()
     summary = json.loads((report_dir / "coverage-summary.json").read_text())
     assert len(summary["tests"]) == 2
     assert summary["lines"] >= 2
@@ -3575,6 +3577,11 @@ def test_coverage_report_generates_gcov_and_summaries(tmp_path, monkeypatch, cap
     text = (report_dir / "summary.txt").read_text(encoding="utf-8")
     assert "Line coverage:" in text
     assert "main.c" in text
+    xml = ET.parse(report_dir / "coverage.xml").getroot()
+    assert xml.tag == "coverage"
+    assert int(xml.attrib["lines-valid"]) > 0
+    assert int(xml.attrib["lines-covered"]) > 0
+    assert xml.find("./packages/package/classes/class").attrib["filename"].endswith("main.c")
 
 
 def test_coverage_report_rejects_no_ninja(tmp_path, monkeypatch, capsys):
@@ -3655,6 +3662,9 @@ def test_cmake_coverage_report_uses_ctest_coverage_data(tmp_path, monkeypatch, c
     assert summary["files"][0]["file"].endswith("main.c")
     assert "CompilerId" not in summary["files"][0]["file"]
     assert (tmp_path / "coverage" / "main.c.gcov").is_file()
+    xml = ET.parse(tmp_path / "coverage" / "coverage.xml").getroot()
+    assert xml.tag == "coverage"
+    assert int(xml.attrib["lines-valid"]) > 0
 
     assert (
         main(

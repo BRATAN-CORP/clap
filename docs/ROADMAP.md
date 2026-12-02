@@ -20,6 +20,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Runnable `pkg-config` zlib and `vcpkg` fmt dependency examples with explicit prerequisites.
 - Aggregate coverage reports for multiple independent direct test binaries.
 - GCC/Clang CMake coverage reports from CTest or executable runs, with compiler-probe files excluded.
+- Cobertura-style `coverage.xml` output for direct, multi-test, and CMake coverage reports.
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
 
 ## Active engineering priorities
