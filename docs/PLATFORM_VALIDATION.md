@@ -41,7 +41,12 @@ The `examples/vcpkg-manifest-fmt` project was validated end-to-end on 2026-12-02
 
 On Windows Server 2022 the same manifest flow correctly entered vcpkg manifest mode but stopped with vcpkg’s exact error that triplet `x64-windows` requires a valid Visual Studio instance. This is an external vcpkg/MSVC prerequisite rather than a hidden CLAP failure; the error was propagated clearly in structured output. Consequently the example documentation and `clap deps` guidance now state these prerequisites explicitly instead of implying that vcpkg manifest mode is zero-setup on every platform.
 
+## Chocolatey draft validation
+
+The Chocolatey draft was validated on Windows Server 2022 with real Chocolatey 2.7.5 on 2026-12-02. The initial manual-shim draft installed successfully with all dependencies, passed hash verification, `clap --version`, a private-Zig hello-world compile in 3.9s, doctor detection of Chocolatey CMake/Ninja, and uninstall. Review of that run led to a cleaner implementation using `Install-BinFile`/`Uninstall-BinFile` plus `tools\clap.cmd`. The corrected draft was then packed and installed end-to-end: the generated `clap.exe` shim resolved the payload correctly, `clap --version` printed `clap 0.42.0`, a compile smoke printed `choco194-ok`, and uninstall removed the shim artifact. This validates local draft behavior; it is still not published to Chocolatey.
+
 ## Scoop manifest validation
+
 
 
 The initial Scoop draft was validated on Windows Server 2022 with Scoop 0.6.0 on 2026-12-02. Installation, hash verification, launcher generation, shim creation, `clap --version`, a warm-cache direct hello-world build, and uninstall all passed. Native validation also exposed a real packaging defect: extracting the wheel bypasses pip dependency installation, so CMake and Ninja were absent. The corrected draft declares Scoop `cmake` and `ninja` dependencies instead of relying on missing pip-installed Python wheels. Revalidation passed install, version, doctor detection of CMake/Ninja, a CMake+CTest scenario in 1.38s, and uninstall cleanup. This validates local draft behavior; it is still not submitted to or published by Scoop.
