@@ -26,7 +26,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <div class="card"><h3>VS Code integration</h3><p>Published extension: one-click build/run/test, compiler diagnostics as you type, debugger launch configs, walkthrough onboarding.</p></div>
 <div class="card"><h3>CMake projects too</h3><p>Real CMake/Ninja backend when your project outgrows single files — with the same zero-setup toolchain underneath.</p></div>
 <div class="card"><h3>Agent-friendly</h3><p>Stable <code>--json</code> output on every command, designed for CI pipelines and AI coding agents alike.</p></div>
-<div class="card"><h3>Reproducible dependencies</h3><p><code>clap lock</code> pins pkg-config dependency versions and flags into <code>clap.lock.json</code> — builds fail loudly on drift instead of silently linking a different library.</p></div>
+<div class="card"><h3>Reproducible dependencies</h3><p><code>clap lock</code> pins pkg-config versions and flags into <code>clap.lock.json</code>; <code>clap vendor URL --sha256</code> fetches hash-verified single-header libraries. Builds fail loudly on drift.</p></div>
 </div>
 </section>
 

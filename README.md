@@ -299,6 +299,18 @@ clap run test_math.cpp   # real assertions out of the box
 
 The pinned version is documented in `src/clap_compiler/doctest_dev.py`; in offline mode a missing cache entry fails closed with a clear error instead of a compiler diagnostic.
 
+### Vendoring single-header libraries
+
+For other header-only dependencies, `clap vendor` downloads a pinned, hash-verified copy into the project — no submodule, no package manager:
+
+```bash
+clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp \
+  --sha256 9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6
+clap run main.cpp -I vendor
+```
+
+The SHA-256 is mandatory: a hash mismatch refuses to write anything, re-running with the correct hash is idempotent, and an existing differently-hashed file is never overwritten silently. Commit `vendor/` like any other source.
+
 ## CMake projects
 
 If a directory has `CMakeLists.txt`, CLAP can treat it as a project:
