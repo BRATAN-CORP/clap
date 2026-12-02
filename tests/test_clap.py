@@ -4401,6 +4401,15 @@ def test_init_library_template_builds_static_archive(tmp_path, monkeypatch, caps
 
 
 
+def test_release_verification_docs_include_042_hashes():
+    text = (Path(__file__).parent.parent / "docs" / "RELEASE_VERIFICATION.md").read_text(
+        encoding="utf-8"
+    )
+    assert "c927ea10f91605b8c04ebf2cf3707143d3dba821050dc87de96062b74be435f7" in text
+    assert "705742946780426fb0e7e7bb6d36d53801167ab09f343c90a53c6f040db6c595" in text
+    assert "gh attestation verify" in text
+
+
 def test_examples_tests_readme_documents_parallel_glob_usage():
     text = (Path(__file__).parent.parent / "examples" / "tests" / "README.md").read_text(
         encoding="utf-8"
