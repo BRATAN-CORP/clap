@@ -1,11 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.46.0
 
 ### Added
 
 - Added multi-profile matrix builds: repeating `--profile` on `clap build` produces one profile-suffixed binary per target in a single invocation (for example Windows, macOS, and Linux cross binaries from one command); `run`/`test` and `--target` combinations fail fast with actionable errors.
 - Added `clap init --ci`, which generates a GitHub Actions workflow building and testing the project on Linux, Windows, and macOS runners with the published pip package.
+- Added an 81-second recorded VS Code extension demo (`docs/assets/vscode-demo.mp4`) showing real one-click run, Test Explorer discovery/execution, and compiler diagnostics, embedded in the project site.
+- Added matrix-build and honest UBSan demo segments; the montage and site now contrast silent release-mode garbage with the exact-line sanitizer diagnostic.
+
+### Fixed
+
+- VS Code Test Explorer (extension 0.2.8): captured test output is now attached to test runs so the Test Results panel shows real output instead of "did not record any output", and discovery refreshes when a test source is saved.
 
 ## 0.45.0
 
