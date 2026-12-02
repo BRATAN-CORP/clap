@@ -429,11 +429,13 @@ SCENARIOS = {
 }
 
 
-def measure(repetitions: int):
+def measure(repetitions: int, selected=None):
     require_gcc()
     require_cmake_ninja()
+    selected = selected or list(SCENARIOS)
     results = {}
-    for name, scenario in SCENARIOS.items():
+    for name in selected:
+        scenario = SCENARIOS[name]
         samples = scenario(repetitions)
         results[name] = {
             "samples": [round(sample, 6) for sample in samples],
@@ -522,12 +524,18 @@ def markdown(data) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repetitions", type=int, default=3)
+    parser.add_argument(
+        "--scenario",
+        action="append",
+        choices=sorted(SCENARIOS),
+        help="measure only this scenario; repeatable (default: all scenarios)",
+    )
     parser.add_argument("--format", choices=["json", "markdown"], default="json")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
     if args.repetitions < 1:
         parser.error("--repetitions must be positive")
-    data = measure(args.repetitions)
+    data = measure(args.repetitions, args.scenario)
     rendered = json.dumps(data, indent=2) + "\n" if args.format == "json" else markdown(data)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
