@@ -71,11 +71,13 @@ def _string(value, key: str) -> str:
 
 def _string_list(value, key: str) -> List[str]:
     if isinstance(value, str):
+        if not value:
+            raise ProjectError(f"{key} must be a non-empty string or a list of non-empty strings")
         return [value]
     if not isinstance(value, list) or not all(
         isinstance(item, str) and item for item in value
     ):
-        raise ProjectError(f"{key} must be a string or a list of strings")
+        raise ProjectError(f"{key} must be a non-empty string or a list of non-empty strings")
     return list(value)
 
 

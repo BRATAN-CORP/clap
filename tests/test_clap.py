@@ -9,6 +9,10 @@ import subprocess
 import xml.etree.ElementTree as ET
 
 import jsonschema
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
 import time
 import sys
 import tarfile
@@ -960,6 +964,93 @@ def test_cache_lock_serializes_concurrent_bootstraps(tmp_path):
         ["start-two", "end-two", "start-one", "end-one"],
     ]
     assert events in valid
+
+
+def _project_schema():
+    return json.loads(
+        (Path(__file__).parent.parent / "schema" / "project-v1.json").read_text()
+    )
+
+
+def test_project_schema_accepts_example_configurations():
+    schema = _project_schema()
+    examples = sorted((Path(__file__).parents[1] / "examples").glob("*/clap.toml"))
+    assert examples
+    for config in examples:
+        jsonschema.validate(tomllib.loads(config.read_text(encoding="utf-8")), schema)
+
+
+def test_project_schema_accepts_full_supported_surface():
+    schema = _project_schema()
+    config = tomllib.loads(
+        """
+[project]
+name = "demo"
+sources = ["src/**/*.c"]
+exclude_sources = ["src/generated/**"]
+entry = "src/main.c"
+output = "build/demo"
+flags = ["-Wall"]
+link_flags = "-Wl,--as-needed"
+includes = ["include"]
+defines = ["DEMO=1"]
+libraries = ["m"]
+library_paths = ["lib"]
+packages = ["zlib"]
+vcpkg_root = "/opt/vcpkg"
+vcpkg_triplet = "x64-linux"
+std = "c17"
+c_std = "c17"
+cpp_std = "c++20"
+artifact = "shared"
+sanitizers = ["address"]
+warnings = true
+warnings_as_errors = true
+target = "x86_64-linux-gnu"
+compiler = "gcc"
+ninja = true
+jobs = 4
+compile_commands = true
+sbom = true
+object_cache = true
+release = false
+debug = true
+
+[project.platform.linux]
+flags = ["-fPIC"]
+packages = ["zlib"]
+
+[project.platform.windows]
+libraries = ["ws2_32"]
+
+[project.platform.macos]
+library_paths = ["maclib"]
+"""
+    )
+    jsonschema.validate(config, schema)
+
+
+def test_project_schema_rejects_unknown_keys_and_wrong_types():
+    schema = _project_schema()
+    invalid_configs = [
+        {"project": {"surprise": True}},
+        {"project": {"jobs": 0}},
+        {"project": {"artifact": "plugin"}},
+        {"project": {"flags": ""}},
+        {"project": {"platform": {"freebsd": {"flags": ["-O2"]}}}},
+        {"project": {"platform": {"linux": {"surprise": True}}}},
+    ]
+    for config in invalid_configs:
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(config, schema)
+
+
+def test_project_empty_string_list_values_are_rejected(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\nflags = ""\n', encoding="utf-8"
+    )
+    with pytest.raises(ProjectError, match="project.flags"):
+        load_project(tmp_path)
 
 
 def test_inspect_reports_stable_project_metadata(tmp_path, capsys, monkeypatch):
