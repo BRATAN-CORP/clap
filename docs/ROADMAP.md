@@ -57,6 +57,9 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Release automation building and attaching the Windows portable zip from the freshly built release wheel in the same workflow that publishes it.
 - `clap init --ci` generating a cross-platform GitHub Actions workflow for new projects.
 - Pinned-by-SHA GitHub Actions with grouped Dependabot updates and lazy-import startup reduction (~35% faster module import).
+- Multi-profile matrix builds: one `clap build` invocation producing a profile-suffixed binary per target, plus `clap vendor URL --sha256` for hash-verified single-header dependencies.
+- Per-doctest-case VS Code Test Explorer granularity (extension 0.2.9) with assertion-level failure details; Test Results no longer exposes raw doctest XML (0.2.10).
+- Object-cache population without per-translation-unit Python wrappers — misses compile directly and are stored once per build in-process, with validate-only hits avoiding pointless relinks.
 
 ## Active engineering priorities
 
@@ -114,9 +117,7 @@ Goal: make the project easy to evaluate without marketing claims.
 
 Goal: grow the core workflows that make CLAP feel like a complete toolchain rather than a bootstrapper.
 
-- Multi-profile matrix builds: one invocation producing binaries for several cross targets (the pieces exist; the build flow is single-profile today).
-- Per-assertion doctest granularity in the VS Code Test Explorer via doctest machine-readable output instead of per-file pass/fail.
-- Snap artifact attachment in the release workflow mirroring the portable zip automation.
+- Snap artifact attachment in the release workflow was evaluated and deferred: managed LXD snap builds are too slow and fragile for the tag-triggered release path; the validated local build flow in `packaging/snap/` remains the supported way to produce the artifact.
 
 ## Explicit non-goals
 

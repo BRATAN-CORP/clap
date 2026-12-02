@@ -208,6 +208,15 @@ clap build main.c --profile macos-arm64
 
 `debug` and `release` map to the same portable optimization/debug flags as `--debug` and `--release`. Cross profiles select Zig/Clang target triples (`windows-x86_64` uses `x86_64-windows-gnu`, `linux-x86_64` uses `x86_64-linux-gnu`, `windows-arm64` uses `aarch64-windows-gnu`, `linux-arm64` uses `aarch64-linux-gnu`, and the macOS profiles use the matching macOS triple). Explicit `--target`, `--release`, `--debug`, or `--output` still wins. Profile builds use separate default output names such as `main-windows-x86_64.exe` so a cross build does not overwrite the host binary.
 
+Repeat `--profile` to matrix-build several targets in a single invocation — each target produces its own profile-suffixed binary:
+
+```bash
+clap build main.c --profile windows-x86_64 --profile macos-arm64 --profile linux-arm64
+```
+
+Matrix builds apply to `clap build` only; `run`/`test` and explicit `--target` combinations fail fast because executing several cross binaries in one command would be meaningless.
+
+
 
 
 ### Watch mode
