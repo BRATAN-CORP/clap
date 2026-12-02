@@ -1497,9 +1497,11 @@ def _path_recommended_action(kind: str, value: str, exists: bool) -> Optional[st
     return f"create {value} or correct the {key} entry in clap.toml"
 
 
-def _lock_recommended_action(lock_path: Path, lock_error, package_names) -> Optional[str]:
+def _lock_recommended_action(lock_path: Path, lock_error, package_names, stale=False) -> Optional[str]:
     if lock_error:
         return "fix or remove clap.lock.json, then run `clap lock` to regenerate it"
+    if stale:
+        return "run `clap lock` to refresh the lock because the project package set no longer matches it"
     if package_names and not lock_path.is_file():
         return "run `clap lock` to pin resolved pkg-config versions and flags"
     return None
@@ -1549,6 +1551,7 @@ def _dependency_report(directory: Path, args) -> dict:
             lock_error = str(exc)
 
     locked_entries = lock_data.get("packages", {}) if lock_data else {}
+    lock_stale = lock_data is not None and set(project.packages) != set(locked_entries)
     package_names = sorted(set(project.packages) | set(locked_entries))
     packages = []
     for package in package_names:
@@ -1630,6 +1633,7 @@ def _dependency_report(directory: Path, args) -> dict:
 
     success = (
         lock_error is None
+        and not lock_stale
         and vcpkg_error is None
         and all(package["status"] == "ok" for package in packages)
         and all(item["exists"] for item in path_entries(project.includes, "include"))
@@ -1651,8 +1655,11 @@ def _dependency_report(directory: Path, args) -> dict:
                 "exists": lock_path.is_file(),
                 "valid": lock_data is not None,
                 "error": lock_error,
+                "stale": lock_stale,
+                "declared_package_count": len(project.packages),
+                "locked_package_count": len(locked_entries),
                 "recommended_action": _lock_recommended_action(
-                    lock_path, lock_error, package_names
+                    lock_path, lock_error, package_names, lock_stale
                 ),
             },
             "packages": packages,

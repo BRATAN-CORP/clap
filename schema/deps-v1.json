@@ -61,6 +61,9 @@
             "path",
             "exists",
             "valid",
+            "stale",
+            "declared_package_count",
+            "locked_package_count",
             "error",
             "recommended_action"
           ],
@@ -73,6 +76,15 @@
             },
             "valid": {
               "type": "boolean"
+            },
+            "stale": {
+              "type": "boolean"
+            },
+            "declared_package_count": {
+              "type": "integer"
+            },
+            "locked_package_count": {
+              "type": "integer"
             },
             "error": {
               "type": [

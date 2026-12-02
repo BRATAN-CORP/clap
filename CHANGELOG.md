@@ -4,6 +4,8 @@
 
 ### Added
 
+- `clap deps` now reports dependency-lock package-set staleness with declared/locked package counts and fails dependency inspection when a valid lock no longer matches the project package set.
+
 - Added a release verification guide covering exact artifact hashes, post-install version consistency, provenance verification, and maintainer release checks.
 
 - Added a `clap init --template test` direct test project template with two runnable independent test executables and usage documentation.
