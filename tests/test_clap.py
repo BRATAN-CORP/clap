@@ -4347,6 +4347,15 @@ def test_init_library_template_builds_static_archive(tmp_path, monkeypatch, caps
 
 
 
+def test_examples_tests_readme_documents_parallel_glob_usage():
+    text = (Path(__file__).parent.parent / "examples" / "tests" / "README.md").read_text(
+        encoding="utf-8"
+    )
+    assert 'clap test "examples/tests/*.c" -j 2' in text
+    assert "direct `.c`/`.cpp` children" in text
+    assert "Parallel execution is opt-in" in text
+
+
 def test_vcpkg_manifest_example_shape():
     root = Path(__file__).parent.parent / "examples" / "vcpkg-manifest-fmt"
     assert (root / "CMakeLists.txt").is_file()
