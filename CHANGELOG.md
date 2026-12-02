@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added `clap vendor URL --sha256 HEX`: downloads a single-header library into `vendor/` with mandatory SHA-256 verification — fail-closed on mismatch, idempotent on re-run, refusal to overwrite a differently-hashed file. Vendoring plus `-I vendor` is the honest zero-setup answer for header-only dependencies beyond the auto-bootstrapped doctest.
 - Added multi-profile matrix builds: repeating `--profile` on `clap build` produces one profile-suffixed binary per target in a single invocation (for example Windows, macOS, and Linux cross binaries from one command); `run`/`test` and `--target` combinations fail fast with actionable errors.
 - Added `clap init --ci`, which generates a GitHub Actions workflow building and testing the project on Linux, Windows, and macOS runners with the published pip package.
 - Added an 81-second recorded VS Code extension demo (`docs/assets/vscode-demo.mp4`) showing real one-click run, Test Explorer discovery/execution, and compiler diagnostics, embedded in the project site.

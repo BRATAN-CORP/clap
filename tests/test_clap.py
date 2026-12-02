@@ -377,6 +377,47 @@ def test_vscode_refuses_to_destroy_invalid_existing_json(tmp_path, capsys):
     assert tasks_path.read_text(encoding="utf-8") == original
 
 
+def test_vendor_requires_https(tmp_path, capsys):
+    import os
+    old = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        assert main(["vendor", "http://example.com/x.h", "--sha256", "ab" * 32]) == 2
+    finally:
+        os.chdir(old)
+    assert "https" in capsys.readouterr().err
+
+
+def test_vendor_refuses_hash_mismatch(tmp_path, capsys, monkeypatch):
+    import hashlib
+    import io
+
+    payload = b"// header\n"
+
+    class FakeResponse(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: FakeResponse(payload))
+    import os
+    old = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        assert main(["vendor", "https://example.com/x.h", "--sha256", "00" * 32]) == 1
+        assert not (tmp_path / "vendor" / "x.h").exists()
+        digest = hashlib.sha256(payload).hexdigest()
+        assert main(["vendor", "https://example.com/x.h", "--sha256", digest]) == 0
+        assert (tmp_path / "vendor" / "x.h").read_bytes() == payload
+        # idempotent second run
+        assert main(["vendor", "https://example.com/x.h", "--sha256", digest]) == 0
+    finally:
+        os.chdir(old)
+
+
 def test_matrix_build_rejects_run_action(tmp_path, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     import os
