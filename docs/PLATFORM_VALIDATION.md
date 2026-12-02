@@ -26,3 +26,20 @@ These are single validation runs recorded on 2026-12-02 with the harness at comm
 | process-tree termination | passed | passed | passed |
 
 All non-skipped scenarios passed in these runs. The Windows cold-cache direct time includes both the pinned Zig download and first cold compile; subsequent no-op builds are subsecond because the runtime and project caches are warm.
+
+## Phase-level warm-cache timings
+
+The harness also preserves the structured `timing` object emitted by CLAP for successful direct and CMake scenarios. The following single-run phase timings were recorded with `--offline --deep-path` at commit `b71007465d3c393883ed9b43b3a1cd927f7172e2`; unlike the cold-cache table above, these runs used already installed toolchains. Wall-clock elapsed time additionally includes Python startup, JSON rendering, and harness process management.
+
+| Scenario / phase | Linux x86_64, GCC | macOS arm64, Apple Clang | Windows Server 2022, Zig |
+| --- | ---: | ---: | ---: |
+| direct toolchain selection | 0.008s | 0.016s | 0.059s |
+| direct compile+link | 0.052s | 0.077s | 0.198s |
+| direct executable run | 0.001s | 0.003s | 0.018s |
+| no-op direct compile check | 0.005s | 0.005s | 0.007s |
+| CMake toolchain selection | 0.007s | 0.015s | 0.058s |
+| CMake configure | 0.314s | 0.269s | 0.573s |
+| CMake build | 0.049s | 0.076s | 0.205s |
+| CTest run | 0.005s | 0.013s | 0.046s |
+
+These numbers are regression signals, not benchmarks. Large changes in `compile` on the no-op scenario, unexpected growth in configure time, or a persistent gap between phase time and wall-clock time are the useful signals.

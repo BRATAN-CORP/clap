@@ -4,6 +4,7 @@
 
 ### Added
 
+- `docs/PLATFORM_VALIDATION.md` now includes warm-cache phase-level Linux, macOS, and Windows timing evidence for direct compile, no-op rebuild, CMake configure/build, and CTest phases.
 - `--object-cache` now works for GCC/Clang/Zig CMake builds through compiler launchers, preserves dependency/coverage sidecar validation, and measurably avoids heavy recompilation after deleting a CMake build directory.
 - Platform validation JSON now preserves CLAP phase timing (`toolchain`, `compile`, `run`, `total`) for successful CLI scenarios, making cross-platform timing evidence comparable instead of wall-clock-only.
 - `scripts/benchmark.py` now measures raw compiler and raw CMake comparison baselines beside CLAP direct/CMake workflows, and `docs/PERFORMANCE.md` documents how to interpret the overhead and cache-hit measurements.
