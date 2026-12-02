@@ -118,8 +118,21 @@ clap cmake . -j 8  # параллельная CMake-сборка
 clap cmake . --release  # CMake-конфигурация Release
 clap cmake . --install --prefix out  # собрать и установить в ./out
 clap clean --cache  # удалить сборки и кэшированные toolchain’ы
+clap completion bash  # напечатать shell completion текущего CLI
 ```
 
+
+### Shell completion
+
+CLAP генерирует completion scripts из того же argparse surface, который реально использует running CLI, поэтому new commands/flags не расходятся с hand-written completion file:
+
+```bash
+eval "$(clap completion bash)"   # текущий Bash shell
+eval "$(clap completion zsh)"    # текущий Zsh shell
+clap completion fish > ~/.config/fish/completions/clap.fish
+```
+
+Для persistent Bash installation запишите output как `~/.local/share/bash-completion/completions/clap`. Для persistent Zsh installation запишите его как `_clap` в directory из `fpath`. Bash completion behavior regression-tested напрямую; все три shell генерируются из одного parser metadata.
 
 ## Примеры
 
