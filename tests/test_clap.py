@@ -215,6 +215,9 @@ def test_init_creates_project_named_after_directory(tmp_path, capsys):
     assert project.name == "sample-app"
     assert project.sources == [target / "main.c"]
     assert project.warnings is True
+    assert (target / "clap.toml").read_text(encoding="utf-8").startswith(
+        "#:schema https://raw.githubusercontent.com/BRATAN-CORP/clap/main/schema/project-v1.json\n"
+    )
     assert 'puts("Hello from CLAP")' in (target / "main.c").read_text(encoding="utf-8")
 
 
