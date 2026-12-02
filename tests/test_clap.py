@@ -3217,6 +3217,38 @@ def test_cmake_object_cache_clean_rebuild_reuses_objects(tmp_path, monkeypatch, 
     assert len(list((tmp_path / "cache" / "objects").glob("*/*/*/meta.json"))) == 2
 
 
+
+def test_cmake_object_cache_defers_launcher_pruning_and_prunes_once(tmp_path, monkeypatch):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
+    )
+    toolchain = Toolchain("gcc", "gcc", version="gcc 1", source="system")
+    environments = []
+    monkeypatch.setattr(cmake_backend, "find_cmake", lambda: "cmake")
+    monkeypatch.setattr(cmake_backend, "find_ninja", lambda: "ninja")
+    monkeypatch.setattr(
+        cmake_backend,
+        "_run",
+        lambda command, cwd, environment=None: (
+            environments.append(environment),
+            subprocess.CompletedProcess(command, 0, "", ""),
+        )[1],
+    )
+    pruned = []
+    monkeypatch.setattr(cmake_backend, "prune_cache", lambda root: pruned.append(root))
+    result = cmake_backend.build_cmake(
+        source, tmp_path / "build", toolchain, object_cache=True
+    )
+    assert result.success
+    assert environments
+    assert all(
+        environment["CLAP_OBJECT_CACHE_DEFER_PRUNE"] == "1" for environment in environments
+    )
+    assert len(pruned) == 1
+
+
 def test_cmake_object_cache_rejects_generator_and_launcher_overrides(
     tmp_path, monkeypatch, capsys
 ):
