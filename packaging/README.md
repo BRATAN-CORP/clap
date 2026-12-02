@@ -9,6 +9,7 @@ Current state:
 | PyPI | published | canonical install: `python -m pip install clap-compiler` |
 | npm | placeholder | wrapper idea only; npm must not pretend Node can compile C by itself |
 | Homebrew | packaging draft | `homebrew/clap-compiler.rb` installs the pinned PyPI sdist in a Python virtualenv and uses Homebrew CMake/Ninja; not submitted or published |
+| Scoop | packaging draft | `scoop/clap-compiler.json` extracts the pinned PyPI wheel as a zip payload and generates a Python launcher; not submitted or published |
 | Debian/Ubuntu `.deb` | buildable draft | `debian/build-deb.sh` generates a local binary package from the wheel |
 | Snap | packaging draft | `snap/snapcraft.yaml` uses classic confinement because compilers need workspace access |
 | AUR | packaging draft | `aur/PKGBUILD` builds the release sdist and uses system `cmake`/`ninja` |
@@ -25,4 +26,4 @@ Rules for future packages:
 
 The Debian draft is intentionally simple: it requires Python 3.11+ so `tomllib` comes from the standard library, then uses system CMake and Ninja instead of bundling their pip packages. The npm entry remains a placeholder because an npm installer should not silently mutate a Python environment.
 
-The Homebrew, AUR, Snap, and Nix drafts are pinned to the published 0.41.0 source archive and its SHA-256 hash. Publishing Homebrew/npm/Snap/AUR/Nix packages still requires accounts and credentials that are not stored in this repository.
+The Homebrew, AUR, Snap, and Nix drafts are pinned to the published 0.41.0 source archive; the Scoop draft is pinned to the published 0.41.0 wheel. Both artifact classes carry SHA-256 verification. Publishing Homebrew/Scoop/npm/Snap/AUR/Nix packages still requires accounts and credentials that are not stored in this repository.
