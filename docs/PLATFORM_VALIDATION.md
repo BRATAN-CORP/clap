@@ -11,6 +11,16 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## PyPI 0.43.0 release validation
+
+Published `clap-compiler==0.43.0` was installed with `pip --no-cache-dir` in clean virtual environments on 2026-12-02. The release workflow had already verified exact GitHub/PyPI artifact hashes.
+
+On Windows Server 2022 AMD64 with Python 3.13.12, install passed in 7.2s, `clap --version` printed `clap 0.43.0`, fresh `clap init` plus `clap run --offline` printed `Hello from CLAP` in 4.02s wall time, and `clap test tests -j 2` passed 2/2 in 0.658s. A default-Ninja syntax-error build printed the real compiler diagnostics with source/caret output rather than only `Build failed`; no orphaned compiler processes remained. An isolated-cache first-run approximation passed in 53.57s, including 28.93s of pinned toolchain download/verification and 24.48s of cold compilation. This was the existing validation VM, not an independent fresh VM.
+
+On macOS arm64 with Python 3.9.6, install passed in 22.477s, `clap --version` printed `clap 0.43.0`, `clap run --offline` printed `Hello from CLAP` in 8.373s, and `clap test tests -j 2` passed 2/2. Human and JSON modes printed/exposed the real compiler diagnostic for a syntax error. Controlled toolchain checks showed consistent labels: empty-cache offline mode selected system clang in both modes, while a populated private cache selected Zig in both modes; the earlier one-off mismatch did not reproduce and its exact cause is undetermined. No defects were found in 0.43.0.
+
+The restored `scripts/clean-machine-demo.ps1` itself was run on the existing Windows VM from the `clap-clean-machine-demo` branch and exited 0 end to end after creating a temporary venv, installing 0.43.0, using isolated empty CLAP/Zig caches, bootstrapping pinned Zig, and running the demo projects.
+
 ## PyPI 0.42.0 release validation
 
 Published `clap-compiler==0.42.0` was installed with `pip --no-cache-dir` in clean virtual environments on 2026-12-02. The release workflow had already verified exact GitHub/PyPI artifact hashes.
