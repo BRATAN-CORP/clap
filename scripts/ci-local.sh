@@ -19,6 +19,11 @@ python scripts/benchmark.py --repetitions 1 --format json >/dev/null
 
 if command -v npm >/dev/null 2>&1; then
     (cd editors/vscode && npm ci --ignore-scripts >/dev/null && npm test >/dev/null)
+    if [ -z "${CLAP_SKIP_VSCODE_HOST:-}" ] && command -v xvfb-run >/dev/null 2>&1; then
+        (cd editors/vscode && xvfb-run -a npm run test:extension-host >/dev/null)
+    else
+        echo "xvfb-run not found or CLAP_SKIP_VSCODE_HOST set; skipping VS Code extension-host validation"
+    fi
 else
     echo "npm not found; skipping VS Code extension compile/tests"
 fi
