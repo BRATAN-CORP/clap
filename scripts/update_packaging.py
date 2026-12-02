@@ -100,6 +100,30 @@ def update(version, artifacts):
         f"The Homebrew, AUR, Snap, and Nix drafts are pinned to the published {version} source archive; the Scoop draft is pinned to the published {version} wheel.",
     )
 
+    demo_script = ROOT / "scripts/clean-machine-demo.ps1"
+    if demo_script.exists():
+        replace_regex(demo_script, r"\[string\]\$Version = '[^']+'", f"[string]$Version = '{version}'")
+    demo_doc = ROOT / "docs/clean-machine-demo.md"
+    if demo_doc.exists():
+        replace_regex(demo_doc, r"installs CLAP\n[^\n]+from PyPI", f"installs CLAP\n{version} from PyPI")
+
+    release_doc = ROOT / "docs/RELEASE_VERIFICATION.md"
+    if release_doc.exists():
+        replace_regex(release_doc, r"For `[^`]+`, the published hashes are:", f"For `{version}`, the published hashes are:")
+        replace_regex(release_doc, r"[0-9a-f]{64}  clap_compiler-[^\n]+\.whl", f"{wheel_sha}  clap_compiler-{version}-py3-none-any.whl")
+        replace_regex(release_doc, r"[0-9a-f]{64}  clap_compiler-[^\n]+\.tar\.gz", f"{sdist_sha}  clap_compiler-{version}.tar.gz")
+        release_doc_text = release_doc.read_text(encoding="utf-8")
+        release_doc_text = re.sub(
+            r"clap_compiler-[0-9]+(?:\.[0-9]+)*-py3-none-any\.whl",
+            f"clap_compiler-{version}-py3-none-any.whl",
+            release_doc_text,
+        )
+        release_doc.write_text(release_doc_text, encoding="utf-8")
+
+    clap_tests = ROOT / "tests/test_clap.py"
+    if clap_tests.exists() and 'test_release_verification_docs_include_current_hashes' in clap_tests.read_text(encoding="utf-8"):
+        replace_regex(clap_tests, r'assert "[0-9a-f]{64}" in text\n    assert "[0-9a-f]{64}" in text', f'assert "{wheel_sha}" in text\n    assert "{sdist_sha}" in text')
+
     return {
         "version": version,
         "sdist_sha256": sdist_sha,
