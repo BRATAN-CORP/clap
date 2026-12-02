@@ -1,6 +1,7 @@
 import argparse
 import concurrent.futures
 import copy
+import glob
 import hashlib
 import html
 import io
@@ -2786,8 +2787,18 @@ def _run_direct_test_subprocess(args, program_args, source: Path, target):
 
 def _expand_direct_test_paths(paths):
     expanded = []
-    for path in paths:
-        path = Path(path)
+    for value in paths:
+        raw = str(value)
+        if any(character in raw for character in "*?["):
+            matches = sorted(
+                Path(match)
+                for match in glob.glob(raw, recursive=True)
+                if Path(match).is_file()
+            )
+            if matches:
+                expanded.extend(matches)
+                continue
+        path = Path(value)
         conventional_test_dir = path.is_dir() and path.name.lower() in {"test", "tests"}
         has_project_config = (path / "clap.toml").is_file() or (path / "CMakeLists.txt").is_file()
         if conventional_test_dir and not has_project_config:
