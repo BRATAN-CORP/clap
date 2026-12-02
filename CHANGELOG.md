@@ -8,6 +8,8 @@
 
 ### Added
 
+- Added VS Code post-build follow-through actions so a successful build can continue directly to Run or Run Tests without opening the command palette.
+
 - Made the VS Code status item show active command progress as a spinner and become a click-to-cancel action while CLAP work is running.
 
 - Added a VS Code Getting Started walkthrough for install, project creation, workspace configuration, one-click build, run, and test flows; successful workspace configuration now offers Build Now/Open tasks.json follow-through.

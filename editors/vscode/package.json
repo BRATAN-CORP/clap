@@ -2,7 +2,7 @@
   "name": "clap-compiler",
   "displayName": "CLAP Compiler",
   "description": "Run CLAP C/C++ builds, tests, coverage, dependency inspection, and toolchain commands from VS Code.",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "publisher": "bratan-corp",
   "license": "MIT",
   "private": true,
