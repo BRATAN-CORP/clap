@@ -2920,6 +2920,28 @@ def test_parallel_direct_tests_use_concurrent_child_processes(tmp_path, monkeypa
     assert max_active == 2
 
 
+
+def test_direct_tests_fail_fast_stops_sequential_execution(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "test_fail.c").write_text("int main(void){return 7;}\n", encoding="utf-8")
+    (tmp_path / "test_pass.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "test_fail.c", "test_pass.c", "--offline", "--system", "--json", "--fail-fast"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["total"] == 1
+    assert result["failed"] == 1
+    assert result["tests"][0]["name"] == "test_fail"
+
+
+def test_direct_tests_fail_fast_rejects_parallel_mode(tmp_path, monkeypatch, capsys):
+    (tmp_path / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "test_one.c", "test_two.c", "--json", "--fail-fast", "-j", "2"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "--fail-fast cannot be combined" in result["error"]
+
+
 def test_multiple_direct_tests_write_aggregate_coverage_report(
     tmp_path, monkeypatch, capsys
 ):
