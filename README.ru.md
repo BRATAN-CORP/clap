@@ -102,6 +102,7 @@ clap run
 # clap init app --template library
 # clap init app --template cmake
 # clap init app --template cmake-library
+# clap init app --ci   # также сгенерировать workflow для GitHub Actions
 ```
 
 Можно и без проекта:
@@ -111,7 +112,8 @@ clap run main.c
 clap run main.cpp
 clap build main.c -o hello
 clap build main.c util.c -j 8  # компилировать объекты параллельно
-clap run main.c --sanitize address  # ловить ошибки памяти
+clap run main.c --sanitize undefined  # ловить undefined behaviour в рантайме
+clap run main.c --system --sanitize address  # AddressSanitizer через системный GCC/Clang
 clap build main.c --coverage       # включить coverage instrumentation GCC/Clang
 clap run main.c --coverage-report  # записать .gcov files и text/JSON summaries
 clap build main.c --timing         # показать phase и executed-edge timings
