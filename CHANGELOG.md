@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.44.0
+
 ### Changed
 
 - Direct object-cache hits are now restored while generating the Ninja graph, avoiding one Python wrapper process per cache-hit object file.
