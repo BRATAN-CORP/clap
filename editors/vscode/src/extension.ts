@@ -53,6 +53,22 @@ function showStatus(visible: boolean): void {
   }
 }
 
+function showRunningStatus(kind: CommandKind): void {
+  let prefix = "";
+  try {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    if (folders.length > 1) {
+      prefix = `${workspaceFolder().name}: `;
+    }
+  } catch {
+    prefix = "";
+  }
+  status.text = `$(sync~spin) ${prefix}CLAP ${kind}`;
+  status.tooltip = `CLAP ${kind} is running. Click to cancel it.`;
+  status.command = "clap.cancel";
+  status.show();
+}
+
 function scheduleStatusRefresh(): void {
   if (statusRefreshTimer) {
     clearTimeout(statusRefreshTimer);
@@ -262,6 +278,7 @@ async function runClap(kind: CommandKind): Promise<boolean> {
         cancellationRequested: false,
       };
       activeExecutions.set(root, execution);
+      showRunningStatus(kind);
       const cancellationSubscription = token.onCancellationRequested(() => {
         cancelExecution(root, execution);
       });
@@ -293,6 +310,7 @@ async function runClap(kind: CommandKind): Promise<boolean> {
         if (activeExecutions.get(root) === execution) {
           activeExecutions.delete(root);
         }
+        void refreshStatus(false);
         resolve(false);
       });
       child.on("close", (code) => {
@@ -304,7 +322,6 @@ async function runClap(kind: CommandKind): Promise<boolean> {
           activeExecutions.delete(root);
         }
         if (code === 0) {
-          void refreshStatus(false);
           if (kind === "configure") {
             void vscode.window.showInformationMessage(
               "CLAP workspace configuration written.",
@@ -326,6 +343,7 @@ async function runClap(kind: CommandKind): Promise<boolean> {
         } else if (!startupError) {
           void vscode.window.showErrorMessage(`CLAP ${kind} failed with exit code ${code}.`);
         }
+        void refreshStatus(false);
         resolve(code === 0);
       });
     }),
@@ -367,7 +385,13 @@ async function refreshStatus(reportMissing: boolean): Promise<void> {
     showStatus(false);
     return;
   }
-  const summary = await inspect(workspaceFolder().uri.fsPath);
+  const activeRoot = workspaceFolder().uri.fsPath;
+  const running = activeExecutions.get(activeRoot);
+  if (running) {
+    showRunningStatus(running.kind);
+    return;
+  }
+  const summary = await inspect(activeRoot);
   if (!summary) {
     status.text = "$(warning) CLAP";
     status.tooltip = "CLAP project metadata is unavailable. Click to try a build and see the actual error.";

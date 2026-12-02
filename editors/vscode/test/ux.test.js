@@ -32,3 +32,11 @@ test("extension contributes a complete getting-started walkthrough", () => {
   }
   assert.ok(walkthrough.steps.some((step) => step.completionEvents?.includes("onCommand:clap.build")));
 });
+
+test("status bar exposes running-state cancellation", () => {
+  const root = path.join(__dirname, "..");
+  const source = fs.readFileSync(path.join(root, "src", "extension.ts"), "utf8");
+  assert.match(source, /sync~spin/);
+  assert.match(source, /status\.command = "clap\.cancel"/);
+  assert.match(source, /showRunningStatus\(kind\)/);
+});
