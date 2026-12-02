@@ -19,14 +19,14 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <div class="card"><h3>Real C and C++</h3><p>Not a toy language, not a subset — actual C/C++ through a production compiler, including mixed C/C++ projects linked correctly.</p></div>
 <div class="card"><h3>Cross-compile out of the box</h3><p>Build Windows .exe, Linux ARM64, or macOS binaries from any host with one flag. Validated by real artifact inspection.</p></div>
 <div class="card"><h3>Tests with real assertions</h3><p>doctest bootstraps itself pinned and verified — write TEST_CASE/CHECK with zero package hunting. Parallel execution, JUnit XML, fail-fast.</p></div>
-<div class="card"><h3>Coverage that gates CI</h3><p>HTML, JSON, and Cobertura reports with line/branch thresholds, validated natively on Windows GCC/MinGW and Linux.</p></div>
-<div class="card"><h3>Compiler-instrumented coverage</h3><p>gcov/llvm-cov coverage with Cobertura XML, HTML summary, and CI thresholds — one flag, no plugins.</p></div>
+<div class="card"><h3>Compiler-instrumented coverage</h3><p>gcov/llvm-cov coverage with Cobertura XML, HTML and JSON summaries, and hard CI thresholds — real compiler instrumentation, one flag, no plugins.</p></div>
 <div class="card"><h3>UBSan zero-setup</h3><p><code>--sanitize undefined</code> works out of the box with the pinned toolchain — undefined behaviour crashes with a precise diagnostic instead of silently corrupting results.</p></div>
 <div class="card"><h3>Matrix builds</h3><p>One command, every target: repeat <code>--profile</code> and ship Windows, macOS, and Linux binaries from a single build invocation.</p></div>
 <div class="card"><h3>Watch mode</h3><p><code>clap run --watch</code> rebuilds and restarts on every save — including killing a still-running program's process tree.</p></div>
 <div class="card"><h3>VS Code integration</h3><p>Published extension: one-click build/run/test, compiler diagnostics as you type, debugger launch configs, walkthrough onboarding.</p></div>
 <div class="card"><h3>CMake projects too</h3><p>Real CMake/Ninja backend when your project outgrows single files — with the same zero-setup toolchain underneath.</p></div>
 <div class="card"><h3>Agent-friendly</h3><p>Stable <code>--json</code> output on every command, designed for CI pipelines and AI coding agents alike.</p></div>
+<div class="card"><h3>Reproducible dependencies</h3><p><code>clap lock</code> pins pkg-config dependency versions and flags into <code>clap.lock.json</code> — builds fail loudly on drift instead of silently linking a different library.</p></div>
 </div>
 </section>
 
