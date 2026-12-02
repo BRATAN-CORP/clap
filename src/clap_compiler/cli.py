@@ -472,7 +472,7 @@ def _parser() -> argparse.ArgumentParser:
     test.add_argument(
         "--fail-fast",
         action="store_true",
-        help="stop sequential independent direct tests after the first failure",
+        help="stop after the first failing direct test or CTest test",
     )
     test.add_argument(
         "--coverage",
@@ -2392,6 +2392,8 @@ def _cmake(args, program_args=None) -> int:
             )
             return 2
     ctest_args = list(getattr(args, "ctest_arg", None) or [])
+    if getattr(args, "fail_fast", False):
+        ctest_args.append("--stop-on-failure")
     junit_destination = None
     if args.action == "test" and getattr(args, "junit_xml", None):
         junit_destination = _junit_destination(args.junit_xml)
