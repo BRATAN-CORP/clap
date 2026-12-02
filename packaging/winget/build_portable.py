@@ -68,6 +68,13 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("version")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--wheel",
+        type=Path,
+        help="use this locally built clap-compiler wheel instead of downloading "
+        "from PyPI — required during the release workflow, where the release "
+        "wheel does not exist on PyPI yet",
+    )
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory(prefix="clap-portable-") as tmp:
@@ -83,16 +90,24 @@ def main() -> int:
             zf.extractall(python_dir)
 
         wheels_dir = workdir / "wheels"
-        subprocess.run(
-            [
-                sys.executable, "-m", "pip", "download", "--quiet",
-                "--only-binary=:all:", "--platform", "win_amd64",
-                "--python-version", "312", "--implementation", "cp",
-                "--abi", "cp312", "--no-deps", "--dest", str(wheels_dir),
-                f"clap-compiler=={args.version}",
-            ],
-            check=True,
-        )
+        wheels_dir.mkdir(exist_ok=True)
+        if args.wheel:
+            wheel = args.wheel.resolve()
+            if not wheel.is_file():
+                raise SystemExit(f"--wheel not found: {wheel}")
+            shutil.copy2(wheel, wheels_dir / wheel.name)
+            print(f"using local wheel {wheel.name}")
+        else:
+            subprocess.run(
+                [
+                    sys.executable, "-m", "pip", "download", "--quiet",
+                    "--only-binary=:all:", "--platform", "win_amd64",
+                    "--python-version", "312", "--implementation", "cp",
+                    "--abi", "cp312", "--no-deps", "--dest", str(wheels_dir),
+                    f"clap-compiler=={args.version}",
+                ],
+                check=True,
+            )
         # dependencies: cmake and ninja win_amd64 wheels (tomli is unnecessary on 3.12)
         subprocess.run(
             [

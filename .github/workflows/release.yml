@@ -53,7 +53,7 @@ jobs:
           python -m clap_compiler bootstrap --json
           export CLAP_ZIG="$HOME/.cache/clap/toolchains/0.17.1/x86_64-linux/zig"
           version="${GITHUB_REF_NAME#v}"
-          python packaging/winget/build_portable.py "$version" --output clap-portable.zip
+          python packaging/winget/build_portable.py "$version" --output clap-portable.zip --wheel dist/clap_compiler-*-py3-none-any.whl
       - name: Attest portable artifact provenance
         if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
