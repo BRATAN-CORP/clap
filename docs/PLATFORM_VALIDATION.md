@@ -11,7 +11,16 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## PyPI 0.42.0 release validation
+
+Published `clap-compiler==0.42.0` was installed with `pip --no-cache-dir` in clean virtual environments on 2026-12-02. The release workflow had already verified exact GitHub/PyPI artifact hashes.
+
+On Windows Server 2022 AMD64 with Python 3.13.12, install passed in 11.263s, `clap --version` printed `clap 0.42.0` in 0.143s, `clap init` passed in 0.119s, and `clap run --json` printed `Hello from CLAP` in 5.433s wall time (JSON total 5.306s). The new direct-test directory mode passed with `-j 2`: two independent executables passed in 0.967s wall time.
+
+On macOS arm64 with Python 3.9.6, install passed, `clap --version` printed `clap 0.42.0` in 0.146s, `clap init` passed in 0.081s, and an offline Apple Clang run printed `Hello from CLAP` in 1.271s wall time. `clap test tests -j 2` passed both tests; the first run took 12.169s while a warm repeat in JSON mode took 0.287s. No defects were found on either platform.
+
 ## Parallel direct-test validation
+
 
 Parallel direct tests were validated locally on Linux x86_64 on 2026-12-02 with two independent C test binaries that each slept for one second. `clap test test_one.c test_two.c --offline --system --json -j 2` completed in about 1.13 seconds wall time, demonstrating overlap rather than sequential two-second execution, and both test cases retained deterministic source order in the JSON report. The feature is explicitly opt-in because independent test binaries may still share external files or resources.
 
