@@ -1,3 +1,5 @@
+See `../docs/PUBLISHING.md` for account, credential, legal, and publication-order requirements.
+
 # Packaging plan
 
 CLAP's reference package is the Python package `clap-compiler`. Everything else should be a thin, honest wrapper around it — not a second compiler implementation and not a downloader that hides extra unverified binaries.

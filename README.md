@@ -53,6 +53,8 @@ Python 3.9+ is required. The first private toolchain bootstrap needs internet ac
 
 PyPI is the canonical package. The other links are packaging targets or drafts until their maintainers publish them.
 
+Publication account, credential, legal, and ordering requirements live in [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
+
 | Package manager | Package | Status |
 | --- | --- | --- |
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | published: `python -m pip install clap-compiler` |
