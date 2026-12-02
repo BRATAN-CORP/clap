@@ -19,6 +19,7 @@ SEGMENTS = [
     ("demo-quickstart.gif", "install  ·  init  ·  run", "Zero setup on a clean machine"),
     ("demo-watch.gif", "watch mode", "Save the file — CLAP rebuilds and restarts"),
     ("demo-doctest.gif", "real test assertions", "doctest bootstraps itself, pinned and verified"),
+    ("demo-ubsan.gif", "undefined behaviour sanitizer", "One flag — UB crashes with the exact line"),
     ("demo-cross.gif", "cross-compilation", "Windows, Linux, and macOS binaries from one host"),
 ]
 
