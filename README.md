@@ -276,6 +276,25 @@ Local maintainer measurements for cold, no-op, incremental, coverage-report, raw
 
 `--junit-xml` writes a JUnit XML report for CI systems. Direct tests include the executable runtime; CMake tests use CTest’s native per-test JUnit output when available, with a simple fallback report if CTest cannot write the file. `--coverage` enables compiler coverage instrumentation for GCC/Clang direct and CMake builds. `--coverage-report [DIR]` implies it, runs `gcov` (or `llvm-cov gcov` for Clang), and writes `.gcov` files, line/branch `summary.txt`, a self-contained `index.html`, `coverage-summary.json`, and Cobertura-style `coverage.xml` with branch condition coverage when the compiler reports branches; for CMake projects CLAP recursively uses test/run coverage data from the CMake build tree and excludes compiler-probe files. Multiple independent direct test binaries get isolated object directories plus per-test reports and an explicit aggregate summary; shared headers can be counted once per test binary because the aggregate sums instrumented line instances. `--coverage-fail-under` and `--coverage-branch-fail-under` enforce line/branch thresholds from the generated summary and fail CI when coverage regresses; they require `--coverage-report`. `--timing` prints toolchain, compile, run (when applicable), and total phase timings; JSON output exposes the same values under `timing`. For direct Ninja builds it also emits conservative `timing_steps` entries for compile/link/archive edges that actually ran in that invocation, with per-edge millisecond durations and source mapping when the object name can be mapped back to an input. No-op rebuilds therefore report an empty step list rather than pretending cached edges ran again.
 
+### Testing with doctest
+
+Any translation unit that includes `<doctest/doctest.h>` just works — CLAP bootstraps the pinned, SHA-256-verified [doctest](https://github.com/doctest/doctest) single header into the user cache on first use and adds the include path automatically. No submodule, no system package, no manual download:
+
+```cpp
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest/doctest.h>
+
+TEST_CASE("addition") {
+    CHECK(2 + 2 == 4);
+}
+```
+
+```bash
+clap run test_math.cpp   # real assertions out of the box
+```
+
+The pinned version is documented in `src/clap_compiler/doctest_dev.py`; in offline mode a missing cache entry fails closed with a clear error instead of a compiler diagnostic.
+
 ## CMake projects
 
 If a directory has `CMakeLists.txt`, CLAP can treat it as a project:
