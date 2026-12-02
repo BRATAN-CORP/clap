@@ -101,3 +101,16 @@ function unescapeXml(value: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&");
 }
+
+/** Remove the doctest XML document from mixed compiler/test output so the
+ * Test Results panel shows human-readable build output instead of raw XML;
+ * per-case details already surface through the test items themselves.
+ */
+export function stripDoctestXml(output: string): string {
+  const start = output.indexOf("<?xml");
+  const end = output.indexOf("</doctest>");
+  if (start === -1 || end === -1 || end < start) {
+    return output;
+  }
+  return (output.slice(0, start) + output.slice(end + "</doctest>".length)).trim();
+}

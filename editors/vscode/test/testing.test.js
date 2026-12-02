@@ -84,3 +84,10 @@ test("parseDoctestXml reports per-case success and failure details", () => {
   assert.match(cases[1].failure, /3 - 2 == 5/);
   assert.match(cases[1].failure, /1 == 5/);
 });
+
+test("stripDoctestXml removes only the XML document", () => {
+  const { stripDoctestXml } = require("../out/testDiscovery.js");
+  const mixed = 'Checking and building 1 source file(s) with zig...\n<?xml version="1.0"?>\n<doctest>\n  <TestSuite/>\n</doctest>\n';
+  assert.equal(stripDoctestXml(mixed), "Checking and building 1 source file(s) with zig...");
+  assert.equal(stripDoctestXml("no xml here"), "no xml here");
+});
