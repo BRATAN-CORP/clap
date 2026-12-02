@@ -8,6 +8,8 @@
 
 ### Added
 
+- Added VS Code integrated-terminal execution for `CLAP: Run`, enabled by default through `clap.runInTerminal`, so stdin-driven console programs can receive keyboard input.
+
 - Accepted `--ignore-lock` as a clearer alias for `--no-lock` on direct build/run/test commands.
 - Improved missing-pkg-config diagnostics and `clap deps` remediation so a missing executable is distinguished from a package that merely cannot be found through `PKG_CONFIG_PATH`.
 - Recorded native Windows/macOS pkg-config zlib validation evidence and made no-op direct-build progress wording less misleading.

@@ -42,6 +42,19 @@ function executablePath(): string {
     .get<string>("executablePath", "clap");
 }
 
+function runInIntegratedTerminal(): boolean {
+  return vscode.workspace
+    .getConfiguration("clap")
+    .get<boolean>("runInTerminal", true);
+}
+
+function terminalQuote(value: string): string {
+  if (process.platform === "win32") {
+    return `'${value.replace(/'/g, "''")}'`;
+  }
+  return `'${value.replace(/'/g, `'\''`)}'`;
+}
+
 function showStatus(visible: boolean): void {
   if (!vscode.workspace.getConfiguration("clap").get<boolean>("showStatusBar", true)) {
     visible = false;
@@ -254,6 +267,13 @@ async function runClap(kind: CommandKind, explicitRoot?: string): Promise<boolea
   const args = commandArguments(kind, root);
   output.appendLine(`$ ${displayCommand(executable, args)}`);
   output.show(true);
+
+  if (kind === "run" && runInIntegratedTerminal()) {
+    const terminal = vscode.window.createTerminal({ name: "CLAP Run", cwd: root });
+    terminal.show(true);
+    terminal.sendText([executable, ...args].map(terminalQuote).join(" "), true);
+    return true;
+  }
 
   return vscode.window.withProgress(
     {
