@@ -2,7 +2,7 @@
 
 <img src="media/icon.png" alt="CLAP icon" width="96">
 
-This directory contains a local, source-built VS Code extension scaffold for CLAP. It is intentionally not presented as a published Marketplace extension yet.
+This directory contains the source for the published [CLAP Compiler VS Code extension](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler).
 
 The extension contributes Command Palette commands for template-based project creation, toolchain bootstrap, build, run, test, coverage reports, project inspection, dependency status, workspace configuration, cleanup, cancellation, and a compact project status item. It activates for `clap.toml`, `CMakeLists.txt`, and ordinary C/C++ workspaces. Commands invoke the configured `clap` executable directly without shell interpolation. In multi-root workspaces they use the folder containing the active editor, falling back to the first folder when no editor is active; independent roots may run commands concurrently while overlapping commands in the same root remain guarded.
 
@@ -26,7 +26,7 @@ npm run package
 
 `test:extension-host-real` uses the repository Python package as the configured executable in another temporary workspace and verifies real build, test, run, generated tasks, `compile_commands.json`, and JUnit output. Set `CLAP_SKIP_VSCODE_HOST=1` when running `scripts/ci-local.sh` in an environment where downloading VS Code is undesirable.
 
-`npm run package` creates a `.vsix` file through `@vscode/vsce`; install it locally with VS Code's “Extensions: Install from VSIX...” command. Marketplace publication still requires a real publisher account and credentials and is outside this repository draft.
+`npm run package` creates a `.vsix` file through `@vscode/vsce`; install it locally with VS Code's “Extensions: Install from VSIX...” command. Marketplace publication uses `.github/workflows/publish-vscode.yml` with GitHub OIDC Trusted Publishing and no stored PAT.
 
 The generated `.vscode/tasks.json` integration remains useful even without this extension. This scaffold is for users who want commands, diagnostics, cancellation, native tasks, and status integration in the editor itself.
 
