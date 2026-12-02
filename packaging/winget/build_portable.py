@@ -107,10 +107,28 @@ def main() -> int:
 
         site_packages = python_dir / "Lib" / "site-packages"
         site_packages.mkdir(parents=True)
+        scripts_dir = python_dir / "Scripts"
         for wheel in sorted(wheels_dir.glob("*.whl")):
             print(f"unpacking {wheel.name}")
             with zipfile.ZipFile(wheel) as zf:
                 zf.extractall(site_packages)
+
+        # wheels ship entry-point binaries under <dist>-<ver>.data/scripts/ in
+        # their raw layout; a real pip install relocates them into the
+        # environment's Scripts directory. Reproduce that relocation or the
+        # ninja package cannot find ninja.exe (cmake works because it keeps
+        # binaries inside the module itself).
+        scripts_dir.mkdir(exist_ok=True)
+        for data_dir in sorted(site_packages.glob("*.data/scripts")):
+            for binary in data_dir.iterdir():
+                target = scripts_dir / binary.name
+                print(f"relocating {binary.name} to Scripts/")
+                shutil.copy2(binary, target)
+            shutil.rmtree(data_dir)
+            try:
+                data_dir.parent.rmdir()
+            except OSError:
+                pass
 
         # let the embeddable runtime see site-packages
         pth_files = list(python_dir.glob("python3*._pth"))
