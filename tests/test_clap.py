@@ -3702,6 +3702,24 @@ def test_deps_command_reports_lock_drift_and_missing_paths(
 
 
 
+def test_deps_lock_package_set_mismatch_is_stale(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text('[project]\nsources = ["main.c"]\n', encoding="utf-8")
+    (tmp_path / "clap.lock.json").write_text(
+        json.dumps({"schema_version": 1, "packages": {"fakepkg": {"version": "1", "cflags": [], "libs": []}}}),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["deps", "--json"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    lock = result["pkg_config"]["lock"]
+    assert result["success"] is False
+    assert lock["stale"] is True
+    assert lock["declared_package_count"] == 0
+    assert lock["locked_package_count"] == 1
+    assert "project package set no longer matches" in lock["recommended_action"]
+
+
 def test_deps_command_reports_vcpkg_pkg_config_prerequisite(tmp_path, monkeypatch, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(
