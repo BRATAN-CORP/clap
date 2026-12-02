@@ -1951,6 +1951,11 @@ def _vscode(directory: Path, use_json: bool) -> int:
     return 0
 
 
+PROJECT_SCHEMA_HINT = (
+    "#:schema https://raw.githubusercontent.com/BRATAN-CORP/clap/main/schema/project-v1.json\n"
+)
+
+
 def _init(directory: Path, template: str = "c") -> int:
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
@@ -1960,13 +1965,13 @@ def _init(directory: Path, template: str = "c") -> int:
     if template == "cpp":
         files = {
             "main.cpp": '#include <iostream>\n\nint main() {\n    std::cout << "Hello from CLAP\\n";\n    return 0;\n}\n',
-            "clap.toml": f'[project]\nname = "{project_name}"\nsources = ["main.cpp"]\n{warning_flags}\n',
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.cpp"]\n{warning_flags}\n',
         }
     elif template == "mixed":
         files = {
             "answer.c": "int answer(void) {\n    return 42;\n}\n",
             "main.cpp": '#include <iostream>\n\nextern "C" int answer(void);\n\nint main() {\n    std::cout << answer() << "\\n";\n    return 0;\n}\n',
-            "clap.toml": f'[project]\nname = "{project_name}"\nsources = ["answer.c", "main.cpp"]\n{warning_flags}\nc_std = "c11"\ncpp_std = "c++17"\n',
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["answer.c", "main.cpp"]\n{warning_flags}\nc_std = "c11"\ncpp_std = "c++17"\n',
         }
     elif template == "cmake":
         cmake_name = (
@@ -1992,7 +1997,7 @@ def _init(directory: Path, template: str = "c") -> int:
     else:
         files = {
             "main.c": c_source,
-            "clap.toml": f'[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n',
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n',
         }
     paths = {name: directory / name for name in files}
     existing = [str(path) for path in paths.values() if path.exists()]

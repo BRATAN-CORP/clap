@@ -245,7 +245,7 @@ The CMake path uses the same compiler selection logic as direct compilation. If 
 
 ## Project configuration
 
-`clap.toml` keeps small projects small. Source entries can be exact files or deterministic glob patterns such as `src/**/*.c`. The supported configuration surface is described by the versioned JSON Schema in [`schema/project-v1.json`](schema/project-v1.json), which editors and schema-aware TOML tooling can use for completion/validation. Unknown `[project]` keys, wrong types, unsupported platform tables, and empty string list values are invalid rather than silently ignored. `entry` remains a compatibility alias used only when `sources` is absent; prefer `sources` in new projects.
+`clap.toml` keeps small projects small. Projects created by `clap init` start with a Taplo-compatible `#:schema` comment pointing at the published project schema. Source entries can be exact files or deterministic glob patterns such as `src/**/*.c`. The supported configuration surface is described by the versioned JSON Schema in [`schema/project-v1.json`](schema/project-v1.json), which editors and schema-aware TOML tooling can use for completion/validation. Unknown `[project]` keys, wrong types, unsupported platform tables, and empty string list values are invalid rather than silently ignored. `entry` remains a compatibility alias used only when `sources` is absent; prefer `sources` in new projects.
 
 ```toml
 [project]

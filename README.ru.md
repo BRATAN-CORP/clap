@@ -243,7 +243,7 @@ CMake использует ту же логику выбора компилят�
 
 ## Конфигурация проекта
 
-`clap.toml` позволяет маленькому проекту оставаться маленьким. В `sources` можно писать точные файлы или детерминированные glob-паттерны вроде `src/**/*.c`. Поддерживаемая configuration surface описана versioned JSON Schema в [`schema/project-v1.json`](schema/project-v1.json); её могут использовать редакторы и schema-aware TOML tooling для completion/validation. Unknown `[project]` keys, wrong types, unsupported platform tables и empty string list values считаются invalid, а не silently ignored. `entry` остаётся compatibility alias и используется только когда `sources` absent; в новых проектах лучше писать `sources`.
+`clap.toml` позволяет маленькому проекту оставаться маленьким. Проекты, созданные через `clap init`, начинаются с Taplo-compatible `#:schema` comment на published project schema. В `sources` можно писать точные файлы или детерминированные glob-паттерны вроде `src/**/*.c`. Поддерживаемая configuration surface описана versioned JSON Schema в [`schema/project-v1.json`](schema/project-v1.json); её могут использовать редакторы и schema-aware TOML tooling для completion/validation. Unknown `[project]` keys, wrong types, unsupported platform tables и empty string list values считаются invalid, а не silently ignored. `entry` остаётся compatibility alias и используется только когда `sources` absent; в новых проектах лучше писать `sources`.
 
 ```toml
 [project]
