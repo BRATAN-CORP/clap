@@ -1,8 +1,6 @@
 { lib
 , python3Packages
 , fetchurl
-, cmake
-, ninja
 , makeWrapper
 }:
 
@@ -22,14 +20,19 @@ python3Packages.buildPythonApplication rec {
     makeWrapper
   ];
 
-  buildInputs = [
-    cmake
-    ninja
+  dontUseCmakeConfigure = true;
+  # Python metadata pins pip helper wheels exactly; this distro package intentionally
+  # uses compatible Nix-built CMake/Ninja executables instead.
+  dontCheckRuntimeDeps = true;
+
+  propagatedBuildInputs = [
+    python3Packages.cmake
+    python3Packages.ninja
   ];
 
   postInstall = ''
     wrapProgram $out/bin/clap \
-      --prefix PATH : ${lib.makeBinPath [ cmake ninja ]}
+      --prefix PATH : ${lib.makeBinPath [ python3Packages.cmake python3Packages.ninja ]}
   '';
 
   meta = with lib; {

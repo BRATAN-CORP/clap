@@ -55,6 +55,10 @@ def test_aur_snap_and_nix_versions_and_hashes_match_release_sdist():
     nix = (PACKAGING / "nix" / "package.nix").read_text(encoding="utf-8")
     assert f'version = "{PUBLISHED_VERSION}";' in nix
     assert f'hash = "{sri_sha256(SDIST_SHA256)}";' in nix
+    assert "dontUseCmakeConfigure = true;" in nix
+    assert "dontCheckRuntimeDeps = true;" in nix
+    assert "python3Packages.cmake" in nix
+    assert "python3Packages.ninja" in nix
 
 
 def test_npm_and_chocolatey_drafts_are_honest_and_pinned():

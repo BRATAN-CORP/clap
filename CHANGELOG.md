@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Corrected the Nix draft to use the Nix Python `cmake`/`ninja` distributions as propagated runtime inputs; the draft now explicitly disables the irrelevant CMake configure phase while keeping Python runtime dependency checking satisfied. Docker-based Nix validation passed build, version, doctor CMake/Ninja detection, and a private-Zig compile smoke.
+
 - Corrected the Chocolatey draft to use Chocolatey's `Install-BinFile`/`Uninstall-BinFile` shim generation instead of manually writing and deleting files in the central bin directory. Real Chocolatey 2.7.5 validation on Windows Server 2022 passed install, shim execution, compile smoke, and uninstall cleanup.
 
 ### Added
