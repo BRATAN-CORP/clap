@@ -5,6 +5,7 @@ import {
   isTestSource,
   parseDoctestXml,
   scanTestCases,
+  stripDoctestXml,
   testItemLabel,
 } from "./testDiscovery";
 import { promises as fs } from "fs";
@@ -188,8 +189,9 @@ async function runTests(
       granular ? ["--reporters=xml"] : [],
     );
     const elapsed = Date.now() - started;
-    if (result.output.trim()) {
-      run.appendOutput(result.output.replace(/\n/g, "\r\n"), undefined, fileItem);
+    const displayOutput = granular ? stripDoctestXml(result.output) : result.output;
+    if (displayOutput.trim()) {
+      run.appendOutput(displayOutput.replace(/\n/g, "\r\n"), undefined, fileItem);
     }
     if (!granular) {
       for (const item of items) {
