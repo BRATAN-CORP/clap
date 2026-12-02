@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Corrected the Chocolatey draft to use Chocolatey's `Install-BinFile`/`Uninstall-BinFile` shim generation instead of manually writing and deleting files in the central bin directory.
+- Corrected the Chocolatey draft to use Chocolatey's `Install-BinFile`/`Uninstall-BinFile` shim generation instead of manually writing and deleting files in the central bin directory. Real Chocolatey 2.7.5 validation on Windows Server 2022 passed install, shim execution, compile smoke, and uninstall cleanup.
 
 ### Added
 
