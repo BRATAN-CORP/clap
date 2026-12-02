@@ -5,6 +5,7 @@
 ### Added
 
 - `clap test` now expands explicit glob patterns such as `"tests/*.c"` deterministically inside CLAP, making the same command usable on Windows without shell globbing.
+- `clap doctor` now reports pkg-config availability/version plus object-cache entry and byte usage alongside compiler/CMake/Ninja diagnostics.
 
 ### Changed
 

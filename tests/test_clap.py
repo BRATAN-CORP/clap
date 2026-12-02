@@ -2184,6 +2184,11 @@ def test_doctor_reports_build_tool_paths(capsys):
     assert "cmake" in result
     assert "ctest" in result
     assert "ninja" in result
+    assert "pkg_config" in result
+    assert "pkg_config_version" in result
+    assert "object_cache_entries" in result
+    assert "object_cache_bytes" in result
+    assert "object_cache_max_bytes" in result
 
 
 def test_doctor_probe_reports_language_results(capsys):

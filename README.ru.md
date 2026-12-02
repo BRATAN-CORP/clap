@@ -101,7 +101,7 @@ clap run main.c -- аргументы для программы
 Полезные команды:
 
 ```bash
-clap doctor       # показать активный toolchain и кэш
+clap doctor       # compiler, build tools, pkg-config и cache state
 clap doctor --probe  # скомпилировать маленькие C и C++ проверки
 clap bootstrap    # скачать и проверить приватный toolchain заранее
 clap toolchain list    # показать кэшированные toolchain’ы и размеры
