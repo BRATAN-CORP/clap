@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.40.0
+
 ### Added
 
 - Coverage reports now include compiler-reported branch coverage in text/JSON summaries and Cobertura `condition-coverage` XML attributes, with CI consumption guidance in `docs/COVERAGE.md`.
