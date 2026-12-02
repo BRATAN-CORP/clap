@@ -1365,7 +1365,10 @@ def _doctor_json(probe=False):
         "cmake": find_cmake(),
         "ctest": find_ctest(),
         "ninja": find_ninja(),
+        "pkg_config": shutil.which("pkg-config"),
     }
+    data.update(_object_cache_info())
+    data["pkg_config_version"] = _command_version(data["pkg_config"])
     data["cmake_version"] = _command_version(data["cmake"])
     data["ctest_version"] = _command_version(data["ctest"])
     data["ninja_version"] = _command_version(data["ninja"])
@@ -1395,10 +1398,16 @@ def _doctor(use_json, probe=False) -> int:
             print(f"version: {selected['version']}")
         else:
             print("selected compiler: none")
-        for tool in ("cmake", "ctest", "ninja"):
+        for tool in ("cmake", "ctest", "ninja", "pkg_config"):
             version = data.get(tool + "_version")
             suffix = f" — {version}" if version else ""
             print(f"{tool}: {data[tool] or 'not found'}{suffix}")
+        print(
+            "object cache: "
+            f"{data['object_cache_entries']} entries, "
+            f"{data['object_cache_bytes']} bytes used of "
+            f"{data['object_cache_max_bytes']}"
+        )
         if data.get("probe"):
             for language in ("c", "cpp"):
                 probe_result = data["probe"][language]

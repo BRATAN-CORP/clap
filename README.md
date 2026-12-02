@@ -101,7 +101,7 @@ When no files are passed and no `clap.toml` exists, CLAP conservatively autodisc
 Useful commands:
 
 ```bash
-clap doctor       # show the active toolchain and cache
+clap doctor       # show compiler, build tools, pkg-config, and cache state
 clap doctor --probe  # compile tiny C and C++ health checks
 clap bootstrap    # download and verify the private toolchain now
 clap bootstrap --warmup  # also precompile the C/C++ runtime cache
