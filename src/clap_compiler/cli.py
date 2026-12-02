@@ -2086,6 +2086,74 @@ def _merge_vscode_extensions(existing):
     return data
 
 
+def _merge_vscode_launch(existing):
+    generated = _vscode_launch_configurations()
+    if not generated["configurations"]:
+        return existing or {}
+    if not existing:
+        return generated
+    configs = existing.get("configurations")
+    if not isinstance(configs, list):
+        raise ValueError("cannot safely merge launch.json with non-list configurations")
+    labels = {
+        entry.get("name") for entry in generated["configurations"]
+    }
+    merged = [entry for entry in configs if entry.get("name") not in labels]
+    merged.extend(generated["configurations"])
+    existing = dict(existing)
+    existing["configurations"] = merged
+    existing["version"] = existing.get("version", "0.2.0")
+    return existing
+
+
+def _vscode_launch_configurations():
+    """Best-effort debugger launch entries for the default single-binary layout.
+
+    gdb/lldb are used when present on PATH; on Windows the MSVC cppvsdbg engine
+    needs no external debugger because it ships with the C/C++ extension.
+    """
+    exe = "main.exe" if os.name == "nt" else "main"
+    program = "${workspaceFolder}/" + exe
+    configurations = []
+    if os.name == "nt":
+        configurations.append(
+            {
+                "name": "CLAP: Debug (cppvsdbg)",
+                "type": "cppvsdbg",
+                "request": "launch",
+                "program": program,
+                "args": [],
+                "stopAtEntry": False,
+                "cwd": "${workspaceFolder}",
+                "environment": [],
+                "console": "integratedTerminal",
+                "preLaunchTask": "CLAP: Build",
+            }
+        )
+    else:
+        for debugger, engine in (("gdb", "cppdbg"), ("lldb", "cppdbg")):
+            path = shutil.which(debugger)
+            if path:
+                configurations.append(
+                    {
+                        "name": f"CLAP: Debug ({debugger})",
+                        "type": engine,
+                        "request": "launch",
+                        "program": program,
+                        "args": [],
+                        "stopAtEntry": False,
+                        "cwd": "${workspaceFolder}",
+                        "environment": [],
+                        "externalConsole": False,
+                        "MIMode": debugger,
+                        "miDebuggerPath": path,
+                        "preLaunchTask": "CLAP: Build",
+                    }
+                )
+                break
+    return {"version": "0.2.0", "configurations": configurations}
+
+
 def _vscode(directory: Path, use_json: bool) -> int:
     root = directory.resolve()
     if not root.is_dir():
@@ -2094,6 +2162,7 @@ def _vscode(directory: Path, use_json: bool) -> int:
     vscode_dir = root / ".vscode"
     paths = {
         "tasks": vscode_dir / "tasks.json",
+        "launch": vscode_dir / "launch.json",
         "cpp_properties": vscode_dir / "c_cpp_properties.json",
         "extensions": vscode_dir / "extensions.json",
         "settings": vscode_dir / "settings.json",
@@ -2101,6 +2170,7 @@ def _vscode(directory: Path, use_json: bool) -> int:
     try:
         documents = {
             "tasks": _merge_vscode_tasks(_read_json_object(paths["tasks"])),
+            "launch": _merge_vscode_launch(_read_json_object(paths["launch"])),
             "cpp_properties": _merge_cpp_properties(
                 _read_json_object(paths["cpp_properties"])
             ),
@@ -2110,13 +2180,18 @@ def _vscode(directory: Path, use_json: bool) -> int:
             "settings": _merge_vscode_settings(_read_json_object(paths["settings"])),
         }
         for name, data in documents.items():
+            if name == "launch" and not data:
+                # no debugger available and no pre-existing file: skip instead
+                # of writing an empty launch.json
+                continue
             _write_json_object(paths[name], data)
     except (OSError, ValueError) as exc:
         _print_error(f"Could not write VS Code configuration: {exc}", use_json)
         return 1
     files = [
         str(paths[name])
-        for name in ("tasks", "cpp_properties", "extensions", "settings")
+        for name in ("tasks", "launch", "cpp_properties", "extensions", "settings")
+        if name != "launch" or documents["launch"]
     ]
     if use_json:
         print(
