@@ -3021,6 +3021,24 @@ def test_multiple_direct_tests_reject_zig_coverage_as_usage_error(
     assert result["success"] is False
     assert "Zig coverage instrumentation is not supported" in result["error"]
 
+def test_cmake_test_fail_fast_maps_to_ctest_stop_on_failure(tmp_path, monkeypatch, capsys):
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
+    )
+    captured = {}
+
+    def fake_test_cmake(*args, **kwargs):
+        captured.update(kwargs)
+        return BuildResult(True, command=["ctest"], output=tmp_path / "build")
+
+    monkeypatch.setattr(cli, "test_cmake", fake_test_cmake)
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (Toolchain("gcc", "gcc", version="1", source="system"), None))
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", ".", "--offline", "--json", "--fail-fast"]) == 0
+    capsys.readouterr()
+    assert "--stop-on-failure" in captured["ctest_args"]
+
+
 def test_cmake_test_rejects_zig_coverage_report(tmp_path, monkeypatch, capsys):
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"

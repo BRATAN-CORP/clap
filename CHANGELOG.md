@@ -5,7 +5,7 @@
 ### Added
 
 - `clap test` now expands explicit glob patterns such as `"tests/*.c"` deterministically inside CLAP, making the same command usable on Windows without shell globbing.
-- `clap test --fail-fast` now stops sequential independent direct tests after the first failure; the option is explicitly rejected for parallel direct tests.
+- `clap test --fail-fast` now stops sequential independent direct tests after the first failure and maps to CTest `--stop-on-failure` for CMake projects; the option is explicitly rejected for parallel direct tests.
 - Added `examples/tests/README.md` documenting sequential, parallel, directory, glob, and JUnit direct-test workflows.
 - `clap doctor` now reports pkg-config availability/version plus object-cache entry and byte usage alongside compiler/CMake/Ninja diagnostics.
 
