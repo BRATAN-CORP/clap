@@ -22,6 +22,8 @@
 
 ### Fixed
 
+- Included the required Twemoji CC-BY attribution inside the packaged VS Code extension, not only in repository documentation assets.
+
 - Corrected package status documentation for the already-existing public legacy Scoop bucket and pending legacy winget submission without presenting them as current-release coverage.
 
 - Made tagged-release Chocolatey publication conditional: the package is always built for validation, but missing `CHOCOLATEY_API_KEY` now skips publication successfully instead of failing otherwise-complete releases.
