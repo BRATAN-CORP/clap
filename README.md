@@ -69,6 +69,9 @@ PyPI is the canonical package. The other links are packaging targets or drafts u
 
 ## Quick start
 
+On Windows, try the [first-run demo](docs/clean-machine-demo.md) to build and
+run small C, C++, and CMake projects in a temporary environment.
+
 ```bash
 clap init hello
 cd hello
