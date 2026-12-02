@@ -312,7 +312,7 @@ clap build main.c --ninja             # explicit Ninja opt-in
 clap build main.c --no-ninja          # legacy direct commands
 ```
 
-This writes `.clap-ninja/build.ninja`, compiles each source once, tracks header dependencies, and reuses unchanged object files on later builds. Add `--compile-commands` to write a `compile_commands.json` database beside the output for clangd and other editor tooling, or `--compile-commands-output path/to/db.json` to choose the exact destination. CMake builds export the same database into the CMake build directory automatically.
+This writes `.clap-ninja/build.ninja`, compiles each source once, tracks header dependencies, and reuses unchanged object files on later builds. Add `--compile-commands` to write a `compile_commands.json` database beside the output for clangd and other editor tooling, or `--compile-commands-output path/to/db.json` to choose the exact destination. CMake builds export the same database into the CMake build directory automatically. Consumer setup and agent workflows are documented in [docs/COMPILE_COMMANDS.md](docs/COMPILE_COMMANDS.md).
 
 ## SPDX SBOMs
 
