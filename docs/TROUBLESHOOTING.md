@@ -156,6 +156,16 @@ CLAP inspects the existing CMake cache. If compiler or generator settings confli
 
 Coverage across multiple independent direct test binaries is aggregated explicitly: each binary gets an isolated object directory and per-test report, while the top-level summary sums instrumented line instances. Shared headers may be counted once per test binary; the report states this instead of pretending to be a unique-line merge.
 
+## My program crashes with a Zig "panic" even though the same code "worked" elsewhere
+
+This is the pinned Zig toolchain catching undefined behaviour that other compilers silently ignore. Zig debug builds enable safety-checked undefined-behaviour trapping by default, so an out-of-bounds index, a signed overflow, or an illegal shift aborts with the exact source line instead of corrupting memory and continuing. The same binary built with `--profile release` removes those checks and exhibits the silent corruption again — which is usually worse, not better.
+
+What to do:
+
+1. Read the panic message: it names the operation and the exact `file:line` in your code. That line has undefined behaviour under the C/C++ standard — the diagnostic is correct even if the program "always worked" with MSVC/GCC.
+2. To catch the same class of bug in release builds, compile with `--sanitize undefined`, which keeps the undefined-behaviour runtime instrumentation in optimized builds.
+3. If you specifically need the non-trapping behaviour in a debug build (rare — e.g. intentional wraparound arithmetic), rewrite the operation to be standards-conforming instead of disabling the checks; e.g. use unsigned arithmetic for defined wraparound.
+
 ## How to report a useful issue
 
 Include:
