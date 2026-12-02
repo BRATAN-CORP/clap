@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ page.title }}</title>
 <meta name="description" content="{{ page.description }}">
+<link rel="icon" type="image/png" href="{{ '/assets/clap-icon-512.png' | relative_url }}">
+{% seo %}
 <style>
   :root {
     --bg: #0d1117; --panel: #161b22; --border: #2b3138;
@@ -61,5 +63,22 @@
 </div></div></nav>
 {{ content }}
 <footer><div class="wrap">MIT licensed · <a href="https://github.com/BRATAN-CORP/clap">BRATAN-CORP/clap</a> · <a href="https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md">Changelog</a></div></footer>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.install, .split pre').forEach((el) => {
+    el.style.position = 'relative';
+    el.style.cursor = 'copy';
+    el.title = 'click to copy';
+    el.addEventListener('click', async () => {
+      const text = el.innerText.replace(/^\$\s*/gm, '').trim();
+      try {
+        await navigator.clipboard.writeText(text);
+        el.style.outline = '2px solid var(--green)';
+        setTimeout(() => { el.style.outline = 'none'; }, 700);
+      } catch (e) {}
+    });
+  });
+});
+</script>
 </body>
 </html>
