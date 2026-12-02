@@ -192,6 +192,7 @@ def find_cached_object(
     source_dir: Path,
     require_coverage_note: bool = False,
     portability_root: Path = None,
+    validate_only: bool = False,
 ) -> bool:
     directory = cache_directory(root, key)
     if not directory.is_dir():
@@ -211,6 +212,8 @@ def find_cached_object(
             metadata["dependencies"], portability_root or source_dir
         ):
             continue
+        if validate_only:
+            return True
         try:
             shutil.copyfile(variant / "object", object_file)
             if (variant / "depfile").is_file():

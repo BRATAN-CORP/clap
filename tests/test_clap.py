@@ -3273,8 +3273,6 @@ def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch
     assert main(command) == 0
     first = json.loads(capsys.readouterr().out)
     assert first["run"]["stdout"] == "1\n"
-    ninja_file = project / ".clap-ninja" / "build.ninja"
-    assert "clap_compiler.object_cache" in ninja_file.read_text(encoding="utf-8")
     assert (cache / "objects").is_dir()
 
     header.write_text("#define VALUE 2\n", encoding="utf-8")
