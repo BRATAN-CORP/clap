@@ -23,6 +23,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Cobertura-style `coverage.xml` output for direct, multi-test, and CMake coverage reports.
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
 - A reproducible cross-platform validation script covering direct/CMake builds, Unicode paths, process-tree termination, toolchain verification, coverage, optional deep paths, and cold-cache runs.
+- Compilation-database consumer and agent workflow documentation.
 
 ## Active engineering priorities
 
@@ -54,7 +55,6 @@ Goal: make editor setup close to zero while remaining honest about what is gener
 
 - Improve `clap vscode` with clearer merge behavior and schema-backed settings where possible.
 - Evaluate a real VS Code extension only after the CLI surface is stable.
-- Add documentation for `compile_commands.json` consumers and agent workflows.
 
 ### 5. Distribution and installation
 
