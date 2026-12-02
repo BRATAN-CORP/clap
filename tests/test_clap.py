@@ -4678,7 +4678,6 @@ def test_doctest_bootstrap_downloads_verified_header(tmp_path):
         DOCTEST_SHA256,
         DOCTEST_VERSION,
         doctest_include_dir,
-        uses_doctest,
     )
 
     root = doctest_include_dir(tmp_path)
