@@ -20,6 +20,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <div class="card"><h3>Cross-compile out of the box</h3><p>Build Windows .exe, Linux ARM64, or macOS binaries from any host with one flag. Validated by real artifact inspection.</p></div>
 <div class="card"><h3>Tests with real assertions</h3><p>doctest bootstraps itself pinned and verified — write TEST_CASE/CHECK with zero package hunting. Parallel execution, JUnit XML, fail-fast.</p></div>
 <div class="card"><h3>Coverage that gates CI</h3><p>HTML, JSON, and Cobertura reports with line/branch thresholds, validated natively on Windows GCC/MinGW and Linux.</p></div>
+<div class="card"><h3>Compiler-instrumented coverage</h3><p>gcov/llvm-cov coverage with Cobertura XML, HTML summary, and CI thresholds — one flag, no plugins.</p></div>
 <div class="card"><h3>UBSan zero-setup</h3><p><code>--sanitize undefined</code> works out of the box with the pinned toolchain — undefined behaviour crashes with a precise diagnostic instead of silently corrupting results.</p></div>
 <div class="card"><h3>Watch mode</h3><p><code>clap run --watch</code> rebuilds and restarts on every save — including killing a still-running program's process tree.</p></div>
 <div class="card"><h3>VS Code integration</h3><p>Published extension: one-click build/run/test, compiler diagnostics as you type, debugger launch configs, walkthrough onboarding.</p></div>
@@ -52,6 +53,20 @@ Change detected; restarting...
 <pre markdown="0">[doctest] test cases: 2 | <span class="k">2 passed</span> | 0 failed
 [doctest] Status: <span class="k">SUCCESS!</span></pre>
 </div>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
+<h3>Coverage that CI understands</h3><p>One flag produces a Cobertura <code>coverage.xml</code> for CI ingestion, a self-contained HTML summary, and machine-checkable thresholds — real compiler instrumentation, not an approximation.</p>
+<pre markdown="0">$ clap test test_math.c --system --coverage \
+    --coverage-report coverage
+<span class="k">Status: SUCCESS</span>
+Line coverage:   87.50% (7/8)
+Branch coverage: 50.00% (2/4)</pre>
+</div>
+<img src="assets/demo-coverage.gif" alt="Coverage report generation with gcov">
 </div>
 </section>
 
