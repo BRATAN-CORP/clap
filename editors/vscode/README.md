@@ -25,11 +25,12 @@ No shell interpolation is used for command construction. Builds and tests show c
 ## What the extension adds
 
 - One-click **build** and **run** buttons for C/C++ editors, `clap.toml`, and `CMakeLists.txt`.
+- A Getting Started walkthrough that opens for new users and links directly to project creation, configuration, build, run, and test commands.
 - A compact CLAP status-bar item that identifies the active workspace and starts a build.
 - Template-based project creation for C, C++, mixed, library, CMake, and test projects.
 - Native VS Code tasks for bootstrap, build, run, tests, coverage, inspection, dependencies, toolchain information, configuration, and cleanup.
 - GCC/Clang-style and MSVC-style compiler diagnostics in the native Problems view.
-- Workspace-specific `compile_commands.json` generation for Microsoft C/C++ IntelliSense.
+- Workspace-specific `compile_commands.json` generation for Microsoft C/C++ IntelliSense, with a next-step prompt after writing workspace configuration.
 - Multi-root workspace support: commands follow the active editor folder and independent roots may run concurrently.
 - Dependency, lock, toolchain, coverage, and project inspection commands backed by the real CLAP CLI.
 

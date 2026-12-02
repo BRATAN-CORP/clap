@@ -305,6 +305,22 @@ async function runClap(kind: CommandKind): Promise<boolean> {
         }
         if (code === 0) {
           void refreshStatus(false);
+          if (kind === "configure") {
+            void vscode.window.showInformationMessage(
+              "CLAP workspace configuration written.",
+              "Build Now",
+              "Open tasks.json",
+            ).then((selection) => {
+              if (selection === "Build Now") {
+                void runClap("build");
+              } else if (selection === "Open tasks.json") {
+                const tasksPath = path.join(root, ".vscode", "tasks.json");
+                void vscode.workspace.openTextDocument(tasksPath).then((document) => {
+                  void vscode.window.showTextDocument(document);
+                });
+              }
+            });
+          }
         } else if (wasCancellation) {
           void vscode.window.showInformationMessage(`CLAP ${kind} cancelled.`);
         } else if (!startupError) {

@@ -2,7 +2,7 @@
   "name": "clap-compiler",
   "displayName": "CLAP Compiler",
   "description": "Run CLAP C/C++ builds, tests, coverage, dependency inspection, and toolchain commands from VS Code.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisher": "bratan-corp",
   "license": "MIT",
   "private": true,
@@ -176,7 +176,68 @@
           "group": "navigation@2"
         }
       ]
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "clap.gettingStarted",
+        "title": "Get Started with CLAP",
+        "description": "Create, configure, build, and run a zero-setup C/C++ project from VS Code.",
+        "steps": [
+          {
+            "id": "clap.install",
+            "title": "Install CLAP",
+            "description": "Install the `clap-compiler` Python package once, or point `clap.executablePath` at an existing executable.",
+            "media": {
+              "markdown": "media/walkthrough/install.md"
+            }
+          },
+          {
+            "id": "clap.createProject",
+            "title": "Create or open a project",
+            "description": "Create a C, C++, mixed, library, CMake, or test project.\n[New Project from Template](command:clap.init)",
+            "media": {
+              "markdown": "media/walkthrough/project.md"
+            },
+            "completionEvents": [
+              "onCommand:clap.init"
+            ]
+          },
+          {
+            "id": "clap.configureWorkspace",
+            "title": "Write workspace configuration",
+            "description": "Generate mergeable VS Code tasks, IntelliSense configuration, and recommended extensions.\n[Write Workspace Configuration](command:clap.configure)",
+            "media": {
+              "markdown": "media/walkthrough/configure.md"
+            },
+            "completionEvents": [
+              "onCommand:clap.configure"
+            ]
+          },
+          {
+            "id": "clap.buildProject",
+            "title": "Build with one click",
+            "description": "Use the editor-title build button, the CLAP status item, or this command.\n[Build](command:clap.build)",
+            "media": {
+              "markdown": "media/walkthrough/build.md"
+            },
+            "completionEvents": [
+              "onCommand:clap.build"
+            ]
+          },
+          {
+            "id": "clap.runTests",
+            "title": "Run and test",
+            "description": "Run the executable or execute tests with JUnit output.\n[Run](command:clap.run) \u2022 [Test](command:clap.test)",
+            "media": {
+              "markdown": "media/walkthrough/test.md"
+            },
+            "completionEvents": [
+              "onCommand:clap.run"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "compile": "tsc -p ./",
