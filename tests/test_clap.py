@@ -2823,6 +2823,17 @@ def test_vscode_extension_scaffold_manifest_is_consistent():
     assert "not presented as a published Marketplace extension" in readme
 
 
+def test_vscode_marketplace_trusted_publishing_workflow_is_secret_free():
+    workflow = (Path(__file__).parent.parent / ".github" / "workflows" / "publish-vscode.yml").read_text(encoding="utf-8")
+    assert "id-token: write" in workflow
+    assert "publish --oidc --skip-duplicate" in workflow
+    assert "@vscode/vsce@4.1.1" in workflow
+    assert "workflow_dispatch" in workflow
+    assert "vscode-v*" in workflow
+    assert "VSCE_PAT" not in workflow
+    assert "secrets." not in workflow
+
+
 def test_dependency_examples_load_as_valid_projects():
     examples = Path(__file__).parents[1] / "examples"
     pkg_project = load_project(examples / "pkg-config-zlib")

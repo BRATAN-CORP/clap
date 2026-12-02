@@ -1,0 +1,44 @@
+name: publish-vscode
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["vscode-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - name: Check extension tag matches package version
+        if: github.ref_type == 'tag'
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          version = json.load(open("editors/vscode/package.json", encoding="utf-8"))["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          if tag != f"vscode-v{version}":
+              raise SystemExit(f"Tag {tag} must match extension version vscode-v{version}")
+          PY
+      - name: Install extension dependencies
+        working-directory: editors/vscode
+        run: npm ci
+      - name: Test extension
+        working-directory: editors/vscode
+        run: npm test
+      - name: Publish extension with Trusted Publishing
+        working-directory: editors/vscode
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate

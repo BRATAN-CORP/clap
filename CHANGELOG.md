@@ -8,6 +8,8 @@
 
 ### Added
 
+- Added a Trusted Publishing workflow for the VS Code extension using GitHub OIDC, manual/`vscode-v*` triggers, extension tests, and no long-lived Marketplace PAT.
+
 - Added a VS Code `CLAP: New Project from Template` command with template selection, safe argument passing, output capture, and an open-folder action.
 
 - Added an original CLAP icon for the VS Code extension, using the familiar clapping-hands emoji style on a dark VS Code-style rounded square.
