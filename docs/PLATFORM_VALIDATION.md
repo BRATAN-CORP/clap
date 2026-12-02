@@ -11,7 +11,12 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## Parallel direct-test validation
+
+Parallel direct tests were validated locally on Linux x86_64 on 2026-12-02 with two independent C test binaries that each slept for one second. `clap test test_one.c test_two.c --offline --system --json -j 2` completed in about 1.13 seconds wall time, demonstrating overlap rather than sequential two-second execution, and both test cases retained deterministic source order in the JSON report. The feature is explicitly opt-in because independent test binaries may still share external files or resources.
+
 ## npm wrapper validation
+
 
 The unpublished npm packaging draft was packed locally with Node 24/npm 11 on 2026-12-02. The maintainer-side preparation step downloaded the pinned PyPI wheel and verified SHA-256 `9e2c5d146732253bf0644f5444d3298233ec5ee337c7cad5314930a993b77df1`. The generated tarball contained the wheel, installed successfully into a fresh npm project, extracted the wheel during postinstall, printed `clap 0.41.0`, and compiled a smoke `main.c` successfully with `--system --offline`. This validates the wrapper mechanics only; the package has not been published to npm.
 

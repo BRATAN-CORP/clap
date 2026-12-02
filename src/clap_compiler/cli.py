@@ -1,4 +1,5 @@
 import argparse
+import concurrent.futures
 import copy
 import hashlib
 import html
@@ -420,7 +421,7 @@ def _parser() -> argparse.ArgumentParser:
         "-j",
         "--jobs",
         type=_positive_int,
-        help="parallel CMake build jobs",
+        help="parallel CMake build jobs or direct test binaries",
     )
     test.add_argument(
         "--build-dir",
@@ -2635,6 +2636,132 @@ def _multi_test_output(source: Path, target=None) -> Path:
     return (directory / f"{source.stem}{suffix}").resolve()
 
 
+def _direct_test_case_payload(source: Path, payload, exit_status: int, child_stderr: str):
+    run = payload.get("run") or {}
+    success = exit_status == 0 and bool(payload.get("success"))
+    return {
+        "name": source.stem,
+        "source": str(source),
+        "success": success,
+        "output": payload.get("output"),
+        "exit_code": run.get("exit_code"),
+        "time": run.get("time"),
+        "stdout": run.get("stdout") or "",
+        "stderr": run.get("stderr") or payload.get("stderr") or child_stderr,
+        "error": payload.get("error"),
+        "command": payload.get("command"),
+        "commands": payload.get("commands") or [],
+        "toolchain": payload.get("toolchain") or {},
+    }
+
+
+def _run_direct_test_in_process(args, program_args, source: Path, target):
+    child_args = copy.copy(args)
+    child_args.files = [source]
+    child_args.output = _multi_test_output(source, target)
+    child_args.junit_xml = None
+    child_args.coverage = bool(
+        getattr(args, "coverage", False) or getattr(args, "coverage_report", None)
+    )
+    child_args.coverage_report = None
+    child_args.coverage_fail_under = None
+    child_args.coverage_branch_fail_under = None
+    child_args.json = True
+    stdout_buffer = io.StringIO()
+    stderr_buffer = io.StringIO()
+    with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
+        exit_status = _build_or_run(child_args, program_args)
+    child_stdout = stdout_buffer.getvalue()
+    child_stderr = stderr_buffer.getvalue()
+    try:
+        payload = json.loads(child_stdout)
+    except json.JSONDecodeError:
+        payload = {
+            "success": False,
+            "error": "could not parse direct test result",
+            "stdout": child_stdout,
+            "stderr": child_stderr,
+            "run": None,
+        }
+    return exit_status, _direct_test_case_payload(source, payload, exit_status, child_stderr), payload
+
+
+def _direct_test_subprocess_command(args, program_args, source: Path, target):
+    command = [
+        sys.executable,
+        "-m",
+        "clap_compiler",
+        "run",
+        str(source),
+        "--output",
+        str(_multi_test_output(source, target)),
+        "--json",
+    ]
+    for enabled, flag in (
+        (getattr(args, "offline", False), "--offline"),
+        (getattr(args, "system", False), "--system"),
+        (getattr(args, "release", False), "--release"),
+        (getattr(args, "debug", False), "--debug"),
+        (getattr(args, "object_cache", False), "--object-cache"),
+        (getattr(args, "no_lock", False), "--no-lock"),
+        (
+            bool(getattr(args, "coverage", False) or getattr(args, "coverage_report", None)),
+            "--coverage",
+        ),
+    ):
+        if enabled:
+            command.append(flag)
+    for value, flag in (
+        (getattr(args, "compiler", None), "--compiler"),
+        (target, "--target"),
+        (getattr(args, "vcpkg_root", None), "--vcpkg-root"),
+        (getattr(args, "vcpkg_triplet", None), "--vcpkg-triplet"),
+    ):
+        if value:
+            command.extend([flag, str(value)])
+    if program_args:
+        command.extend(["--", *program_args])
+    return command
+
+
+def _run_direct_test_subprocess(args, program_args, source: Path, target):
+    command = _direct_test_subprocess_command(args, program_args, source, target)
+    environment = os.environ.copy()
+    package_root = str(Path(__file__).resolve().parent.parent)
+    environment["PYTHONPATH"] = package_root + (
+        os.pathsep + environment["PYTHONPATH"] if environment.get("PYTHONPATH") else ""
+    )
+    try:
+        completed = subprocess.run(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=environment,
+            check=False,
+        )
+        child_stdout = completed.stdout
+        child_stderr = completed.stderr
+        exit_status = completed.returncode
+    except OSError as exc:
+        child_stdout = ""
+        child_stderr = str(exc)
+        exit_status = 2
+    try:
+        payload = json.loads(child_stdout)
+    except json.JSONDecodeError:
+        payload = {
+            "success": False,
+            "error": "could not parse direct test result",
+            "stdout": child_stdout,
+            "stderr": child_stderr,
+            "run": None,
+        }
+    return exit_status, _direct_test_case_payload(source, payload, exit_status, child_stderr), payload
+
+
 def _run_multiple_direct_tests(args, program_args, files) -> int:
     files = [path.resolve() for path in files]
     missing = [str(path) for path in files if not path.is_file()]
@@ -2644,55 +2771,29 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
     profile = BUILD_PROFILES.get(getattr(args, "profile", None) or "", {})
     target = getattr(args, "target", None) or profile.get("target")
     cases = []
-    for source in files:
-        child_args = copy.copy(args)
-        child_args.files = [source]
-        child_args.output = _multi_test_output(source, target)
-        child_args.junit_xml = None
-        child_args.coverage = bool(
-            getattr(args, "coverage", False) or getattr(args, "coverage_report", None)
-        )
-        child_args.coverage_report = None
-        child_args.coverage_fail_under = None
-        child_args.coverage_branch_fail_under = None
-        child_args.json = True
-        stdout_buffer = io.StringIO()
-        stderr_buffer = io.StringIO()
-        with redirect_stdout(stdout_buffer), redirect_stderr(stderr_buffer):
-            exit_status = _build_or_run(child_args, program_args)
-        child_stdout = stdout_buffer.getvalue()
-        child_stderr = stderr_buffer.getvalue()
-        try:
-            payload = json.loads(child_stdout)
-        except json.JSONDecodeError:
-            payload = {
-                "success": False,
-                "error": "could not parse direct test result",
-                "stdout": child_stdout,
-                "stderr": child_stderr,
-                "run": None,
-            }
-        run = payload.get("run") or {}
+    jobs = getattr(args, "jobs", None)
+    if jobs and jobs > 1 and len(files) > 1:
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=min(jobs, len(files))
+        ) as executor:
+            results = list(
+                executor.map(
+                    lambda source: _run_direct_test_subprocess(
+                        args, program_args, source, target
+                    ),
+                    files,
+                )
+            )
+    else:
+        results = [
+            _run_direct_test_in_process(args, program_args, source, target)
+            for source in files
+        ]
+    for exit_status, case, payload in results:
         if exit_status == 2 and payload.get("error"):
             _print_error(payload["error"], args.json)
             return 2
-        success = exit_status == 0 and bool(payload.get("success"))
-        cases.append(
-            {
-                "name": source.stem,
-                "source": str(source),
-                "success": success,
-                "output": payload.get("output"),
-                "exit_code": run.get("exit_code"),
-                "time": run.get("time"),
-                "stdout": run.get("stdout") or "",
-                "stderr": run.get("stderr") or payload.get("stderr") or child_stderr,
-                "error": payload.get("error"),
-                "command": payload.get("command"),
-                "commands": payload.get("commands") or [],
-                "toolchain": payload.get("toolchain") or {},
-            }
-        )
+        cases.append(case)
 
     passed = sum(1 for case in cases if case["success"])
     failed = len(cases) - passed
