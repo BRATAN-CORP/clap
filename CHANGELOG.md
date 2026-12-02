@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Added a source-built VS Code extension scaffold in `editors/vscode` with Command Palette build/run/test/coverage/dependency/toolchain commands, workspace status from `clap inspect`, TypeScript compilation/tests, local `.vsix` packaging instructions, and explicit non-Marketplace positioning.
+
 ### Fixed
 
 - Direct coverage builds no longer duplicate `--coverage` on link command lines; compile and link commands each receive the instrumentation flag exactly once.

@@ -17,6 +17,12 @@ compgen -G "$distdir/deb/clap-compiler_*_all.deb" >/dev/null
 bash -n packaging/aur/PKGBUILD
 python scripts/benchmark.py --repetitions 1 --format json >/dev/null
 
+if command -v npm >/dev/null 2>&1; then
+    (cd editors/vscode && npm ci --ignore-scripts >/dev/null && npm test >/dev/null)
+else
+    echo "npm not found; skipping VS Code extension compile/tests"
+fi
+
 cat > "$work/main.c" <<'C'
 #include <stdio.h>
 int main(void){puts("local-ci");return 0;}

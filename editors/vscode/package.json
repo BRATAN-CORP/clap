@@ -1,0 +1,133 @@
+{
+  "name": "clap-compiler",
+  "displayName": "CLAP Compiler",
+  "description": "Run CLAP C/C++ builds, tests, coverage, dependency inspection, and toolchain commands from VS Code.",
+  "version": "0.1.0",
+  "publisher": "bratan-corp",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BRATAN-CORP/clap.git",
+    "directory": "editors/vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "extensionKind": [
+    "workspace",
+    "ui"
+  ],
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "c",
+    "cpp",
+    "cmake",
+    "compiler",
+    "clap"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/clap.toml",
+    "onCommand:clap.bootstrap",
+    "onCommand:clap.build",
+    "onCommand:clap.run",
+    "onCommand:clap.test",
+    "onCommand:clap.coverage",
+    "onCommand:clap.inspect",
+    "onCommand:clap.deps",
+    "onCommand:clap.toolchainInfo",
+    "onCommand:clap.configure",
+    "onCommand:clap.clean",
+    "onCommand:clap.refresh"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "clap.bootstrap",
+        "title": "Bootstrap Toolchain",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.build",
+        "title": "Build",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.run",
+        "title": "Run",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.test",
+        "title": "Test",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.coverage",
+        "title": "Test with Coverage Report",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.inspect",
+        "title": "Inspect Project",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.deps",
+        "title": "Show Dependencies",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.toolchainInfo",
+        "title": "Show Toolchain Info",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.configure",
+        "title": "Write Workspace Configuration",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.clean",
+        "title": "Clean Project",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.refresh",
+        "title": "Refresh Project Status",
+        "category": "CLAP"
+      }
+    ],
+    "configuration": {
+      "title": "CLAP Compiler",
+      "properties": {
+        "clap.executablePath": {
+          "type": "string",
+          "default": "clap",
+          "description": "CLAP executable used by editor commands."
+        },
+        "clap.showStatusBar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a compact CLAP project status item in the status bar."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test test/*.test.js",
+    "vscode:prepublish": "npm run compile",
+    "package": "npx --yes @vscode/vsce@4.1.1 package"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.4",
+    "@types/vscode": "1.85.0",
+    "typescript": "5.9.3"
+  }
+}
