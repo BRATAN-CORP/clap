@@ -2654,7 +2654,10 @@ def test_multiple_direct_test_binaries_are_built_and_aggregated(
     tmp_path, monkeypatch, capsys
 ):
     require_compilers("gcc")
-    (tmp_path / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "test_one.c").write_text(
+        "int main(int argc,char**argv){(void)argv;if(argc>1)return 1;return 0;}\n",
+        encoding="utf-8",
+    )
     (tmp_path / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     junit_path = tmp_path / "tests.xml"
@@ -2688,7 +2691,10 @@ def test_multiple_direct_tests_write_aggregate_coverage_report(
     tmp_path, monkeypatch, capsys
 ):
     require_compilers("gcc", "gcov")
-    (tmp_path / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "test_one.c").write_text(
+        "int main(int argc,char**argv){(void)argv;if(argc>1)return 1;return 0;}\n",
+        encoding="utf-8",
+    )
     (tmp_path / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     report_dir = tmp_path / "coverage"
@@ -2723,6 +2729,9 @@ def test_multiple_direct_tests_write_aggregate_coverage_report(
     assert len(summary["tests"]) == 2
     assert summary["lines"] >= 2
     assert summary["covered_lines"] >= 2
+    assert summary["branches"] >= 2
+    assert summary["covered_branches"] >= 1
+    assert summary["branch_rate"] > 0
     assert "independent test binaries" in summary["aggregation"]
     files = {item["file"] for item in summary["files"]}
     assert str(tmp_path / "test_one.c") in files
@@ -3673,6 +3682,45 @@ def test_coverage_report_generates_gcov_and_summaries(tmp_path, monkeypatch, cap
     assert int(xml.attrib["lines-valid"]) > 0
     assert int(xml.attrib["lines-covered"]) > 0
     assert xml.find("./packages/package/classes/class").attrib["filename"].endswith("main.c")
+
+
+def test_coverage_report_includes_branch_coverage(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc", "gcov")
+    (tmp_path / "main.c").write_text(
+        "int main(int argc,char**argv){(void)argv;if(argc>1)return 1;return 0;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    report_dir = tmp_path / "cov"
+    assert (
+        main(
+            [
+                "run",
+                "main.c",
+                "--offline",
+                "--system",
+                "--compiler",
+                "gcc",
+                "--coverage-report",
+                str(report_dir),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    summary = json.loads((report_dir / "coverage-summary.json").read_text())
+    assert summary["branches"] == 2
+    assert summary["covered_branches"] == 1
+    assert summary["branch_rate"] == 0.5
+    assert summary["files"][0]["branches"] == 2
+    text = (report_dir / "summary.txt").read_text(encoding="utf-8")
+    assert "Branch coverage: 50.00% (1/2)" in text
+    xml = ET.parse(report_dir / "coverage.xml").getroot()
+    assert xml.attrib["branch-rate"] == "0.5000"
+    line = xml.find("./packages/package/classes/class/lines/line")
+    assert line.attrib["branch"] == "true"
+    assert line.attrib["condition-coverage"] == "50% (1/2)"
 
 
 def test_coverage_report_rejects_no_ninja(tmp_path, monkeypatch, capsys):

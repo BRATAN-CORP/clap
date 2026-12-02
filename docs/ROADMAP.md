@@ -22,7 +22,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Runnable `pkg-config` zlib and `vcpkg` fmt dependency examples with explicit prerequisites.
 - Aggregate coverage reports for multiple independent direct test binaries.
 - GCC/Clang CMake coverage reports from CTest or executable runs, with compiler-probe files excluded.
-- Cobertura-style `coverage.xml` output for direct, multi-test, and CMake coverage reports.
+- Cobertura-style `coverage.xml` output with branch condition coverage for direct, multi-test, and CMake coverage reports.
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
 - A reproducible cross-platform validation script covering direct/CMake builds, Unicode paths, process-tree termination, toolchain verification, coverage, optional deep paths, cold-cache runs, and cross-platform phase timings.
 - Compilation-database consumer and agent workflow documentation.
@@ -45,7 +45,6 @@ Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavi
 Goal: make coverage useful in ordinary CI instead of only producing instrumentation files.
 
 - Validate direct coverage reports on Windows and macOS agents.
-- Add documented examples for `gcov` and `llvm-cov` output consumption in CI.
 
 ### 4. IDE integration
 
