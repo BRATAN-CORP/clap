@@ -7,7 +7,9 @@ import subprocess
 from pathlib import Path
 from typing import List, Optional, Sequence
 
+from .cache_paths import cache_root
 from .diagnostics import parse
+from .object_cache import prune_cache
 from .models import BuildResult, Toolchain
 from .processes import run_captured, short_process_cwd
 from .toolchains import toolchain_for_language
@@ -338,11 +340,27 @@ def build_cmake(
     diagnostics = []
     commands: List[List[str]] = []
     timing = {}
+    run_environment = compiler.environment
+    if object_cache:
+        run_environment = (
+            compiler.environment.copy()
+            if compiler.environment is not None
+            else os.environ.copy()
+        )
+        run_environment["CLAP_OBJECT_CACHE_DEFER_PRUNE"] = "1"
+
+    def prune_after_build():
+        if object_cache:
+            try:
+                prune_cache(cache_root())
+            except OSError:
+                pass
+
     for phase, command in (("configure", configure), ("build", build_command)):
         commands.append(list(command))
         started = time.monotonic()
         try:
-            completed = _run(command, source, compiler.environment)
+            completed = _run(command, source, run_environment)
         except OSError as exc:
             return _error(str(exc), build_dir, compiler, timing)
         finally:
@@ -357,6 +375,7 @@ def build_cmake(
             )
         )
         if completed.returncode != 0:
+            prune_after_build()
             return BuildResult(
                 False,
                 list(command),
@@ -368,6 +387,7 @@ def build_cmake(
                 commands=commands,
                 timing=timing,
             )
+    prune_after_build()
     final_command = build_command
     success = True
     if install:
