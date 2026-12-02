@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- AUR, Snap, and Nix packaging drafts are now pinned to the published 0.41.0 source archive and its SHA-256 hash; the Snap draft now declares the archive checksum explicitly.
+
 ## 0.41.0
 
 ### Added
