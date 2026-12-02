@@ -62,9 +62,9 @@ Publication account, credential, legal, and ordering requirements live in [`docs
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | published: `python -m pip install clap-compiler` |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | locally validated unpublished wrapper draft |
 | Homebrew | `clap-compiler` | natively validated unpublished formula draft |
-| Scoop | `clap-compiler` | natively validated unpublished manifest draft |
+| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | public bucket for legacy portable Windows x64 0.35.1; current wheel-based manifest remains a locally validated draft |
 | Chocolatey | `clap-compiler` | locally validated; tagged-release publication automation is prepared but inactive until Actions secret setup |
-| winget | `clap-compiler` | design note only; blocked on a truthful Windows installer/portable artifact |
+| winget | [`BRATAN-CORP.CLAP`](https://github.com/microsoft/winget-pkgs/pull/493908) | legacy portable 0.35.1 submission is pending review; current releases still need a truthful updated artifact |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | `.deb` placeholder |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |
 | AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | Docker-validated unpublished draft |
