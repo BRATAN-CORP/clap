@@ -266,14 +266,18 @@ async function runClap(kind: CommandKind, explicitRoot?: string): Promise<boolea
   const executable = executablePath();
   const args = commandArguments(kind, root);
   output.appendLine(`$ ${displayCommand(executable, args)}`);
-  output.show(true);
 
   if (kind === "run" && runInIntegratedTerminal()) {
-    const terminal = vscode.window.createTerminal({ name: "CLAP Run", cwd: root });
-    terminal.show(true);
-    terminal.sendText([executable, ...args].map(terminalQuote).join(" "), true);
+    const existing = vscode.window.terminals.find((terminal) => terminal.name === "CLAP Run");
+    const terminal = existing ?? vscode.window.createTerminal({ name: "CLAP Run", cwd: root });
+    terminal.show(false);
+    const commandLine = [executable, ...args].map(terminalQuote).join(" ");
+    const invocation = process.platform === "win32" ? `& ${commandLine}` : commandLine;
+    terminal.sendText(invocation, true);
     return true;
   }
+
+  output.show(true);
 
   return vscode.window.withProgress(
     {
