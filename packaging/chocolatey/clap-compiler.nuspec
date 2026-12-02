@@ -8,7 +8,7 @@
     <projectUrl>https://github.com/BRATAN-CORP/clap</projectUrl>
     <licenseUrl>https://github.com/BRATAN-CORP/clap/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
-    <description>Zero-setup C/C++ compiler frontend. This unpublished Chocolatey draft extracts the pinned PyPI wheel and launches it with Python.</description>
+    <description>Zero-setup C/C++ compiler frontend. Installs the hash-pinned PyPI wheel and launches it with Python.</description>
     <summary>Zero-setup C/C++ compiler frontend</summary>
     <tags>clap compiler c cpp zig cmake ninja</tags>
     <dependencies>

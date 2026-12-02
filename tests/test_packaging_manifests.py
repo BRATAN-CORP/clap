@@ -61,7 +61,7 @@ def test_aur_snap_and_nix_versions_and_hashes_match_release_sdist():
     assert "python3Packages.ninja" in nix
 
 
-def test_npm_and_chocolatey_drafts_are_honest_and_pinned():
+def test_npm_and_chocolatey_packages_are_honest_and_pinned():
     npm_package = json.loads((PACKAGING / "npm" / "package.json").read_text(encoding="utf-8"))
     assert npm_package["version"] == PUBLISHED_VERSION
     assert npm_package["bin"] == {"clap": "bin/clap.js"}
@@ -77,7 +77,7 @@ def test_npm_and_chocolatey_drafts_are_honest_and_pinned():
 
     nuspec = (PACKAGING / "chocolatey" / "clap-compiler.nuspec").read_text(encoding="utf-8")
     assert f"<version>{PUBLISHED_VERSION}</version>" in nuspec
-    assert "unpublished Chocolatey draft" in nuspec
+    assert "hash-pinned PyPI wheel" in nuspec
     install = (PACKAGING / "chocolatey" / "tools" / "chocolateyInstall.ps1").read_text(encoding="utf-8")
     assert WHEEL_SHA256 in install
     assert "Get-ChocolateyWebFile" in install

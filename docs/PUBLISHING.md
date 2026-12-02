@@ -8,11 +8,24 @@ CLAP's packaging drafts are validated locally where possible, but external publi
 | --- | --- | --- | --- |
 | npm | Create an npm account and reserve/publish `clap-compiler` | Granular publish token, or npm trusted publishing after first publication | Wrapper validated locally; unpublished |
 | VS Code Marketplace | Create publisher `bratan-corp` in the publisher management portal and accept the publisher agreement | Marketplace Trusted Publishing for GitHub Actions; global PATs are retired | Extension builds local `.vsix`; unpublished |
-| Chocolatey | Create a Chocolatey community account and confirm email | `CHOCOLATEY_API_KEY` | Draft validated locally; unpublished |
+| Chocolatey | Create a Chocolatey community account, confirm email, and create the `chocolatey` GitHub Actions environment with its `CHOCOLATEY_API_KEY` secret | Chocolatey Community Repository API key | Automated tagged-release job is prepared; requires the secret and workflow change on `main` |
 | Snapcraft | Create Ubuntu One/Snap Store developer account; register `clap-compiler` | Exported Snap Store credentials after validation | Draft unvalidated in current Snapcraft tooling |
 | AUR | Create an AUR account and add a maintainer SSH public key | Separate AUR SSH private key | Draft Docker-validated; not submitted |
 
 Do not paste credentials into issues, pull requests, documentation, or chat. Store them in the repository or organization secret store only after the corresponding account exists.
+
+### Chocolatey GitHub Actions setup
+
+After the Chocolatey automation change is merged to `main`, configure it once:
+
+1. In the repository, open **Settings → Environments** and create an environment named `chocolatey`.
+2. Add an environment secret named `CHOCOLATEY_API_KEY`.
+3. Copy the API key from the Chocolatey account into that secret. Do not add it as a normal repository variable and do not put it in a workflow file.
+4. Optionally add required reviewers to the environment if every public package publication should receive manual approval.
+
+The `release` workflow then runs automatically for every matching version tag. It waits for the PyPI publication and artifact verification, refreshes the Chocolatey wheel URL and SHA-256 from PyPI, builds the package on `windows-latest`, checks whether that exact version already exists, and pushes it only when it is new. Re-running a completed release does not push the same version twice.
+
+The workflow must be run from a tag matching the project version, for example `v0.43.0`. A new Chocolatey package version cannot be published by reusing an existing version number.
 
 ## GitHub-only distribution work
 

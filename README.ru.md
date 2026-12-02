@@ -61,7 +61,7 @@ PyPI — canonical-пакет. Остальные ссылки пока явля
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | локально проверенная unpublished wrapper-заготовка |
 | Homebrew | `clap-compiler` | нативно проверенная unpublished formula-заготовка |
 | Scoop | `clap-compiler` | нативно проверенная unpublished manifest-заготовка |
-| Chocolatey | `clap-compiler` | нативно проверенная unpublished package-заготовка |
+| Chocolatey | [`clap-compiler`](https://community.chocolatey.org/packages/clap-compiler) | локально проверен; публикация по тегу автоматизируется после настройки секрета Actions |
 | winget | `clap-compiler` | только design note; blocked on truthful Windows installer/portable artifact |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | заготовка `.deb` |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |

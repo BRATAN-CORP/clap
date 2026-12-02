@@ -63,7 +63,7 @@ Publication account, credential, legal, and ordering requirements live in [`docs
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | locally validated unpublished wrapper draft |
 | Homebrew | `clap-compiler` | natively validated unpublished formula draft |
 | Scoop | `clap-compiler` | natively validated unpublished manifest draft |
-| Chocolatey | `clap-compiler` | natively validated unpublished package draft |
+| Chocolatey | [`clap-compiler`](https://community.chocolatey.org/packages/clap-compiler) | locally validated; tagged-release publication is automated after Actions secret setup |
 | winget | `clap-compiler` | design note only; blocked on a truthful Windows installer/portable artifact |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | `.deb` placeholder |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |
