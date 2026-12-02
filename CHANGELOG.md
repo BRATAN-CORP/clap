@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Refreshed measured performance evidence after object-cache pruning batching; results remain within noise of prior measurements and preserve the fixed-cost cache-hit interpretation.
+
 - Direct and CMake object-cache builds now defer per-object cache eviction scans to one parent-level prune per Ninja/CMake invocation, reducing scaling overhead for many translation units while preserving bounded cache cleanup.
 - Packaging drafts are now pinned to the published 0.42.0 source/wheel artifacts and hashes through the mechanical update script.
 
