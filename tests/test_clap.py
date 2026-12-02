@@ -2864,6 +2864,22 @@ def test_direct_tests_expand_conventional_tests_directory(tmp_path, monkeypatch,
     assert [case["name"] for case in result["tests"]] == ["test_one", "test_two"]
 
 
+
+def test_direct_tests_expand_explicit_glob_patterns(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tests_dir / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tests_dir / "helper.txt").write_text("not source\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "tests/*.c", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert result["total"] == 2
+    assert [case["name"] for case in result["tests"]] == ["test_one", "test_two"]
+
+
 def test_parallel_direct_tests_use_concurrent_child_processes(tmp_path, monkeypatch, capsys):
     (tmp_path / "test_one.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "test_two.c").write_text("int main(void){return 0;}\n", encoding="utf-8")

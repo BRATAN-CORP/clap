@@ -218,12 +218,13 @@ For a CMake project, `clap test` builds the project and runs CTest. For a direct
 ```bash
 clap test . -- --verbose
 clap test tests/                 # direct .c/.cpp files in a tests directory
+clap test "tests/*.c"              # explicit cross-platform glob expansion
 clap test test_math.c test_string.c  # independent test executables
 clap test test_math.c test_string.c -j 2  # build/run independent tests in parallel
 clap test . --junit-xml build/test-results.xml
 ```
 
-When a directory named `test` or `tests` without its own `clap.toml`/`CMakeLists.txt` is passed, CLAP conservatively expands direct child `.c`/`.cpp` files as independent test sources; project directories are unchanged. When multiple source files are passed to `clap test`, CLAP builds each file as its own executable in `.clap-tests/`, runs them sequentially by default or in parallel with `-j/--jobs`, and aggregates pass/fail results. This is intended for independent test binaries; shared production code should be linked through a project configuration or represented in CMake.
+Explicit glob patterns such as `"tests/*.c"` are expanded deterministically by CLAP, which also makes the same command usable on Windows without shell globbing. When a directory named `test` or `tests` without its own `clap.toml`/`CMakeLists.txt` is passed, CLAP conservatively expands direct child `.c`/`.cpp` files as independent test sources; project directories are unchanged. When multiple source files are passed to `clap test`, CLAP builds each file as its own executable in `.clap-tests/`, runs them sequentially by default or in parallel with `-j/--jobs`, and aggregates pass/fail results. This is intended for independent test binaries; shared production code should be linked through a project configuration or represented in CMake.
 
 `--object-cache` (or `object_cache = true`) enables an opt-in content-addressed object cache for direct and CMake GCC/Clang/Zig Ninja builds. Cache entries are keyed by compiler identity/version, language mode, normalized compile flags, source content, and the content of compiler-reported dependencies; changing a header or system header prevents stale reuse. Direct builds use generated Ninja rules; CMake builds use C/C++ compiler launchers while keeping CMake in control of configure/link/test logic. GCC/Clang `.gcno` coverage notes are cached as object sidecars when coverage instrumentation is enabled. Relative project dependencies can hit across moved clean checkouts. The cache is capped at 512 MiB by default (`CLAP_OBJECT_CACHE_MAX_BYTES` overrides that), corrupted entries are ignored, and `clap clean --cache` removes it together with private toolchains. MSVC, dry-run/check, assembly, and preprocessing are outside scope. CMake object caching requires CLAP's default Ninja generator and refuses user compiler or compiler-launcher overrides rather than silently replacing them.
 

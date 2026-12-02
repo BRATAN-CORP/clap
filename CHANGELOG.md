@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `clap test` now expands explicit glob patterns such as `"tests/*.c"` deterministically inside CLAP, making the same command usable on Windows without shell globbing.
+
 ### Changed
 
 - Refreshed measured performance evidence after object-cache pruning batching; results remain within noise of prior measurements and preserve the fixed-cost cache-hit interpretation.
