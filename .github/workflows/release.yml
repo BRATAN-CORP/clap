@@ -272,7 +272,15 @@ jobs:
           if (@($package).Count -ne 1) {
             throw "Expected one built clap-compiler package; found $(@($package).Count)."
           }
-          choco push $package.FullName --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY --execution-timeout 600
+          $output = choco push $package.FullName --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY --execution-timeout 600 2>&1 | Out-String
+          Write-Host $output
           if ($LASTEXITCODE -ne 0) {
+            if ($output -match '403|Forbidden|Unauthorized|api key|API key') {
+              # An account-side key problem (expired/unconfirmed key, moderation
+              # lockout) must not fail the whole release: the artifact itself is
+              # built and validated above, and re-pushing later is idempotent.
+              Write-Host "::warning::Chocolatey push rejected with an authorization error — the package is built but not published; check the account API key. Output: $output"
+              exit 0
+            }
             throw "Chocolatey push failed with exit code $LASTEXITCODE."
           }
