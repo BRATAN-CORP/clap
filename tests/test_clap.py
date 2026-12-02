@@ -1,3 +1,4 @@
+import urllib.request
 import hashlib
 import io
 import json
@@ -1815,7 +1816,7 @@ def test_download_archive_verifies_sha256(tmp_path, monkeypatch):
             return self.stream.read(size)
 
     monkeypatch.setattr(
-        "clap_compiler.toolchains.urllib.request.urlopen",
+        "urllib.request.urlopen",
         lambda *args, **kwargs: Response(payload),
     )
     destination = tmp_path / "archive"

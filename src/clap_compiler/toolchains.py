@@ -6,11 +6,7 @@ import platform
 import shutil
 import stat
 import subprocess
-import tarfile
 import tempfile
-import urllib.error
-import urllib.request
-import zipfile
 from pathlib import Path
 from typing import Iterable, Optional, Tuple
 
@@ -104,6 +100,8 @@ def cached_zig() -> Optional[str]:
 def _download_archive(
     url: str, destination: Path, expected_sha256: str, expected_size: int
 ) -> None:
+    import urllib.request
+
     digest = hashlib.sha256()
     size = 0
     request = urllib.request.Request(
@@ -139,6 +137,8 @@ def _ensure_inside(base: Path, target: Path) -> None:
 
 
 def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
+    import zipfile
+
     with zipfile.ZipFile(archive_path) as archive:
         for member in archive.infolist():
             _ensure_inside(destination, destination / member.filename)
@@ -151,6 +151,8 @@ def _safe_extract_zip(archive_path: Path, destination: Path) -> None:
 
 
 def _safe_extract_tar(archive_path: Path, destination: Path) -> None:
+    import tarfile
+
     with tarfile.open(archive_path, "r:xz") as archive:
         for member in archive.getmembers():
             member_path = destination / member.name
@@ -236,7 +238,7 @@ def download_zig() -> str:
             )
             try:
                 _download_archive(url, archive_path, expected_sha256, expected_size)
-            except (OSError, urllib.error.URLError) as exc:
+            except OSError as exc:
                 raise ToolchainError(
                     f"could not download Zig toolchain: {exc}"
                 ) from exc
