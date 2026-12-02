@@ -89,6 +89,24 @@ async function run() {
     throw new Error(`test explorer discovered ${discovered} tests, expected at least 1`);
   }
 
+  fs.writeFileSync(
+    path.join(testsDir, "test_cases.cpp"),
+    [
+      "#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN",
+      '#include <doctest/doctest.h>',
+      'TEST_CASE("alpha passes") { CHECK(1 == 1); }',
+      'TEST_CASE("beta passes") { CHECK(2 == 2); }',
+      "int main(int argc, char** argv) { return 0; }",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  await vscode.workspace.saveAll(false);
+  const caseCount = await vscode.commands.executeCommand("clap._testExplorerCaseCount");
+  if (caseCount < 2) {
+    throw new Error(`test explorer discovered ${caseCount} doctest cases, expected at least 2`);
+  }
+
   const mainSource = path.join(workspace, "main.c");
   fs.writeFileSync(mainSource, "int main(void) {\n  return ;\n}\n", "utf8");
   const failed = await vscode.commands.executeCommand("clap.build");

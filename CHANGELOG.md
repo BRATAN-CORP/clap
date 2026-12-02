@@ -1,5 +1,9 @@
 # Changelog
 
+### VS Code extension 0.2.9
+
+- Test Explorer now discovers individual doctest `TEST_CASE`s inside each test file and reports per-case pass/fail with the failing assertion expression and source location, using doctest's XML reporter through `clap test <file> -- --reporters=xml` in a single build/run per file. Files without doctest cases keep the previous per-file behavior.
+
 ## 0.46.0
 
 ### Added

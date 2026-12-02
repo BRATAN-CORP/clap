@@ -1,7 +1,13 @@
 import * as cp from "child_process";
 import * as path from "path";
 import * as vscode from "vscode";
-import { isTestSource, testItemLabel } from "./testDiscovery";
+import {
+  isTestSource,
+  parseDoctestXml,
+  scanTestCases,
+  testItemLabel,
+} from "./testDiscovery";
+import { promises as fs } from "fs";
 
 /** Test Explorer integration for CLAP direct tests.
  *
@@ -54,10 +60,26 @@ export function registerTestController(
     }
     const discovered = await discoverTests(root);
     controller.items.replace(
-      discovered.map((test) => {
-        const item = controller.createTestItem(test.id, test.label, vscode.Uri.file(test.fsPath));
-        return item;
-      }),
+      await Promise.all(
+        discovered.map(async (test) => {
+          const item = controller.createTestItem(test.id, test.label, vscode.Uri.file(test.fsPath));
+          let source = "";
+          try {
+            source = await fs.readFile(test.fsPath, "utf8");
+          } catch {
+            source = "";
+          }
+          for (const name of scanTestCases(source)) {
+            const child = controller.createTestItem(
+              `${test.id}::${name}`,
+              name,
+              vscode.Uri.file(test.fsPath),
+            );
+            item.children.add(child);
+          }
+          return item;
+        }),
+      ),
     );
   };
 
@@ -67,6 +89,16 @@ export function registerTestController(
       let count = 0;
       controller.items.forEach(() => {
         count += 1;
+      });
+      return count;
+    }),
+    vscode.commands.registerCommand("clap._testExplorerCaseCount", async () => {
+      await refresh();
+      let count = 0;
+      controller.items.forEach((item) => {
+        item.children.forEach(() => {
+          count += 1;
+        });
       });
       return count;
     }),
@@ -128,25 +160,85 @@ async function runTests(
     run.end();
     return;
   }
+  const byFile = new Map<string, vscode.TestItem[]>();
   for (const item of queue) {
-    if (!item.uri) {
-      run.skipped(item);
+    const fileItem = item.children.size > 0 || !item.parent ? item : item.parent;
+    const key = fileItem.id.split("::")[0];
+    const group = byFile.get(key) ?? [];
+    group.push(item);
+    byFile.set(key, group);
+  }
+  for (const items of byFile.values()) {
+    const first = items[0];
+    const fileItem = first.children.size > 0 || !first.parent ? first : first.parent;
+    if (!fileItem.uri) {
+      items.forEach((item) => run.skipped(item));
       continue;
     }
-    run.started(item);
+    const fileCases: vscode.TestItem[] = [];
+    fileItem.children.forEach((child) => fileCases.push(child));
+    const granular = fileCases.length > 0;
+    items.forEach((item) => run.started(item));
     const started = Date.now();
-    const result = await executeClapTest(executable(), root, item.uri.fsPath, output);
+    const result = await executeClapTest(
+      executable(),
+      root,
+      fileItem.uri.fsPath,
+      output,
+      granular ? ["--reporters=xml"] : [],
+    );
     const elapsed = Date.now() - started;
     if (result.output.trim()) {
-      run.appendOutput(result.output.replace(/\n/g, "\r\n"), undefined, item);
+      run.appendOutput(result.output.replace(/\n/g, "\r\n"), undefined, fileItem);
     }
-    if (result.code === 0) {
-      run.passed(item, elapsed);
-    } else {
-      const message = new vscode.TestMessage(
-        result.output.trim().split("\n").slice(-12).join("\n") || `exit code ${result.code}`,
-      );
-      run.failed(item, message, elapsed);
+    if (!granular) {
+      for (const item of items) {
+        if (result.code === 0) {
+          run.passed(item, elapsed);
+        } else {
+          const message = new vscode.TestMessage(
+            result.output.trim().split("\n").slice(-12).join("\n") || `exit code ${result.code}`,
+          );
+          run.failed(item, message, elapsed);
+        }
+      }
+      continue;
+    }
+    const cases = parseDoctestXml(result.output);
+    const caseByName = new Map(cases.map((entry) => [entry.name, entry]));
+    const requested = new Set(items.map((item) => item.id));
+    for (const child of fileCases) {
+      const found = caseByName.get(child.label);
+      if (!found) {
+        run.errored(child, new vscode.TestMessage("test case did not report a result"));
+        continue;
+      }
+      if (found.success) {
+        run.passed(child, elapsed);
+      } else {
+        const message = new vscode.TestMessage(found.failure ?? "assertion failed");
+        if (found.line) {
+          message.location = new vscode.Location(
+            fileItem.uri,
+            new vscode.Position(found.line - 1, 0),
+          );
+        }
+        run.failed(child, message, elapsed);
+      }
+    }
+    if (requested.has(fileItem.id)) {
+      const failures = cases.filter((entry) => !entry.success).length;
+      if (result.code === 0 && failures === 0) {
+        run.passed(fileItem, elapsed);
+      } else {
+        run.failed(
+          fileItem,
+          new vscode.TestMessage(
+            failures > 0 ? `${failures} test case(s) failed` : `exit code ${result.code}`,
+          ),
+          elapsed,
+        );
+      }
     }
   }
   run.end();
@@ -157,9 +249,14 @@ export function executeClapTest(
   cwd: string,
   file: string,
   output: vscode.OutputChannel,
+  programArgs: string[] = [],
 ): Promise<{ code: number; output: string }> {
   return new Promise((resolve) => {
-    const child = cp.spawn(executable, ["test", file], { cwd });
+    const argv = ["test", file];
+    if (programArgs.length > 0) {
+      argv.push("--", ...programArgs);
+    }
+    const child = cp.spawn(executable, argv, { cwd });
     let captured = "";
     child.stdout.on("data", (chunk) => {
       captured += chunk.toString();

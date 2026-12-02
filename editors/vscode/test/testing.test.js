@@ -39,3 +39,48 @@ test("labels strip the extension", () => {
   assert.equal(testItemLabel("tests/test_math.cpp"), "test_math");
   assert.equal(testItemLabel("parser_test.c"), "parser_test");
 });
+
+test("scanTestCases finds doctest cases and ignores comments", () => {
+  const { scanTestCases } = require("../out/testDiscovery.js");
+  const source = [
+    '#include <doctest/doctest.h>',
+    'TEST_CASE("addition works") { CHECK(1 == 1); }',
+    'TEST_CASE( "spaced case" ) { CHECK(1 == 1); }',
+    'TEST_CASE_FIXTURE(fixture, "fixture case") { CHECK(1 == 1); }',
+    '// TEST_CASE("commented out") {}',
+    '/* TEST_CASE("block commented") {} */',
+  ].join("\n");
+  assert.deepEqual(scanTestCases(source), ["addition works", "spaced case", "fixture case"]);
+  assert.deepEqual(scanTestCases("int main() { return 0; }"), []);
+});
+
+test("parseDoctestXml reports per-case success and failure details", () => {
+  const { parseDoctestXml } = require("../out/testDiscovery.js");
+  const xml = `<?xml version="1.0"?>
+<doctest binary="/tmp/t" version="2.4.11">
+  <TestSuite>
+    <TestCase name="addition works" filename="/tmp/t.cpp" line="3">
+      <OverallResultsAsserts successes="1" failures="0" test_case_success="true"/>
+    </TestCase>
+    <TestCase name="subtraction fails" filename="/tmp/t.cpp" line="4">
+      <Expression success="false" type="CHECK" filename="/tmp/t.cpp" line="4">
+        <Original>
+          3 - 2 == 5
+        </Original>
+        <Expanded>
+          1 == 5
+        </Expanded>
+      </Expression>
+      <OverallResultsAsserts successes="0" failures="1" test_case_success="false"/>
+    </TestCase>
+  </TestSuite>
+</doctest>`;
+  const cases = parseDoctestXml(xml);
+  assert.equal(cases.length, 2);
+  assert.equal(cases[0].name, "addition works");
+  assert.equal(cases[0].success, true);
+  assert.equal(cases[1].success, false);
+  assert.equal(cases[1].line, 4);
+  assert.match(cases[1].failure, /3 - 2 == 5/);
+  assert.match(cases[1].failure, /1 == 5/);
+});
