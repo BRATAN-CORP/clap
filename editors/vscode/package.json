@@ -20,6 +20,8 @@
   ],
   "categories": [
     "Programming Languages",
+    "Testing",
+    "Debuggers",
     "Other"
   ],
   "keywords": [
@@ -27,7 +29,13 @@
     "cpp",
     "cmake",
     "compiler",
-    "clap"
+    "clap",
+    "zig",
+    "cross-compile",
+    "doctest",
+    "coverage",
+    "testing",
+    "c++"
   ],
   "main": "./out/extension.js",
   "activationEvents": [
@@ -232,7 +240,7 @@
           {
             "id": "clap.runTests",
             "title": "Run and test",
-            "description": "Run the executable or execute tests with JUnit output.\n[Run](command:clap.run) \u2022 [Test](command:clap.test)",
+            "description": "Run the executable or execute tests with JUnit output.\n[Run](command:clap.run) • [Test](command:clap.test)",
             "media": {
               "markdown": "media/walkthrough/test.md"
             },
@@ -260,5 +268,10 @@
     "@vscode/test-electron": "3.1.0",
     "typescript": "5.9.3"
   },
-  "icon": "media/icon.png"
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#0d1117",
+    "theme": "dark"
+  },
+  "qna": "https://github.com/BRATAN-CORP/clap/issues"
 }
