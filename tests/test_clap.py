@@ -191,7 +191,7 @@ def test_clean_machine_demo_is_present_and_pinned():
     root = Path(__file__).parents[1]
     script = (root / "scripts" / "clean-machine-demo.ps1").read_text(encoding="utf-8")
     doc = (root / "docs" / "clean-machine-demo.md").read_text(encoding="utf-8")
-    assert "[string]$Version = '0.43.0'" in script
+    assert "[string]$Version = '0.44.0'" in script
     assert "clap-compiler==$Version" in script
     assert "CLAP_CACHE" in script and "Remove-Item" in script
     assert "0.43.0" in doc
