@@ -66,6 +66,14 @@ def run_cli(project: Path, arguments, timeout: int, extra_env=None):
             "stderr": f"timed out after {timeout}s",
             "json": None,
         }
+    except OSError as exc:
+        return {
+            "exit_code": None,
+            "elapsed_seconds": round(time.monotonic() - started, 6),
+            "stdout": "",
+            "stderr": f"could not start CLI process: {exc}",
+            "json": None,
+        }
 
 
 def record(results, name, status, **details):
@@ -74,10 +82,14 @@ def record(results, name, status, **details):
     return entry
 
 
-def command_step(results, name, project, arguments, timeout, expect_success=True, extra_env=None):
+def command_step(
+    results, name, project, arguments, timeout, expect_success=True, extra_env=None
+):
     result = run_cli(project, arguments, timeout, extra_env)
     payload = result["json"]
-    ok = result["exit_code"] == 0 and (not expect_success or not payload or payload.get("success") is True)
+    ok = result["exit_code"] == 0 and (
+        not expect_success or not payload or payload.get("success") is True
+    )
     record(
         results,
         name,
@@ -131,7 +143,9 @@ def pid_running(pid: int) -> bool:
             return False
         exit_code = ctypes.c_ulong()
         try:
-            if not ctypes.windll.kernel32.GetExitCodeProcess(process, ctypes.byref(exit_code)):
+            if not ctypes.windll.kernel32.GetExitCodeProcess(
+                process, ctypes.byref(exit_code)
+            ):
                 return False
             return exit_code.value == 259
         finally:
@@ -169,7 +183,12 @@ def process_tree_step(results):
         line = parent.stdout.readline() if parent.stdout else ""
         grandchild_pid = int(line.strip()) if line.strip().isdigit() else None
         if grandchild_pid is None:
-            record(results, "process-tree-termination", "failed", error="child PID was not produced")
+            record(
+                results,
+                "process-tree-termination",
+                "failed",
+                error="child PID was not produced",
+            )
             return
         terminate_process_tree(parent)
         parent_exited = wait_pid_exit(parent.pid)
@@ -207,19 +226,59 @@ def validate(args):
     results = []
     with tempfile.TemporaryDirectory(prefix="clap-platform-validation-") as temporary:
         work = Path(temporary)
-        validation_env = {"CLAP_CACHE": str(work / "clap-cache")} if args.cold_cache else None
+        validation_env = (
+            {"CLAP_CACHE": str(work / "clap-cache")} if args.cold_cache else None
+        )
         version = run_cli(work, ["--version"], args.timeout, validation_env)
         record(
             results,
             "version",
-            "passed" if version["exit_code"] == 0 and version["stdout"].strip() else "failed",
+            "passed"
+            if version["exit_code"] == 0 and version["stdout"].strip()
+            else "failed",
             exit_code=version["exit_code"],
             elapsed_seconds=version["elapsed_seconds"],
             output=version["stdout"].strip(),
             error=version["stderr"].strip(),
         )
 
-        doctor = command_step(results, "doctor-json", work, ["doctor", "--json"], args.timeout, expect_success=False, extra_env=validation_env)
+        direct = work / "unicode é space"
+        write_direct_project(direct)
+        offline = ["--offline"] if args.offline else []
+        command_step(
+            results,
+            "direct-run",
+            direct,
+            ["run", "main.c", "util.c", *offline, "--json"],
+            args.timeout,
+            extra_env=validation_env,
+        )
+        command_step(
+            results,
+            "incremental-noop-build",
+            direct,
+            ["build", "main.c", "util.c", *offline, "--json"],
+            args.timeout,
+            extra_env=validation_env,
+        )
+        command_step(
+            results,
+            "toolchain-verify",
+            work,
+            ["toolchain", "verify", "--json"],
+            args.timeout,
+            extra_env=validation_env,
+        )
+
+        doctor = command_step(
+            results,
+            "doctor-json",
+            work,
+            ["doctor", "--json"],
+            args.timeout,
+            expect_success=False,
+            extra_env=validation_env,
+        )
         doctor_payload = doctor["json"] or {}
         if doctor["exit_code"] == 0 and doctor_payload:
             results[-1]["details"] = {
@@ -228,16 +287,16 @@ def validate(args):
                 "ninja": bool(doctor_payload.get("ninja")),
             }
 
-        direct = work / "unicode é space"
-        write_direct_project(direct)
-        offline = ["--offline"] if args.offline else []
-        command_step(results, "direct-run", direct, ["run", "main.c", "util.c", *offline, "--json"], args.timeout, extra_env=validation_env)
-        command_step(results, "incremental-noop-build", direct, ["build", "main.c", "util.c", *offline, "--json"], args.timeout, extra_env=validation_env)
-        command_step(results, "toolchain-verify", work, ["toolchain", "verify", "--json"], args.timeout, extra_env=validation_env)
-
         cmake_project = work / "cmake-project"
         write_cmake_project(cmake_project)
-        command_step(results, "cmake-ctest", cmake_project, ["test", ".", *offline, "--json"], args.timeout, extra_env=validation_env)
+        command_step(
+            results,
+            "cmake-ctest",
+            cmake_project,
+            ["test", ".", *offline, "--json"],
+            args.timeout,
+            extra_env=validation_env,
+        )
 
         compiler = coverage_toolchain()
         if compiler:
@@ -282,11 +341,38 @@ def validate(args):
             try:
                 deep = deep_project(work)
                 write_direct_project(deep)
-                command_step(results, "deep-path-direct-run", deep, ["run", "main.c", "util.c", *offline, "--json"], args.timeout, extra_env=validation_env)
+                executable = deep / ("main.exe" if os.name == "nt" else "main")
+                command_step(
+                    results,
+                    "deep-path-direct-run",
+                    work,
+                    [
+                        "run",
+                        str(deep / "main.c"),
+                        str(deep / "util.c"),
+                        *offline,
+                        "--output",
+                        str(executable),
+                        "--json",
+                    ],
+                    args.timeout,
+                    extra_env=validation_env,
+                )
             except OSError as exc:
-                record(results, "deep-path-direct-run", "failed", error=f"could not create deep project path: {exc}")
+                status = "skipped" if os.name == "nt" else "failed"
+                record(
+                    results,
+                    "deep-path-direct-run",
+                    status,
+                    reason=f"could not create deep project path in this environment: {exc}",
+                )
         else:
-            record(results, "deep-path-direct-run", "skipped", reason="pass --deep-path to create a >270 character project path")
+            record(
+                results,
+                "deep-path-direct-run",
+                "skipped",
+                reason="pass --deep-path to create a >270 character project path",
+            )
 
     failed = [entry for entry in results if entry["status"] == "failed"]
     return {
@@ -304,6 +390,17 @@ def validate(args):
     }
 
 
+def missing_cmake_runtime():
+    missing = []
+    for module_name, executable in (("cmake", "cmake"), ("ninja", "ninja")):
+        executable_name = executable + (".exe" if os.name == "nt" else "")
+        if importlib.util.find_spec(module_name) is None and not shutil.which(
+            executable_name
+        ):
+            missing.append(module_name)
+    return missing
+
+
 def missing_runtime_dependency():
     try:
         importlib.import_module("clap_compiler.cli")
@@ -314,11 +411,25 @@ def missing_runtime_dependency():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--offline", action="store_true", help="never download the private toolchain")
-    parser.add_argument("--cold-cache", action="store_true", help="use an isolated empty CLAP cache to measure first-run bootstrap behavior")
-    parser.add_argument("--deep-path", action="store_true", help="also validate a project path longer than 270 characters")
-    parser.add_argument("--timeout", type=int, default=180, help="per-command timeout in seconds")
-    parser.add_argument("--output", type=Path, help="write the JSON report to this path")
+    parser.add_argument(
+        "--offline", action="store_true", help="never download the private toolchain"
+    )
+    parser.add_argument(
+        "--cold-cache",
+        action="store_true",
+        help="use an isolated empty CLAP cache to measure first-run bootstrap behavior",
+    )
+    parser.add_argument(
+        "--deep-path",
+        action="store_true",
+        help="also validate a project path longer than 270 characters",
+    )
+    parser.add_argument(
+        "--timeout", type=int, default=180, help="per-command timeout in seconds"
+    )
+    parser.add_argument(
+        "--output", type=Path, help="write the JSON report to this path"
+    )
     args = parser.parse_args(argv)
     if args.offline and args.cold_cache:
         parser.error("--offline and --cold-cache cannot be combined")
@@ -330,12 +441,24 @@ def main(argv=None):
             f"{missing.name!r}; run `python -m pip install -e .` "
             "from the source checkout before validation\n",
         )
+    missing_tools = missing_cmake_runtime()
+    if missing_tools:
+        parser.exit(
+            2,
+            "error: missing CMake/Ninja runtime pieces "
+            + ", ".join(missing_tools)
+            + "; run `python -m pip install -e .` from the source checkout "
+            + "or install system CMake/Ninja before validation\n",
+        )
     report = validate(args)
     text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(text, encoding="utf-8")
-    print(text, end="")
+    if hasattr(sys.stdout, "buffer"):
+        sys.stdout.buffer.write(text.encode("utf-8"))
+    else:
+        print(text, end="")
     for entry in report["results"]:
         print(f"{entry['status']}: {entry['name']}", file=sys.stderr)
     return 0 if report["success"] else 1
