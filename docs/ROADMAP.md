@@ -22,6 +22,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - GCC/Clang CMake coverage reports from CTest or executable runs, with compiler-probe files excluded.
 - Cobertura-style `coverage.xml` output for direct, multi-test, and CMake coverage reports.
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
+- A reproducible cross-platform validation script covering direct/CMake builds, Unicode paths, process-tree termination, toolchain verification, coverage, optional deep paths, and cold-cache runs.
 
 ## Active engineering priorities
 
@@ -68,7 +69,6 @@ Goal: meet users in the package managers they already use.
 Goal: keep Windows and macOS behavior real instead of assumed.
 
 - Use existing Windows/macOS validation sessions for user-visible platform changes.
-- Add reproducible validation scripts for interrupt handling, deep paths, Unicode paths, cold-start, and coverage.
 - Keep hosted GitHub CI lightweight and run expensive platform validation locally or on maintainers' machines where possible.
 
 ### 7. Repository evidence and documentation
