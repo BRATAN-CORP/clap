@@ -561,7 +561,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test"],
+        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -2247,6 +2247,12 @@ def _init(directory: Path, template: str = "c") -> int:
             "tests/test_arithmetic.c": "int main(void) {\n    return 2 + 2 == 4 ? 0 : 1;\n}\n",
             "tests/test_boolean.c": "int main(void) {\n    return 1 ? 0 : 1;\n}\n",
             "tests/README.md": "# Direct tests\n\nRun these independent test executables with:\n\n```bash\nclap test tests\n```\n\nUse `clap test tests -j 2` for opt-in parallel execution or `clap test tests --fail-fast` for sequential early exit.\n",
+        }
+    elif template == "doctest":
+        files = {
+            "test_math.cpp": '#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN\n#include <doctest/doctest.h>\n\nTEST_CASE("addition") {\n    CHECK(2 + 2 == 4);\n}\n\nTEST_CASE("subtraction") {\n    REQUIRE(5 - 3 == 2);\n}\n',
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["test_math.cpp"]\n{warning_flags}\n',
+            "README.md": "# doctest project\n\nThe pinned doctest header bootstraps itself automatically on first use — no submodule or system package needed:\n\n```bash\nclap run test_math.cpp\n```\n",
         }
     elif template == "cmake":
         cmake_name = (
