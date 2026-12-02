@@ -30,6 +30,8 @@
 
 ### Fixed
 
+- Fixed Chocolatey duplicate detection so an empty Atom feed is not incorrectly treated as an already published package in both release and manual publication workflows.
+
 - Corrected a PowerShell variable-reference parse error in the Chocolatey publication-state step that would have made the credential-free skip path unreachable.
 
 - Included the required Twemoji CC-BY attribution inside the packaged VS Code extension, not only in repository documentation assets.
