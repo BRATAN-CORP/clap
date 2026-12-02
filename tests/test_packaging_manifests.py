@@ -89,7 +89,11 @@ def test_npm_and_chocolatey_packages_are_honest_and_pinned():
 
     winget = (PACKAGING / "winget" / "README.md").read_text(encoding="utf-8")
     assert "build_portable.py" in winget
-    assert "intentionally still absent" in winget
+    assert "manifest/" in winget
+    manifest = (PACKAGING / "winget" / "manifest" / "BratanCorp.CLAPCompiler.installer.yaml").read_text(encoding="utf-8")
+    assert "InstallerType: zip" in manifest
+    assert "clap-portable.zip" in manifest
+    assert "PortableCommandAlias: clap" in manifest
     builder = (PACKAGING / "winget" / "build_portable.py").read_text(encoding="utf-8")
     assert "python-3.12.8-embed-amd64.zip" in builder or "PYTHON_VERSION" in builder
     assert "win_amd64" in builder

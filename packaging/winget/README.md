@@ -23,8 +23,17 @@ Linux CI without wine or a Windows runner. The zip must still be validated on
 real Windows before any manifest is written: unpack, run `clap.exe --version`,
 `clap.exe init`/`run` in a scratch directory, and a CMake configure.
 
-The winget manifest itself is intentionally still absent. Once the artifact is
-validated on Windows and attached to a release, the manifest is a zip
-installer with a portable nested `clap.exe`; the legacy 0.35.1 submission in
-`microsoft/winget-pkgs#493908` is superseded by this artifact path and should
-not be treated as current-release coverage.
+The 0.44.0 artifact was validated end to end on stripped-PATH Windows
+(`clap.exe --version`, `init`/`run`, CMake configure/build/run with the
+private toolchain — no system Python or compiler involved) and is attached to
+the GitHub release as `clap-portable.zip`.
+
+The manifest draft lives in `manifest/` (zip installer with a portable nested
+`clap.exe`). Submission is maintainer-gated: the Microsoft CLA must be signed
+once from the maintainer GitHub account before opening the winget-pkgs PR,
+and the winget-pkgs pipeline will re-validate the artifact on its own runners.
+The legacy 0.35.1 submission in `microsoft/winget-pkgs#493908` is superseded
+by this artifact path and should not be treated as current-release coverage.
+
+When a new release is cut, rebuild the zip, validate on Windows, attach it to
+the release, and update `InstallerSha256`/version fields in `manifest/`.

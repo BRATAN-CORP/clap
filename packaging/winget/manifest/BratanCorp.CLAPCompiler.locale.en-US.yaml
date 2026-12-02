@@ -1,0 +1,26 @@
+PackageIdentifier: BratanCorp.CLAPCompiler
+PackageVersion: 0.44.0
+PackageLocale: en-US
+Publisher: BratanCorp
+PackageName: CLAP Compiler
+License: MIT
+ShortDescription: Zero-setup C/C++ compiler frontend with a pinned, verified private toolchain
+Description: >-
+  CLAP bootstraps a pinned, hash-verified Zig-based C/C++ toolchain into a
+  per-user cache, so a clean Windows machine can compile and run C/C++ without
+  installing MinGW, Visual Studio, or any system compiler. This portable zip is
+  fully self-contained: it bundles an embedded CPython runtime plus the exact
+  pinned CMake and Ninja binaries, so no Python installation is required either.
+Moniker: clap
+Tags:
+  - c
+  - cpp
+  - compiler
+  - zig
+  - cmake
+  - ninja
+  - build
+DocumentationUrl: https://github.com/BRATAN-CORP/clap#readme
+ReleaseNotesUrl: https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
