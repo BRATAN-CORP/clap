@@ -3494,6 +3494,16 @@ def test_timing_is_reported_in_json_and_human_output(tmp_path, monkeypatch, caps
     assert result["timing"]["toolchain"] >= 0
     assert result["timing"]["compile"] >= 0
     assert result["timing"]["total"] >= result["timing"]["compile"]
+    assert [step["kind"] for step in result["timing_steps"]] == ["compile", "link"]
+    assert result["timing_steps"][0]["source"].endswith("main.c")
+    assert result["timing_steps"][-1]["target"].endswith("main")
+    assert all(step["duration_ms"] >= 0 for step in result["timing_steps"])
+
+    assert (
+        main(["build", "main.c", "--offline", "--system", "--timing", "--json"]) == 0
+    )
+    noop = json.loads(capsys.readouterr().out)
+    assert noop["timing_steps"] == []
 
     assert main(["run", "main.c", "--offline", "--system", "--timing"]) == 0
     captured = capsys.readouterr()
@@ -3502,6 +3512,34 @@ def test_timing_is_reported_in_json_and_human_output(tmp_path, monkeypatch, caps
     assert ", compile " in captured.err
     assert ", run " in captured.err
     assert ", total " in captured.err
+
+
+def test_object_artifact_timing_step_is_compile_not_link(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert (
+        main(
+            [
+                "build",
+                "main.c",
+                "--offline",
+                "--system",
+                "--artifact",
+                "object",
+                "-o",
+                "main.o",
+                "--timing",
+                "--json",
+            ]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert len(result["timing_steps"]) == 1
+    assert result["timing_steps"][0]["kind"] == "compile"
+    assert result["timing_steps"][0]["target"].endswith("main.o")
 
 
 def test_cmake_timing_is_reported_in_json(tmp_path, monkeypatch, capsys):

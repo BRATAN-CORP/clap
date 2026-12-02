@@ -219,7 +219,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--timing",
             action="store_true",
-            help="print build phase timings",
+            help="print build phase and executed-edge timings",
         )
         command.add_argument(
             "--object-cache",
@@ -576,11 +576,81 @@ def _toolchain_json(toolchain):
     }
 
 
-def _print_timing(timing):
-    if not timing:
-        return
-    parts = [f"{name} {value:.3f}s" for name, value in timing.items()]
-    print("Timing: " + ", ".join(parts), file=sys.stderr)
+def _ninja_timing_steps(
+    output: Path,
+    sources,
+    artifact: str,
+    compile_wall_started: float,
+):
+    build_dir = output.parent / ".clap-ninja"
+    log = build_dir / ".ninja_log"
+    if not log.is_file():
+        return []
+    started_ns = int(compile_wall_started * 1_000_000_000)
+    output_resolved = output.resolve()
+    steps = []
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) < 5:
+            continue
+        try:
+            start_ms = int(fields[0])
+            end_ms = int(fields[1])
+            mtime_ns = int(fields[2])
+        except ValueError:
+            continue
+        if mtime_ns + 10_000_000 < started_ns:
+            continue
+        target_name = fields[3]
+        target = (build_dir / target_name).resolve()
+        is_final_output = target == output_resolved
+        if artifact in {"object", "asm", "preprocess"} and is_final_output:
+            kind = "compile"
+        elif artifact == "static" and is_final_output:
+            kind = "archive"
+        elif is_final_output:
+            kind = "link"
+        else:
+            kind = "compile"
+        step = {
+            "output": target_name,
+            "target": str(target),
+            "kind": kind,
+            "start_ms": start_ms,
+            "end_ms": end_ms,
+            "duration_ms": max(0, end_ms - start_ms),
+        }
+        object_match = re.match(r"obj/(\d+)-", target_name)
+        if object_match:
+            index = int(object_match.group(1))
+            if 0 <= index < len(sources):
+                step["source"] = str(sources[index])
+        steps.append(step)
+    steps.sort(key=lambda item: (item["start_ms"], item["end_ms"], item["output"]))
+    return steps
+
+
+def _print_timing(timing, steps=None):
+    if timing:
+        parts = [
+            f"{name} {value:.3f}s"
+            for name, value in timing.items()
+            if isinstance(value, (int, float))
+        ]
+        if parts:
+            print("Timing: " + ", ".join(parts), file=sys.stderr)
+    for step in steps or []:
+        target = step.get("source") or step.get("target") or step["output"]
+        print(
+            f"  {step['kind']} {target}: {step['duration_ms'] / 1000:.3f}s",
+            file=sys.stderr,
+        )
 
 
 def _result_json(
@@ -592,6 +662,7 @@ def _result_json(
     dry_run=False,
     junit_xml=None,
     timing=None,
+    timing_steps=None,
     coverage_report=None,
 ):
     return json.dumps(
@@ -614,6 +685,7 @@ def _result_json(
             "commands": result.commands or ([result.command] if result.command else []),
             "dry_run": dry_run,
             "timing": timing,
+            "timing_steps": timing_steps,
             "coverage_report": str(coverage_report) if coverage_report else None,
         },
         ensure_ascii=False,
@@ -3181,6 +3253,7 @@ def _build_or_run(args, program_args) -> int:
     else:
         ninja_setting = None
 
+    compile_wall_started = time.time()
     compile_started = time.monotonic()
     if getattr(args, "check", False):
         if args.ninja or artifact != "exe":
@@ -3222,6 +3295,14 @@ def _build_or_run(args, program_args) -> int:
                 ),
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
+    timing_steps = []
+    if getattr(args, "timing", False) and result.output:
+        timing_steps = _ninja_timing_steps(
+            result.output,
+            sources,
+            artifact,
+            compile_wall_started,
+        )
     sbom_path = None
     wants_sbom = (
         getattr(args, "sbom", False)
@@ -3333,7 +3414,7 @@ def _build_or_run(args, program_args) -> int:
                     }
                 else:
                     if getattr(args, "timing", False):
-                        _print_timing(timing)
+                        _print_timing(timing, timing_steps)
                     return completed.returncode
             except OSError as exc:
                 print(f"Could not execute {result.output}: {exc}", file=sys.stderr)
@@ -3380,6 +3461,7 @@ def _build_or_run(args, program_args) -> int:
                 dry_run=getattr(args, "dry_run", False),
                 junit_xml=junit_path,
                 timing=timing,
+                timing_steps=timing_steps,
                 coverage_report=coverage_report_path,
             )
         )
@@ -3420,7 +3502,7 @@ def _build_or_run(args, program_args) -> int:
         else:
             print(result.stderr or result.error or "Build failed", file=sys.stderr)
         if getattr(args, "timing", False):
-            _print_timing(timing)
+            _print_timing(timing, timing_steps)
     return 0 if result.success else 1
 
 
