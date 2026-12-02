@@ -2,7 +2,7 @@
   "name": "clap-compiler",
   "displayName": "CLAP Compiler",
   "description": "Run CLAP C/C++ builds, tests, coverage, dependency inspection, and toolchain commands from VS Code.",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "publisher": "bratan-corp",
   "license": "MIT",
   "private": true,
@@ -134,6 +134,11 @@
           "type": "boolean",
           "default": true,
           "description": "Show a compact CLAP project status item in the status bar."
+        },
+        "clap.runInTerminal": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run programs in the VS Code integrated terminal so interactive stdin/stdout programs can receive keyboard input."
         }
       }
     },
