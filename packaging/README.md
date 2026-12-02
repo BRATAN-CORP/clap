@@ -9,7 +9,7 @@ Current state:
 | PyPI | published | canonical install: `python -m pip install clap-compiler` |
 | npm | placeholder | wrapper idea only; npm must not pretend Node can compile C by itself |
 | Homebrew | packaging draft | `homebrew/clap-compiler.rb` installs the pinned PyPI sdist in a Python virtualenv and uses Homebrew CMake/Ninja; not submitted or published |
-| Scoop | packaging draft | `scoop/clap-compiler.json` extracts the pinned PyPI wheel as a zip payload and generates a Python launcher; not submitted or published |
+| Scoop | packaging draft | `scoop/clap-compiler.json` extracts the pinned PyPI wheel as a zip payload, depends on Scoop Python/CMake/Ninja, and generates a Python launcher; not submitted or published |
 | Debian/Ubuntu `.deb` | buildable draft | `debian/build-deb.sh` generates a local binary package from the wheel |
 | Snap | packaging draft | `snap/snapcraft.yaml` uses classic confinement because compilers need workspace access |
 | AUR | packaging draft | `aur/PKGBUILD` builds the release sdist and uses system `cmake`/`ninja` |

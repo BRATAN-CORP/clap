@@ -11,7 +11,12 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## Scoop manifest validation
+
+The initial Scoop draft was validated on Windows Server 2022 with Scoop 0.6.0 on 2026-12-02. Installation, hash verification, launcher generation, shim creation, `clap --version`, a warm-cache direct hello-world build, and uninstall all passed. Native validation also exposed a real packaging defect: extracting the wheel bypasses pip dependency installation, so CMake and Ninja were absent. The draft was corrected to declare Scoop `cmake` and `ninja` dependencies instead of relying on missing pip-installed Python wheels. This validates the local draft direction; it is still not submitted to or published by Scoop.
+
 ## Homebrew formula validation
+
 
 The Homebrew draft was validated on macOS arm64 with Homebrew 7 on 2026-12-02. Initial validation exposed real draft defects: the formula missed `include Language::Python::Virtualenv`, used deprecated formula lookup style, and manually invoked a `pip` executable that is absent because Homebrew creates virtualenvs with `--without-pip`. After correction, the exact draft passed `ruby -c`, `brew audit --strict`, `brew install --build-from-source`, `brew test`, and manual smoke checks: `clap --version` printed `clap 0.41.0` and `clap completion bash` emitted the expected bash completion. The temporary tap and installed dependencies were removed afterward. This validates the local draft behavior; it is still not submitted to or published by Homebrew.
 
