@@ -8,6 +8,8 @@
 
 ### Added
 
+- Published the VS Code extension to the Visual Studio Marketplace through GitHub OIDC Trusted Publishing.
+
 - Added a Trusted Publishing workflow for the VS Code extension using GitHub OIDC, manual/`vscode-v*` triggers, extension tests, and no long-lived Marketplace PAT.
 
 - Added a VS Code `CLAP: New Project from Template` command with template selection, safe argument passing, output capture, and an open-folder action.

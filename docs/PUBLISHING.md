@@ -7,7 +7,7 @@ CLAP's packaging drafts are validated locally where possible, but external publi
 | Channel | Account/setup | Secret or maintainer input | Current status |
 | --- | --- | --- | --- |
 | npm | Create an npm account and reserve/publish `clap-compiler` | Granular publish token, or npm trusted publishing after first publication | Wrapper validated locally; unpublished |
-| VS Code Marketplace | Publisher `bratan-corp` and a Trusted Publishing policy for `.github/workflows/publish-vscode.yml` already exist | No PAT; the publish job uses GitHub OIDC with `id-token: write` | Trusted publishing configured; first publication workflow prepared |
+| VS Code Marketplace | Publisher `bratan-corp` and a Trusted Publishing policy for `.github/workflows/publish-vscode.yml` already exist | No PAT; the publish job uses GitHub OIDC with `id-token: write` | Published through Trusted Publishing |
 | Chocolatey | Create a Chocolatey community account, confirm email, and create the `chocolatey` GitHub Actions environment with its `CHOCOLATEY_API_KEY` secret | Chocolatey Community Repository API key | Automated tagged-release job is on `main`; requires the account and secret before publication |
 | Snapcraft | Create Ubuntu One/Snap Store developer account; register `clap-compiler` | Exported Snap Store credentials after validation | Draft unvalidated in current Snapcraft tooling |
 | AUR | Create an AUR account and add a maintainer SSH public key | Separate AUR SSH private key | Draft Docker-validated; not submitted |
