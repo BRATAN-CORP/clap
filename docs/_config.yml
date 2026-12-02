@@ -1,0 +1,7 @@
+remote_theme: pages-themes/cayman@v0.2.0
+plugins:
+  - jekyll-remote-theme
+  - jekyll-seo-tag
+title: CLAP Compiler
+description: Zero-setup C/C++ compiler frontend — compile C/C++ on a clean machine with nothing but pip
+show_downloads: false
