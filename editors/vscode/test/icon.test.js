@@ -12,3 +12,13 @@ test("extension manifest references a valid PNG icon", () => {
   assert.equal(icon.readUInt32BE(16), 512);
   assert.equal(icon.readUInt32BE(20), 512);
 });
+
+
+test("packages the required Twemoji attribution", () => {
+  const root = path.join(__dirname, "..");
+  const notice = fs.readFileSync(path.join(root, "NOTICE"), "utf8");
+  assert.match(notice, /Twemoji/);
+  assert.match(notice, /CC-BY 4\.0/);
+  const ignore = fs.readFileSync(path.join(root, ".vscodeignore"), "utf8");
+  assert.doesNotMatch(ignore, /^NOTICE$/m);
+});
