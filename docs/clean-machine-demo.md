@@ -11,7 +11,7 @@ folder, open PowerShell and run:
 ```
 
 The demo requires Python 3.9 or newer and internet access. It installs CLAP
-0.43.0 from PyPI into a temporary virtual environment and downloads the pinned
+0.44.0 from PyPI into a temporary virtual environment and downloads the pinned
 Zig toolchain into an empty CLAP cache. It builds and runs three small programs,
 then removes the temporary environment and build files. Use `-Version` to test
 another published PyPI version explicitly.
