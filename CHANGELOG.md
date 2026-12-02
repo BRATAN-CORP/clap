@@ -4,6 +4,7 @@
 
 ### Added
 
+- Platform validation JSON now preserves CLAP phase timing (`toolchain`, `compile`, `run`, `total`) for successful CLI scenarios, making cross-platform timing evidence comparable instead of wall-clock-only.
 - `scripts/benchmark.py` now measures raw compiler and raw CMake comparison baselines beside CLAP direct/CMake workflows, and `docs/PERFORMANCE.md` documents how to interpret the overhead and cache-hit measurements.
 - Added `docs/COMPILE_COMMANDS.md` with clangd, VS Code, analyzer, and AI-agent workflows for compilation databases.
 - Platform validation evidence now includes recorded Linux, macOS, and Windows baseline results in `docs/PLATFORM_VALIDATION.md`.
