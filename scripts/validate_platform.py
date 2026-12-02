@@ -100,6 +100,7 @@ def command_step(
         details={
             "output": (payload or {}).get("output") if payload else None,
             "toolchain": (payload or {}).get("toolchain") if payload else None,
+            "timing": (payload or {}).get("timing") if payload else None,
         },
     )
     return result
