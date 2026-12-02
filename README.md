@@ -110,6 +110,7 @@ clap run
 # clap init app --template library
 # clap init app --template cmake
 # clap init app --template cmake-library
+# clap init app --ci   # also generate a GitHub Actions CI workflow
 ```
 
 Or compile a file directly:
@@ -119,7 +120,8 @@ clap run main.c
 clap run main.cpp
 clap build main.c -o hello
 clap build main.c util.c -j 8  # compile objects in parallel
-clap run main.c --sanitize address  # debug memory errors
+clap run main.c --sanitize undefined  # catch undefined behaviour at runtime
+clap run main.c --system --sanitize address  # AddressSanitizer via system GCC/Clang
 clap build main.c --coverage       # write compiler coverage instrumentation
 clap run main.c --coverage-report  # write .gcov files plus text/JSON summaries
 clap build main.c --timing         # print phase and executed-edge timings
