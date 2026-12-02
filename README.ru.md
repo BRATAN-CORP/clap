@@ -23,6 +23,8 @@ CLAP **не** превращает C в Python и не является новы
 
 ![Демо терминала CLAP](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/terminal-demo.svg)
 
+![CLAP quickstart — install, init, build, run](docs/assets/demo-quickstart.gif)
+
 ## Что он умеет
 
 - компилирует C как C, а C++ как C++ — мелочь, которую многие “простые” инструменты умудряются ломать;

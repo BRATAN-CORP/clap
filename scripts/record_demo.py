@@ -1,0 +1,290 @@
+"""Record real CLAP terminal sessions as animated GIFs.
+
+The recorder drives a real bash shell in a pty, captures the terminal state
+with pyte (accurate ANSI colors), and renders frames with PIL. Demos are
+scenario functions that receive a Driver; everything shown is the real
+product running, not mocked output.
+
+Usage: python scripts/record_demo.py [scenario ...] --output docs/assets
+"""
+
+import io
+import os
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import pexpect
+import pyte
+from PIL import Image, ImageDraw, ImageFont
+
+COLS = 96
+ROWS = 26
+FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+FONT_BOLD_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+FONT_SIZE = 15
+CELL_W = 9
+CELL_H = 19
+PAD = 10
+TITLE_H = 28
+FPS = 12
+
+ANSI_COLORS = {
+    "black": (60, 64, 72), "red": (224, 108, 117), "green": (152, 195, 121),
+    "yellow": (229, 192, 123), "blue": (97, 175, 239), "magenta": (198, 120, 221),
+    "cyan": (86, 182, 194), "white": (171, 178, 191),
+    "default": (171, 178, 191),
+}
+BRIGHT = {
+    "black": (92, 99, 112), "red": (224, 108, 117), "green": (152, 195, 121),
+    "yellow": (229, 192, 123), "blue": (97, 175, 239), "magenta": (198, 120, 221),
+    "cyan": (86, 182, 194), "white": (255, 255, 255),
+}
+BG_COLOR = (24, 26, 32)
+TITLE_BG = (36, 39, 48)
+
+
+class Driver:
+    def __init__(self, shell, screen, stream):
+        self.shell = shell
+        self.screen = screen
+        self.stream = stream
+        self.frames = []  # (timestamp, screen_copy)
+        self.started = time.monotonic()
+        self._last_snapshot = 0.0
+
+    def pump(self, duration=0.0):
+        """Read pty output for up to `duration` seconds, snapshotting at FPS."""
+        end = time.monotonic() + duration
+        while True:
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                data = self.shell.read_nonblocking(size=4096, timeout=min(0.05, max(remaining, 0.01)))
+                self.stream.feed(data)
+            except pexpect.TIMEOUT:
+                pass
+            except pexpect.EOF:
+                break
+            now = time.monotonic()
+            if now - self._last_snapshot >= 1.0 / FPS:
+                self._snapshot(now)
+
+    def _snapshot(self, now=None):
+        now = time.monotonic() if now is None else now
+        buffer_copy = {}
+        for row, line in self.screen.buffer.items():
+            buffer_copy[row] = dict(line)
+        self.frames.append((now - self.started, (dict(buffer_copy), self.screen.cursor.x, self.screen.cursor.y)))
+        self._last_snapshot = now
+
+    def type_cmd(self, cmd, char_delay=0.045, settle=0.5):
+        for ch in cmd:
+            self.shell.send(ch)
+            self.pump(char_delay)
+        self.shell.send("\r")
+        self.pump(settle)
+
+    def wait(self, seconds):
+        self.pump(seconds)
+
+    def wait_text(self, needle, timeout=60):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            self.pump(0.3)
+            if needle in "\n".join("".join(r) for r in self.screen.display):
+                self.pump(0.4)
+                return True
+        raise TimeoutError(f"timed out waiting for {needle!r}")
+
+    def write_file(self, path, content):
+        Path(path).write_text(content)
+
+    def finish(self, tail=1.2):
+        self.pump(tail)
+        self._snapshot()
+
+
+def new_session(cols=COLS, rows=ROWS, cwd=None):
+    screen = pyte.Screen(cols, rows)
+    stream = pyte.Stream(screen)
+    env = dict(os.environ)
+    env["TERM"] = "xterm-256color"
+    env["PS1"] = ""
+    env["PATH"] = "/tmp/venv-clap/bin:" + env.get("PATH", "")
+    shell = pexpect.spawn(
+        "/bin/bash", ["--norc", "-i"],
+        dimensions=(rows, cols), cwd=cwd, env=env, encoding="utf-8", codec_errors="replace",
+    )
+    shell.sendline("export PS1='$ '")
+    time.sleep(0.3)
+    shell.sendline("clear")
+    end = time.monotonic() + 1.5
+    while time.monotonic() < end:
+        try:
+            data = shell.read_nonblocking(size=4096, timeout=0.2)
+            stream.feed(data)
+        except (pexpect.TIMEOUT, pexpect.EOF):
+            pass
+    return shell, screen, stream
+
+
+def render_gif(frames, out_path, cursor=True):
+    font = ImageFont.truetype(FONT_PATH, FONT_SIZE)
+    try:
+        font_bold = ImageFont.truetype(FONT_BOLD_PATH, FONT_SIZE)
+    except OSError:
+        font_bold = font
+    img_w = COLS * CELL_W + PAD * 2
+    img_h = ROWS * CELL_H + PAD * 2 + TITLE_H
+    images = []
+    durations = []
+    for i, (ts, display) in enumerate(frames):
+        img = Image.new("RGB", (img_w, img_h), BG_COLOR)
+        draw = ImageDraw.Draw(img)
+        # window chrome
+        draw.rectangle([0, 0, img_w, TITLE_H], fill=TITLE_BG)
+        for j, color in enumerate(((255, 95, 86), (255, 189, 46), (39, 201, 63))):
+            cx = 18 + j * 20
+            draw.ellipse([cx - 6, TITLE_H // 2 - 6, cx + 6, TITLE_H // 2 + 6], fill=color)
+        draw.text((img_w // 2 - 30, TITLE_H // 2 - 8), "clap", font=font, fill=(120, 126, 140))
+        y = TITLE_H + PAD
+        buffer, cur_x, cur_y = display
+        for row in range(ROWS):
+            line = buffer.get(row, {})
+            x = PAD
+            for col in range(COLS):
+                char = line.get(col)
+                if char is not None and char.data != " ":
+                    fg = char.fg if char.fg != "default" else "white"
+                    bold = char.bold
+                    palette = BRIGHT if bold else ANSI_COLORS
+                    color = palette.get(fg, ANSI_COLORS["white"])
+                    use_font = font_bold if bold and font_bold else font
+                    bg = char.bg if char.bg != "default" else None
+                    if bg and bg in ANSI_COLORS:
+                        draw.rectangle([x, y, x + CELL_W, y + CELL_H], fill=ANSI_COLORS[bg])
+                    draw.text((x, y), char.data, font=use_font, fill=color)
+                x += CELL_W
+            y += CELL_H
+        if cursor:
+            cx = PAD + cur_x * CELL_W
+            cy = TITLE_H + PAD + cur_y * CELL_H
+            draw.rectangle([cx, cy + CELL_H - 3, cx + CELL_W, cy + CELL_H - 1], fill=(120, 126, 140))
+        images.append(img)
+        if i + 1 < len(frames):
+            # montage: compress long silent spans (compilation idle) so demos
+            # stay snappy while every visible frame remains a real recording
+            durations.append(min(max(int((frames[i + 1][0] - ts) * 1000), 30), 2500))
+        else:
+            durations.append(1400)
+    # dedupe consecutive identical frames
+    deduped = [images[0]]
+    dd = [durations[0]]
+    for i in range(1, len(images)):
+        if list(images[i].getdata()) == list(deduped[-1].getdata()):
+            dd[-1] += durations[i]
+        else:
+            deduped.append(images[i])
+            dd.append(durations[i])
+    deduped[0].save(
+        out_path, save_all=True, append_images=deduped[1:],
+        duration=dd, loop=0, optimize=True,
+    )
+    return len(deduped)
+
+
+def scenario_quickstart(d, work):
+    d.type_cmd("pip install clap-compiler", settle=0.8)
+    d.wait(1.2)
+    d.type_cmd("clear", settle=0.4)
+    d.shell.sendline("clap init hello && cd hello")
+    d.wait_text("clap.toml", 20)
+    d.wait(0.6)
+    d.type_cmd("clap run", settle=1.0)
+    d.wait_text("Hello from CLAP", 120)
+    d.finish(1.5)
+
+
+def scenario_doctest(d, work):
+    test = work / "test_math.cpp"
+    test.write_text(
+        "#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN\n"
+        "#include <doctest/doctest.h>\n\n"
+        'TEST_CASE("addition") {\n'
+        "    CHECK(2 + 2 == 4);\n"
+        "    CHECK(1 + 1 == 2);\n"
+        "}\n"
+    )
+    d.type_cmd("cat test_math.cpp", settle=0.8)
+    d.wait(1.6)
+    d.type_cmd("clap run test_math.cpp", settle=1.0)
+    d.wait_text("Status: SUCCESS", 180)
+    d.finish(1.8)
+
+
+def scenario_cross(d, work):
+    (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("cross");return 0;}\n')
+    d.type_cmd("clap build main.c --profile windows-x86_64", settle=0.8)
+    d.wait_text("windows-x86_64", 120)
+    d.wait(0.8)
+    d.type_cmd("clap build main.c --profile macos-arm64", settle=0.8)
+    d.wait_text("macos-arm64", 120)
+    d.wait(0.8)
+    d.type_cmd("file main-windows-x86_64.exe main-macos-arm64 | cut -c1-72", settle=0.8)
+    d.wait(2.2)
+    d.finish(1.5)
+
+
+def scenario_watch(d, work):
+    src = work / "main.c"
+    src.write_text('#include <stdio.h>\nint main(void){puts("v1");return 0;}\n')
+    d.type_cmd("clap run main.c --watch", settle=1.2)
+    d.wait_text("watching for changes", 120)
+    d.wait(1.0)
+    # edit the source mid-session: the watcher rebuilds live
+    src.write_text('#include <stdio.h>\nint main(void){puts("v2 - reloaded");return 0;}\n')
+    d.wait_text("v2 - reloaded", 60)
+    d.finish(1.8)
+
+
+SCENARIOS = {
+    "quickstart": scenario_quickstart,
+    "doctest": scenario_doctest,
+    "cross": scenario_cross,
+    "watch": scenario_watch,
+}
+
+
+def record(name, out_dir):
+    work = Path.home() / "demo" / name
+    work.mkdir(parents=True)
+    shell, screen, stream = new_session(cwd=work)
+    d = Driver(shell, screen, stream)
+    try:
+        SCENARIOS[name](d, work)
+    finally:
+        try:
+            shell.close()
+        except Exception:
+            pass
+    out = Path(out_dir) / f"demo-{name}.gif"
+    n = render_gif(d.frames, out)
+    size = out.stat().st_size
+    print(f"{name}: {n} frames -> {out} ({size/1024:.0f} KiB)")
+    shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    out_dir = "docs/assets"
+    args = sys.argv[1:]
+    if "--output" in args:
+        idx = args.index("--output")
+        out_dir = args[idx + 1]
+        args = args[:idx] + args[idx + 2:]
+    names = args or list(SCENARIOS)
+    for scenario in names:
+        record(scenario, out_dir)

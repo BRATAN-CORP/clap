@@ -23,6 +23,8 @@ CLAP does **not** try to turn C into Python. It only makes compiling C feel almo
 
 ![CLAP terminal demo](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/terminal-demo.svg)
 
+![CLAP quickstart — install, init, build, run](docs/assets/demo-quickstart.gif)
+
 ## What it does
 
 - compiles C as C and C++ as C++ — a small detail that many “simple” tools still manage to break;
