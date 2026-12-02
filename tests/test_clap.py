@@ -2755,14 +2755,16 @@ def test_multiple_direct_tests_reject_zig_coverage_as_usage_error(
     assert result["success"] is False
     assert "Zig coverage instrumentation is not supported" in result["error"]
 
-def test_cmake_test_rejects_coverage_report(tmp_path, monkeypatch, capsys):
+def test_cmake_test_rejects_zig_coverage_report(tmp_path, monkeypatch, capsys):
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
     )
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
     monkeypatch.chdir(tmp_path)
     assert main(["test", ".", "--coverage-report", "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
-    assert "coverage is currently supported only for direct GCC/Clang builds" in result["error"]
+    assert "Zig coverage instrumentation is not supported" in result["error"]
 
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
@@ -3597,11 +3599,77 @@ def test_coverage_report_rejects_no_ninja(tmp_path, monkeypatch, capsys):
     assert "cannot be combined with --no-ninja" in result["error"]
 
 
-def test_coverage_report_rejects_cmake_projects(tmp_path, monkeypatch, capsys):
+def test_cmake_coverage_args_merge_user_flag_definitions():
+    merged = cli._cmake_coverage_args(
+        ["-DCMAKE_C_FLAGS=-O2", "-D", "CMAKE_CXX_FLAGS:STRING=-Wall"]
+    )
+    assert "-DCMAKE_C_FLAGS=-O2 --coverage" in merged
+    assert merged[merged.index("-D") + 1] == "CMAKE_CXX_FLAGS:STRING=-Wall --coverage"
+    assert "-DCMAKE_EXE_LINKER_FLAGS=--coverage" in merged
+    assert "-DCMAKE_SHARED_LINKER_FLAGS=--coverage" in merged
+    assert "-DCMAKE_MODULE_LINKER_FLAGS=--coverage" in merged
+
+
+def test_cmake_coverage_report_uses_ctest_coverage_data(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc", "gcov")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
     (tmp_path / "CMakeLists.txt").write_text(
-        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\n", encoding="utf-8"
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(demo C)\n"
+        "add_executable(demo main.c)\n"
+        "enable_testing()\n"
+        "add_test(NAME demo COMMAND demo)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text(
+        '#include <stdio.h>\nstatic int value(int x){return x?1:2;}\nint main(void){printf("%d\\n",value(1));return 0;}\n',
+        encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
-    assert main(["build", ".", "--coverage-report", "--json"]) == 2
+    assert (
+        main(
+            [
+                "test",
+                ".",
+                "--offline",
+                "--system",
+                "--compiler",
+                "gcc",
+                "--coverage-report",
+                "coverage",
+                "--json",
+            ]
+        )
+        == 0
+    )
     result = json.loads(capsys.readouterr().out)
-    assert "only for direct GCC/Clang builds" in result["error"]
+    assert result["success"] is True
+    assert result["coverage_report"] == str((tmp_path / "coverage").resolve())
+    assert any(
+        "-DCMAKE_C_FLAGS=--coverage" in command
+        for command in result["commands"]
+    )
+    summary = json.loads((tmp_path / "coverage" / "coverage-summary.json").read_text())
+    assert summary["line_rate"] == 1.0
+    assert summary["files"][0]["file"].endswith("main.c")
+    assert "CompilerId" not in summary["files"][0]["file"]
+    assert (tmp_path / "coverage" / "main.c.gcov").is_file()
+
+    assert (
+        main(
+            [
+                "run",
+                ".",
+                "--offline",
+                "--system",
+                "--compiler",
+                "gcc",
+                "--coverage-report",
+                "coverage-run",
+            ]
+        )
+        == 0
+    )
+    assert "Coverage report written to" in capsys.readouterr().out
+    assert (tmp_path / "coverage-run" / "coverage-summary.json").is_file()

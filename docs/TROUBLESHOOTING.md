@@ -54,7 +54,7 @@ clap run main.c --system --coverage-report coverage
 clap run main.c --system --sanitize address
 ```
 
-GCC coverage reports require `gcov`; Clang coverage reports require `llvm-cov` in `PATH`. CMake coverage aggregation is not implemented yet.
+GCC coverage reports require `gcov`; Clang coverage reports require `llvm-cov` in `PATH`. CMake `test`/`run` coverage reports use `.gcno`/`.gcda` files recursively from the CMake build tree and ignore compiler-probe files; CMake `build`/`cmake` invocations still need a subsequent test or run before report data exists.
 
 ## Object cache does not hit
 
