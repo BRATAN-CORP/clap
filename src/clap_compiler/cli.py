@@ -2512,11 +2512,29 @@ def _coverage_tool(toolchain):
 def _parse_gcov_file(path: Path):
     source = None
     line_hits = {}
+    line_branches = {}
+    current_line = None
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return source, line_hits
+        return source, line_hits, line_branches
     for raw_line in lines:
+        stripped = raw_line.strip()
+        if stripped.startswith("branch") and current_line is not None:
+            branch_match = re.match(r"branch\s+\d+\s+(.*)", stripped)
+            if branch_match:
+                detail = branch_match.group(1)
+                covered = False
+                if not detail.startswith("never executed"):
+                    taken_match = re.match(r"taken\s+([0-9.]+)(%?)", detail)
+                    if taken_match:
+                        value = float(taken_match.group(1))
+                        covered = value > 0
+                branches = line_branches.setdefault(current_line, [0, 0])
+                branches[1] += 1
+                if covered:
+                    branches[0] += 1
+            continue
         parts = raw_line.split(":", 2)
         if len(parts) != 3:
             continue
@@ -2530,6 +2548,7 @@ def _parse_gcov_file(path: Path):
             if content.startswith("Source:"):
                 source = content.split(":", 1)[1].strip()
             continue
+        current_line = line_number
         if count_text == "-":
             continue
         if count_text.startswith(("#####", "$$$$$", "=====")):
@@ -2540,35 +2559,54 @@ def _parse_gcov_file(path: Path):
             except ValueError:
                 continue
         line_hits[line_number] = max(hits, line_hits.get(line_number, 0))
-    return source, line_hits
+    return source, line_hits, line_branches
+
+
+def _merge_coverage_line(target, number, hits, branches):
+    entry = target.setdefault(number, {"hits": 0, "branches": [0, 0]})
+    entry["hits"] = max(hits, entry["hits"])
+    entry["branches"][0] = max(branches[0], entry["branches"][0])
+    entry["branches"][1] = max(branches[1], entry["branches"][1])
 
 
 def _write_cobertura_xml(destination: Path, recursive: bool = False) -> Path:
     merged = {}
     pattern = "**/*.gcov" if recursive else "*.gcov"
     for gcov_file in sorted(destination.glob(pattern)):
-        source, line_hits = _parse_gcov_file(gcov_file)
+        source, line_hits, line_branches = _parse_gcov_file(gcov_file)
         if not source or not line_hits:
             continue
         target = merged.setdefault(source, {})
         for number, hits in line_hits.items():
-            target[number] = max(hits, target.get(number, 0))
+            _merge_coverage_line(
+                target, number, hits, line_branches.get(number, [0, 0])
+            )
     classes = []
     total_lines = 0
     covered_lines = 0
-    for source, line_hits in sorted(merged.items()):
-        valid = len(line_hits)
-        covered = sum(1 for hits in line_hits.values() if hits > 0)
+    total_branches = 0
+    covered_branches = 0
+    for source, line_data in sorted(merged.items()):
+        valid = len(line_data)
+        covered = sum(1 for item in line_data.values() if item["hits"] > 0)
+        branch_total = sum(item["branches"][1] for item in line_data.values())
+        branch_covered = sum(item["branches"][0] for item in line_data.values())
         total_lines += valid
         covered_lines += covered
+        total_branches += branch_total
+        covered_branches += branch_covered
         line_rate = covered / valid if valid else 0.0
-        classes.append((source, line_hits, valid, covered, line_rate))
+        branch_rate = branch_covered / branch_total if branch_total else 0.0
+        classes.append(
+            (source, line_data, valid, covered, line_rate, branch_covered, branch_total, branch_rate)
+        )
     line_rate = covered_lines / total_lines if total_lines else 0.0
+    branch_rate = covered_branches / total_branches if total_branches else 0.0
     root = ET.Element(
         "coverage",
         {
             "line-rate": f"{line_rate:.4f}",
-            "branch-rate": "0",
+            "branch-rate": f"{branch_rate:.4f}",
             "lines-covered": str(covered_lines),
             "lines-valid": str(total_lines),
             "complexity": "0",
@@ -2584,12 +2622,21 @@ def _write_cobertura_xml(destination: Path, recursive: bool = False) -> Path:
         {
             "name": "clap",
             "line-rate": f"{line_rate:.4f}",
-            "branch-rate": "0",
+            "branch-rate": f"{branch_rate:.4f}",
             "complexity": "0",
         },
     )
     class_elements = ET.SubElement(package, "classes")
-    for source, line_hits, valid, covered, class_rate in classes:
+    for (
+        source,
+        line_data,
+        valid,
+        covered,
+        class_rate,
+        class_branch_covered,
+        class_branch_total,
+        class_branch_rate,
+    ) in classes:
         class_element = ET.SubElement(
             class_elements,
             "class",
@@ -2597,28 +2644,30 @@ def _write_cobertura_xml(destination: Path, recursive: bool = False) -> Path:
                 "name": Path(source).name,
                 "filename": source,
                 "line-rate": f"{class_rate:.4f}",
-                "branch-rate": "0",
+                "branch-rate": f"{class_branch_rate:.4f}",
                 "complexity": "0",
             },
         )
         ET.SubElement(class_element, "methods")
         lines_element = ET.SubElement(class_element, "lines")
-        for number, hits in sorted(line_hits.items()):
-            ET.SubElement(
-                lines_element,
-                "line",
-                {
-                    "number": str(number),
-                    "hits": str(hits),
-                    "branch": "false",
-                },
-            )
+        for number, item in sorted(line_data.items()):
+            branches_covered, branches_total = item["branches"]
+            attributes = {
+                "number": str(number),
+                "hits": str(item["hits"]),
+                "branch": "true" if branches_total else "false",
+            }
+            if branches_total:
+                percent = branches_covered / branches_total
+                attributes["condition-coverage"] = (
+                    f"{percent * 100:.0f}% ({branches_covered}/{branches_total})"
+                )
+            ET.SubElement(lines_element, "line", attributes)
     destination_xml = destination / "coverage.xml"
     ET.ElementTree(root).write(
         destination_xml, encoding="utf-8", xml_declaration=True, short_empty_elements=True
     )
     return destination_xml
-
 
 def _write_coverage_report(
     output: Path, destination: Path, toolchain, search_root: Optional[Path] = None
@@ -2653,34 +2702,51 @@ def _write_coverage_report(
     files = {}
     errors = []
     for note in notes:
-        completed = run_captured([*tool, str(note)], destination)
+        completed = run_captured([*tool, "-b", str(note)], destination)
         output_text = (completed.stdout or "") + (completed.stderr or "")
         if completed.returncode != 0:
             errors.append(f"{note.name}: {output_text.strip()}")
             continue
         matches = list(
             re.finditer(
-                r"File '([^']+)'\nLines executed:([0-9.]+)% of ([0-9]+)",
+                r"File '([^']+)'\nLines executed:([0-9.]+)% of ([0-9]+)(?:\nBranches executed:[^\n]+\nTaken at least once:([0-9.]+)% of ([0-9]+))?",
                 completed.stdout or "",
             )
         )
         for match in matches:
             percent = float(match.group(2))
             lines = int(match.group(3))
-            files[match.group(1)] = {
+            data = {
                 "lines": lines,
                 "covered_lines": round(lines * percent / 100),
                 "line_rate": percent / 100,
             }
+            if match.group(5) is not None:
+                branch_percent = float(match.group(4))
+                branches = int(match.group(5))
+                data.update(
+                    {
+                        "branches": branches,
+                        "covered_branches": round(branches * branch_percent / 100),
+                        "branch_rate": branch_percent / 100,
+                    }
+                )
+            files[match.group(1)] = data
     if errors:
         raise ValueError("coverage report generation failed: " + "; ".join(errors))
     total_lines = sum(item["lines"] for item in files.values())
     covered_lines = sum(item["covered_lines"] for item in files.values())
+    total_branches = sum(item.get("branches", 0) for item in files.values())
+    covered_branches = sum(item.get("covered_branches", 0) for item in files.values())
     line_rate = covered_lines / total_lines if total_lines else 0.0
+    branch_rate = covered_branches / total_branches if total_branches else 0.0
     summary = {
         "line_rate": line_rate,
         "lines": total_lines,
         "covered_lines": covered_lines,
+        "branch_rate": branch_rate,
+        "branches": total_branches,
+        "covered_branches": covered_branches,
         "files": [
             {"file": file, **data} for file, data in sorted(files.items())
         ],
@@ -2690,8 +2756,12 @@ def _write_coverage_report(
     )
     lines = [
         f"Line coverage: {line_rate * 100:.2f}% ({covered_lines}/{total_lines})",
-        "",
     ]
+    if total_branches:
+        lines.append(
+            f"Branch coverage: {branch_rate * 100:.2f}% ({covered_branches}/{total_branches})"
+        )
+    lines.append("")
     lines.extend(
         f"{item['file']}: {item['line_rate'] * 100:.2f}% ({item['covered_lines']}/{item['lines']})"
         for item in summary["files"]
@@ -2731,12 +2801,20 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
                 "line_rate": data["line_rate"],
                 "lines": data["lines"],
                 "covered_lines": data["covered_lines"],
+                "branch_rate": data.get("branch_rate", 0.0),
+                "branches": data.get("branches", 0),
+                "covered_branches": data.get("covered_branches", 0),
             }
         )
         for item in data["files"]:
-            entry = files.setdefault(item["file"], {"lines": 0, "covered_lines": 0})
+            entry = files.setdefault(
+                item["file"],
+                {"lines": 0, "covered_lines": 0, "branches": 0, "covered_branches": 0},
+            )
             entry["lines"] += item["lines"]
             entry["covered_lines"] += item["covered_lines"]
+            entry["branches"] += item.get("branches", 0)
+            entry["covered_branches"] += item.get("covered_branches", 0)
     if errors:
         raise ValueError("coverage report generation failed: " + "; ".join(errors))
     if not test_summaries:
@@ -2745,20 +2823,33 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
     file_items = []
     total_lines = 0
     covered_lines = 0
+    total_branches = 0
+    covered_branches = 0
     for file, data in sorted(files.items()):
         line_rate = data["covered_lines"] / data["lines"] if data["lines"] else 0.0
+        branch_rate = (
+            data["covered_branches"] / data["branches"] if data["branches"] else 0.0
+        )
         total_lines += data["lines"]
         covered_lines += data["covered_lines"]
-        file_items.append({"file": file, "line_rate": line_rate, **data})
+        total_branches += data["branches"]
+        covered_branches += data["covered_branches"]
+        file_items.append(
+            {"file": file, "line_rate": line_rate, "branch_rate": branch_rate, **data}
+        )
     line_rate = covered_lines / total_lines if total_lines else 0.0
+    branch_rate = covered_branches / total_branches if total_branches else 0.0
     summary = {
         "line_rate": line_rate,
         "lines": total_lines,
         "covered_lines": covered_lines,
+        "branch_rate": branch_rate,
+        "branches": total_branches,
+        "covered_branches": covered_branches,
         "files": file_items,
         "tests": test_summaries,
         "aggregation": (
-            "instrumented line instances summed across independent test binaries; "
+            "instrumented line and branch instances summed across independent test binaries; "
             "shared headers may be counted once per test binary"
         ),
     }
@@ -2771,9 +2862,17 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
             f"({covered_lines}/{total_lines} instrumented line instances "
             f"across {len(test_summaries)} tests)"
         ),
-        "Shared headers may be counted once per independent test binary.",
-        "",
     ]
+    if total_branches:
+        lines.append(
+            f"Branch coverage: {branch_rate * 100:.2f}% ({covered_branches}/{total_branches} instrumented branch instances)"
+        )
+    lines.extend(
+        [
+            "Shared headers may be counted once per independent test binary.",
+            "",
+        ]
+    )
     lines.extend(
         f"{item['file']}: {item['line_rate'] * 100:.2f}% ({item['covered_lines']}/{item['lines']})"
         for item in file_items

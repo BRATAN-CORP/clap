@@ -54,7 +54,7 @@ clap run main.c --system --coverage-report coverage
 clap run main.c --system --sanitize address
 ```
 
-GCC coverage reports require `gcov`; Clang coverage reports require `llvm-cov` in `PATH`. Reports include `.gcov` files plus text, JSON, and Cobertura-style XML summaries. CMake `test`/`run` coverage reports use `.gcno`/`.gcda` files recursively from the CMake build tree and ignore compiler-probe files; CMake `build`/`cmake` invocations still need a subsequent test or run before report data exists.
+GCC coverage reports require `gcov`; Clang coverage reports require `llvm-cov` in `PATH`. Reports include `.gcov` files plus line/branch text, JSON, and Cobertura-style XML summaries. CI consumption examples live in [COVERAGE.md](COVERAGE.md). CMake `test`/`run` coverage reports use `.gcno`/`.gcda` files recursively from the CMake build tree and ignore compiler-probe files; CMake `build`/`cmake` invocations still need a subsequent test or run before report data exists.
 
 ## Object cache does not hit
 

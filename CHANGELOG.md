@@ -4,6 +4,7 @@
 
 ### Added
 
+- Coverage reports now include compiler-reported branch coverage in text/JSON summaries and Cobertura `condition-coverage` XML attributes, with CI consumption guidance in `docs/COVERAGE.md`.
 - `docs/PLATFORM_VALIDATION.md` now includes warm-cache phase-level Linux, macOS, and Windows timing evidence for direct compile, no-op rebuild, CMake configure/build, and CTest phases.
 - `--object-cache` now works for GCC/Clang/Zig CMake builds through compiler launchers, preserves dependency/coverage sidecar validation, and measurably avoids heavy recompilation after deleting a CMake build directory.
 - Platform validation JSON now preserves CLAP phase timing (`toolchain`, `compile`, `run`, `total`) for successful CLI scenarios, making cross-platform timing evidence comparable instead of wall-clock-only.
