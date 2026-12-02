@@ -33,7 +33,13 @@ from .builder import (
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
 from .completion import generate_completion
 from .object_cache import max_cache_bytes
-from .processes import run_captured, short_process_cwd, windows_executable_image
+from .processes import (
+    _controlled_popen_kwargs,
+    run_captured,
+    short_process_cwd,
+    terminate_process_tree,
+    windows_executable_image,
+)
 from .project import ProjectError, apply_platform_overrides, load_project
 from .sbom import (
     SbomError,
@@ -266,6 +272,12 @@ def _parser() -> argparse.ArgumentParser:
             "--target", help="compilation target triple, supported by Zig and Clang"
         )
         command.add_argument(
+            "--watch",
+            "-w",
+            action="store_true",
+            help="rebuild and restart automatically when source files change",
+        )
+        command.add_argument(
             "--cmake-arg",
             action="append",
             default=[],
@@ -437,6 +449,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     test.add_argument(
         "--target", help="compilation target triple, supported by Zig and Clang"
+    )
+    test.add_argument(
+        "--watch",
+        "-w",
+        action="store_true",
+        help="rerun tests automatically when source files change",
     )
     test.add_argument(
         "--json", action="store_true", help="machine-readable result for agents"
@@ -4009,6 +4027,132 @@ def _build_or_run(args, program_args) -> int:
     return 0 if result.success else 1
 
 
+_WATCH_SOURCE_EXTENSIONS = {
+    ".c", ".cc", ".cpp", ".cxx",
+    ".h", ".hh", ".hpp", ".hxx",
+}
+_WATCH_SKIP_DIRS = {".git", ".svn", ".hg", "build", ".clap", "node_modules", "__pycache__"}
+
+
+def _watch_candidates(args) -> set:
+    """Collect the files watch mode observes: every source/header/CMake file
+    under the input directories, excluding build output trees."""
+    roots = set()
+    seeds = set()
+    files = [Path(f) for f in (getattr(args, "files", None) or [])]
+    paths = [Path(p) for p in (getattr(args, "paths", None) or [])]
+    for entry in files + paths:
+        resolved = entry.resolve()
+        if resolved.is_file():
+            seeds.add(resolved)
+            roots.add(resolved.parent)
+        elif resolved.is_dir():
+            roots.add(resolved)
+    if not roots:
+        directory = Path(getattr(args, "directory", None) or ".")
+        roots.add(directory.resolve())
+    watched = set(seeds)
+    for root in sorted(roots):
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*"):
+            if not path.is_file():
+                continue
+            if any(part in _WATCH_SKIP_DIRS or part.startswith("build") for part in path.parts):
+                continue
+            if path.suffix.lower() in _WATCH_SOURCE_EXTENSIONS or path.name in {
+                "CMakeLists.txt",
+                "clap.toml",
+                "clap.lock.json",
+            } or path.suffix == ".cmake":
+                watched.add(path)
+    return watched
+
+
+def _watch_snapshot(paths):
+    snapshot = {}
+    for path in paths:
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        snapshot[path] = (stat.st_mtime_ns, stat.st_size)
+    return snapshot
+
+
+def _watch_changed(snapshot, paths):
+    current = _watch_snapshot(paths)
+    if current != snapshot:
+        return current
+    return None
+
+
+def _watch_mode(args, argv) -> int:
+    """Restart the plain (non-watch) command whenever a watched file changes.
+
+    The child is spawned as a controlled process tree so a rebuild while a
+    program is still running terminates the whole tree, matching ordinary
+    Ctrl+C interruption semantics.
+    """
+    child_argv = [token for token in argv if token not in {"--watch", "-w"}]
+    if child_argv == argv:
+        return _main(argv)
+    invocation = [sys.executable, "-m", "clap_compiler", *child_argv]
+    command_line = " ".join(child_argv)
+    try:
+        paths = _watch_candidates(args)
+    except OSError:
+        paths = set()
+    print(f"Watching for changes ({len(paths)} files). Press Ctrl+C to stop.", file=sys.stderr)
+    while True:
+        snapshot = _watch_snapshot(paths)
+        child = subprocess.Popen(invocation, **_controlled_popen_kwargs())
+        restart = False
+        try:
+            while child.poll() is None:
+                time.sleep(0.4)
+                updated = _watch_changed(snapshot, paths)
+                if updated is not None:
+                    print("Change detected; restarting...", file=sys.stderr)
+                    terminate_process_tree(child)
+                    try:
+                        child.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    snapshot = updated
+                    restart = True
+                    break
+        except KeyboardInterrupt:
+            terminate_process_tree(child)
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            raise
+        if restart:
+            time.sleep(0.2)
+            continue
+        if args.action == "run":
+            print(f"clap {command_line} exited; watching for changes...", file=sys.stderr)
+        while True:
+            time.sleep(0.4)
+            updated = _watch_changed(snapshot, paths)
+            if updated is not None:
+                print("Change detected; restarting...", file=sys.stderr)
+                time.sleep(0.2)
+                # coalesce bursts of writes (save-all, formatter) into one restart
+                while True:
+                    time.sleep(0.2)
+                    newer = _watch_changed(snapshot, paths)
+                    snapshot = updated
+                    if newer is None or newer == snapshot:
+                        break
+                    updated = newer
+                break
+            if not paths:
+                paths = _watch_candidates(args)
+
+
 def main(argv=None) -> int:
     try:
         return _main(argv)
@@ -4030,6 +4174,8 @@ def _main(argv=None) -> int:
         program_args = argv[separator + 1 :]
         argv = argv[:separator]
     args = _parser().parse_args(argv)
+    if getattr(args, "watch", False):
+        return _watch_mode(args, argv)
     if args.action == "doctor":
         return _doctor(args.json, args.probe)
     if args.action == "toolchain":

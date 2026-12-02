@@ -206,6 +206,17 @@ clap build main.c --profile macos-arm64
 
 
 
+### Watch mode
+
+`--watch` (`-w`) rebuilds and restarts automatically when source files change:
+
+```bash
+clap run main.c --watch
+clap test --watch
+```
+
+The watcher observes every C/C++ source, header, CMake file, and `clap.toml` under the input directories (build output trees excluded) and polls for mtime/size changes — no extra dependencies. While a program is still running, a detected change terminates the whole process tree before the rebuild, matching Ctrl+C interruption semantics. Output files, object caches, and generated Ninja files never trigger restarts. Stop with Ctrl+C.
+
 ### Objects and libraries
 
 Executables are the default, but direct builds can also emit the artifacts a compiler frontend is expected to produce:

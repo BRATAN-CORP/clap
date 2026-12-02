@@ -4,6 +4,11 @@
 
 ### Added
 
+- Added `--watch`/`-w` to `clap build`, `clap run`, and `clap test`: sources, headers, CMake files, and project configuration are polled for changes, builds restart automatically, and a still-running program's process tree is terminated before rebuilding.
+
+
+### Added
+
 - Added `packaging/winget/build_portable.py`, which assembles a self-contained Windows portable zip (embedded CPython 3.12.8, exact PyPI wheel, win_amd64 CMake/Ninja binaries, native `clap.exe` launcher cross-compiled with pinned Zig) as the truthful artifact path for a future winget manifest; validated on stripped-PATH Windows.
 
 ### Fixed
