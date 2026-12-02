@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added native macOS/Windows PyPI 0.41.0 smoke-validation evidence covering install/version/init/run/completions, coverage behavior, timings, and leftover-process checks.
+
 - Added real VS Code extension-host validation using `@vscode/test-electron`: the scaffold is launched in a temporary workspace, command registration is verified, and build/configure invocations are validated through a fake local executable; command handlers now return success booleans to programmatic callers.
 
 ### Changed
