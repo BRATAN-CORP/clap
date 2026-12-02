@@ -4737,3 +4737,19 @@ def test_doctest_end_to_end_run(tmp_path):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Status: SUCCESS" in result.stdout
+
+
+def test_init_doctest_template_scaffolds_and_runs(tmp_path):
+    target = tmp_path / "dtproj"
+    assert main(["init", str(target), "--template", "doctest"]) == 0
+    assert (target / "test_math.cpp").is_file()
+    assert (target / "clap.toml").is_file()
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "run", "test_math.cpp"],
+        cwd=target,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Status: SUCCESS" in result.stdout
