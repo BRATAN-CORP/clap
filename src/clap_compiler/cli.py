@@ -628,6 +628,22 @@ def _parser() -> argparse.ArgumentParser:
         "completion", help="print a shell completion script"
     )
     completion.add_argument("shell", choices=("bash", "zsh", "fish"))
+    vendor = sub.add_parser(
+        "vendor",
+        help="download a pinned, hash-verified single-header library into the project",
+    )
+    vendor.add_argument("url", help="https URL of the header to vendor")
+    vendor.add_argument(
+        "--sha256",
+        required=True,
+        help="expected SHA-256 of the download; required so vendored code is pinned and tamper-evident",
+    )
+    vendor.add_argument(
+        "--output",
+        type=Path,
+        help="destination file; defaults to vendor/<basename-of-url>",
+    )
+    vendor.add_argument("--json", action="store_true", help="machine-readable output")
     return parser
 
 
@@ -4326,6 +4342,57 @@ def _watch_mode(args, argv) -> int:
                 paths = _watch_candidates(args)
 
 
+def _vendor(args) -> int:
+    import hashlib
+
+    import urllib.request
+
+    url = args.url
+    if not url.startswith("https://"):
+        _print_error("vendor URLs must use https so the download is authenticated", args.json)
+        return 2
+    name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "vendored.h"
+    destination = args.output or Path("vendor") / name
+    destination = destination.resolve()
+    if destination.exists():
+        existing = hashlib.sha256(destination.read_bytes()).hexdigest()
+        if existing == args.sha256.lower():
+            message = f"already vendored {destination} (sha256 verified)"
+            if args.json:
+                print(json.dumps({"success": True, "path": str(destination), "sha256": existing, "changed": False}))
+            else:
+                print(message)
+            return 0
+        _print_error(
+            f"{destination} exists with a different hash; refusing to overwrite — remove it first if the replacement is intentional",
+            args.json,
+        )
+        return 1
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "clap-compiler"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = response.read()
+    except (OSError, ValueError) as exc:
+        _print_error(f"download failed: {exc}", args.json)
+        return 1
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != args.sha256.lower():
+        _print_error(
+            f"sha256 mismatch: expected {args.sha256.lower()}, got {digest} — refusing to write unverified code into the project",
+            args.json,
+        )
+        return 1
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_bytes(data)
+    include_hint = str(destination.parent).replace("\\", "/")
+    if args.json:
+        print(json.dumps({"success": True, "path": str(destination), "sha256": digest, "changed": True}))
+    else:
+        print(f"vendored {destination} ({len(data)} bytes, sha256 verified)")
+        print(f"use it with: clap build main.c -I {include_hint}" if destination.parent.name == "vendor" else f"use it with: clap build main.c -I {include_hint}")
+    return 0
+
+
 def main(argv=None) -> int:
     try:
         return _main(argv)
@@ -4367,6 +4434,8 @@ def _main(argv=None) -> int:
         return _init(args.directory, args.template, ci=getattr(args, "ci", False))
     if args.action == "clean":
         return _clean(args)
+    if args.action == "vendor":
+        return _vendor(args)
     if args.action == "completion":
         print(generate_completion(args.shell, _parser()), end="")
         return 0
