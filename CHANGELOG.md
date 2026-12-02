@@ -8,6 +8,8 @@
 
 ### Added
 
+- Added secret-safe manual publication workflows for npm and Open VSX so both credential-blocked channels can be submitted immediately after maintainer accounts/tokens exist.
+
 - Updated package-home documentation and badges for the now-published VS Code Marketplace extension and Scoop package, plus the submitted-but-moderated Chocolatey package and remaining credential-blocked channels.
 
 - Added a manual, environment-protected Chocolatey publication workflow for backfilling an already released PyPI version without rerunning release jobs.
