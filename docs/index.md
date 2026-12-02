@@ -8,7 +8,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <h1>Compile C/C++ with <em>nothing but pip</em></h1>
 <p>No MinGW. No Visual Studio. No Xcode. CLAP bootstraps a pinned, hash-verified private toolchain and builds your code on a completely clean machine.</p>
 <div class="install"><span class="p">$</span> pip install clap-compiler<br><span class="p">$</span> clap init hello && cd hello<br><span class="p">$</span> clap run<br><span class="c"># → Hello from CLAP</span></div>
-<div><img class="demo" src="assets/demo-quickstart.gif" alt="CLAP quickstart: install, init, run in seconds"></div>
+<div><video class="demo" src="assets/clap-demo.mp4" autoplay muted loop playsinline></video></div>
 <div><a class="btn primary" href="https://github.com/BRATAN-CORP/clap#readme">Get started</a><a class="btn ghost" href="README.html">Documentation</a></div>
 </div>
 
@@ -32,7 +32,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <div>
 <h3>Watch mode: save and it reloads</h3>
 <p>Edit your source and CLAP notices, rebuilds incrementally, and restarts the program — no manual loop, no stale binaries.</p>
-<pre>$ clap run main.c --watch
+<pre markdown="0">$ clap run main.c --watch
 Watching for changes (1 files)...
 v1
 Change detected; restarting...
@@ -48,7 +48,7 @@ Change detected; restarting...
 <div>
 <h3>Real test assertions, zero hunting</h3>
 <p>Include <code>&lt;doctest/doctest.h&gt;</code> and it just compiles — the pinned, hash-verified single header bootstraps itself into the cache on first use.</p>
-<pre>[doctest] test cases: 2 | <span class="k">2 passed</span> | 0 failed
+<pre markdown="0">[doctest] test cases: 2 | <span class="k">2 passed</span> | 0 failed
 [doctest] Status: <span class="k">SUCCESS!</span></pre>
 </div>
 </div>
@@ -59,7 +59,7 @@ Change detected; restarting...
 <div>
 <h3>One host, every target</h3>
 <p>Cross-compilation profiles turn any machine into a build box for the others — verified end to end on real PE, ELF, and Mach-O artifacts.</p>
-<pre>$ clap build main.c --profile windows-x86_64
+<pre markdown="0">$ clap build main.c --profile windows-x86_64
 $ file main-windows-x86_64.exe
 <span class="k">PE32+ executable (console) x86-64</span></pre>
 </div>
