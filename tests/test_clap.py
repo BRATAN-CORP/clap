@@ -3470,6 +3470,36 @@ def test_deps_command_reports_lock_drift_and_missing_paths(
     assert "correct the project.includes entry" in result["manual"]["includes"][0]["recommended_action"]
 
 
+
+def test_deps_command_reports_vcpkg_pkg_config_prerequisite(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nsources = ["main.c"]\nvcpkg_root = "vcpkg"\nvcpkg_triplet = "x64-linux"\n',
+        encoding="utf-8",
+    )
+    make_vcpkg_root(tmp_path / "vcpkg")
+    real_which = cli.shutil.which
+    monkeypatch.setattr(
+        cli.shutil,
+        "which",
+        lambda name: None if name == "pkg-config" else real_which(name),
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["deps", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    vcpkg = result["vcpkg"]
+    assert vcpkg["pkg_config_needed"] is (os.name != "nt")
+    assert vcpkg["pkg_config_available"] is False
+    if os.name != "nt":
+        assert any("install pkg-config" in action for action in vcpkg["recommended_actions"])
+    schema = json.loads(
+        (Path(__file__).parent.parent / "schema" / "deps-v1.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    jsonschema.validate(result, schema)
+
+
 def test_deps_command_human_output_and_schema_shape(tmp_path, monkeypatch, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(

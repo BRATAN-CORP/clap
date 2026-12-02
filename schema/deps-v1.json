@@ -235,6 +235,28 @@
         },
         "lib_exists": {
           "type": "boolean"
+        },
+        "pkg_config_available": {
+          "type": "boolean"
+        },
+        "pkg_config_needed": {
+          "type": "boolean"
+        },
+        "msvc_available": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "msvc_needed": {
+          "type": "boolean"
+        },
+        "recommended_actions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     }

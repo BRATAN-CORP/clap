@@ -11,7 +11,14 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## vcpkg manifest-mode validation
+
+The `examples/vcpkg-manifest-fmt` project was validated end-to-end on 2026-12-02. On macOS arm64 the first run exposed the external vcpkg prerequisite that `pkg-config` was missing; after temporarily installing `pkgconf`, the exact `clap test . --vcpkg-root ... --vcpkg-triplet arm64-osx --json` flow passed in about 11 seconds. vcpkg installed `fmt:arm64-osx` into `build/vcpkg_installed`, CLAP injected the vcpkg CMake toolchain and used private Zig as the outer CMake compiler, CTest passed 1/1, and the binary printed `fmt manifest example: 42`.
+
+On Windows Server 2022 the same manifest flow correctly entered vcpkg manifest mode but stopped with vcpkg’s exact error that triplet `x64-windows` requires a valid Visual Studio instance. This is an external vcpkg/MSVC prerequisite rather than a hidden CLAP failure; the error was propagated clearly in structured output. Consequently the example documentation and `clap deps` guidance now state these prerequisites explicitly instead of implying that vcpkg manifest mode is zero-setup on every platform.
+
 ## Scoop manifest validation
+
 
 The initial Scoop draft was validated on Windows Server 2022 with Scoop 0.6.0 on 2026-12-02. Installation, hash verification, launcher generation, shim creation, `clap --version`, a warm-cache direct hello-world build, and uninstall all passed. Native validation also exposed a real packaging defect: extracting the wheel bypasses pip dependency installation, so CMake and Ninja were absent. The corrected draft declares Scoop `cmake` and `ninja` dependencies instead of relying on missing pip-installed Python wheels. Revalidation passed install, version, doctor detection of CMake/Ninja, a CMake+CTest scenario in 1.38s, and uninstall cleanup. This validates local draft behavior; it is still not submitted to or published by Scoop.
 
