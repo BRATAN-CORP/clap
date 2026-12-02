@@ -77,6 +77,18 @@ async function run() {
     throw new Error("real clap.run did not report success");
   }
 
+  const testsDir = path.join(workspace, "tests");
+  fs.mkdirSync(testsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(testsDir, "test_widget.c"),
+    "int main(void) { return 2 + 2 == 4 ? 0 : 1; }\n",
+    "utf8",
+  );
+  const discovered = await vscode.commands.executeCommand("clap._testExplorerCount");
+  if (discovered < 1) {
+    throw new Error(`test explorer discovered ${discovered} tests, expected at least 1`);
+  }
+
   const mainSource = path.join(workspace, "main.c");
   fs.writeFileSync(mainSource, "int main(void) {\n  return ;\n}\n", "utf8");
   const failed = await vscode.commands.executeCommand("clap.build");

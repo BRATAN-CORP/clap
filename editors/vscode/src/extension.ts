@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { commandArguments, commandKinds, CommandKind, displayCommand, inspectSummary } from "./commands";
 import { parseCompilerDiagnostics, ParsedCompilerDiagnostic } from "./diagnostics";
 import { terminateProcessTree } from "./processes";
+import { registerTestController } from "./testing";
 
 let output: vscode.OutputChannel;
 let status: vscode.StatusBarItem;
@@ -589,6 +590,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
   );
+  registerTestController(context, output, executablePath, workspaceRoot);
   void refreshStatus(false);
 }
 
