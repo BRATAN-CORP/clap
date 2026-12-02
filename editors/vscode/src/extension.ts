@@ -3,10 +3,15 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { commandArguments, commandKinds, CommandKind, displayCommand, inspectSummary } from "./commands";
 import { parseCompilerDiagnostics, ParsedCompilerDiagnostic } from "./diagnostics";
+import { terminateProcessTree } from "./processes";
 
 let output: vscode.OutputChannel;
 let status: vscode.StatusBarItem;
 let compilerDiagnostics: vscode.DiagnosticCollection;
+let statusRefreshTimer: NodeJS.Timeout | undefined;
+let activeCommand: CommandKind | undefined;
+let activeChild: cp.ChildProcess | undefined;
+let activeCancellationRequested = false;
 
 function workspaceRoot(): string {
   const folder = vscode.workspace.workspaceFolders?.[0];
@@ -31,6 +36,16 @@ function showStatus(visible: boolean): void {
   } else {
     status.hide();
   }
+}
+
+function scheduleStatusRefresh(): void {
+  if (statusRefreshTimer) {
+    clearTimeout(statusRefreshTimer);
+  }
+  statusRefreshTimer = setTimeout(() => {
+    statusRefreshTimer = undefined;
+    void refreshStatus(false);
+  }, 300);
 }
 
 
@@ -66,6 +81,17 @@ function publishCompilerDiagnostics(root: string, text: string): void {
   }
 }
 
+function cancelActiveCommand(): boolean {
+  if (!activeCommand || !activeChild) {
+    void vscode.window.showInformationMessage("No CLAP command is currently running.");
+    return false;
+  }
+  activeCancellationRequested = true;
+  output.appendLine(`Cancellation requested for CLAP ${activeCommand}.`);
+  terminateProcessTree(activeChild);
+  return true;
+}
+
 async function runClap(kind: CommandKind): Promise<boolean> {
   let root: string;
   try {
@@ -75,47 +101,90 @@ async function runClap(kind: CommandKind): Promise<boolean> {
     return false;
   }
 
+  if (activeCommand) {
+    void vscode.window.showInformationMessage(
+      `CLAP ${activeCommand} is already running; wait for it before starting ${kind}.`,
+    );
+    return false;
+  }
+
   const executable = executablePath();
   const args = commandArguments(kind, root);
   output.appendLine(`$ ${displayCommand(executable, args)}`);
   output.show(true);
+  activeCommand = kind;
+  activeCancellationRequested = false;
 
-  return new Promise((resolve) => {
-    compilerDiagnostics.clear();
-    const captured: Buffer[] = [];
-    const child = cp.spawn(executable, args, {
-      cwd: root,
-      env: process.env,
-      shell: false,
-      windowsHide: true,
-    });
-    child.stdout.on("data", (data: Buffer) => {
-      captured.push(data);
-      output.append(data.toString());
-    });
-    child.stderr.on("data", (data: Buffer) => {
-      captured.push(data);
-      output.append(data.toString());
-    });
-    child.on("error", (error: NodeJS.ErrnoException) => {
-      const detail = error.code === "ENOENT"
-        ? `CLAP executable not found: ${executable}. Install clap-compiler or set clap.executablePath.`
-        : `Could not start CLAP: ${error.message}`;
-      output.appendLine(detail);
-      void vscode.window.showErrorMessage(detail);
-      resolve(false);
-    });
-    child.on("close", (code) => {
-      publishCompilerDiagnostics(root, Buffer.concat(captured).toString());
-      output.appendLine("");
-      if (code === 0) {
-        void refreshStatus(false);
-      } else {
-        void vscode.window.showErrorMessage(`CLAP ${kind} failed with exit code ${code}.`);
-      }
-      resolve(code === 0);
-    });
-  });
+  return vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Notification,
+      title: `CLAP ${kind}`,
+      cancellable: true,
+    },
+    (_progress, token) => new Promise<boolean>((resolve) => {
+      compilerDiagnostics.clear();
+      const captured: Buffer[] = [];
+      const child = cp.spawn(executable, args, {
+        cwd: root,
+        env: process.env,
+        shell: false,
+        detached: process.platform !== "win32",
+        windowsHide: true,
+      });
+      let startupError = false;
+      activeChild = child;
+      const cancellationSubscription = token.onCancellationRequested(() => {
+        cancelActiveCommand();
+      });
+      child.stdout.on("data", (data: Buffer) => {
+        captured.push(data);
+        output.append(data.toString());
+      });
+      child.stderr.on("data", (data: Buffer) => {
+        captured.push(data);
+        output.append(data.toString());
+      });
+      child.on("error", (error: NodeJS.ErrnoException) => {
+        startupError = true;
+        const missingExecutable = error.code === "ENOENT";
+        const detail = missingExecutable
+          ? `CLAP executable not found: ${executable}. Install clap-compiler or set clap.executablePath.`
+          : `Could not start CLAP: ${error.message}`;
+        output.appendLine(detail);
+        if (missingExecutable) {
+          void vscode.window.showErrorMessage(detail, "Open CLAP Settings").then((selection) => {
+            if (selection) {
+              void vscode.commands.executeCommand("workbench.action.openSettings", "clap.executablePath");
+            }
+          });
+        } else {
+          void vscode.window.showErrorMessage(detail);
+        }
+        cancellationSubscription.dispose();
+        activeCommand = undefined;
+        activeChild = undefined;
+        activeCancellationRequested = false;
+        resolve(false);
+      });
+      child.on("close", (code) => {
+        publishCompilerDiagnostics(root, Buffer.concat(captured).toString());
+        output.appendLine("");
+        cancellationSubscription.dispose();
+        const wasCancellation = activeCancellationRequested;
+        activeCommand = undefined;
+        activeChild = undefined;
+        activeCancellationRequested = false;
+        if (code === 0) {
+          void refreshStatus(false);
+        } else if (wasCancellation) {
+          void vscode.window.showInformationMessage(`CLAP ${kind} cancelled.`);
+        } else if (!startupError) {
+          void vscode.window.showErrorMessage(`CLAP ${kind} failed with exit code ${code}.`);
+        }
+        resolve(code === 0);
+      });
+    }),
+  );
 }
 
 interface InspectMetadataShape {
@@ -171,19 +240,57 @@ async function refreshStatus(reportMissing: boolean): Promise<void> {
 }
 
 
+function taskLabel(kind: CommandKind): string {
+  switch (kind) {
+    case "bootstrap":
+      return "CLAP: Bootstrap";
+    case "build":
+      return "CLAP: Build";
+    case "run":
+      return "CLAP: Run";
+    case "test":
+      return "CLAP: Test";
+    case "coverage":
+      return "CLAP: Test Coverage Report";
+    case "inspect":
+      return "CLAP: Inspect";
+    case "deps":
+      return "CLAP: Dependencies";
+    case "toolchainInfo":
+      return "CLAP: Toolchain Info";
+    case "configure":
+      return "CLAP: Configure";
+    case "clean":
+      return "CLAP: Clean";
+  }
+}
+
 function createClapTask(kind: CommandKind, root: string): vscode.Task {
   const definition: vscode.TaskDefinition = { type: "clap", command: kind };
   const execution = new vscode.ProcessExecution(executablePath(), commandArguments(kind, root), {
     cwd: root,
   });
-  return new vscode.Task(
+  const compilerOutput = kind === "build" || kind === "run" || kind === "test" || kind === "coverage";
+  const task = new vscode.Task(
     definition,
     vscode.TaskScope.Workspace,
-    `CLAP ${kind}`,
+    taskLabel(kind),
     "clap",
     execution,
-    "$gcc",
+    compilerOutput ? "$gcc" : [],
   );
+  if (kind === "build") {
+    task.group = vscode.TaskGroup.Build;
+  } else if (kind === "test" || kind === "coverage") {
+    task.group = vscode.TaskGroup.Test;
+  }
+  task.presentationOptions = {
+    reveal: vscode.TaskRevealKind.Always,
+    panel: vscode.TaskPanelKind.Shared,
+    clear: false,
+  };
+  task.detail = `Run ${displayCommand(executablePath(), commandArguments(kind, root))}`;
+  return task;
 }
 
 class ClapTaskProvider implements vscode.TaskProvider {
@@ -216,7 +323,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(output, status, compilerDiagnostics);
   context.subscriptions.push(vscode.tasks.registerTaskProvider("clap", new ClapTaskProvider()));
 
-  const registrations: Array<[string, CommandKind | "refresh"]> = [
+  const registrations: Array<[string, CommandKind | "refresh" | "cancel"]> = [
     ["clap.bootstrap", "bootstrap"],
     ["clap.build", "build"],
     ["clap.run", "run"],
@@ -228,6 +335,7 @@ export function activate(context: vscode.ExtensionContext): void {
     ["clap.configure", "configure"],
     ["clap.clean", "clean"],
     ["clap.refresh", "refresh"],
+    ["clap.cancel", "cancel"],
   ];
   for (const [id, kind] of registrations) {
     context.subscriptions.push(
@@ -236,10 +344,27 @@ export function activate(context: vscode.ExtensionContext): void {
           await refreshStatus(true);
           return true;
         }
+        if (kind === "cancel") {
+          return cancelActiveCommand();
+        }
         return runClap(kind);
       }),
     );
   }
+
+  const configurationWatchPatterns = ["**/clap.toml", "**/CMakeLists.txt"];
+  for (const pattern of configurationWatchPatterns) {
+    const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+    watcher.onDidCreate(scheduleStatusRefresh, undefined, context.subscriptions);
+    watcher.onDidChange(scheduleStatusRefresh, undefined, context.subscriptions);
+    watcher.onDidDelete(scheduleStatusRefresh, undefined, context.subscriptions);
+    context.subscriptions.push(watcher);
+  }
+
+  const sourceWatcher = vscode.workspace.createFileSystemWatcher("**/*.{c,cc,cpp,cxx,h,hpp}");
+  sourceWatcher.onDidCreate(scheduleStatusRefresh, undefined, context.subscriptions);
+  sourceWatcher.onDidDelete(scheduleStatusRefresh, undefined, context.subscriptions);
+  context.subscriptions.push(sourceWatcher);
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -252,6 +377,10 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
+  if (statusRefreshTimer) {
+    clearTimeout(statusRefreshTimer);
+    statusRefreshTimer = undefined;
+  }
   status?.dispose();
   compilerDiagnostics?.dispose();
   output?.dispose();

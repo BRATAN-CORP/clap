@@ -53,3 +53,34 @@ test("ignores linker noise and malformed lines", () => {
     [],
   );
 });
+
+
+test("parses MSVC diagnostics with optional columns and diagnostic codes", () => {
+  assert.deepEqual(parseCompilerDiagnostics([
+    "C:\\src\\main.c(3,7): error C2065: 'missing': undeclared identifier",
+    "C:\\src\\util.c(8): warning C4101: 'unused': unreferenced local variable",
+    "C:\\src\\main.c(2,1): fatal error C1083: Cannot open include file",
+  ].join("\n")), [
+    {
+      file: "C:\\src\\main.c",
+      line: 3,
+      column: 7,
+      severity: "error",
+      message: "C2065: 'missing': undeclared identifier",
+    },
+    {
+      file: "C:\\src\\util.c",
+      line: 8,
+      column: 1,
+      severity: "warning",
+      message: "C4101: 'unused': unreferenced local variable",
+    },
+    {
+      file: "C:\\src\\main.c",
+      line: 2,
+      column: 1,
+      severity: "error",
+      message: "C1083: Cannot open include file",
+    },
+  ]);
+});

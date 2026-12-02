@@ -2,7 +2,11 @@
 
 This directory contains a local, source-built VS Code extension scaffold for CLAP. It is intentionally not presented as a published Marketplace extension yet.
 
-The extension contributes Command Palette commands for toolchain bootstrap, build, run, test, coverage reports, project inspection, dependency status, workspace configuration, cleanup, and a compact project status item. Commands invoke the configured `clap` executable directly in the first workspace folder without shell interpolation. GCC/Clang-style compiler diagnostics in command output are parsed into native VS Code diagnostics with source locations and severities.
+The extension contributes Command Palette commands for toolchain bootstrap, build, run, test, coverage reports, project inspection, dependency status, workspace configuration, cleanup, cancellation, and a compact project status item. It activates for `clap.toml`, `CMakeLists.txt`, and ordinary C/C++ workspaces. Commands invoke the configured `clap` executable directly in the first workspace folder without shell interpolation.
+
+Build and test commands are guarded against overlapping execution, show cancellable progress, and terminate the child process tree on cancellation. Project status refreshes after `clap.toml`/`CMakeLists.txt` changes and after C/C++ sources are created or deleted. Missing executable errors include an action that opens the `clap.executablePath` setting.
+
+GCC/Clang-style and MSVC-style compiler diagnostics in command output are parsed into native VS Code diagnostics with source locations and severities. The extension also contributes native tasks with stable `CLAP: …` labels, build/test task groups, compiler problem matchers where useful, shared-terminal presentation, and exact command details.
 
 ## Development
 
@@ -10,12 +14,33 @@ The extension contributes Command Palette commands for toolchain bootstrap, buil
 cd editors/vscode
 npm ci
 npm test
-xvfb-run -a npm run test:extension-host   # Linux validation without opening a visible window
+xvfb-run -a npm run test:extension-host       # fake-clap editor integration validation
+xvfb-run -a npm run test:extension-host-real  # real CLAP build/test/run/configure validation
 npm run package
 ```
 
-`test:extension-host` downloads the official VS Code test build into `.vscode-test/` (ignored), starts a real extension host against a temporary `clap.toml` workspace, registers all CLAP commands, and verifies that `configure`/`build` spawn the configured executable without shell interpolation. It uses a fake local `clap` executable that emits a synthetic warning, so it validates editor integration and diagnostic publication rather than compiler correctness. Set `CLAP_SKIP_VSCODE_HOST=1` when running `scripts/ci-local.sh` in an environment where downloading VS Code is undesirable.
+`test:extension-host` downloads the official VS Code test build into `.vscode-test/` (ignored), starts a real extension host against a temporary `clap.toml` workspace, registers all CLAP commands, verifies native task metadata, rejects overlapping commands, exercises cancellation, and verifies diagnostic publication through a fake local `clap` executable. It validates editor integration rather than compiler correctness.
+
+`test:extension-host-real` uses the repository Python package as the configured executable in another temporary workspace and verifies real build, test, run, generated tasks, `compile_commands.json`, and JUnit output. Set `CLAP_SKIP_VSCODE_HOST=1` when running `scripts/ci-local.sh` in an environment where downloading VS Code is undesirable.
 
 `npm run package` creates a `.vsix` file through `@vscode/vsce`; install it locally with VS Code's “Extensions: Install from VSIX...” command. Marketplace publication still requires a real publisher account and credentials and is outside this repository draft.
 
-The generated `.vscode/tasks.json` integration remains useful even without this extension. This scaffold is for users who want commands and status integration in the editor itself.
+The generated `.vscode/tasks.json` integration remains useful even without this extension. This scaffold is for users who want commands, diagnostics, cancellation, native tasks, and status integration in the editor itself.
+
+## Validated UI evidence
+
+These screenshots come from a real VS Code Extension Development Host running the local extension against the real repository CLAP executable:
+
+| Command surface | Native tasks |
+|---|---|
+| ![CLAP commands in VS Code](../../docs/assets/vscode-command-palette.jpg) | ![Native CLAP tasks in VS Code](../../docs/assets/vscode-native-tasks.jpg) |
+
+| Cancellable execution | Compiler diagnostic |
+|---|---|
+| ![Cancellable CLAP run progress](../../docs/assets/vscode-cancellable-run.jpg) | ![Compiler diagnostic in VS Code Problems](../../docs/assets/vscode-compiler-diagnostic.jpg) |
+
+## Current limitations
+
+- Multi-root workspaces currently use the first workspace folder.
+- The extension does not implement a language server; IntelliSense still comes from the recommended Microsoft C/C++ extension and generated `compile_commands.json`.
+- MSVC-style parsing is unit-tested, while end-to-end MSVC compiler validation requires a Windows/MSVC environment.

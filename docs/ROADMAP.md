@@ -37,6 +37,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Release verification guidance covering exact hashes, post-install consistency, attestations, and maintainer checks.
 - End-to-end Chocolatey validation on real Windows Chocolatey plus Docker-based Arch/AUR and Nix build/install/compile validation.
 - Native Windows/macOS validation of the published PyPI 0.42.0 artifact.
+- VS Code zero-config activation, cancellable process-tree-aware commands, file-watch status refresh, native task metadata, MSVC-style diagnostic parsing, and real-CLAP extension-host validation.
 
 ## Active engineering priorities
 
@@ -63,7 +64,7 @@ Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavi
 
 Goal: make editor setup close to zero while remaining honest about what is generated.
 
-- Measure real VS Code extension usability in ordinary editing sessions beyond command/task registration: problem-matcher usefulness, status refresh behavior, and configuration generation ergonomics.
+- Continue measuring real VS Code extension usability in ordinary editing sessions beyond the now-validated command/task/cancellation/status basics: multi-root behavior, language-server-adjacent navigation, and configuration generation ergonomics.
 - Keep `clap vscode` merge behavior conservative and covered by regression tests.
 
 ### 5. Distribution and installation

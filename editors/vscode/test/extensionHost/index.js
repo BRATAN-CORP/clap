@@ -37,6 +37,7 @@ async function run() {
     "clap.configure",
     "clap.clean",
     "clap.refresh",
+    "clap.cancel",
   ]) {
     if (!commands.includes(command)) {
       throw new Error(`missing registered command ${command}`);
@@ -59,10 +60,21 @@ async function run() {
 
 
   const tasks = await vscode.tasks.fetchTasks({ type: "clap" });
-  for (const name of ["CLAP build", "CLAP run", "CLAP test", "CLAP coverage"]) {
+  for (const name of ["CLAP: Build", "CLAP: Run", "CLAP: Test", "CLAP: Test Coverage Report"]) {
     if (!tasks.some((task) => task.name === name && task.source === "clap")) {
       throw new Error(`missing registered task ${name}`);
     }
+  }
+  const buildTask = tasks.find((task) => task.name === "CLAP: Build");
+  const testTask = tasks.find((task) => task.name === "CLAP: Test");
+  if (buildTask?.group !== vscode.TaskGroup.Build) {
+    throw new Error("CLAP: Build is not registered as the default build group task shape");
+  }
+  if (testTask?.group !== vscode.TaskGroup.Test) {
+    throw new Error("CLAP: Test is not registered as a test group task");
+  }
+  if (buildTask?.presentationOptions?.panel !== vscode.TaskPanelKind.Shared) {
+    throw new Error("CLAP tasks do not use a shared terminal panel");
   }
 
   const configured = await vscode.commands.executeCommand("clap.configure");
@@ -74,14 +86,24 @@ async function run() {
     "configure invocation",
   );
 
-  const built = await vscode.commands.executeCommand("clap.build");
+  const firstBuild = vscode.commands.executeCommand("clap.build");
+  const duplicateBuild = vscode.commands.executeCommand("clap.build");
+  const overlappingTest = vscode.commands.executeCommand("clap.test");
+  const [built, duplicateBuilt, overlappedTest] = await Promise.all([firstBuild, duplicateBuild, overlappingTest]);
   if (built !== true) {
     throw new Error("clap.build did not report success");
+  }
+  if (duplicateBuilt !== false) {
+    throw new Error("overlapping clap.build invocation was not rejected");
+  }
+  if (overlappedTest !== false) {
+    throw new Error("overlapping clap.test invocation was not rejected while build was running");
   }
   await waitFor(
     () => fs.readFileSync(log, "utf8").includes("build --compile-commands-output"),
     "build invocation",
   );
+
 
   const sourceUri = vscode.Uri.file(path.join(workspace, "main.c"));
   await waitFor(
@@ -95,6 +117,30 @@ async function run() {
   if (!diagnostic.message.includes("synthetic extension-host warning")) {
     throw new Error(`unexpected diagnostic message ${diagnostic.message}`);
   }
+
+  const cancellableBuild = vscode.commands.executeCommand("clap.build");
+  await sleep(100);
+  const cancelRequested = await vscode.commands.executeCommand("clap.cancel");
+  const cancelledBuild = await cancellableBuild;
+  if (cancelRequested !== true) {
+    throw new Error("clap.cancel did not report successful cancellation");
+  }
+  if (cancelledBuild !== false) {
+    throw new Error("cancelled clap.build incorrectly reported success");
+  }
+
+
+  const inspectCount = () => fs
+    .readFileSync(log, "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("inspect"))
+    .length;
+  const inspectsBeforeSourceCreate = inspectCount();
+  fs.writeFileSync(path.join(workspace, "util.c"), "int util(void){return 0;}\n", "utf8");
+  await waitFor(
+    () => inspectCount() > inspectsBeforeSourceCreate,
+    "status refresh after source creation",
+  );
 }
 
 module.exports = { run };
