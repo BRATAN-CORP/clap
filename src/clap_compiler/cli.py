@@ -214,7 +214,7 @@ def _parser() -> argparse.ArgumentParser:
             nargs="?",
             const=Path("coverage-report"),
             type=Path,
-            help="write gcov files and coverage summaries to a directory for direct GCC/Clang runs",
+            help="write gcov files and coverage summaries to a directory for GCC/Clang runs",
         )
         command.add_argument(
             "--timing",
@@ -355,6 +355,18 @@ def _parser() -> argparse.ArgumentParser:
         "--install", action="store_true", help="run CMake install after building"
     )
     cmake.add_argument(
+        "--coverage",
+        action="store_true",
+        help="compile and link with compiler coverage instrumentation",
+    )
+    cmake.add_argument(
+        "--coverage-report",
+        nargs="?",
+        const=Path("coverage-report"),
+        type=Path,
+        help="write gcov files and coverage summaries to a directory for GCC/Clang runs",
+    )
+    cmake.add_argument(
         "--prefix",
         type=Path,
         help="installation prefix, relative to the current directory unless absolute",
@@ -421,14 +433,14 @@ def _parser() -> argparse.ArgumentParser:
     test.add_argument(
         "--coverage",
         action="store_true",
-        help="compile direct tests with compiler coverage instrumentation",
+        help="compile tests with compiler coverage instrumentation",
     )
     test.add_argument(
         "--coverage-report",
         nargs="?",
         const=Path("coverage-report"),
         type=Path,
-        help="write gcov files and coverage summaries for direct GCC/Clang tests",
+        help="write gcov files and coverage summaries for GCC/Clang tests",
     )
     test.add_argument(
         "--no-lock",
@@ -597,6 +609,47 @@ def _result_json(
         ensure_ascii=False,
         indent=2,
     )
+
+
+def _cmake_coverage_args(cmake_args):
+    coverage_keys = {
+        "CMAKE_C_FLAGS",
+        "CMAKE_CXX_FLAGS",
+        "CMAKE_EXE_LINKER_FLAGS",
+        "CMAKE_SHARED_LINKER_FLAGS",
+        "CMAKE_MODULE_LINKER_FLAGS",
+    }
+    output = []
+    seen = set()
+    index = 0
+    values = list(cmake_args or [])
+    while index < len(values):
+        argument = values[index]
+        definition = None
+        consumed = 1
+        if argument == "-D" and index + 1 < len(values):
+            definition = values[index + 1]
+            consumed = 2
+        elif argument.startswith("-D"):
+            definition = argument[2:]
+        if definition and "=" in definition:
+            key, value = definition.split("=", 1)
+            plain_key = key.split(":", 1)[0]
+            if plain_key in coverage_keys:
+                if "--coverage" not in value.split():
+                    value = (value + " --coverage").strip()
+                seen.add(plain_key)
+                definition = key + "=" + value
+                if consumed == 1:
+                    output.append("-D" + definition)
+                else:
+                    output.extend(["-D", definition])
+                index += consumed
+                continue
+        output.append(argument)
+        index += consumed
+    missing = [key for key in sorted(coverage_keys) if key not in seen]
+    return [f"-D{key}=--coverage" for key in missing] + output
 
 
 def _plain_flags(values):
@@ -1993,12 +2046,6 @@ def _cmake(args, program_args=None) -> int:
     if not source:
         _print_error("Not a CMake project: missing CMakeLists.txt", args.json)
         return 2
-    if getattr(args, "coverage_report", None) or getattr(args, "coverage", False):
-        _print_error(
-            "coverage is currently supported only for direct GCC/Clang builds",
-            args.json,
-        )
-        return 2
     toolchain_started = time.monotonic()
     toolchain, bootstrap_error = discover(
         args.compiler,
@@ -2012,6 +2059,15 @@ def _cmake(args, program_args=None) -> int:
         if bootstrap_error:
             message += f" Zig bootstrap failed: {bootstrap_error}"
         _print_error(message, args.json)
+        return 2
+
+    coverage_report = getattr(args, "coverage_report", None)
+    coverage_enabled = bool(getattr(args, "coverage", False) or coverage_report)
+    if coverage_enabled and toolchain.name in {"msvc", "zig"}:
+        _print_error(
+            f"{'MSVC' if toolchain.name == 'msvc' else 'Zig'} coverage instrumentation is not supported; use --system with GCC or Clang",
+            args.json,
+        )
         return 2
 
     cross_tests = args.action == "test" and not _target_matches_host(
@@ -2055,6 +2111,8 @@ def _cmake(args, program_args=None) -> int:
         if not prefix.is_absolute():
             prefix = (Path.cwd() / prefix).resolve()
         cmake_args.insert(0, "-DCMAKE_INSTALL_PREFIX=" + str(prefix))
+    if coverage_enabled:
+        cmake_args = _cmake_coverage_args(cmake_args)
     result = cmake_action(
         source,
         args.build_dir,
@@ -2176,15 +2234,36 @@ def _cmake(args, program_args=None) -> int:
                     )
                     timing["run"] = round(time.monotonic() - run_started, 6)
                     timing["total"] = round(time.monotonic() - total_started, 6)
-                    if getattr(args, "timing", False):
-                        _print_timing(timing)
-                    return completed.returncode
+                    if coverage_report:
+                        result.success = completed.returncode == 0
+                        run_result = {
+                            "exit_code": completed.returncode,
+                            "stdout": "",
+                            "stderr": "",
+                            "time": timing["run"],
+                        }
+                    else:
+                        if getattr(args, "timing", False):
+                            _print_timing(timing)
+                        return completed.returncode
                 except OSError as exc:
                     print(f"Could not execute {executable}: {exc}", file=sys.stderr)
                     return 1
     if run_result and run_result.get("time") is not None:
         timing["run"] = run_result["time"]
     timing["total"] = round(time.monotonic() - total_started, 6)
+    coverage_report_path = None
+    if coverage_report and result.output and Path(result.output).exists():
+        try:
+            coverage_report_path = _write_coverage_report(
+                result.output,
+                coverage_report,
+                toolchain,
+                search_root=Path(result.output),
+            )
+        except (OSError, ValueError) as exc:
+            result.success = False
+            result.error = str(exc)
     if args.json:
         print(
             _result_json(
@@ -2194,6 +2273,7 @@ def _cmake(args, program_args=None) -> int:
                 sbom=sbom_path,
                 junit_xml=junit_path,
                 timing=timing,
+                coverage_report=coverage_report_path,
             )
         )
     else:
@@ -2217,6 +2297,8 @@ def _cmake(args, program_args=None) -> int:
                 print(f"SBOM written to {sbom_path}")
             if junit_path:
                 print(f"JUnit XML written to {junit_path}")
+            if coverage_report_path:
+                print(f"Coverage report written to {coverage_report_path}")
         else:
             print(
                 result.stderr or result.error or "CMake build failed", file=sys.stderr
@@ -2371,13 +2453,19 @@ def _coverage_tool(toolchain):
     return None
 
 
-def _write_coverage_report(output: Path, destination: Path, toolchain) -> Path:
+def _write_coverage_report(
+    output: Path, destination: Path, toolchain, search_root: Optional[Path] = None
+) -> Path:
     toolchain_name = toolchain if isinstance(toolchain, str) else toolchain.name
-    object_dir = output.parent / ".clap-ninja" / "obj"
-    notes = sorted(object_dir.glob("*.gcno"))
+    object_dir = search_root or output.parent / ".clap-ninja" / "obj"
+    notes = sorted(
+        note
+        for note in object_dir.rglob("*.gcno")
+        if not any(part.startswith("CompilerId") for part in note.parts)
+    )
     if not notes:
         raise ValueError(
-            "no GCC/Clang coverage notes found; use direct Ninja builds with --coverage"
+            "no GCC/Clang coverage notes found; use GCC/Clang builds with --coverage"
         )
     if not any(note.with_suffix(".gcda").is_file() for note in notes):
         raise ValueError(

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `--coverage` and `--coverage-report` now work for GCC/Clang CMake builds, tests, and executable runs. CLAP injects coverage flags without discarding user CMake flag definitions, recursively reads coverage data from the CMake build tree, and excludes compiler-probe artifacts from summaries.
+
 ### Changed
 
 - AUR, Snap, and Nix packaging drafts are now pinned to the published 0.39.0 source archive and its SHA-256 hash.
