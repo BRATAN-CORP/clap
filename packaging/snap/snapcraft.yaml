@@ -26,3 +26,10 @@ parts:
       - python3-build
       - python3-setuptools
       - python3-wheel
+    # the python plugin requires the interpreter itself in the payload;
+    # without these the build fails with "No suitable Python interpreter
+    # found" after successfully installing the package
+    stage-packages:
+      - python3.12
+      - python3.12-minimal
+      - libpython3.12-minimal

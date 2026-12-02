@@ -15,7 +15,7 @@ Current state:
 | Chocolatey | submitted; in moderation | `chocolatey/` downloads and checksum-verifies the pinned PyPI wheel, extracts it, and uses Chocolatey shim helpers; version 0.43.0 was pushed to the Community Repository and awaits moderation approval; the automated 0.44.0 push during the release workflow received a 403 Forbidden from push.chocolatey.org, which needs account-side investigation before the next push |
 | winget | design note only | `winget/README.md` explains why no truthful manifest exists before a validated Windows installer/portable zip artifact |
 | Debian/Ubuntu `.deb` | buildable draft | `debian/build-deb.sh` generates a local binary package from the wheel |
-| Snap | packaging draft | `snap/snapcraft.yaml` uses classic confinement because compilers need workspace access |
+| Snap | build and install validated | `snap/snapcraft.yaml` uses classic confinement because compilers need workspace access; validated 2026-12-02: `snapcraft pack` succeeds in a managed core24 LXD instance, and the dangerous-installed snap ran `init`/`run` end to end (exit 0, `Hello from CLAP`). The store command is namespaced as `clap-compiler.clap` until an auto-alias for `clap` is granted |
 | AUR | packaging draft | `aur/PKGBUILD` builds the release sdist and uses system `cmake`/`ninja`; Docker-based Arch validation passed but it is not submitted or published |
 | Nix/NixOS | packaging draft | `nix/package.nix` builds the release sdist and wraps `clap` with Nix CMake/Ninja; Docker-based Nix validation passed but it is not submitted or published |
 | GitHub Releases | active | source and wheel artifacts are built by `.github/workflows/release.yml` |
