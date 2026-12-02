@@ -11,7 +11,12 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## ARM64 cross-profile validation
+
+The `linux-arm64` and `windows-arm64` profiles were validated locally on Linux x86_64 with the pinned Zig 0.17.1 toolchain on 2026-12-02. Both profiles compiled successfully offline. `file` identified the outputs as an ELF 64-bit ARM aarch64 executable and a PE32+ Aarch64 Windows executable respectively. These are compile/link validation results, not runtime execution results on ARM64 hosts.
+
 ## vcpkg manifest-mode validation
+
 
 The `examples/vcpkg-manifest-fmt` project was validated end-to-end on 2026-12-02. On macOS arm64 the first run exposed the external vcpkg prerequisite that `pkg-config` was missing; after temporarily installing `pkgconf`, the exact `clap test . --vcpkg-root ... --vcpkg-triplet arm64-osx --json` flow passed in about 11 seconds. vcpkg installed `fmt:arm64-osx` into `build/vcpkg_installed`, CLAP injected the vcpkg CMake toolchain and used private Zig as the outer CMake compiler, CTest passed 1/1, and the binary printed `fmt manifest example: 42`.
 

@@ -163,12 +163,14 @@ Compiler flags go in `--flag`; linker-only flags go in `--link-flag` (use `--lin
 clap build main.c --profile debug
 clap build main.c --profile release
 clap build main.c --profile windows-x86_64
+clap build main.c --profile windows-arm64
 clap build main.c --profile linux-x86_64
+clap build main.c --profile linux-arm64
 clap build main.c --profile macos-x86_64
 clap build main.c --profile macos-arm64
 ```
 
-`debug` and `release` map to the same portable optimization/debug flags as `--debug` and `--release`. Cross profiles select Zig/Clang target triples (`windows-x86_64` uses `x86_64-windows-gnu`, `linux-x86_64` uses `x86_64-linux-gnu`, and the macOS profiles use the matching macOS triple). Explicit `--target`, `--release`, `--debug`, or `--output` still wins. Profile builds use separate default output names such as `main-windows-x86_64.exe` so a cross build does not overwrite the host binary.
+`debug` and `release` map to the same portable optimization/debug flags as `--debug` and `--release`. Cross profiles select Zig/Clang target triples (`windows-x86_64` uses `x86_64-windows-gnu`, `linux-x86_64` uses `x86_64-linux-gnu`, `windows-arm64` uses `aarch64-windows-gnu`, `linux-arm64` uses `aarch64-linux-gnu`, and the macOS profiles use the matching macOS triple). Explicit `--target`, `--release`, `--debug`, or `--output` still wins. Profile builds use separate default output names such as `main-windows-x86_64.exe` so a cross build does not overwrite the host binary.
 
 
 

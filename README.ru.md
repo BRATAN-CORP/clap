@@ -162,12 +162,14 @@ clap test examples/tests/test_arithmetic.c examples/tests/test_boolean.c
 clap build main.c --profile debug
 clap build main.c --profile release
 clap build main.c --profile windows-x86_64
+clap build main.c --profile windows-arm64
 clap build main.c --profile linux-x86_64
+clap build main.c --profile linux-arm64
 clap build main.c --profile macos-x86_64
 clap build main.c --profile macos-arm64
 ```
 
-`debug` и `release` используют те же portable optimization/debug флаги, что `--debug` и `--release`. Cross-профили выбирают Zig/Clang target triples (`windows-x86_64` = `x86_64-windows-gnu`, `linux-x86_64` = `x86_64-linux-gnu`, macOS-профили используют соответствующие macOS triples). Явные `--target`, `--release`, `--debug` или `--output` всё ещё важнее. Профильные сборки получают отдельные output names вроде `main-windows-x86_64.exe`, чтобы cross build не перезаписывал host binary.
+`debug` и `release` используют те же portable optimization/debug флаги, что `--debug` и `--release`. Cross-профили выбирают Zig/Clang target triples (`windows-x86_64` = `x86_64-windows-gnu`, `linux-x86_64` = `x86_64-linux-gnu`, `windows-arm64` = `aarch64-windows-gnu`, `linux-arm64` = `aarch64-linux-gnu`, macOS-профили используют соответствующие macOS triples). Явные `--target`, `--release`, `--debug` или `--output` всё ещё важнее. Профильные сборки получают отдельные output names вроде `main-windows-x86_64.exe`, чтобы cross build не перезаписывал host binary.
 
 
 

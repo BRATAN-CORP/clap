@@ -1310,6 +1310,13 @@ def test_cross_profile_uses_target_and_separate_output(tmp_path, monkeypatch, ca
     assert "x86_64-windows-gnu" in result["command"]
 
 
+def test_arm64_cross_profiles_map_to_zig_targets():
+    from clap_compiler.cli import BUILD_PROFILES
+
+    assert BUILD_PROFILES["windows-arm64"]["target"] == "aarch64-windows-gnu"
+    assert BUILD_PROFILES["linux-arm64"]["target"] == "aarch64-linux-gnu"
+
+
 def test_object_suffix_follows_cross_target():
     assert object_file_suffix("x86_64-windows-gnu") == ".obj"
     assert object_file_suffix("aarch64-linux-gnu") == ".o"
