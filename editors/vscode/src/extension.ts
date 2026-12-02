@@ -242,10 +242,13 @@ async function refreshStatus(reportMissing: boolean): Promise<void> {
     return;
   }
   const details = inspectSummary(summary);
-  status.text = `$(tools) CLAP ${details.count} src`;
+  const folder = workspaceFolder();
+  const prefix = folders.length > 1 ? `${folder.name}: ` : "";
+  status.text = `$(tools) ${prefix}CLAP ${details.count} src`;
+  const rootDetail = folders.length > 1 ? ` in ${folder.name}` : "";
   status.tooltip = details.output
-    ? `CLAP project: ${details.count} source file(s), output ${details.output}`
-    : `CLAP project: ${details.count} source file(s)`;
+    ? `CLAP project${rootDetail}: ${details.count} source file(s), output ${details.output}`
+    : `CLAP project${rootDetail}: ${details.count} source file(s)`;
   status.command = "clap.inspect";
   showStatus(true);
 }
