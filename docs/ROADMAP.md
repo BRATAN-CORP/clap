@@ -24,7 +24,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - GCC/Clang CMake coverage reports from CTest or executable runs, with compiler-probe files excluded.
 - Cobertura-style `coverage.xml` output for direct, multi-test, and CMake coverage reports.
 - A lightweight automatic GitHub CI gate plus `scripts/ci-local.sh` for maintainer-side validation.
-- A reproducible cross-platform validation script covering direct/CMake builds, Unicode paths, process-tree termination, toolchain verification, coverage, optional deep paths, and cold-cache runs.
+- A reproducible cross-platform validation script covering direct/CMake builds, Unicode paths, process-tree termination, toolchain verification, coverage, optional deep paths, cold-cache runs, and cross-platform phase timings.
 - Compilation-database consumer and agent workflow documentation.
 
 ## Active engineering priorities
@@ -38,7 +38,6 @@ Goal: make non-trivial C/C++ projects reproducible without turning CLAP into ano
 
 Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior.
 
-- Extend `--timing` measurements with Windows and macOS examples from the existing validation sessions.
 - Investigate lower-overhead cache execution for many small translation units.
 
 ### 3. Coverage and test reporting
