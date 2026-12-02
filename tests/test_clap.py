@@ -3180,6 +3180,38 @@ def test_object_cache_unchanged_clean_build_uses_cache_layout(tmp_path, monkeypa
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
     assert len(list((cache / "objects").glob("*/*/*/meta.json"))) == 1
+    ninja_file = project / ".clap-ninja" / "build.ninja"
+    assert "clap_compiler.object_cache" not in ninja_file.read_text(encoding="utf-8")
+
+
+def test_object_cache_noop_does_not_restore_or_relink(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    cache = tmp_path / "cache"
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.setenv("CLAP_CACHE", str(cache))
+    monkeypatch.chdir(project)
+    command = [
+        "build",
+        "main.c",
+        "--offline",
+        "--system",
+        "--compiler",
+        "gcc",
+        "--object-cache",
+        "--json",
+    ]
+    assert main(command) == 0
+    capsys.readouterr()
+    object_files = list((project / ".clap-ninja" / "obj").glob("*.o"))
+    assert len(object_files) == 1
+    object_mtime = object_files[0].stat().st_mtime_ns
+    output_mtime = (project / "main").stat().st_mtime_ns
+    assert main(command) == 0
+    capsys.readouterr()
+    assert object_files[0].stat().st_mtime_ns == object_mtime
+    assert (project / "main").stat().st_mtime_ns == output_mtime
 
 
 def test_object_cache_preserves_coverage_notes_across_hits(tmp_path, monkeypatch, capsys):

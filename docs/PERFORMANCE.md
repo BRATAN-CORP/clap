@@ -21,13 +21,14 @@ These are local maintainer measurements produced by `scripts/benchmark.py`, not 
 | `cmake-object-cache-cold` | 1.092s | 1.078s | 1.116s | first optimized CLAP CMake configure/build of a heavy project with object caching enabled |
 | `cmake-object-cache-hit` | 0.267s | 0.263s | 0.274s | clean optimized CLAP CMake configure/build of a heavy project after deleting the build directory with matching cached objects |
 | `object-cache-cold` | 0.943s | 0.915s | 1.010s | first opt-in object-cache build of an optimization-heavy project |
-| `object-cache-hit-small` | 0.125s | 0.123s | 0.127s | clean rebuild of a small two-source project with matching cached objects |
+| `object-cache-hit-small` | 0.117s | 0.109s | 0.140s | clean rebuild of a small two-source project with matching cached objects after fast-path restoration |
 | `object-cache-hit` | 0.127s | 0.123s | 0.152s | clean rebuild of the same heavy project with matching cached objects |
 
 How to read the comparisons:
 
 - `raw-compiler-cold` is only the compiler driver invocation. `direct-cold` additionally includes Python startup, project/config discovery, Ninja file generation, dependency-file setup, JSON result construction, and CLAP's incremental-build bookkeeping.
 - `raw-cmake-cold` and `clap-cmake-cold` both configure and build the same CMake project with Ninja. CLAP additionally performs compiler discovery/probing setup, exports compile commands, and emits structured metadata; small median differences at this scale should be treated as noise unless they persist across machines.
+- A targeted 9-repetition before/after measurement for direct fast-path restoration lowered the small object-cache-hit median from 0.150s to 0.117s on this machine by avoiding one Python wrapper process per hit object, while the direct no-op median stayed flat at about 0.093s. Cache-hit cost is now dominated by CLAP/Python startup, dependency validation, object copying, and linking.
 - The object-cache comparison is the meaningful scaling signal: a heavy clean rebuild with matching cached objects is close to the small-project cache-hit cost instead of the heavy cold-compile cost. A cache hit still pays Python/Ninja startup, dependency validation, object restoration, and linking because the output binary is absent; therefore it should not be compared with a no-op rebuild.
 - For the heavy CMake project, deleting the build directory drops the measured median from the cold object-cache configure/build cost to roughly the configure-plus-cache-hit cost; CMake configure still dominates the small hit case, but the heavy compile work is avoided.
 - `parallel-j1` versus `parallel-j4` measures Ninja compile scheduling over 33 independent translation units. It is a scaling measurement, not a promised linear speedup; link time, Python startup, and machine load bound the result.
