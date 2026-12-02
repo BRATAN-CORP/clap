@@ -12,7 +12,7 @@ from typing import List, Optional, Sequence, Tuple
 from .cmake_backend import find_ninja
 from .diagnostics import parse
 from .models import BuildResult, Diagnostic, Toolchain
-from .object_cache import lookup_key, prune_cache
+from .object_cache import find_cached_object, lookup_key, prune_cache
 from .cache_paths import cache_root
 from .processes import run_captured, short_process_cwd
 from .toolchains import toolchain_for_language
@@ -648,21 +648,45 @@ def _build_with_ninja(
                     source=source,
                     environment=toolchain.environment,
                 )
-                executed_command = [
-                    sys.executable,
-                    "-m",
-                    "clap_compiler.object_cache",
-                    "--lookup-key",
-                    key,
-                    "--object",
-                    str(object_file),
-                    "--depfile",
-                    str(depfile),
-                    "--source-dir",
-                    str(source.parent),
-                    "--",
-                    *compile_command,
-                ]
+                cache_hit = False
+                if not object_file.is_file():
+                    try:
+                        cache_hit = find_cached_object(
+                            cache_root(),
+                            key,
+                            object_file,
+                            depfile,
+                            source.parent,
+                            require_coverage_note=any(
+                                part == "--coverage"
+                                or part.startswith("--coverage=")
+                                or part == "-ftest-coverage"
+                                for part in compile_command
+                            ),
+                            portability_root=source.parent,
+                        )
+                    except Exception:
+                        cache_hit = False
+                if not cache_hit:
+                    executed_command = [
+                        sys.executable,
+                        "-m",
+                        "clap_compiler.object_cache",
+                        "--lookup-key",
+                        key,
+                        "--object",
+                        str(object_file),
+                        "--depfile",
+                        str(depfile),
+                        "--source-dir",
+                        str(source.parent),
+                        "--",
+                        *compile_command,
+                    ]
+                else:
+                    # CLAP regenerates this internal Ninja graph on every invocation after
+                    # validating cache dependencies, so a restored hit needs no compile edge.
+                    executed_command = None
             dependency_lines = (
                 [
                     "  deps = msvc",
@@ -674,14 +698,15 @@ def _build_with_ninja(
                     "  deps = gcc",
                 ]
             )
-            lines.extend(
-                [
-                    f"build {_ninja_path(object_file, build_dir, absolute_ninja_paths)}: clap {_ninja_path(source, build_dir, absolute_ninja_paths)}",
-                    "  command = " + _ninja_value(_shell_command(executed_command)),
-                    *dependency_lines,
-                    "",
-                ]
-            )
+            if executed_command is not None:
+                lines.extend(
+                    [
+                        f"build {_ninja_path(object_file, build_dir, absolute_ninja_paths)}: clap {_ninja_path(source, build_dir, absolute_ninja_paths)}",
+                        "  command = " + _ninja_value(_shell_command(executed_command)),
+                        *dependency_lines,
+                        "",
+                    ]
+                )
         if artifact in {"object", "asm", "preprocess"}:
             final_command = None
         elif artifact == "static":
