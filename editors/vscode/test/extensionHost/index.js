@@ -57,6 +57,14 @@ async function run() {
     .getConfiguration("clap")
     .update("executablePath", executable, vscode.ConfigurationTarget.Workspace);
 
+
+  const tasks = await vscode.tasks.fetchTasks({ type: "clap" });
+  for (const name of ["CLAP build", "CLAP run", "CLAP test", "CLAP coverage"]) {
+    if (!tasks.some((task) => task.name === name && task.source === "clap")) {
+      throw new Error(`missing registered task ${name}`);
+    }
+  }
+
   const configured = await vscode.commands.executeCommand("clap.configure");
   if (configured !== true) {
     throw new Error("clap.configure did not report success");
