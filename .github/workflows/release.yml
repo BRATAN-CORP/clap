@@ -46,6 +46,19 @@ jobs:
         with:
           name: python-dist
           path: dist/*
+      - name: Build Windows portable artifact
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          python -m pip install .
+          python -m clap_compiler bootstrap --json
+          export CLAP_ZIG="$HOME/.cache/clap/toolchains/0.17.1/x86_64-linux/zig"
+          version="${GITHUB_REF_NAME#v}"
+          python packaging/winget/build_portable.py "$version" --output clap-portable.zip
+      - name: Attest portable artifact provenance
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: clap-portable.zip
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -58,7 +71,8 @@ jobs:
             echo "Create release $tag with the maintainer account before pushing the tag." >&2
             exit 1
           fi
-          for file in dist/*; do
+          for file in dist/* clap-portable.zip; do
+            [ -e "$file" ] || continue
             name="$(basename "$file")"
             if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq "$name"; then
               echo "Asset already exists: $name"
