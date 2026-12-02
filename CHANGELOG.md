@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.45.0
+
 ### Added
 
 - Added VS Code Test Explorer integration (extension 0.2.7): direct test executables are discovered by `tests/` layout and `test_*`/`*_test` naming, runnable in the native testing UI with per-test pass/fail and output.
