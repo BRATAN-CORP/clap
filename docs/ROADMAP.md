@@ -31,6 +31,9 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - ARM64 Linux/Windows cross-build profiles validated through real AArch64 artifact inspection.
 - Transparent npm and Chocolatey packaging drafts, local npm wrapper validation, and an honest winget design note.
 - VS Code native compiler diagnostics validated in a real extension host.
+- Direct-test glob selection, opt-in parallel execution, sequential/CTest fail-fast behavior, aggregate JUnit output, and a generated test-project template.
+- `clap doctor` dependency/cache diagnostics covering pkg-config and object-cache usage.
+- Native Windows/macOS validation of the published PyPI 0.42.0 artifact.
 
 ## Active engineering priorities
 
@@ -44,6 +47,9 @@ Goal: make coverage enforceable in ordinary CI, not only visible after the fact.
 
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
+- Add lock freshness/staleness diagnostics that explain exactly when `clap.lock.json` no longer matches the project package set.
+- Validate more real pkg-config dependency shapes on Windows/macOS without implying that vcpkg or system package installation is automatic.
+
 ### 3. Build performance and cache behavior
 
 Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior and make regressions visible.
@@ -55,7 +61,7 @@ Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavi
 
 Goal: make editor setup close to zero while remaining honest about what is generated.
 
-- Integrate the `clap.toml` schema further into editor workflows where schema-aware TOML tooling supports external schema references.
+- Measure real VS Code extension usability beyond diagnostics: task discovery, problem matching, and configuration generation in ordinary projects.
 - Keep `clap vscode` merge behavior conservative and covered by regression tests.
 
 ### 5. Distribution and installation
