@@ -2,7 +2,7 @@
   "name": "clap-compiler",
   "displayName": "CLAP Compiler",
   "description": "Run CLAP C/C++ builds, tests, coverage, dependency inspection, and toolchain commands from VS Code.",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "publisher": "bratan-corp",
   "license": "MIT",
   "private": true,
@@ -232,7 +232,7 @@
           {
             "id": "clap.runTests",
             "title": "Run and test",
-            "description": "Run the executable or execute tests with JUnit output.\n[Run](command:clap.run) • [Test](command:clap.test)",
+            "description": "Run the executable or execute tests with JUnit output.\n[Run](command:clap.run) \u2022 [Test](command:clap.test)",
             "media": {
               "markdown": "media/walkthrough/test.md"
             },
