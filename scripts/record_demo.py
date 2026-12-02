@@ -227,6 +227,30 @@ def scenario_doctest(d, work):
 
 
 
+
+def scenario_coverage(d, work):
+    test = work / "test_math.c"
+    test.write_text(
+        "#include <stdio.h>\n"
+        "static int add(int a, int b) { return a + b; }\n"
+        "static int sub(int a, int b) { return a - b; }\n"
+        "static int mul(int a, int b) { return a * b; }\n"
+        "int main(void) {\n"
+        '    if (add(2,2) != 4) return 1;\n'
+        '    if (sub(5,3) != 2) return 1;\n'
+        '    puts("Status: SUCCESS");\n'
+        "    return 0;\n"
+        "}\n"
+    )
+    d.type_cmd("cat test_math.c", settle=0.8)
+    d.wait(1.4)
+    d.type_cmd("clap test test_math.c --system --coverage --coverage-report coverage", settle=1.2)
+    d.wait_text("Coverage report written", 180)
+    d.wait(0.8)
+    d.type_cmd("cat coverage/summary.txt", settle=0.8)
+    d.wait(2.4)
+    d.finish(1.6)
+
 def scenario_ubsan(d, work):
     bug = work / "ub.c"
     bug.write_text(
@@ -277,6 +301,7 @@ SCENARIOS = {
     "cross": scenario_cross,
     "watch": scenario_watch,
     "ubsan": scenario_ubsan,
+    "coverage": scenario_coverage,
 }
 
 
