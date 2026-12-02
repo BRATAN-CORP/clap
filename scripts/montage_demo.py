@@ -21,6 +21,7 @@ SEGMENTS = [
     ("demo-doctest.gif", "real test assertions", "doctest bootstraps itself, pinned and verified"),
     ("demo-coverage.gif", "coverage reports", "Compiler-instrumented coverage your CI understands"),
     ("demo-ubsan.gif", "undefined behaviour sanitizer", "One flag — UB crashes with the exact line"),
+    ("demo-matrix.gif", "matrix builds", "Every target in a single command"),
     ("demo-cross.gif", "cross-compilation", "Windows, Linux, and macOS binaries from one host"),
 ]
 
