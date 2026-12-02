@@ -38,6 +38,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - End-to-end Chocolatey validation on real Windows Chocolatey plus Docker-based Arch/AUR and Nix build/install/compile validation.
 - Native Windows/macOS validation of the published PyPI 0.42.0 artifact.
 - VS Code zero-config activation, cancellable process-tree-aware commands, file-watch status refresh, native task metadata, MSVC-style diagnostic parsing, multi-root workspace-aware command/task resolution, and real-CLAP extension-host validation.
+- VS Code Marketplace publication through GitHub OIDC Trusted Publishing, ordinary-emoji icon/attribution, project-template creation, Marketplace-ready README/one-click editor actions, Getting Started walkthrough, configure/build follow-through, and running-state status cancellation.
 
 ## Active engineering priorities
 
