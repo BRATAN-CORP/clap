@@ -86,14 +86,13 @@ Branch coverage: 50.00% (2/4)</pre>
 <video autoplay muted loop playsinline preload="metadata" aria-label="Undefined behaviour caught at runtime with one flag" src="assets/demo-ubsan.mp4"></video>
 <div>
 <h3>Undefined behaviour, caught</h3>
-<p>The same program that silently prints a wrong answer aborts with the exact line and operation when built with <code>--sanitize undefined</code>. No runtime hunting — the pinned toolchain carries what it needs.</p>
-<pre markdown="0">$ clap run ub.c
-result: -2147483648
+<p>A release build prints garbage and moves on. The same binary built with <code>--sanitize undefined</code> aborts on the exact line — and even plain debug builds trap UB out of the box, because the pinned toolchain ships its own runtime. No package hunting, ever.</p>
+<pre markdown="0">$ clap run ub.c --profile release
+value: 1751155880  <span style="color:#e06c75">← garbage, silently</span>
 
-$ clap run ub.c --sanitize undefined
-<span style="color:#e06c75">panic: left shift of 1 by 31 places cannot
-be represented in type 'int'</span>
-ub.c:3: int x = 1 &lt;&lt; 31;</pre>
+$ clap run ub.c --profile release --sanitize undefined
+<span style="color:#e06c75">panic: index out of bounds</span>
+ub.c:5: printf("value: %d\n", values[index]);</pre>
 </div>
 </div>
 </section>

@@ -269,19 +269,21 @@ def scenario_ubsan(d, work):
     bug.write_text(
         "#include <stdio.h>\n"
         "int main(void) {\n"
-        "    int x = 1 << 31;\n"
-        '    printf("result: %d\\n", x);\n'
+        "    int values[3] = {10, 20, 30};\n"
+        "    int index = 3;\n"
+        '    printf("value: %d\\n", values[index]);\n'
         "    return 0;\n"
         "}\n"
     )
     d.type_cmd("cat ub.c", settle=0.8)
     d.wait(1.4)
-    d.type_cmd("clap run ub.c", settle=1.0)
-    d.wait_text("result:", 120)
+    d.type_cmd("clap run ub.c --profile release", settle=1.0)
+    d.wait_text("value:", 120)
     d.wait(1.2)
-    d.type_cmd("clap run ub.c --sanitize undefined", settle=1.0)
-    d.wait_text("cannot be represented", 120)
-    d.finish(2.0)
+    d.type_cmd("clap run ub.c --profile release --sanitize undefined", settle=1.0)
+    d.wait_text("index", 120)
+    d.wait(1.6)
+    d.finish(1.6)
 
 def scenario_cross(d, work):
     (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("cross");return 0;}\n')
