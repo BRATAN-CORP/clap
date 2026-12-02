@@ -4,6 +4,8 @@
 
 ### Added
 
+- Added a release verification guide covering exact artifact hashes, post-install version consistency, provenance verification, and maintainer release checks.
+
 - Added a `clap init --template test` direct test project template with two runnable independent test executables and usage documentation.
 
 - `clap test` now expands explicit glob patterns such as `"tests/*.c"` deterministically inside CLAP, making the same command usable on Windows without shell globbing.
