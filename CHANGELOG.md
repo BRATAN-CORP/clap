@@ -22,6 +22,8 @@
 
 ### Fixed
 
+- Made tagged-release Chocolatey publication conditional: the package is always built for validation, but missing `CHOCOLATEY_API_KEY` now skips publication successfully instead of failing otherwise-complete releases.
+
 - Corrected the Docker packaging validation harness to install the PKGBUILD Python build backend dependencies explicitly and to pass the expected Nix version from the host because the minimal Nix image lacks `sed`.
 
 ## 0.43.0

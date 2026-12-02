@@ -177,3 +177,13 @@ def test_packaging_readme_keeps_drafts_honest():
     assert "not submitted or published" in readme
     assert "requires accounts and credentials" in readme
     assert "never download an unpinned toolchain" in readme.lower()
+
+
+def test_chocolatey_release_automation_skips_cleanly_without_credentials():
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert "Chocolatey pack failed" in workflow
+    assert "CHOCOLATEY_API_KEY is not configured" in workflow
+    assert "configured=false" in workflow
+    assert "steps.publication.outputs.configured == 'true'" in workflow
+    assert "choco push $package.FullName" in workflow
+    assert 'throw "Set the CHOCOLATEY_API_KEY' not in workflow
