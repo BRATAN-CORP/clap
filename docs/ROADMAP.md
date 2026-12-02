@@ -49,6 +49,13 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Interactive integrated-terminal execution validated natively on Windows PowerShell and macOS, including focus/reuse fixes in extension 0.2.6.
 - Truthful Windows portable artifact (embedded CPython + pinned CMake/Ninja + native launcher) validated on stripped-PATH Windows, attached to the 0.44.0 release, with a winget manifest draft; Snap package built in managed core24 LXD and validated end to end.
 - GitHub Pages project site published from `docs/` with a landing page and documentation index.
+- Zero-setup doctest support with pinned SHA-256-verified single-header bootstrap, plus `clap init --template doctest`.
+- Zero-setup `--sanitize undefined` through the pinned Zig toolchain's native undefined-behaviour runtime.
+- VS Code Test Explorer integration in extension 0.2.7 with discovery by layout/naming and per-test execution.
+- Recorded terminal demos: real pexpect/ANSI capture pipeline producing quickstart, watch, doctest, coverage, UBSan, and cross-compilation GIFs plus a montaged narrated-structure mp4 embedded in the site hero.
+- Rich dark landing site with feature grid, per-feature demo sections, click-to-copy install commands, favicon, OpenGraph card, and compressed looping video segments.
+- Release automation building and attaching the Windows portable zip from the freshly built release wheel in the same workflow that publishes it.
+- `clap init --ci` generating a cross-platform GitHub Actions workflow for new projects.
 - Pinned-by-SHA GitHub Actions with grouped Dependabot updates and lazy-import startup reduction (~35% faster module import).
 
 ## Active engineering priorities
@@ -76,7 +83,6 @@ Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavi
 
 Goal: make editor setup close to zero while remaining honest about what is generated.
 
-- Native VS Code Test Explorer integration so direct/CTest tests appear in the standard testing UI instead of only behind commands.
 - Continue measuring real VS Code extension usability in ordinary editing sessions beyond the validated command/task/cancellation/status/multi-root/terminal basics.
 - Keep `clap vscode` merge behavior conservative and covered by regression tests.
 
@@ -100,7 +106,7 @@ Goal: keep Windows and macOS behavior real instead of assumed.
 
 Goal: make the project easy to evaluate without marketing claims.
 
-- Add terminal screenshots or lightweight SVG demos for important workflows when they communicate something README text cannot.
+- Keep the demo pipeline (`scripts/record_demo.py`, `scripts/montage_demo.py`) reproducible as workflows evolve; re-record segments when UX changes.
 - Keep README, README.ru, examples, schemas, shell completions, and changelog synchronized with real behavior.
 - Add troubleshooting entries only after reproducing the underlying problem.
 
@@ -108,9 +114,9 @@ Goal: make the project easy to evaluate without marketing claims.
 
 Goal: grow the core workflows that make CLAP feel like a complete toolchain rather than a bootstrapper.
 
-- Bootstrap a single-header test framework (doctest) into the toolchain cache so `clap test` supports real assertions/matchers out of the box, pinned and hash-verified like the Zig toolchain.
-- Release automation that rebuilds and attaches the Windows portable zip and Snap artifact during the release workflow instead of manual maintainer steps.
-- Lightweight terminal demos (SVG/GIF) for the init/run/watch/coverage workflows in the README and project site.
+- Multi-profile matrix builds: one invocation producing binaries for several cross targets (the pieces exist; the build flow is single-profile today).
+- Per-assertion doctest granularity in the VS Code Test Explorer via doctest machine-readable output instead of per-file pass/fail.
+- Snap artifact attachment in the release workflow mirroring the portable zip automation.
 
 ## Explicit non-goals
 
