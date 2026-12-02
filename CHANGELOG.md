@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.43.0
+
 ### Fixed
 
 - Human-readable build failures now include compiler output captured on stdout as well as stderr, so default Ninja builds surface the real compiler diagnostics needed by editor problem matchers instead of only printing `Build failed`.
