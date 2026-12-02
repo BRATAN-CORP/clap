@@ -15,3 +15,20 @@ test("extension exposes one-click build and run editor title actions", () => {
   assert.match(titleMenus[0].when, /resourceExtname/);
   assert.match(titleMenus[0].when, /clap\.toml/);
 });
+
+test("extension contributes a complete getting-started walkthrough", () => {
+  const root = path.join(__dirname, "..");
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const walkthrough = manifest.contributes.walkthroughs.find((item) => item.id === "clap.gettingStarted");
+  assert.ok(walkthrough);
+  assert.equal(walkthrough.steps.length, 5);
+  const commandIds = new Set(manifest.contributes.commands.map((item) => item.command));
+  for (const step of walkthrough.steps) {
+    const media = step.media.markdown;
+    assert.ok(fs.existsSync(path.join(root, media)), `${media} exists`);
+    for (const match of step.description.matchAll(/command:([A-Za-z0-9.]+)/g)) {
+      assert.ok(commandIds.has(match[1]), `${match[1]} is registered`);
+    }
+  }
+  assert.ok(walkthrough.steps.some((step) => step.completionEvents?.includes("onCommand:clap.build")));
+});

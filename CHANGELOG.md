@@ -8,6 +8,8 @@
 
 ### Added
 
+- Added a VS Code Getting Started walkthrough for install, project creation, workspace configuration, one-click build, run, and test flows; successful workspace configuration now offers Build Now/Open tasks.json follow-through.
+
 - Added secret-safe manual publication workflows for npm and Open VSX so both credential-blocked channels can be submitted immediately after maintainer accounts/tokens exist.
 
 - Updated package-home documentation and badges for the now-published VS Code Marketplace extension and Scoop package, plus the submitted-but-moderated Chocolatey package and remaining credential-blocked channels.
