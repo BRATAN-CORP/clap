@@ -246,6 +246,17 @@ def scenario_vendor(d, work):
     d.wait_text("Status: SUCCESS", 240)
     d.finish(1.6)
 
+def scenario_init_ci(d, work):
+    d.type_cmd("clap init --template doctest --ci myapp", settle=1.0)
+    d.wait(1.6)
+    d.type_cmd("cat myapp/.github/workflows/ci.yml", settle=0.8)
+    d.wait(3.0)
+    d.type_cmd("cd myapp && clap run test_math.cpp", settle=1.0)
+    d.wait_text("passed", 180)
+    d.wait(1.6)
+    d.finish(1.4)
+
+
 def scenario_matrix(d, work):
     (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("hello");return 0;}\n')
     d.type_cmd("cat main.c", settle=0.8)
@@ -336,6 +347,7 @@ SCENARIOS = {
     "coverage": scenario_coverage,
     "matrix": scenario_matrix,
     "vendor": scenario_vendor,
+    "init-ci": scenario_init_ci,
 }
 
 

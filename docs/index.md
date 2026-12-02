@@ -129,6 +129,21 @@ $ file main-windows-x86_64.exe
 </section>
 
 <section class="wrap">
+<div class="split">
+<div>
+<h3>CI in one flag</h3>
+<p><code>clap init --ci</code> scaffolds the project together with a cross-platform GitHub Actions workflow that matches the template — no YAML archaeology on day one.</p>
+<pre markdown="0">$ clap init --template doctest --ci myapp
+$ cat myapp/.github/workflows/ci.yml
+<span class="k">runs-on: [ubuntu, windows, macos]</span>
+$ cd myapp && clap run test_math.cpp
+<span class="k">test cases: 2 | 2 passed</span></pre>
+</div>
+<video autoplay muted loop playsinline preload="metadata" aria-label="clap init --ci generating a cross-platform CI workflow" src="assets/demo-init-ci.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
 <h2>Install</h2>
 <table>
 <tr><th>Channel</th><th>Command</th><th>Status</th></tr>

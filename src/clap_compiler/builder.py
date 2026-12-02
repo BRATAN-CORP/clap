@@ -12,7 +12,7 @@ from typing import List, Optional, Sequence, Tuple
 from .cmake_backend import find_ninja
 from .diagnostics import parse
 from .models import BuildResult, Diagnostic, Toolchain
-from .object_cache import find_cached_object, lookup_key, prune_cache
+from .object_cache import find_cached_object, lookup_key, prune_cache, store_cached_object
 from .cache_paths import cache_root
 from .processes import run_captured, short_process_cwd
 from .toolchains import toolchain_for_language
@@ -615,6 +615,7 @@ def _build_with_ninja(
     lines.extend(["", "rule clap", "  command = false", ""])
     objects = []
     compile_commands = []
+    pending_cache_stores = []
     try:
         for index, source in enumerate(files):
             object_file = object_files[index]
@@ -649,55 +650,64 @@ def _build_with_ninja(
                     environment=toolchain.environment,
                 )
                 cache_hit = False
-                if not object_file.is_file():
-                    try:
-                        cache_hit = find_cached_object(
-                            cache_root(),
-                            key,
-                            object_file,
-                            depfile,
-                            source.parent,
-                            require_coverage_note=any(
-                                part == "--coverage"
-                                or part.startswith("--coverage=")
-                                or part == "-ftest-coverage"
-                                for part in compile_command
-                            ),
-                            portability_root=source.parent,
-                        )
-                    except Exception:
-                        cache_hit = False
-                if not cache_hit:
-                    executed_command = [
-                        sys.executable,
-                        "-m",
-                        "clap_compiler.object_cache",
-                        "--lookup-key",
+                object_exists = object_file.is_file()
+                try:
+                    # When the object already exists, only validate: copying the
+                    # identical cached bytes back would refresh the mtime and
+                    # force a pointless relink of otherwise up-to-date outputs.
+                    cache_hit = find_cached_object(
+                        cache_root(),
                         key,
-                        "--object",
-                        str(object_file),
-                        "--depfile",
-                        str(depfile),
-                        "--source-dir",
-                        str(source.parent),
-                        "--",
-                        *compile_command,
-                    ]
+                        object_file,
+                        depfile,
+                        source.parent,
+                        require_coverage_note=any(
+                            part == "--coverage"
+                            or part.startswith("--coverage=")
+                            or part == "-ftest-coverage"
+                            for part in compile_command
+                        ),
+                        portability_root=source.parent,
+                        validate_only=object_exists,
+                    )
+                except Exception:
+                    cache_hit = False
+                if not cache_hit:
+                    # Compile directly and store the result into the cache from
+                    # this process after the Ninja run: spawning a Python wrapper
+                    # per translation unit dominates the fixed cost of cached
+                    # builds for many small sources. A miss means the object is
+                    # stale by definition, so remove it: Ninja then always runs
+                    # the compile edge even when depfile-based dependency state
+                    # is unavailable.
+                    pending_cache_stores.append((key, object_file, depfile, source.parent))
+                    try:
+                        object_file.unlink()
+                    except OSError:
+                        pass
+                    executed_command = compile_command
                 else:
                     # CLAP regenerates this internal Ninja graph on every invocation after
                     # validating cache dependencies, so a restored hit needs no compile edge.
                     executed_command = None
-            dependency_lines = (
-                [
-                    "  deps = msvc",
-                    "  msvc_deps_prefix = Note: including file:",
-                ]
-                if toolchain.name == "msvc"
-                else [
-                    "  depfile = " + _ninja_path(depfile, build_dir, absolute_ninja_paths),
-                    "  deps = gcc",
-                ]
-            )
+            if object_cache and artifact not in {"asm", "preprocess"}:
+                # Ninja deletes depfiles it consumes after importing them, but the
+                # post-build cache store needs the compiler-written depfile; cache
+                # validation at graph-generation time replaces Ninja-level header
+                # tracking, so these edges carry no depfile metadata.
+                dependency_lines = []
+            else:
+                dependency_lines = (
+                    [
+                        "  deps = msvc",
+                        "  msvc_deps_prefix = Note: including file:",
+                    ]
+                    if toolchain.name == "msvc"
+                    else [
+                        "  depfile = " + _ninja_path(depfile, build_dir, absolute_ninja_paths),
+                        "  deps = gcc",
+                    ]
+                )
             if executed_command is not None:
                 lines.extend(
                     [
@@ -760,8 +770,31 @@ def _build_with_ninja(
     except OSError as exc:
         return _error(str(exc), output, toolchain)
     if object_cache:
+        root = cache_root()
+        defer_previous = os.environ.get("CLAP_OBJECT_CACHE_DEFER_PRUNE")
+        os.environ["CLAP_OBJECT_CACHE_DEFER_PRUNE"] = "1"
         try:
-            prune_cache(cache_root())
+            for key, object_file, depfile, source_dir in pending_cache_stores:
+                if not object_file.is_file():
+                    continue
+                try:
+                    store_cached_object(
+                        root,
+                        key,
+                        object_file,
+                        depfile,
+                        source_dir,
+                        portability_root=source_dir,
+                    )
+                except Exception:
+                    pass
+        finally:
+            if defer_previous is None:
+                os.environ.pop("CLAP_OBJECT_CACHE_DEFER_PRUNE", None)
+            else:
+                os.environ["CLAP_OBJECT_CACHE_DEFER_PRUNE"] = defer_previous
+        try:
+            prune_cache(root)
         except OSError:
             pass
     logical_commands = list(compile_commands)
