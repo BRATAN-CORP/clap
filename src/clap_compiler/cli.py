@@ -1,9 +1,7 @@
 import argparse
-import concurrent.futures
 import copy
 import glob
 import hashlib
-import html
 import io
 import json
 import os
@@ -16,7 +14,6 @@ import sys
 import tempfile
 import threading
 import time
-import xml.etree.ElementTree as ET
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Optional
@@ -2235,6 +2232,8 @@ def _clean(args) -> int:
 
 
 def _write_junit_xml_cases(destination: Path, cases) -> Path:
+    import xml.etree.ElementTree as ET
+
     destination = destination.resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
     failures = sum(1 for case in cases if not case.get("success"))
@@ -2884,6 +2883,8 @@ def _expand_direct_test_paths(paths):
     return expanded
 
 def _run_multiple_direct_tests(args, program_args, files) -> int:
+    import concurrent.futures
+
     files = [path.resolve() for path in files]
     missing = [str(path) for path in files if not path.is_file()]
     if missing:
@@ -3064,6 +3065,8 @@ def _merge_coverage_line(target, number, hits, branches):
 
 
 def _write_cobertura_xml(destination: Path, recursive: bool = False) -> Path:
+    import xml.etree.ElementTree as ET
+
     merged = {}
     pattern = "**/*.gcov" if recursive else "*.gcov"
     for gcov_file in sorted(destination.glob(pattern)):
@@ -3164,6 +3167,8 @@ def _write_cobertura_xml(destination: Path, recursive: bool = False) -> Path:
     return destination_xml
 
 def _write_coverage_html(destination: Path, summary) -> None:
+    import html
+
     rows = []
     for item in summary["files"]:
         branches = item.get("branches", 0)
