@@ -33,6 +33,25 @@ CLAP does **not** try to turn C into Python. It only makes compiling C feel almo
 - prints human output by default and structured JSON for editors, scripts, and agents;
 - falls back to a system compiler only when you ask for it or when the private toolchain is unavailable.
 
+## How it compares
+
+CLAP is not a build system replacement and not a new language. It is a thin,
+predictable frontend over real compilers — here is the honest positioning:
+
+| | CLAP | raw CMake | Meson / xmake |
+|---|---|---|---|
+| Windows compiler setup | pinned Zig downloaded and checksum-verified automatically | install MSVC/MinGW yourself | install a compiler yourself |
+| Build language | none — compile files directly or drive existing CMake projects | CMake language | their own DSLs |
+| First `hello` build | `clap init hello && clap run` | write CMakeLists, configure, build | write build file, setup, compile |
+| Mixed C/C++ linking | automatic per-file mode plus C++ driver | correct but manual target setup | manual target setup |
+| Reproducible toolchain | pinned version plus SHA-256 verification in the user cache | system-dependent | system-dependent |
+| IDE integration | VS Code extension, tasks, diagnostics, compile_commands.json | CMake tools extension | varies |
+
+If you already have a working CMake or Meson setup, keep it — CLAP can drive
+CMake projects rather than replace them. The value is the zero-setup first
+minute on a clean machine, especially Windows, and structured output for
+automation.
+
 ## Install
 
 ### From PyPI
