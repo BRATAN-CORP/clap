@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Direct coverage builds no longer duplicate `--coverage` on link command lines; compile and link commands each receive the instrumentation flag exactly once.
+
 ### Changed
 
 - AUR, Snap, and Nix packaging drafts are now pinned to the published 0.40.0 source archive and its SHA-256 hash.
