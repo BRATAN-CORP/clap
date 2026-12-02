@@ -27,6 +27,10 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Real VS Code extension-host validation.
 - Homebrew and Scoop packaging drafts validated natively on macOS/Windows while remaining unpublished.
 - Direct static-library project scaffolding.
+- Manifest-mode vcpkg validation with explicit `pkg-config`/MSVC prerequisite guidance in `clap deps`.
+- ARM64 Linux/Windows cross-build profiles validated through real AArch64 artifact inspection.
+- Transparent npm and Chocolatey packaging drafts, local npm wrapper validation, and an honest winget design note.
+- VS Code native compiler diagnostics validated in a real extension host.
 
 ## Active engineering priorities
 
@@ -40,13 +44,11 @@ Goal: make coverage enforceable in ordinary CI, not only visible after the fact.
 
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
-- Validate a manifest-mode vcpkg example end-to-end where vcpkg is already installed; do not bootstrap or vendor vcpkg implicitly.
-
 ### 3. Build performance and cache behavior
 
 Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior and make regressions visible.
 
-- Investigate lower-overhead object-cache execution for many small translation units.
+- Reduce the fixed overhead visible in object-cache hits for many small translation units; measurements now distinguish fixed startup/restore/link cost from compile scaling.
 - Keep per-edge timing semantics conservative: cache hits and no-op edges must not be presented as fresh compiler work.
 
 ### 4. IDE integration
@@ -61,7 +63,7 @@ Goal: make editor setup close to zero while remaining honest about what is gener
 Goal: meet users in the package managers they already use.
 
 - Keep PyPI as the primary install path.
-- Prepare and locally validate winget, npm wrapper, AUR, and Nix packaging drafts where their formats can honestly represent a Python application; Homebrew and Scoop drafts now have native validation evidence.
+- Validate AUR, Nix, Snap, and Chocolatey packaging drafts in their native tooling where practical; npm, Homebrew, and Scoop drafts now have validation evidence, while winget remains blocked on a truthful Windows installer/portable artifact.
 - Publish externally only when the required accounts and credentials exist; drafts must never be represented as published packages.
 
 ### 6. Cross-platform validation
