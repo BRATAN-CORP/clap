@@ -12,7 +12,8 @@ from typing import List, Optional, Sequence, Tuple
 from .cmake_backend import find_ninja
 from .diagnostics import parse
 from .models import BuildResult, Diagnostic, Toolchain
-from .object_cache import lookup_key
+from .object_cache import lookup_key, prune_cache
+from .cache_paths import cache_root
 from .processes import run_captured, short_process_cwd
 from .toolchains import toolchain_for_language
 
@@ -721,10 +722,23 @@ def _build_with_ninja(
     if jobs:
         command.extend(["-j", str(jobs)])
     command.append("clap-output")
+    run_environment = toolchain.environment
+    if object_cache:
+        run_environment = (
+            toolchain.environment.copy()
+            if toolchain.environment is not None
+            else os.environ.copy()
+        )
+        run_environment["CLAP_OBJECT_CACHE_DEFER_PRUNE"] = "1"
     try:
-        completed = _run(command, process_cwd, toolchain.environment)
+        completed = _run(command, process_cwd, run_environment)
     except OSError as exc:
         return _error(str(exc), output, toolchain)
+    if object_cache:
+        try:
+            prune_cache(cache_root())
+        except OSError:
+            pass
     logical_commands = list(compile_commands)
     if final_command is not None:
         logical_commands.append(list(final_command))

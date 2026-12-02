@@ -274,10 +274,11 @@ def store_cached_object(
         if temporary is not None:
             shutil.rmtree(temporary, ignore_errors=True)
         return
-    try:
-        prune_cache(root)
-    except OSError:
-        pass
+    if os.environ.get("CLAP_OBJECT_CACHE_DEFER_PRUNE") != "1":
+        try:
+            prune_cache(root)
+        except OSError:
+            pass
 
 
 def _entry_size(path: Path) -> int:
