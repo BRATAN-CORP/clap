@@ -2936,6 +2936,97 @@ def test_object_cache_reuses_relative_dependencies_across_checkout_paths(
     assert len(count_file.read_text(encoding="utf-8").splitlines()) == 3
 
 
+def test_cmake_object_cache_clean_rebuild_reuses_objects(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    if os.name == "nt":
+        pytest.skip("compiler invocation counting uses a POSIX shell wrapper")
+    real_gcc = shutil.which("gcc")
+    count_file = tmp_path / "compiler-calls"
+    fake_gcc = tmp_path / "fakegcc"
+    fake_gcc.write_text(
+        f'#!/bin/sh\necho "$@" >> "{count_file}"\nexec "{real_gcc}" "$@"\n',
+        encoding="utf-8",
+    )
+    fake_gcc.chmod(0o755)
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(demo C)\n"
+        "add_executable(demo main.c util.c)\n",
+        encoding="utf-8",
+    )
+    (project / "main.c").write_text(
+        '#include "util.h"\nint main(void){return answer()==42?0:1;}\n',
+        encoding="utf-8",
+    )
+    (project / "util.c").write_text(
+        '#include "util.h"\nint answer(void){return VALUE;}\n', encoding="utf-8"
+    )
+    (project / "util.h").write_text("#define VALUE 42\nint answer(void);\n", encoding="utf-8")
+    monkeypatch.setenv("CLAP_CACHE", str(tmp_path / "cache"))
+    monkeypatch.chdir(project)
+    command = [
+        "cmake",
+        ".",
+        "--offline",
+        "--system",
+        "--compiler",
+        str(fake_gcc),
+        "--object-cache",
+        "--json",
+    ]
+    assert main(command) == 0
+    first_result = json.loads(capsys.readouterr().out)
+    assert first_result["success"] is True
+    first_log = count_file.read_text(encoding="utf-8")
+    assert "-o CMakeFiles/demo.dir/main.c.o" in first_log
+    assert len(list((tmp_path / "cache" / "objects").glob("*/*/*/meta.json"))) == 2
+
+    shutil.rmtree(project / "build")
+    count_file.write_text("", encoding="utf-8")
+    assert main(command) == 0
+    second_result = json.loads(capsys.readouterr().out)
+    assert second_result["success"] is True
+    second_log = count_file.read_text(encoding="utf-8")
+    assert "-o CMakeFiles/demo.dir/main.c.o" not in second_log
+    assert "-o CMakeFiles/demo.dir/util.c.o" not in second_log
+    assert len(list((tmp_path / "cache" / "objects").glob("*/*/*/meta.json"))) == 2
+
+
+def test_cmake_object_cache_rejects_generator_and_launcher_overrides(
+    tmp_path, monkeypatch, capsys
+):
+    require_compilers("gcc")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\nproject(demo C)\nadd_executable(demo main.c)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    base = [
+        "cmake",
+        ".",
+        "--offline",
+        "--system",
+        "--compiler",
+        "gcc",
+        "--object-cache",
+        "--json",
+    ]
+    assert main([*base, "--cmake-arg=-G", "--cmake-arg=Unix Makefiles"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "requires CLAP's default Ninja generator" in result["error"]
+    assert main([*base, "--cmake-arg=-DCMAKE_C_COMPILER_LAUNCHER=ccache"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "cannot be combined with CMAKE_C_COMPILER_LAUNCHER" in result["error"]
+    assert main([*base, "--cmake-arg=-DCMAKE_C_COMPILER=/custom/cc"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "cannot be combined with CMAKE_C_COMPILER" in result["error"]
+
+
 def test_object_cache_rejects_incompatible_modes(tmp_path, monkeypatch, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)

@@ -58,7 +58,7 @@ GCC coverage reports require `gcov`; Clang coverage reports require `llvm-cov` i
 
 ## Object cache does not hit
 
-`--object-cache` is intentionally conservative. A hit requires the same compiler identity/version, target, language mode, flags, relevant compile environment, source content, and the content of every compiler-reported dependency.
+`--object-cache` is intentionally conservative. A hit requires the same compiler identity/version, language mode, normalized compile flags, relevant compile environment, source content, and the content of every compiler-reported dependency.
 
 Common reasons for a miss:
 
@@ -67,7 +67,8 @@ Common reasons for a miss:
 - `CPATH`/language-specific include environment variables changed;
 - the source moved outside the project-relative dependency layout in a way that changed absolute external dependencies;
 - the cache entry was evicted because `CLAP_OBJECT_CACHE_MAX_BYTES` was exceeded;
-- MSVC, dry-run/check, assembly, preprocessing, or CMake builds were used; those are outside the initial scope.
+- MSVC, dry-run/check, assembly, or preprocessing was used; those are outside the current scope;
+- a CMake build overrode the Ninja generator, compiler selection, or compiler launcher; CLAP rejects that combination instead of guessing.
 
 Use `clap inspect` to see the object-cache entry count, byte usage, and configured limit. Cache corruption is ignored rather than treated as a build failure. `clap clean --cache` removes cached objects and private toolchains.
 

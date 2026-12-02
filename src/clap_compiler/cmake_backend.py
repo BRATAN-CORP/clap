@@ -1,4 +1,6 @@
+import hashlib
 import os
+import sys
 import time
 import shutil
 import subprocess
@@ -107,6 +109,24 @@ def cmake_system_settings(target: str) -> tuple:
     return system_name, processor
 
 
+def object_cache_launcher(toolchain: Toolchain, language: str) -> List[str]:
+    version_hash = hashlib.sha256(toolchain.version.encode("utf-8")).hexdigest()
+    return [
+        sys.executable,
+        "-m",
+        "clap_compiler.object_cache",
+        "--launcher",
+        "--compiler-version",
+        version_hash,
+        "--language",
+        language,
+    ]
+
+
+def object_cache_launcher_definition(toolchain: Toolchain, language: str) -> str:
+    return ";".join(object_cache_launcher(toolchain, language))
+
+
 def _cache_entries(build_dir: Path) -> dict:
     cache = build_dir / "CMakeCache.txt"
     entries = {}
@@ -162,6 +182,7 @@ def _cache_needs_reset(
     compiler: Toolchain,
     cmake_args: Optional[Sequence[str]] = None,
     target: Optional[str] = None,
+    object_cache: bool = False,
 ) -> bool:
     entries = _cache_entries(build_dir)
     if not entries:
@@ -184,6 +205,11 @@ def _cache_needs_reset(
     for key, wanted in expected.items():
         cached = entries.get(key)
         if cached and _normalized_path(cached) != _normalized_path(wanted):
+            return True
+    for key in ("CMAKE_C_COMPILER_LAUNCHER", "CMAKE_CXX_COMPILER_LAUNCHER"):
+        cached = entries.get(key, "")
+        launcher_active = "clap_compiler.object_cache" in cached
+        if launcher_active != object_cache:
             return True
     if compiler.name == "zig":
         arguments = {"CMAKE_C_COMPILER_ARG1": "cc", "CMAKE_CXX_COMPILER_ARG1": "c++"}
@@ -236,6 +262,7 @@ def build_cmake(
     target: Optional[str] = None,
     jobs: Optional[int] = None,
     install: bool = False,
+    object_cache: bool = False,
 ) -> BuildResult:
     source = source.resolve()
     if source.is_file():
@@ -260,7 +287,7 @@ def build_cmake(
         )
     cross_settings = cmake_system_settings(target) if target else None
     prepare_file_api_query(build_dir)
-    if _cache_needs_reset(build_dir, compiler, cmake_args, target):
+    if _cache_needs_reset(build_dir, compiler, cmake_args, target, object_cache):
         _reset_cmake_cache(build_dir)
     configure = [
         cmake,
@@ -288,6 +315,16 @@ def build_cmake(
             else []
         ),
         *_compiler_definitions(compiler),
+        *(
+            [
+                "-DCMAKE_C_COMPILER_LAUNCHER="
+                + object_cache_launcher_definition(compiler, "c"),
+                "-DCMAKE_CXX_COMPILER_LAUNCHER="
+                + object_cache_launcher_definition(compiler, "cxx"),
+            ]
+            if object_cache
+            else []
+        ),
         *(cmake_args or []),
     ]
     build_command = [cmake, "--build", str(build_dir)]
@@ -377,9 +414,18 @@ def test_cmake(
     target: Optional[str] = None,
     jobs: Optional[int] = None,
     ctest_args: Optional[Sequence[str]] = None,
+    object_cache: bool = False,
 ) -> BuildResult:
     result = build_cmake(
-        source, build_dir, compiler, cmake_args, cmake_target, build_type, target, jobs
+        source,
+        build_dir,
+        compiler,
+        cmake_args,
+        cmake_target,
+        build_type,
+        target,
+        jobs,
+        object_cache=object_cache,
     )
     if not result.success:
         return result

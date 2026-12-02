@@ -4,6 +4,7 @@
 
 ### Added
 
+- `--object-cache` now works for GCC/Clang/Zig CMake builds through compiler launchers, preserves dependency/coverage sidecar validation, and measurably avoids heavy recompilation after deleting a CMake build directory.
 - Platform validation JSON now preserves CLAP phase timing (`toolchain`, `compile`, `run`, `total`) for successful CLI scenarios, making cross-platform timing evidence comparable instead of wall-clock-only.
 - `scripts/benchmark.py` now measures raw compiler and raw CMake comparison baselines beside CLAP direct/CMake workflows, and `docs/PERFORMANCE.md` documents how to interpret the overhead and cache-hit measurements.
 - Added `docs/COMPILE_COMMANDS.md` with clangd, VS Code, analyzer, and AI-agent workflows for compilation databases.

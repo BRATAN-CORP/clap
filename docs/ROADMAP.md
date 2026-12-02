@@ -18,7 +18,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Locked pkg-config dependency validation with version-drift reporting and project-level platform-specific dependency metadata.
 
 - Reproducible local benchmark measurements for cold, no-op, incremental, coverage-report, object-cache, raw-compiler, and raw-CMake comparison builds.
-- Opt-in content-addressed object cache for direct GCC/Clang/Zig Ninja builds.
+- Opt-in content-addressed object cache for direct and CMake GCC/Clang/Zig Ninja builds.
 - Runnable `pkg-config` zlib and `vcpkg` fmt dependency examples with explicit prerequisites.
 - Aggregate coverage reports for multiple independent direct test binaries.
 - GCC/Clang CMake coverage reports from CTest or executable runs, with compiler-probe files excluded.
