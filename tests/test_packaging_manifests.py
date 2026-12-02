@@ -23,7 +23,8 @@ def test_homebrew_formula_is_pinned_to_published_sdist():
     assert f'sha256 "{SDIST_SHA256}"' in formula
     assert "not been submitted" in formula
     assert "include Language::Python::Virtualenv" in formula
-    assert 'formula_opt_bin("python@3.13")' in formula
+    assert "virtualenv_install_with_resources" in formula
+    assert 'libexec/"bin/pip"' not in formula
 
 
 def test_scoop_manifest_is_pinned_to_published_wheel():
