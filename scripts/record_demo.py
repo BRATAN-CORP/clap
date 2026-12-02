@@ -229,6 +229,23 @@ def scenario_doctest(d, work):
 
 
 
+
+def scenario_vendor(d, work):
+    test = work / "test_math.cpp"
+    test.write_text(
+        "#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN\n"
+        "#include <doctest.h>\n"
+        'TEST_CASE("addition") { CHECK(2 + 2 == 4); }\n'
+    )
+    d.type_cmd("cat test_math.cpp", settle=0.8)
+    d.wait(1.2)
+    d.type_cmd("clap vendor https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h --sha256 44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb", settle=1.4)
+    d.wait_text("sha256 verified", 60)
+    d.wait(0.8)
+    d.type_cmd("clap run test_math.cpp -I vendor", settle=1.0)
+    d.wait_text("Status: SUCCESS", 240)
+    d.finish(1.6)
+
 def scenario_matrix(d, work):
     (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("hello");return 0;}\n')
     d.type_cmd("cat main.c", settle=0.8)
@@ -318,6 +335,7 @@ SCENARIOS = {
     "ubsan": scenario_ubsan,
     "coverage": scenario_coverage,
     "matrix": scenario_matrix,
+    "vendor": scenario_vendor,
 }
 
 
