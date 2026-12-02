@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Restored the Windows clean-machine first-run demo as a versioned PowerShell script plus documentation, with honest fresh-VM validation caveats.
+
 ### Fixed
 
 - Corrected the Docker packaging validation harness to install the PKGBUILD Python build backend dependencies explicitly and to pass the expected Nix version from the host because the minimal Nix image lacks `sed`.
