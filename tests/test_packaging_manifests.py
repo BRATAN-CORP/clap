@@ -175,7 +175,7 @@ def test_docker_packaging_validation_script_is_honest_and_covering_drafts():
 def test_packaging_readme_keeps_drafts_honest():
     readme = (PACKAGING / "README.md").read_text(encoding="utf-8")
     assert "not submitted or published" in readme
-    assert "requires accounts and credentials" in readme
+    assert "requires accounts, credentials, or approved public infrastructure" in readme
     assert "never download an unpinned toolchain" in readme.lower()
 
 

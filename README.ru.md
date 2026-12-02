@@ -11,6 +11,9 @@
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-lightgrey.svg)](#поддержка-платформ)
 [![PyPI](https://img.shields.io/pypi/v/clap-compiler.svg)](https://pypi.org/project/clap-compiler/)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-published-007acc?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler)
+[![Scoop](https://img.shields.io/badge/Scoop-clap--compiler-2ea44f)](https://github.com/BRATAN-CORP/scoop-clap)
+[![Chocolatey](https://img.shields.io/badge/Chocolatey-moderation-orange)](https://community.chocolatey.org/packages/clap-compiler)
 
 CLAP — это zero-setup frontend для компиляции C/C++: для тех случаев, когда нужно просто собрать проект, а не устраивать обряд посвящения в toolchain.
 
@@ -53,15 +56,17 @@ GitHub всё ещё можно ставить напрямую через `pip 
 
 ### Пакетные менеджеры
 
-PyPI — canonical-пакет. Остальные ссылки пока являются целями или packaging-заготовками, пока maintainers их не опубликуют.
+PyPI — canonical-пакет. Таблица разделяет опубликованные каналы, submissions на moderation, legacy public artifacts и unpublished drafts.
 
 | Пакетный менеджер | Пакет | Статус |
 | --- | --- | --- |
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | опубликован: `python -m pip install clap-compiler` |
+| VS Code Marketplace | [`bratan-corp.clap-compiler`](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler) | extension опубликован |
+| Open VSX | [`bratan-corp.clap-compiler`](https://open-vsx.org/extension/bratan-corp/clap-compiler) | не опубликован; нужны Eclipse account, signed publisher agreement и access token |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | локально проверенная unpublished wrapper-заготовка |
 | Homebrew | `clap-compiler` | нативно проверенная unpublished formula-заготовка |
-| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | публичный bucket для legacy portable Windows x64 0.35.1; текущий wheel-based manifest остаётся локально проверенной заготовкой |
-| Chocolatey | `clap-compiler` | локально проверен; tagged-release automation подготовлена, но неактивна до настройки Actions secret |
+| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | опубликован в public bucket: `scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap`, затем `scoop install clap/clap-compiler` |
+| Chocolatey | [`clap-compiler`](https://community.chocolatey.org/packages/clap-compiler) | версия 0.43.0 pushed/submitted и сейчас проходит moderation; пока не approved и не видна в normal search |
 | winget | [`BRATAN-CORP.CLAP`](https://github.com/microsoft/winget-pkgs/pull/493908) | legacy portable 0.35.1 submission ожидает review; для текущих releases нужен truthful updated artifact |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | заготовка `.deb` |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |

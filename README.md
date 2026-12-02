@@ -11,6 +11,9 @@ English | [Русский](https://github.com/BRATAN-CORP/clap/blob/main/README.
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-lightgrey.svg)](#platform-support)
 [![PyPI](https://img.shields.io/pypi/v/clap-compiler.svg)](https://pypi.org/project/clap-compiler/)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-published-007acc?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler)
+[![Scoop](https://img.shields.io/badge/Scoop-clap--compiler-2ea44f)](https://github.com/BRATAN-CORP/scoop-clap)
+[![Chocolatey](https://img.shields.io/badge/Chocolatey-moderation-orange)](https://community.chocolatey.org/packages/clap-compiler)
 
 CLAP is a zero-setup C/C++ compiler frontend for people who just want the thing to build.
 
@@ -53,17 +56,19 @@ Python 3.9+ is required. The first private toolchain bootstrap needs internet ac
 
 ### Package homes
 
-PyPI is the canonical package. The other links are packaging targets or drafts until their maintainers publish them.
+PyPI is the canonical package. The table distinguishes published channels, moderated submissions, legacy public artifacts, and unpublished drafts.
 
 Publication account, credential, legal, and ordering requirements live in [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
 | Package manager | Package | Status |
 | --- | --- | --- |
 | PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | published: `python -m pip install clap-compiler` |
+| VS Code Marketplace | [`bratan-corp.clap-compiler`](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler) | published extension |
+| Open VSX | [`bratan-corp.clap-compiler`](https://open-vsx.org/extension/bratan-corp/clap-compiler) | unpublished; requires Eclipse account, signed publisher agreement, and access token |
 | npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | locally validated unpublished wrapper draft |
 | Homebrew | `clap-compiler` | natively validated unpublished formula draft |
-| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | public bucket for legacy portable Windows x64 0.35.1; current wheel-based manifest remains a locally validated draft |
-| Chocolatey | `clap-compiler` | locally validated; tagged-release publication automation is prepared but inactive until Actions secret setup |
+| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | published in the public bucket: `scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap`, then `scoop install clap/clap-compiler` |
+| Chocolatey | [`clap-compiler`](https://community.chocolatey.org/packages/clap-compiler) | version 0.43.0 pushed/submitted and currently in moderation; not yet approved or visible in normal search |
 | winget | [`BRATAN-CORP.CLAP`](https://github.com/microsoft/winget-pkgs/pull/493908) | legacy portable 0.35.1 submission is pending review; current releases still need a truthful updated artifact |
 | Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | `.deb` placeholder |
 | Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |

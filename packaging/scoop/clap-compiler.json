@@ -21,7 +21,7 @@
   ],
   "bin": "clap.ps1",
   "notes": [
-    "This manifest is a packaging draft pinned to the published PyPI wheel.",
+    "This package is pinned to the published PyPI wheel and verifies its SHA-256 before installation.",
     "CLAP downloads its pinned Zig toolchain on first use unless --system/--offline selects another compiler."
   ]
 }

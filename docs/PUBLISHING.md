@@ -7,8 +7,9 @@ CLAP's packaging drafts are validated locally where possible, but external publi
 | Channel | Account/setup | Secret or maintainer input | Current status |
 | --- | --- | --- | --- |
 | npm | Create an npm account and reserve/publish `clap-compiler` | Granular publish token, or npm trusted publishing after first publication | Wrapper validated locally; unpublished |
+| Open VSX | Create an Eclipse account with the same GitHub username, sign the Open VSX Publisher Agreement, then create an access token | `OVSX_PAT` access token | Unpublished; account/agreement/token not configured |
 | VS Code Marketplace | Publisher `bratan-corp` and a Trusted Publishing policy for `.github/workflows/publish-vscode.yml` already exist | No PAT; the publish job uses GitHub OIDC with `id-token: write` | Published through Trusted Publishing |
-| Chocolatey | Create a Chocolatey community account, confirm email, and create the `chocolatey` GitHub Actions environment with its `CHOCOLATEY_API_KEY` secret | Chocolatey Community Repository API key | Automated tagged-release job is on `main`; requires the account and secret before publication |
+| Chocolatey | Chocolatey community account plus the `chocolatey` GitHub Actions environment and its `CHOCOLATEY_API_KEY` secret | Chocolatey Community Repository API key | Account/secret are configured; 0.43.0 was pushed through the manual publication workflow and is awaiting moderation |
 | Snapcraft | Create Ubuntu One/Snap Store developer account; register `clap-compiler` | Exported Snap Store credentials after validation | Draft unvalidated in current Snapcraft tooling |
 | AUR | Create an AUR account and add a maintainer SSH public key | Separate AUR SSH private key | Draft Docker-validated; not submitted |
 
@@ -16,7 +17,7 @@ Do not paste credentials into issues, pull requests, documentation, or chat. Sto
 
 ### Chocolatey GitHub Actions setup
 
-The Chocolatey automation is present on `main`. Configure it once when the external account exists:
+The Chocolatey automation is present on `main`, and the initial account/environment setup is now configured. Keep this secret-handling procedure for rotation or future maintainers:
 
 1. In the repository, open **Settings → Environments** and create an environment named `chocolatey`.
 2. Add an environment secret named `CHOCOLATEY_API_KEY`.
@@ -36,7 +37,7 @@ The publisher already has a GitHub Actions Trusted Publishing policy bound to `B
 | Channel | Required action |
 | --- | --- |
 | Homebrew tap | Create public `BRATAN-CORP/homebrew-tap`; official `homebrew-core` is a later reviewed PR |
-| Scoop bucket | Public `BRATAN-CORP/scoop-clap` already exists for legacy portable 0.35.1; update it to the validated current wheel-based manifest before calling current versions installable |
+| Scoop bucket | Public `BRATAN-CORP/scoop-clap` now serves the validated current wheel-based 0.43.0 manifest |
 | Nixpkgs | Fork `NixOS/nixpkgs` and open a reviewed PR |
 | winget | A legacy portable 0.35.1 submission is already pending in `microsoft/winget-pkgs#493908`; current releases still need a truthful updated installer/portable artifact and manifest update; the Python wheel is not sufficient |
 | PyPI | Already operational through the tagged release trusted-publishing workflow |
@@ -44,8 +45,8 @@ The publisher already has a GitHub Actions Trusted Publishing policy bound to `B
 ## Publication order
 
 1. Keep PyPI as the canonical artifact source and verify exact hashes for every release.
-2. Publish low-friction channels first after accounts exist: npm and Homebrew tap; update the existing Scoop bucket only after validating the current wheel-based manifest on Windows.
-3. Submit moderated/reviewed channels after their drafts are revalidated against the current release: Chocolatey, AUR, Nixpkgs.
+2. Publish low-friction channels first after accounts exist: npm and Homebrew tap. The existing Scoop bucket has been updated to the validated current wheel-based manifest.
+3. Submit moderated/reviewed channels after their drafts are revalidated against the current release: AUR and Nixpkgs. Chocolatey 0.43.0 is already submitted and awaiting moderation.
 4. Publish Snap only after the draft builds and installs in current Snapcraft tooling.
 5. Handle winget only after a real current Windows artifact exists; do not publish a wrapper that misrepresents the Python package as a native installer, and do not treat the legacy 0.35.1 submission as current-release coverage.
 
