@@ -4137,3 +4137,18 @@ def test_init_library_template_builds_static_archive(tmp_path, monkeypatch, caps
     output = Path(result["output"])
     assert output.is_file()
     assert output.suffix in {".a", ".lib"}
+
+
+
+def test_vcpkg_manifest_example_shape():
+    root = Path(__file__).parent.parent / "examples" / "vcpkg-manifest-fmt"
+    assert (root / "CMakeLists.txt").is_file()
+    cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
+    assert "find_package(fmt CONFIG REQUIRED)" in cmake
+    assert "fmt::fmt" in cmake
+    assert "add_test(NAME fmt-manifest" in cmake
+    manifest = json.loads((root / "vcpkg.json").read_text(encoding="utf-8"))
+    assert manifest["dependencies"] == ["fmt"]
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "--vcpkg-root" in readme
+    assert "does not bootstrap vcpkg" in readme
