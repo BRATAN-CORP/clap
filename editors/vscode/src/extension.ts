@@ -136,6 +136,87 @@ function cancelActiveCommand(): boolean {
   return cancelExecution(root, execution);
 }
 
+
+interface ProjectTemplateChoice extends vscode.QuickPickItem {
+  template: string;
+}
+
+async function initProject(): Promise<boolean> {
+  let root: string;
+  try {
+    root = workspaceRoot();
+  } catch (error) {
+    void vscode.window.showErrorMessage((error as Error).message);
+    return false;
+  }
+
+  const choices: ProjectTemplateChoice[] = [
+    { label: "C executable", description: "c", template: "c" },
+    { label: "C++ executable", description: "cpp", template: "cpp" },
+    { label: "Mixed C/C++ executable", description: "mixed", template: "mixed" },
+    { label: "C library", description: "library", template: "library" },
+    { label: "CMake executable", description: "cmake", template: "cmake" },
+    { label: "CMake library", description: "cmake-library", template: "cmake-library" },
+    { label: "Direct test project", description: "test", template: "test" },
+  ];
+  const choice = await vscode.window.showQuickPick(choices, {
+    title: "Create a CLAP project",
+    placeHolder: "Select a project template",
+  });
+  if (!choice) {
+    return false;
+  }
+
+  const defaultTarget = path.join(root, `clap-${choice.template}-project`);
+  const enteredTarget = await vscode.window.showInputBox({
+    title: `Create ${choice.label}`,
+    prompt: "Project directory; relative paths are resolved inside the active workspace folder",
+    value: defaultTarget,
+  });
+  if (!enteredTarget) {
+    return false;
+  }
+  const target = path.isAbsolute(enteredTarget) ? enteredTarget : path.resolve(root, enteredTarget);
+  const executable = executablePath();
+  const args = ["init", "--template", choice.template, target];
+  output.appendLine(`$ ${displayCommand(executable, args)}`);
+  output.show(true);
+
+  return new Promise<boolean>((resolve) => {
+    const child = cp.spawn(executable, args, {
+      cwd: root,
+      env: process.env,
+      shell: false,
+      windowsHide: true,
+    });
+    child.stdout.on("data", (data: Buffer) => output.append(data.toString()));
+    child.stderr.on("data", (data: Buffer) => output.append(data.toString()));
+    child.on("error", (error: NodeJS.ErrnoException) => {
+      const detail = error.code === "ENOENT"
+        ? `CLAP executable not found: ${executable}. Install clap-compiler or set clap.executablePath.`
+        : `Could not start CLAP: ${error.message}`;
+      output.appendLine(detail);
+      void vscode.window.showErrorMessage(detail);
+      resolve(false);
+    });
+    child.on("close", (code) => {
+      output.appendLine("");
+      if (code !== 0) {
+        void vscode.window.showErrorMessage(`CLAP init failed with exit code ${code}.`);
+        resolve(false);
+        return;
+      }
+      void refreshStatus(false);
+      void vscode.window.showInformationMessage(`Created CLAP project in ${target}.`, "Open Folder").then((selection) => {
+        if (selection) {
+          void vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(target), { forceNewWindow: true });
+        }
+      });
+      resolve(true);
+    });
+  });
+}
+
 async function runClap(kind: CommandKind): Promise<boolean> {
   let root: string;
   try {
@@ -378,7 +459,8 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(output, status, compilerDiagnostics);
   context.subscriptions.push(vscode.tasks.registerTaskProvider("clap", new ClapTaskProvider()));
 
-  const registrations: Array<[string, CommandKind | "refresh" | "cancel"]> = [
+  const registrations: Array<[string, CommandKind | "refresh" | "cancel" | "init"]> = [
+    ["clap.init", "init"],
     ["clap.bootstrap", "bootstrap"],
     ["clap.build", "build"],
     ["clap.run", "run"],
@@ -401,6 +483,9 @@ export function activate(context: vscode.ExtensionContext): void {
         }
         if (kind === "cancel") {
           return cancelActiveCommand();
+        }
+        if (kind === "init") {
+          return initProject();
         }
         return runClap(kind);
       }),

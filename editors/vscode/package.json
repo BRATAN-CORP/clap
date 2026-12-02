@@ -48,11 +48,17 @@
     "onCommand:clap.toolchainInfo",
     "onCommand:clap.configure",
     "onCommand:clap.clean",
+    "onCommand:clap.init",
     "onCommand:clap.refresh",
     "onCommand:clap.cancel"
   ],
   "contributes": {
     "commands": [
+      {
+        "command": "clap.init",
+        "title": "New Project from Template",
+        "category": "CLAP"
+      },
       {
         "command": "clap.bootstrap",
         "title": "Bootstrap Toolchain",
