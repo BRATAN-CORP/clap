@@ -635,7 +635,7 @@ def _parser() -> argparse.ArgumentParser:
     add = sub.add_parser(
         "add", help="pin a dependency into clap.toml and vendor it — the one-command form of [dependencies] + sync"
     )
-    add.add_argument("url", help="https URL of the archive or single file to pin — or a curated name: doctest, cjson, sqlite, nlohmann-json")
+    add.add_argument("url", nargs="?", help="https URL of the archive or single file to pin — or a curated name (run bare `clap add` to list them)")
     add.add_argument("--name", help="dependency name; defaults to the archive or file stem")
     add.add_argument("--include", help="include root inside the dependency tree when auto-detection is wrong")
     add.add_argument("--force", action="store_true", help="replace the pin when the name is already declared")
@@ -4868,6 +4868,13 @@ def _add(args) -> int:
 
     url = args.url
     curated = None
+    if url is None:
+        print("Curated libraries — `clap add <name>` pins one with a verified hash:\n")
+        for key in sorted(CURATED_DEPENDENCIES):
+            entry = CURATED_DEPENDENCIES[key]
+            print(f"  {key:<14} {entry['description']}")
+        print("\nOr pass any https URL: clap add https://example.com/lib.tar.gz")
+        return 0
     if not url.startswith("https://") and "://" not in url:
         key = url.lower()
         curated = CURATED_DEPENDENCIES.get(key)
