@@ -6279,3 +6279,57 @@ def test_update_tracks_sqlite_pin_without_www_prefix(tmp_path, capsys):
     assert "updates available" in out and "sqlite" in out
     assert "custom source" not in out
 
+def test_source_identity_distinguishes_amalgamation_from_full_source():
+    assert cli._source_identity("https://sqlite.org/2025/sqlite-amalgamation-3510100.zip") != cli._source_identity(
+        "https://sqlite.org/2025/sqlite-src-3510100.zip"
+    )
+    # but the same artifact at different versions still matches
+    assert cli._source_identity("https://sqlite.org/2024/sqlite-amalgamation-3450000.zip") == cli._source_identity(
+        "https://www.sqlite.org/2025/sqlite-amalgamation-3510100.zip"
+    )
+
+
+def test_update_leaves_sqlite_full_source_pin_untouched(tmp_path, capsys):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "t"\nsources = ["main.c"]\n'
+        "\n[dependencies.sqlite]\n"
+        'url = "https://sqlite.org/2025/sqlite-src-3510100.zip"\n'
+        'sha256 = "0000000000000000000000000000000000000000000000000000000000000000"\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["update"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "custom source" in out
+    assert "updates available" not in out
+
+
+def test_add_force_surfaces_invalid_toml_refusal_without_traceback(tmp_path, capsys):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "t"\nsources = ["main.c"]\n'
+        'notes = """\n'
+        "[dependencies.cjson] # text inside a string\n"
+        '"""\n'
+        "\n[dependencies.cjson]\n"
+        'url = "https://example.com/x.tar.gz"\n'
+        'sha256 = "0000000000000000000000000000000000000000000000000000000000000000"\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["add", "cjson", "--force"])
+    finally:
+        os.chdir(cwd)
+    captured = capsys.readouterr()
+    # either a clean refusal (exit 2) or network failure — never a traceback
+    assert rc != 0
+    assert "Traceback" not in captured.err + captured.out
+
