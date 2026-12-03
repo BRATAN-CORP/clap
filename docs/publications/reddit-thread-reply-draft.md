@@ -20,6 +20,10 @@ sounds pasted-in will do more harm than no reply.
 >
 > Also fair criticism on the README — it was written by someone too close to the project. It's been rewritten since this thread; the opening now answers exactly this question in plain language.
 
+## Optional: "what changed because of this thread" paragraph (strong closer — pick one home for it)
+
+> For whoever is still reading: this thread changed the product. You asked what the first compile error should look like — the answer shipped in 0.59.0 (compiler noise is gone, the diagnostic owns the screen, there's a recorded demo). The README was rewritten top to bottom against the "I wouldn't think anything cool is happening here" criticism. And while curating the dependency registry we found something no tool had warned us about: zig — the clang distribution CLAP bootstraps — enables UB-sanitizer traps in unoptimized builds, unlike gcc/clang/msvc, so correct libraries that hash with intentional integer overflow abort on first use. 0.69.0 compiles with `-fwrapv` to match the de-facto standard semantics. That's the kind of thing a frontend is actually for: one place where ecosystem reality gets absorbed so every project doesn't have to.
+
 ## Reply to harrison_314 (Python refusal)
 
 > Fair — and it's why the portable zip exists: self-contained, Python bundled inside, nothing installed system-wide, delete the folder and it's gone. Python is the delivery vehicle and glue; the compiler is real clang and never touches Python at runtime. There's now a rustup-style one-liner that fetches it — `irm https://bratan-corp.github.io/clap/install.ps1 | iex` — validated end-to-end on a bare Windows Server 2022 machine this week: install, fresh-shell PATH, hello world, no Visual Studio anywhere.
