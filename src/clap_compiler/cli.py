@@ -3994,6 +3994,12 @@ def _build_or_run(args, program_args) -> int:
     if args.action == "test" and artifact != "exe":
         _print_error("Direct tests require an executable artifact.", args.json)
         return 2
+    if args.action == "run" and artifact != "exe":
+        _print_error(
+            f"nothing to run — this project builds a {artifact} library, not an executable. Use `clap build` to produce it.",
+            args.json,
+        )
+        return 2
     output = _default_output(
         sources, args.output, project, artifact, target, base=discovery_base
     )

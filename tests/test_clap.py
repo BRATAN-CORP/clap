@@ -5868,3 +5868,27 @@ def test_init_preserves_existing_gitignore(tmp_path):
     rc = cli._init(target)
     assert rc == 0
     assert (target / ".gitignore").read_text() == "custom-rule\n"
+
+
+def test_run_on_static_library_project_refuses_clearly(tmp_path, capsys):
+    import types
+
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "lib"\nsources = ["lib.c"]\nartifact = "static"\n'
+    )
+    (tmp_path / "lib.c").write_text("int x(void){return 1;}\n")
+    args = types.SimpleNamespace(
+        action="run", files=[], output=None, compiler=None, offline=True,
+        system=False, json=False, verbose=False, dry_run=False, flags=None,
+        includes=None, defines=None, libraries=None, library_paths=None,
+        packages=None, no_lock=False, vcpkg_root=None, vcpkg_triplet=None,
+        link_flags=None, build_dir=None, target=None, profile=None,
+        watch=False, coverage=False, coverage_report=None, artifact=None,
+        object_cache=False, compile_commands=False, sanitize=None,
+        directory=tmp_path,
+    )
+    # exercise the guard through _build_or_run
+    rc = cli._build_or_run(args, [])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "nothing to run" in err or "static" in err
