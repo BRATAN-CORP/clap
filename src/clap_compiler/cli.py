@@ -4342,6 +4342,56 @@ def _watch_mode(args, argv) -> int:
                 paths = _watch_candidates(args)
 
 
+def _vendor_include_root(destination: Path) -> Path:
+    """Best-effort include root for an extracted vendor tree.
+
+    Release archives rarely put headers at the top level: nlohmann/json, for
+    example, extracts into ``single_include/nlohmann/json.hpp``, so pointing
+    users at the extraction root itself produces uncompilable advice. The
+    heuristic walks down single-child directory chains while no headers sit
+    directly in the current directory, stopping as soon as the next level
+    contains headers directly — that final level is treated as the include
+    namespace directory (``nlohmann`` above), making the current directory
+    the include root that supports canonical ``<ns/header>`` includes.
+    """
+    header_suffixes = {".h", ".hh", ".hpp", ".hxx", ".h++"}
+    try:
+        headers = [
+            path
+            for path in destination.rglob("*")
+            if path.is_file() and path.suffix.lower() in header_suffixes
+        ]
+    except OSError:
+        return destination
+    if not headers:
+        return destination
+    # Conventional include directories win outright: archives like
+    # nlohmann/json carry both include/ and single_include/ trees, and either
+    # one is a correct -I while the extraction root is not.
+    for conventional in ("include", "single_include", "inc"):
+        candidate = destination / conventional
+        if candidate.is_dir() and any(h.is_relative_to(candidate) for h in headers):
+            return candidate
+    root = destination
+    while True:
+        direct = [h for h in headers if h.parent == root]
+        if direct:
+            break
+        try:
+            first_components = {h.relative_to(root).parts[0] for h in headers}
+        except ValueError:
+            break
+        if len(first_components) != 1:
+            break
+        child = root / next(iter(first_components))
+        if any(h.parent == child for h in headers):
+            # The child holds headers directly: it is the namespace directory,
+            # so the current root is the include root.
+            break
+        root = child
+    return root
+
+
 def _vendor_archive_members(data: bytes, name: str):
     """Yield (path, bytes) members of a vendored archive, rejecting unsafe entries.
 
@@ -4492,7 +4542,8 @@ def _vendor(args) -> int:
             print(json.dumps({"success": True, "path": str(destination), "sha256": digest, "changed": True, "members": written}))
         else:
             print(f"vendored {written} files into {destination} ({len(data)} bytes downloaded, sha256 verified)")
-            print(f"use it with: clap build main.cpp -I {str(destination).replace(chr(92), '/')}")
+            include_root = _vendor_include_root(destination)
+            print(f"use it with: clap build main.cpp -I {str(include_root).replace(chr(92), '/')}")
         return 0
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(data)
