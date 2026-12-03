@@ -28,6 +28,8 @@ SEGMENTS = [
     ("demo-sync.gif", "dependencies, declared once", "clap add pins it — zero flags to use it", 0.7),
     ("demo-compiled-deps.gif", "compiled libraries, zero configuration", "sqlite, cjson — the .c compiles into your build", 1.4),
     ("demo-wasm.gif", "beyond native: wasm32-wasi", "C to webassembly — no emscripten, no SDK", 1.0),
+    ("demo-cmake.gif", "existing cmake projects welcome", "Your CMakeLists.txt builds with zero host tooling", 1.0),
+    ("demo-crossrun.gif", "cross-compile becomes cross-run", "qemu-user executes foreign architectures in place", 1.0),
     ("demo-vendor.gif", "vendored dependencies", "Pinned, hash-verified release archives — no package manager", 0.65),
     ("demo-sqlite.gif", "real-world proof", "SQLite amalgamation compiles with zero project setup", 0.45),
     ("demo-cross.gif", "cross-compilation", "Windows, Linux, and macOS binaries from one host", 0.65),

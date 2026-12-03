@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.55.0
+
+### Added
+
+- `clap init --adopt` — adopt an existing codebase without scaffolding over it: discovers top-level and `src/` sources, writes only `clap.toml` (with `include/` detection), refuses nothing but an existing `clap.toml`. Plain `clap init` in a directory with sources still refuses, but now the exact remedy exists.
+- Curated dependency registry — `clap add doctest`, `clap add cjson`, `clap add sqlite`, `clap add nlohmann-json` pin and vendor well-known libraries without any URL hunting. Every curated pin was hash-verified against the real download before shipping, and downloaded bytes are re-verified against the pin at add time: the registry is a convenience, never a trust root. Compiled entries (cjson, sqlite) carry their `sources` so the library links into the build with zero flags — verified end-to-end live (`clap add cjson` then `clap run` prints real cJSON output). Live verification caught the curated-name derivation bug before release; four tests pin the behavior including tamper-refusal.
+
+
 ## 0.54.0
 
 ### Added
