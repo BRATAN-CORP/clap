@@ -14,6 +14,7 @@ English | [Русский](https://github.com/BRATAN-CORP/clap/blob/main/README.
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-published-007acc?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler)
 [![Scoop](https://img.shields.io/badge/Scoop-clap--compiler-2ea44f)](https://github.com/BRATAN-CORP/scoop-clap)
 [![Chocolatey](https://img.shields.io/badge/Chocolatey-moderation-orange)](https://community.chocolatey.org/packages/clap-compiler)
+[![Site](https://img.shields.io/badge/site-demo%20videos%20%C2%B7%20docs-0d1117)](https://bratan-corp.github.io/clap/)
 
 CLAP is a zero-setup C/C++ compiler frontend for people who just want the thing to build.
 
@@ -24,6 +25,10 @@ CLAP does **not** try to turn C into Python. It only makes compiling C feel almo
 ![CLAP terminal demo](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/terminal-demo.svg)
 
 ![CLAP quickstart — install, init, build, run](docs/assets/demo-quickstart.gif)
+
+![Cold start — no compiler on the machine, CLAP downloads its own pinned toolchain](docs/assets/demo-coldstart.gif)
+
+More recorded demos — watch mode, doctest, coverage, UBSan, cross-compilation, real-world SQLite — on the [project site](https://bratan-corp.github.io/clap/).
 
 ## What it does
 
