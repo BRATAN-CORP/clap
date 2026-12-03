@@ -55,7 +55,9 @@ test("run commands can use an interactive integrated terminal", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   assert.equal(manifest.contributes.configuration.properties["clap.runInTerminal"].default, true);
   const source = fs.readFileSync(path.join(root, "src", "extension.ts"), "utf8");
-  assert.match(source, /createTerminal\(\{ name: "CLAP Run", cwd: root \}\)/);
+  assert.match(source, /createTerminal\(\{ name: terminalName, cwd: root \}\)/);
+  assert.match(source, /terminalName = kind === "watchRun" \? "CLAP Watch" : "CLAP Run"/);
+  assert.match(source, /kind === "watchRun"/);
   assert.match(source, /terminal\.sendText/);
   assert.match(source, /terminal\.show\(false\)/);
   assert.match(source, /terminals\.find/);

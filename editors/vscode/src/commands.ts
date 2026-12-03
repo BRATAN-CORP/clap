@@ -14,7 +14,8 @@ export type CommandKind =
   | "deps"
   | "toolchainInfo"
   | "configure"
-  | "clean";
+  | "clean"
+  | "watchRun";
 
 export const commandKinds: CommandKind[] = [
   "bootstrap",
@@ -42,6 +43,8 @@ export function commandArguments(kind: CommandKind, workspaceRoot: string, profi
       ];
     case "run":
       return ["run", ...profileArguments(profile)];
+    case "watchRun":
+      return ["run", "--watch", ...profileArguments(profile)];
     case "test":
       return ["test", "--junit-xml", path.join(workspaceRoot, "test-results.xml"), ...profileArguments()];
     case "coverage":

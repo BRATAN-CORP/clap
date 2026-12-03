@@ -22,6 +22,11 @@ test("every public command kind has arguments", () => {
   }
 });
 
+test("watchRun reruns the program on source changes", () => {
+  assert.deepEqual(commandArguments("watchRun", "/workspace"), ["run", "--watch"]);
+  assert.deepEqual(commandArguments("watchRun", "/workspace", "release"), ["run", "--watch", "--profile", "release"]);
+});
+
 test("build regenerates a workspace compilation database", () => {
   assert.deepEqual(commandArguments("build", "/workspace"), [
     "build",

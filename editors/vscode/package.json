@@ -2,7 +2,7 @@
   "name": "clap-compiler",
   "displayName": "CLAP Compiler",
   "description": "Run CLAP C/C++ builds, tests, coverage, dependency inspection, and toolchain commands from VS Code.",
-  "version": "0.2.13",
+  "version": "0.2.14",
   "publisher": "bratan-corp",
   "license": "MIT",
   "private": true,
@@ -49,6 +49,7 @@
     "onCommand:clap.bootstrap",
     "onCommand:clap.build",
     "onCommand:clap.run",
+    "onCommand:clap.watchRun",
     "onCommand:clap.test",
     "onCommand:clap.coverage",
     "onCommand:clap.inspect",
@@ -83,6 +84,12 @@
         "title": "Run",
         "category": "CLAP",
         "icon": "$(play)"
+      },
+      {
+        "command": "clap.watchRun",
+        "title": "Watch Run",
+        "category": "CLAP",
+        "icon": "$(eye)"
       },
       {
         "command": "clap.test",
