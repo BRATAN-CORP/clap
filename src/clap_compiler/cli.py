@@ -5542,6 +5542,14 @@ def _add(args) -> int:
         _print_error(str(exc), args.json)
         return 2
     if project is None:
+        if (directory / "CMakeLists.txt").is_file():
+            _print_error(
+                "this is a CMake project — dependency pinning is a clap.toml feature. "
+                "Use FetchContent or find_package in your CMakeLists.txt for dependencies; "
+                "`clap cmake` still drives the build itself with the pinned toolchain",
+                args.json,
+            )
+            return 2
         _print_error("no clap.toml found — run `clap init` first, then add dependencies to the project", args.json)
         return 2
     curated_key = args.url.lower() if curated is not None else None
