@@ -6470,3 +6470,16 @@ def test_include_usage_hint_namespaced_single_header(tmp_path):
     ns.mkdir(parents=True)
     (ns / "json.hpp").write_text("// header\n")
     assert _include_usage_hint(tmp_path / "inc", "nlohmann-json") == "nlohmann/json.hpp"
+
+
+def test_add_json_output_carries_include_hint(tmp_path, monkeypatch, capsys):
+    """Agents consuming --json must get the include hint as a field, not parse human output."""
+    (tmp_path / "clap.toml").write_text('[project]\nname = "proj"\nsources = ["main.c"]\n')
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["add", "sqlite", "--json"]) == 0
+    document = json.loads(capsys.readouterr().out)
+    assert document["success"] is True
+    assert document["include_hint"] == "sqlite3.h"
