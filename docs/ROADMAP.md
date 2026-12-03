@@ -58,6 +58,13 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - `clap init --ci` generating a cross-platform GitHub Actions workflow for new projects.
 - Pinned-by-SHA GitHub Actions with grouped Dependabot updates and lazy-import startup reduction (~35% faster module import).
 - Multi-profile matrix builds: one `clap build` invocation producing a profile-suffixed binary per target, plus `clap vendor URL --sha256` for hash-verified single-header dependencies.
+- Static musl cross profiles producing zero-dependency Linux binaries, validated end-to-end on macOS and Linux, plus the `clap targets` profile discovery command.
+- Declarative vendored dependencies: `[dependencies]` pins in clap.toml, `clap sync` verified vendoring, automatic zero-flag include roots, compiled dependency sources (cJSON/SQLite verified end-to-end on Windows, macOS, Linux), `clap add` one-step pinning, single-file drift self-repair found by macOS validation.
+- qemu-user cross-execution: foreign-architecture Linux binaries execute transparently on Linux hosts for both direct and CMake paths, validated live on x86_64 with aarch64 artifacts and continuously in the CI cross-run smoke.
+- The `setup-clap` composite GitHub Action with per-OS toolchain caching; `clap init --ci` generates pinned workflows on it; the action itself is smoke-tested on Linux/Windows/macOS runners in CI.
+- wasm32-wasi verified as a working `--target`: C compiles to WebAssembly and executes in Node.js WASI, validated on Linux and macOS.
+- VS Code dependency commands (Sync/Add/Watch Run) in extension 0.2.15, Test Explorer test-case navigation in 0.2.12.
+- Windows platform validation recorded on video: init/run/watch on a machine with no Visual Studio or MinGW, embedded in the site.
 - Per-doctest-case VS Code Test Explorer granularity (extension 0.2.9) with assertion-level failure details; Test Results no longer exposes raw doctest XML (0.2.10).
 - Object-cache population without per-translation-unit Python wrappers — misses compile directly and are stored once per build in-process, with validate-only hits avoiding pointless relinks.
 
