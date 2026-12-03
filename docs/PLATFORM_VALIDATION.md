@@ -16,6 +16,18 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## macOS pkg-config dependency shapes
+
+On macOS arm64 with CLAP 0.48.1 and a temporary `pkgconf 3.0.11` install, three dependency shapes passed end to end (`clap lock`, `clap deps`, `clap build`, `clap run` all exit 0; pkgconf was removed afterwards):
+
+| Shape | Version | Program output |
+| --- | --- | --- |
+| openssl | 4.0.3 | `OpenSSL 4.0.3 29 Sep 2026` |
+| sqlite3 | 3.51.0 | `sqlite 3.51.0` |
+| libpng | 1.6.59 | `libpng 1.6.59` |
+
+`clap deps` reported each shape as `ok` with the resolved version; pkg-config cflags/libs flowed through to the compile and link lines without manual flags.
+
 ## PyPI 0.48.0 release validation
 
 Published `clap-compiler==0.48.0` was validated on 2026-12-03 by the Windows and macOS platform agents against the live PyPI artifact.

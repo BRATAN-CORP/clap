@@ -183,6 +183,19 @@ $ cd myapp && clap run test_math.cpp
 </section>
 
 <section class="wrap">
+<div class="split">
+<div>
+<h3>Windows is a first-class citizen</h3>
+<p>Most "works everywhere" claims quietly mean "works everywhere except Windows, where you need Visual Studio first." CLAP needs nothing installed beyond Python — the same pinned Zig toolchain drives MSVC-compatible compilation on every host. This recording is a real PowerShell window on Windows Server 2022: install, init, run, and a live watch rebuild with zero setup.</p>
+<pre markdown="0">PS&gt; clap run
+<span class="k">Hello from CLAP</span></pre>
+<p class="dim">Recorded on Windows Server 2022, clap 0.48.1 from PyPI, no Visual Studio, no MinGW, no MSYS2.</p>
+</div>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/clap-windows-poster.jpg" aria-label="PowerShell on Windows Server: clap init, run, and a watch-mode live rebuild" src="assets/clap-windows-demo.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
 <h2>Built for humans and agents</h2>
 <div class="split">
 <div>
@@ -249,6 +262,7 @@ $ clap doctor --json   # versions, paths,
 <h2>Documentation</h2>
 <div class="grid">
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="https://github.com/BRATAN-CORP/clap#readme">README</a></h3><p>Full guide, examples, project configuration. <a href="https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md">На русском</a>.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="LIBRARY_RECIPES.html">Library recipes</a></h3><p>Copy-paste vendoring recipes for nlohmann/json, stb, cJSON and more — every one executed before documenting.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="TROUBLESHOOTING.html">Troubleshooting</a></h3><p>Real problems with real fixes — every entry reproduced before documenting.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="COVERAGE.html">Coverage</a></h3><p>HTML/JSON/Cobertura reports and CI threshold gates.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="PERFORMANCE.html">Performance</a></h3><p>Measured cold/no-op/incremental/parallel benchmark evidence.</p></div>
