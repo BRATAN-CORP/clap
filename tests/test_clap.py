@@ -436,6 +436,67 @@ def test_vendor_requires_url_or_list(tmp_path, monkeypatch, capsys):
     assert rc == 2
 
 
+def test_vendor_force_replaces_after_verification(tmp_path, monkeypatch):
+    import hashlib
+    import sys
+    from unittest import mock
+    from clap_compiler.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    payload = b"/* pristine header */"
+    digest = hashlib.sha256(payload).hexdigest()
+    target = tmp_path / "vendor" / "lib.h"
+    target.parent.mkdir()
+    target.write_bytes(b"tampered")
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return payload
+
+    argv = sys.argv
+    try:
+        with mock.patch("urllib.request.urlopen", return_value=FakeResponse()):
+            sys.argv = [
+                "clap", "vendor", "https://example.test/lib.h",
+                "--sha256", digest, "--force",
+            ]
+            rc = main()
+    finally:
+        sys.argv = argv
+    assert rc == 0
+    assert target.read_bytes() == payload
+    sidecar = target.parent / ".clap-vendor-lib.h.json"
+    assert sidecar.is_file()
+
+
+def test_vendor_refuses_overwrite_without_force(tmp_path, monkeypatch, capsys):
+    import hashlib
+    import sys
+    from clap_compiler.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / "vendor" / "lib.h"
+    target.parent.mkdir()
+    target.write_bytes(b"existing")
+    argv = sys.argv
+    try:
+        sys.argv = [
+            "clap", "vendor", "https://example.test/lib.h",
+            "--sha256", hashlib.sha256(b"different").hexdigest(),
+        ]
+        rc = main()
+    finally:
+        sys.argv = argv
+    assert rc == 1
+    assert target.read_bytes() == b"existing"
+
+
 def test_musl_static_profiles_present():
     from clap_compiler.cli import BUILD_PROFILES
 

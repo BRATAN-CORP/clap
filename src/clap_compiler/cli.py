@@ -640,6 +640,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     vendor.add_argument("url", nargs="?", help="https URL of the header or .zip/.tar archive to vendor")
     vendor.add_argument("--list", action="store_true", help="list vendored dependencies in the project and exit")
+    vendor.add_argument("--force", action="store_true", help="replace an existing vendored copy after verifying the new download hash")
     vendor.add_argument(
         "--sha256",
         help="expected SHA-256 of the download; required so vendored code is pinned and tamper-evident",
@@ -4586,11 +4587,12 @@ def _vendor(args) -> int:
             else:
                 print(f"already vendored {destination} (sha256 verified)")
             return 0
-        _print_error(
-            f"{destination} already exists; refusing to overwrite — remove it first if the replacement is intentional",
-            args.json,
-        )
-        return 1
+        if not args.force:
+            _print_error(
+                f"{destination} already exists; refusing to overwrite — remove it first or pass --force if the replacement is intentional",
+                args.json,
+            )
+            return 1
     if not is_archive and destination.exists():
         existing = hashlib.sha256(destination.read_bytes()).hexdigest()
         if existing == args.sha256.lower():
@@ -4600,11 +4602,12 @@ def _vendor(args) -> int:
             else:
                 print(message)
             return 0
-        _print_error(
-            f"{destination} exists with a different hash; refusing to overwrite — remove it first if the replacement is intentional",
-            args.json,
-        )
-        return 1
+        if not args.force:
+            _print_error(
+                f"{destination} exists with a different hash; refusing to overwrite — remove it first or pass --force if the replacement is intentional",
+                args.json,
+            )
+            return 1
     try:
         request = urllib.request.Request(url, headers={"User-Agent": "clap-compiler"})
         with urllib.request.urlopen(request, timeout=30) as response:
@@ -4644,6 +4647,8 @@ def _vendor(args) -> int:
                 json.dumps({"url": url, "sha256": digest, "members": written}, indent=2) + "\n",
                 encoding="utf-8",
             )
+            if destination.exists():
+                shutil.rmtree(destination)
             os.replace(staged_destination, destination)
         except OSError:
             shutil.rmtree(destination, ignore_errors=True)
