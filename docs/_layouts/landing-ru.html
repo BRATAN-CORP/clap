@@ -80,6 +80,12 @@
     .btn { display: block; text-align: center; margin-left: 0 !important; }
     .btn.ghost { margin-top: 10px; }
   }
+
+  pre { position: relative; }
+  .copy-btn { position: absolute; top: 8px; right: 8px; background: var(--panel); border: 1px solid var(--border); color: var(--dim, #888); border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; opacity: 0; transition: opacity .15s; font-family: inherit; }
+  pre:hover .copy-btn { opacity: 1; }
+  .copy-btn:hover { color: var(--text, #fff); border-color: var(--dim, #888); }
+  .copy-btn.copied { color: #6f6; border-color: #6f6; opacity: 1; }
 </style>
 </head>
 <body>

@@ -163,4 +163,22 @@ $ clap sync && clap run
   }, { rootMargin: "400px" });
   videos.forEach(function (v) { observer.observe(v); });
 })();
+
+// Click-to-copy on every pre block — install commands should be one click.
+document.querySelectorAll("pre").forEach(function (pre) {
+  if (pre.querySelector(".copy-btn")) return;
+  var btn = document.createElement("button");
+  btn.className = "copy-btn";
+  btn.type = "button";
+  btn.textContent = "copy";
+  btn.addEventListener("click", function () {
+    var clone = pre.cloneNode(true); var b = clone.querySelector(".copy-btn"); if (b) b.remove(); var text = clone.innerText;
+    navigator.clipboard.writeText(text).then(function () {
+      btn.textContent = "copied";
+      btn.classList.add("copied");
+      setTimeout(function () { btn.textContent = "copy"; btn.classList.remove("copied"); }, 1400);
+    });
+  });
+  pre.appendChild(btn);
+});
 </script>
