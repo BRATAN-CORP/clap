@@ -118,6 +118,7 @@ clap run
 # clap init app --template cmake
 # clap init app --template cmake-library
 # clap init app --ci   # also generate a GitHub Actions CI workflow
+# clap init --adopt .  # existing code? write only clap.toml adopting your sources
 ```
 
 Or compile a file directly:
