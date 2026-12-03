@@ -5,6 +5,6 @@ plugins:
 title: CLAP Compiler
 description: Zero-setup C/C++ compiler frontend — compile C/C++ on a clean machine with nothing but pip
 show_downloads: false
-image: assets/og-image.png
+image: /assets/og-image.png
 url: https://bratan-corp.github.io
 baseurl: /clap
