@@ -277,6 +277,7 @@ $ clap doctor --json   # versions, paths,
 <h2>Documentation</h2>
 <div class="grid">
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="https://github.com/BRATAN-CORP/clap#readme">README</a></h3><p>Full guide, examples, project configuration. <a href="https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md">На русском</a>.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="CONFIGURATION.html">Configuration</a></h3><p>Every clap.toml key in one reference — unknown keys fail fast instead of being silently ignored.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="CROSS_COMPILATION.html">Cross-compilation</a></h3><p>Every target from one install — verified artifact shapes, static musl binaries, honest caveats.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="LIBRARY_RECIPES.html">Library recipes</a></h3><p>Copy-paste vendoring recipes for nlohmann/json, stb, cJSON and more — every one executed before documenting.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="TROUBLESHOOTING.html">Troubleshooting</a></h3><p>Real problems with real fixes — every entry reproduced before documenting.</p></div>
