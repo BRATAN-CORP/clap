@@ -24,6 +24,13 @@ clap sync     # downloads, hash-verifies, extracts into vendor/json
 clap run      # #include <nlohmann/json.hpp> just compiles — no -I flag
 ```
 
+Or skip writing the table by hand entirely — `clap add` downloads, pins, and vendors in one command:
+
+```bash
+clap add https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+# pinned json in clap.toml (sha256 d6c65aca6b1e…) + vendored — ready to build
+```
+
 The include root is added to every build automatically, a missing or drifted dependency fails with the exact remedy, and `clap sync` re-verified before touching anything existing. Clone the project on a fresh machine and one `clap sync` reproduces the exact dependency tree — this is the recommended way to consume the recipes below.
 
 ## nlohmann/json — release archive
