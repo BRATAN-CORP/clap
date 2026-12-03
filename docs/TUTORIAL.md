@@ -120,6 +120,10 @@ PASS test_boolean in 0.001s
 - **[COMMANDS.md](COMMANDS.md)** — the full reference: cross-compilation to
   Windows/macOS/Linux-aarch64 in one `--target` flag, fully static musl
   binaries, sanitizers, coverage, CMake projects, pkg-config dependencies
+- **Ship it when it is ready** — `clap dist` packs release archives for
+  Linux (static musl, x86+ARM) and Windows with checksums in one command;
+  `clap install` puts the binary into `~/.local/bin`; `clap init --ci`
+  projects already release themselves on tag pushes
 - **[LIBRARY_RECIPES.md](LIBRARY_RECIPES.md)** — verified copy-paste recipes
   for popular libraries
 - **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** — when something does go wrong
