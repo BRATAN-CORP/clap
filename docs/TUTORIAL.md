@@ -115,6 +115,19 @@ PASS test_boolean in 0.001s
 2 tests: 2 passed, 0 failed
 ```
 
+## 5b. Keeping pins fresh (ten seconds)
+
+Curated pins move as the registry verifies newer upstream releases. See what
+aged, and refresh in one step:
+
+```bash
+clap update           # report only — nothing changes
+clap update --apply   # re-pin the stale ones
+```
+
+Every pin is re-verified byte-for-byte on the next `clap sync`, so an update
+can never silently change what you build against.
+
 ## 6. Where to go next
 
 - **[COMMANDS.md](COMMANDS.md)** — the full reference: cross-compilation to
