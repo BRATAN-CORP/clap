@@ -247,6 +247,21 @@ $ clap vendor --list
 <section class="wrap">
 <div class="split">
 <div>
+<h3>Add a library in one word</h3>
+<p>Adopting existing code? <code>clap init --adopt</code> writes only <code>clap.toml</code> around your sources — nothing is scaffolded over them. Then one word adds a library: curated pins for <code>doctest</code>, <code>cjson</code>, <code>sqlite</code> and <code>nlohmann-json</code> ship in the CLI itself, every download re-verified against the pin before anything is written. No URL hunting, no hash copying, no flags.</p>
+<pre markdown="0">$ clap init --adopt .
+$ clap add cjson
+$ clap run
+<span class="k">{"answer":42}</span></pre>
+<p class="dim"><a href="CONFIGURATION.html#dependencies">The dependency model →</a></p>
+</div>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-add-poster.jpg" aria-label="clap init --adopt then clap add cjson then clap run printing JSON output" src="assets/demo-add.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
 <h3>Compiled libraries, zero configuration</h3>
 <p>Some libraries are meant to be <em>compiled</em>, not just included — cJSON, SQLite, miniz. Declare their source files once and they build as part of your project: the pin is content-verified, the include path is automatic, <code>sqlite3.c</code> compiles in the same zig invocation as your own sources. No submodules, no ExternalProject, no nested build systems.</p>
 <pre markdown="0">[dependencies.cjson]

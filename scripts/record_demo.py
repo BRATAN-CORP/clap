@@ -379,6 +379,34 @@ def scenario_sync(d, work):
     d.finish(1.6)
 
 
+def scenario_add(d, work):
+    """0.55.0 story: adopt an existing file, curated clap add, zero-flag build."""
+    (work / "main.c").write_text(
+        "#include <stdio.h>\n"
+        "#include <cJSON.h>\n"
+        "int main(void) {\n"
+        "    cJSON *root = cJSON_CreateObject();\n"
+        "    cJSON_AddNumberToObject(root, \"answer\", 42);\n"
+        "    char *out = cJSON_PrintUnformatted(root);\n"
+        "    printf(\"%s\\n\", out);\n"
+        "    cJSON_free(out);\n"
+        "    cJSON_Delete(root);\n"
+        "    return 0;\n"
+        "}\n"
+    )
+    d.type_cmd("cat main.c | head -5", settle=0.8)
+    d.wait(2.0)
+    d.type_cmd("clap init --adopt .", settle=0.8)
+    d.wait_text("adopting", 30)
+    d.wait(0.8)
+    d.type_cmd("clap add cjson", settle=1.0)
+    d.wait_text("in sync", 90)
+    d.wait(0.8)
+    d.type_cmd("clap run", settle=1.0)
+    d.wait_text('{"answer":42}', 120)
+    d.finish(1.6)
+
+
 def scenario_compiled_deps(d, work):
     """Compiled dependencies: cJSON compiles into the project with zero flags."""
     (work / "clap.toml").write_text(
@@ -540,6 +568,7 @@ SCENARIOS = {
     "wasm": scenario_wasm,
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
+    "add": scenario_add,
     "compiled-deps": scenario_compiled_deps,
     "quickstart": scenario_quickstart,
     "coldstart": scenario_coldstart,
