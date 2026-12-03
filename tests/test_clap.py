@@ -3216,6 +3216,7 @@ def test_vscode_extension_scaffold_manifest_is_consistent():
         "bootstrap",
         "build",
         "run",
+        "watchRun",
         "test",
         "coverage",
         "inspect",
