@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.64.0
+
+- **`clap dist` — one-command release packaging.** Cross-compiles the project for a target matrix (default: linux-x86_64-musl, linux-arm64-musl, windows-x86_64 — all static or self-contained), packs each binary into a per-target `.tar.gz`/`.zip` with LICENSE/README when present, and writes `dist/checksums.txt` with SHA-256 digests. Windows payloads always carry the `.exe` suffix; failing targets don't block the rest and are reported at the end. `--profile` repeats customize the matrix, `--outdir` relocates the output.
+- **New `[project] version` key in clap.toml** (default `0.1.0`) — used by `clap dist` for archive names.
+
 ## 0.63.0
 
 ### Added

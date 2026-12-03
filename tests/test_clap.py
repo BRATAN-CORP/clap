@@ -5927,3 +5927,77 @@ def test_run_on_static_library_project_refuses_clearly(tmp_path, capsys):
     assert rc == 2
     err = capsys.readouterr().err
     assert "nothing to run" in err or "static" in err
+
+
+def _write_dist_project(tmp_path, artifact="exe"):
+    (tmp_path / "clap.toml").write_text(
+        f'[project]\nname = "hello"\nversion = "2.3.4"\nsources = ["main.c"]\nartifact = "{artifact}"\n'
+    )
+    (tmp_path / "main.c").write_text('#include <stdio.h>\nint main(void){puts("hi");return 0;}\n')
+
+
+def test_dist_packages_release_archive_with_checksums(tmp_path, capsys):
+    _write_dist_project(tmp_path)
+    monkeypatch = None
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["dist", "--profile", "release"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    archives = list((tmp_path / "dist").glob("hello-2.3.4-release.tar.gz")) + list(
+        (tmp_path / "dist").glob("hello-2.3.4-release.zip")
+    )
+    assert archives, f"no archive in {(tmp_path / 'dist').iterdir() and list((tmp_path / 'dist').iterdir())}"
+    checksums = (tmp_path / "dist" / "checksums.txt").read_text()
+    assert "hello-2.3.4-release" in checksums
+    import hashlib, tarfile
+    digest = hashlib.sha256(archives[0].read_bytes()).hexdigest()
+    assert digest in checksums
+    with tarfile.open(archives[0]) as tf:
+        names = tf.getnames()
+    assert any(n.startswith("hello") for n in names)
+    assert not any(".clap-ninja" in n for n in names)
+
+
+def test_dist_windows_cross_archive_has_exe_suffix(tmp_path):
+    import zipfile
+    _write_dist_project(tmp_path)
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["dist", "--profile", "windows-x86_64"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    zips = list((tmp_path / "dist").glob("*.zip"))
+    assert zips
+    assert zipfile.ZipFile(zips[0]).namelist() == ["hello.exe"]
+
+
+def test_dist_refuses_library_project(tmp_path, capsys):
+    _write_dist_project(tmp_path, artifact="static")
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["dist", "--profile", "release"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 2
+    assert "artifact" in capsys.readouterr().err
+
+
+def test_dist_without_project_or_files_errors(tmp_path, capsys):
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["dist"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 2
+    assert "no clap.toml" in capsys.readouterr().err
