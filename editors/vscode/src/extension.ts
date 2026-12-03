@@ -251,6 +251,36 @@ async function initProject(): Promise<boolean> {
   });
 }
 
+async function addDependency(): Promise<boolean> {
+  let root: string;
+  try {
+    root = workspaceRoot();
+  } catch (error) {
+    void vscode.window.showErrorMessage((error as Error).message);
+    return false;
+  }
+  const url = await vscode.window.showInputBox({
+    title: "CLAP: Add Dependency",
+    prompt: "https URL of the archive or single file to pin",
+    placeHolder: "https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz",
+    validateInput: (value) =>
+      value.startsWith("https://") ? undefined : "dependency URLs must use https",
+  });
+  if (!url) {
+    return false;
+  }
+  const executable = executablePath();
+  const args = ["add", url];
+  output.appendLine(`$ ${displayCommand(executable, args)}`);
+  const existing = vscode.window.terminals.find((terminal) => terminal.name === "CLAP Run");
+  const terminal = existing ?? vscode.window.createTerminal({ name: "CLAP Run", cwd: root });
+  terminal.show(false);
+  const commandLine = [executable, ...args].map(terminalQuote).join(" ");
+  const invocation = process.platform === "win32" ? `& ${commandLine}` : commandLine;
+  terminal.sendText(invocation, true);
+  return true;
+}
+
 async function runClap(kind: CommandKind, explicitRoot?: string): Promise<boolean> {
   let root: string;
   try {
@@ -472,6 +502,8 @@ function taskLabel(kind: CommandKind): string {
       return "CLAP: Inspect";
     case "deps":
       return "CLAP: Dependencies";
+    case "sync":
+      return "CLAP: Sync Dependencies";
     case "toolchainInfo":
       return "CLAP: Toolchain Info";
     case "configure":
@@ -543,7 +575,7 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(output, status, compilerDiagnostics);
   context.subscriptions.push(vscode.tasks.registerTaskProvider("clap", new ClapTaskProvider()));
 
-  const registrations: Array<[string, CommandKind | "refresh" | "cancel" | "init"]> = [
+  const registrations: Array<[string, CommandKind | "refresh" | "cancel" | "init" | "add"]> = [
     ["clap.init", "init"],
     ["clap.bootstrap", "bootstrap"],
     ["clap.build", "build"],
@@ -553,6 +585,8 @@ export function activate(context: vscode.ExtensionContext): void {
     ["clap.coverage", "coverage"],
     ["clap.inspect", "inspect"],
     ["clap.deps", "deps"],
+    ["clap.sync", "sync"],
+    ["clap.add", "add"],
     ["clap.toolchainInfo", "toolchainInfo"],
     ["clap.configure", "configure"],
     ["clap.clean", "clean"],
@@ -571,6 +605,9 @@ export function activate(context: vscode.ExtensionContext): void {
         }
         if (kind === "init") {
           return initProject();
+        }
+        if (kind === "add") {
+          return addDependency();
         }
         return runClap(kind);
       }),
