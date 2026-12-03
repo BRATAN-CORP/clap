@@ -8,6 +8,9 @@ Key facts for agents:
 - Zero-setup features: pinned SHA-256-verified Zig toolchain bootstrap, doctest single-header bootstrap, `--sanitize undefined` through Zig's runtime, `clap vendor URL --sha256` for header-only libraries.
 - Cross-compilation: `--profile windows-x86_64|windows-arm64|linux-x86_64|linux-arm64|macos-x86_64|macos-arm64`; repeating `--profile` matrix-builds all targets in one invocation.
 - Tests: `clap test` runs independent test executables; doctest assertions work out of the box; JUnit XML via `--junit-xml`.
+- `clap vendor` accepts single headers and `.zip`/`.tar.gz`/`.tgz`/`.tar.xz`/`.tar.bz2` release archives; extraction is atomic and path-traversal-safe.
+- Object-cache entries are integrity-verified; corruption self-heals by recompiling instead of breaking the build.
+- CLAP compiles real software with no build-system files: SQLite amalgamation in ~18s, Lua in ~4s (see REAL_WORLD_BUILDS).
 - CLAP never installs system packages and never writes outside the project and the user cache.
 
 ## Documentation
