@@ -1,0 +1,6 @@
+# vendored dependencies are reproducible from clap.toml pins — `clap sync` restores them
+vendor/
+# build artifacts
+build/
+.clap-ninja/
+.clap-tests/
