@@ -106,6 +106,21 @@ $ clap sync && clap run
 <section class="wrap">
 <div class="split">
 <div>
+<h3>Твой редактор уже умеет</h3>
+<p>Расширение для VS Code кладёт весь workflow тебе под руку: создание проекта из палитры команд, doctest-кейсы сами находятся в нативном Test Explorer — жми на стрелку, смотри как зеленеют. Таски, диагностика, IntelliSense и F5-дебаг в комплекте; расширение драйвит тот же бинарь <code>clap</code>, никакой параллельной реализации.</p>
+<pre markdown="0"><span class="c"># внутри редактора</span>
+CLAP: New Project from Template
+CLAP: Watch Run
+<span class="k">test_math — 3 passed, 0 failed</span></pre>
+<p class="dim"><a href="https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler">VS Code Marketplace →</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="../IDE_INTEGRATION.html">другие редакторы: clangd, neovim, CLion →</a></p>
+</div>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="../assets/demo-vscode-poster.png" aria-label="расширение VS Code: создание проекта из палитры, doctest-кейсы в нативном Test Explorer, всё зелёное" data-src="../assets/demo-vscode.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
 <h3>Windows — первоклассный гражданин</h3>
 <p>Настоящий PowerShell на Windows Server: init, run, watch-пересборка. Без Visual Studio, без MinGW — только Python и pip.</p>
 </div>
