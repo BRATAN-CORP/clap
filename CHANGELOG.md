@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.56.0
+
+### Added
+
+- `clap init` refusal now teaches the remedy: when the conflicting files are C/C++ sources, the error message names `clap init --adopt .` explicitly — the adoption feature is discoverable at the exact moment it is needed. Verified live.
+
+### Improved
+
+- `clap init --adopt` discovers nested `src/` trees recursively (build/vendor/out noise excluded) instead of only the top level of `src/` — real codebases keep sources in `src/core/util/`-style hierarchies. Top-level discovery stays deliberately non-recursive so scratch directories are not swallowed.
+
+
 ## 0.55.0
 
 ### Added
