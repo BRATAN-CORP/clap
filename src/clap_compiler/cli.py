@@ -1514,6 +1514,30 @@ def _toolchain_command(args) -> int:
     return 0 if success else 1
 
 
+def _cross_run_info():
+    """qemu-user cross-execution availability on this host, per foreign arch."""
+    if not sys.platform.startswith("linux"):
+        return {"platform": "cross-execution needs a Linux host with qemu-user"}
+    machine = platform.machine().lower()
+    host = (
+        "x86_64"
+        if machine in {"amd64", "x86_64"}
+        else "aarch64"
+        if machine in {"arm64", "aarch64"}
+        else machine
+    )
+    states = {}
+    for arch in (a for a in ("x86_64", "aarch64") if a != host):
+        launcher = _qemu_launcher(f"{arch}-linux-musl")
+        if launcher is None:
+            states[arch] = "unavailable — install qemu-user"
+        elif launcher == []:
+            states[arch] = "binfmt_misc (direct execution)"
+        else:
+            states[arch] = f"qemu emulator at {launcher[0]}"
+    return states
+
+
 def _doctor_json(probe=False):
     cached = cached_zig()
     cpp_toolchain = system_toolchain(cpp=True)
@@ -1535,6 +1559,7 @@ def _doctor_json(probe=False):
         "ninja": find_ninja(),
         "pkg_config": shutil.which("pkg-config"),
     }
+    data["cross_run"] = _cross_run_info()
     data.update(_object_cache_info())
     data["pkg_config_version"] = _command_version(data["pkg_config"])
     data["cmake_version"] = _command_version(data["cmake"])
@@ -1576,6 +1601,12 @@ def _doctor(use_json, probe=False) -> int:
             f"{data['object_cache_bytes']} bytes used of "
             f"{data['object_cache_max_bytes']}"
         )
+        cross = data.get("cross_run") or {}
+        if "platform" in cross:
+            print(f"cross-run: {cross['platform']}")
+        else:
+            for arch, state in cross.items():
+                print(f"cross-run {arch}: {state}")
         if data.get("probe"):
             for language in ("c", "cpp"):
                 probe_result = data["probe"][language]
