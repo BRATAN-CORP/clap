@@ -206,6 +206,17 @@ def find_cached_object(
             continue
         if require_coverage_note and not (variant / "coverage-note").is_file():
             continue
+        recorded_hash = metadata.get("object_sha256")
+        if recorded_hash:
+            try:
+                if _sha256_file(variant / "object") != recorded_hash:
+                    # Corrupted or truncated cache entry: linking it would fail
+                    # opaquely, so ignore the variant and let the source be
+                    # recompiled and re-stored.
+                    shutil.rmtree(variant, ignore_errors=True)
+                    continue
+            except OSError:
+                continue
         candidates.append((variant.stat().st_mtime, variant, metadata))
     for _, variant, metadata in sorted(candidates, reverse=True):
         if not _dependencies_match(
@@ -265,6 +276,7 @@ def store_cached_object(
             "version": CACHE_VERSION,
             "created_at": time.time(),
             "dependencies": dependencies,
+            "object_sha256": _sha256_file(temporary / "object"),
         }
         (temporary / "meta.json").write_text(
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
