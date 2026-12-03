@@ -204,6 +204,24 @@ $ clap vendor --list
 <section class="wrap">
 <div class="split">
 <div>
+<h3>Compiled libraries, zero configuration</h3>
+<p>Some libraries are meant to be <em>compiled</em>, not just included — cJSON, SQLite, miniz. Declare their source files once and they build as part of your project: the pin is content-verified, the include path is automatic, <code>sqlite3.c</code> compiles in the same zig invocation as your own sources. No submodules, no ExternalProject, no nested build systems.</p>
+<pre markdown="0">[dependencies.cjson]
+url = "https://…/v1.7.18.tar.gz"
+sha256 = "3aa80684…"
+sources = ["cJSON.c"]
+
+$ clap sync && clap run
+<span class="k">{"answer":42}</span></pre>
+<p class="dim"><a href="LIBRARY_RECIPES.html#sqlite--the-extreme-case-as-a-declared-dependency">SQLite as a dependency →</a></p>
+</div>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-compiled-deps-poster.jpg" aria-label="cJSON declared with compiled sources, synced and running with zero flags" src="assets/demo-compiled-deps.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
 <h3>CI in one flag</h3>
 <p><code>clap init --ci</code> scaffolds the project together with a cross-platform GitHub Actions workflow that matches the template — no YAML archaeology on day one.</p>
 <pre markdown="0">$ clap init --template doctest --ci myapp

@@ -318,7 +318,7 @@ The pinned version is documented in `src/clap_compiler/doctest_dev.py`; in offli
 
 ### Declared dependencies — `clap add` and `clap sync`
 
-The reproducible way to consume libraries: `clap add` pins a dependency into `clap.toml` and vendors it in one command — it computes the SHA-256 itself, so there is no hash copying:
+The reproducible way to consume libraries: `clap add` pins a dependency into `clap.toml` and vendors it in one command — it computes the SHA-256 itself, so there is no hash copying. Compiled libraries work too: a `sources` key in the dependency table builds `sqlite3.c` or `cJSON.c` directly into your project, zero configuration:
 
 ```bash
 clap add https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h
