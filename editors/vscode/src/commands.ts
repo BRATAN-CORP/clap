@@ -15,7 +15,8 @@ export type CommandKind =
   | "toolchainInfo"
   | "configure"
   | "clean"
-  | "watchRun";
+  | "watchRun"
+  | "sync";
 
 export const commandKinds: CommandKind[] = [
   "bootstrap",
@@ -25,6 +26,7 @@ export const commandKinds: CommandKind[] = [
   "coverage",
   "inspect",
   "deps",
+  "sync",
   "toolchainInfo",
   "configure",
   "clean",
@@ -60,6 +62,8 @@ export function commandArguments(kind: CommandKind, workspaceRoot: string, profi
       return ["inspect"];
     case "deps":
       return ["deps"];
+    case "sync":
+      return ["sync"];
     case "toolchainInfo":
       return ["toolchain", "info"];
     case "configure":

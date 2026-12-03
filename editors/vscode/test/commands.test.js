@@ -13,6 +13,7 @@ test("every public command kind has arguments", () => {
     "coverage",
     "inspect",
     "deps",
+    "sync",
     "toolchainInfo",
     "configure",
     "clean",
