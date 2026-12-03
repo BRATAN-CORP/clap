@@ -274,6 +274,20 @@ def scenario_vendor(d, work):
     d.finish(1.6)
 
 
+
+def scenario_dist(d, work):
+    d.type_cmd("clap init hello && cd hello", settle=1.0)
+    d.wait_text("clap.toml", 20)
+    d.wait(0.6)
+    d.shell.sendline("clear")
+    d.wait(0.4)
+    d.type_cmd("clap dist", settle=1.0)
+    d.wait_text("checksums:", 300)
+    d.wait(1.0)
+    d.type_cmd("ls dist/ && cat dist/checksums.txt", settle=1.0)
+    d.wait(2.4)
+    d.finish(1.8)
+
 def scenario_sqlite(d, work):
     import zipfile
     import urllib.request
@@ -640,6 +654,7 @@ SCENARIOS = {
     "ubsan": scenario_ubsan,
     "coverage": scenario_coverage,
     "matrix": scenario_matrix,
+    "dist": scenario_dist,
     "vendor": scenario_vendor,
     "init-ci": scenario_init_ci,
     "sqlite": scenario_sqlite,
