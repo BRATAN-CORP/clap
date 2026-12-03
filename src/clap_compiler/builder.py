@@ -42,6 +42,11 @@ def _error(message: str, output: Path, toolchain: Toolchain) -> BuildResult:
 def _base_command(toolchain: Toolchain, cpp: bool, target: Optional[str]) -> List[str]:
     if toolchain.name == "zig":
         command = [toolchain.compiler, "c++" if cpp else "cc"]
+        # zig cc/c++ enables UB sanitizer traps in unoptimized builds, unlike every
+        # other toolchain — hashing/noise libraries rely on wrapping signed overflow
+        # and abort on first use. -fwrapv restores the de-facto standard semantics
+        # while keeping zig's other runtime checks intact.
+        command.append("-fwrapv")
         if target:
             command.extend(["-target", target])
         return command
