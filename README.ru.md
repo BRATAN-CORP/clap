@@ -53,6 +53,7 @@ curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
 ## Документация
 
 - **[Референс команд](docs/COMMANDS.md)** — каждая команда, флаг, шаблон и профиль
+- **[Индекс документации](docs/README.md)** — все гайды в одном месте
 - **[Примеры](examples/)** — запускаемые проекты от hello-world до SQLite-как-зависимости
 - **[Сайт проекта](https://bratan-corp.github.io/clap/ru/)** — демо-видео, измеренные бенчмарки, честный FAQ
 - Гайды: [рецепты библиотек](docs/LIBRARY_RECIPES.md) · [интеграция с IDE](docs/IDE_INTEGRATION.md) · [траблшутинг](docs/TROUBLESHOOTING.md) · [валидация платформ](docs/PLATFORM_VALIDATION.md)
