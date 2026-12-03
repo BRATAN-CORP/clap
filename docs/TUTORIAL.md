@@ -1,0 +1,128 @@
+---
+layout: doc
+title: Your first ten minutes with CLAP
+---
+
+# Your first ten minutes with CLAP
+
+A zero-to-tested-project walkthrough. Every command below is copy-pasteable
+and was run exactly as written before this page was published. No compiler
+installation, no admin rights, no PATH editing — if you have Python (or even
+less on Windows), you are ready.
+
+## 1. Install
+
+```bash
+pip install clap-compiler
+```
+
+Or the one-liner that needs no Python at all on Windows:
+
+```powershell
+irm https://bratan-corp.github.io/clap/install.ps1 | iex   # Windows PowerShell
+curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
+```
+
+## 2. Your first program (one minute)
+
+```bash
+clap init hello
+cd hello
+clap run
+```
+
+The first run downloads the pinned, hash-verified compiler into your user
+cache — about a minute, with honest progress messages instead of silence.
+Everything after that is instant:
+
+```
+Hello from CLAP
+```
+
+Look at what was created: `main.c` (or `.cpp`), a small `clap.toml`, and a
+`.gitignore` that already excludes build artifacts and vendored dependencies.
+
+## 3. Break it — and read your first error (two minutes)
+
+Open `main.c` and delete a semicolon. Run `clap build`:
+
+```
+[1/2] compiling main.c
+main.c:4:5: error: expected ';' after expression
+```
+
+The compiler's own diagnostic — with the caret pointing at the line — owns the
+screen. No wall of build-system noise around it. Fix the semicolon, rebuild,
+it passes. (`clap build --verbose` shows the exact compiler commands when you
+actually want them.)
+
+## 4. Watch mode: the edit-run loop disappears (one minute)
+
+```bash
+clap run --watch
+```
+
+Now edit the greeting in `main.c` and save. CLAP rebuilds incrementally and
+restarts the program — you never type the build command again. Ctrl-C stops it.
+
+## 5. Your first real test (three minutes)
+
+C++ projects get the doctest framework in one word:
+
+```bash
+clap init calc --template cpp
+cd calc
+clap add doctest
+```
+
+`clap add` downloads the header, verifies it against the pinned hash, writes
+the pin into `clap.toml` and vendors it — `#include <doctest.h>` now compiles
+with zero flags. Write `test_calc.cpp`:
+
+```cpp
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+int add(int a, int b) { return a + b; }
+
+TEST_CASE("addition works") {
+    CHECK(add(2, 2) == 4);
+    CHECK(add(-1, 1) == 0);
+}
+```
+
+```bash
+clap test test_calc.cpp
+```
+
+```
+[doctest] assertions: 2 | 2 passed | 0 failed |
+[doctest] Status: SUCCESS!
+```
+
+For plain-C classroom-style tests (each file a standalone program), there is a
+ready-made layout:
+
+```bash
+clap init lab --template test
+cd lab
+clap test tests
+```
+
+```
+PASS test_arithmetic in 0.001s
+PASS test_boolean in 0.001s
+2 tests: 2 passed, 0 failed
+```
+
+## 6. Where to go next
+
+- **[COMMANDS.md](COMMANDS.md)** — the full reference: cross-compilation to
+  Windows/macOS/Linux-aarch64 in one `--target` flag, fully static musl
+  binaries, sanitizers, coverage, CMake projects, pkg-config dependencies
+- **[LIBRARY_RECIPES.md](LIBRARY_RECIPES.md)** — verified copy-paste recipes
+  for popular libraries
+- **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** — when something does go wrong
+
+Stuck in the editor? The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler)
+runs everything above from the sidebar and the Test Explorer.
