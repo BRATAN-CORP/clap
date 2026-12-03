@@ -5637,3 +5637,35 @@ def test_qemu_launcher_same_arch_is_none(monkeypatch):
     monkeypatch.setattr("clap_compiler.cli.sys.platform", "linux")
     monkeypatch.setattr("clap_compiler.cli.platform.machine", lambda: "x86_64")
     assert cli._qemu_launcher("x86_64-linux-musl") is None
+
+
+def test_init_adopt_writes_toml_only(tmp_path):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "util.c").write_text("int util(void){return 1;}\n")
+    rc = cli._init(tmp_path, adopt=True)
+    assert rc == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert '"main.c"' in text and '"util.c"' in text
+    # no scaffolding written over the existing tree
+    assert not (tmp_path / "README.md").exists()
+
+
+def test_init_adopt_refuses_existing_toml(tmp_path):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "clap.toml").write_text("[project]\nname = \"x\"\n")
+    assert cli._init(tmp_path, adopt=True) == 1
+
+
+def test_init_adopt_empty_dir_fails(tmp_path):
+    assert cli._init(tmp_path, adopt=True) == 2
+
+
+def test_init_adopt_discovers_src_and_include(tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "include").mkdir()
+    (tmp_path / "src" / "main.cpp").write_text("int main(){return 0;}\n")
+    rc = cli._init(tmp_path, adopt=True)
+    assert rc == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert '"src/main.cpp"' in text
+    assert 'includes = ["include"]' in text

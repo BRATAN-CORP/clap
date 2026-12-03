@@ -573,6 +573,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also generate a GitHub Actions workflow that builds and tests the project on Linux, Windows, and macOS",
     )
+    init.add_argument(
+        "--adopt",
+        action="store_true",
+        help="write only clap.toml adopting the directory's existing sources, without scaffolding over them",
+    )
     lock = sub.add_parser(
         "lock", help="record resolved pkg-config dependency versions and flags"
     )
@@ -2389,10 +2394,50 @@ PROJECT_SCHEMA_HINT = (
 )
 
 
-def _init(directory: Path, template: str = "c", ci: bool = False) -> int:
+def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False) -> int:
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
     project_name = directory.name or "hello-clap"
+    if adopt:
+        toml_path = directory / "clap.toml"
+        if toml_path.exists():
+            print(f"Refusing to overwrite: {toml_path}", file=sys.stderr)
+            return 1
+        discovered = []
+        for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx"):
+            discovered.extend(sorted(directory.glob(pattern)))
+        src_dir = directory / "src"
+        if src_dir.is_dir():
+            for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx"):
+                discovered.extend(sorted(src_dir.glob(pattern)))
+        skip_dirs = {"build", "vendor", ".git", "out"}
+        discovered = [
+            path
+            for path in discovered
+            if not any(part in skip_dirs for part in path.parts)
+        ]
+        if not discovered:
+            print(
+                "No C/C++ sources found to adopt — run plain `clap init` for a fresh scaffold.",
+                file=sys.stderr,
+            )
+            return 2
+        sources = sorted(str(path.relative_to(directory)) for path in discovered)
+        quoted = ", ".join(f'"{name}"' for name in sources)
+        includes = ""
+        if (directory / "include").is_dir():
+            includes = 'includes = ["include"]\n'
+        toml_path.write_text(
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = [{quoted}]\n{includes}warnings = true\n',
+            encoding="utf-8",
+        )
+        print(f"Created {toml_path} adopting {len(sources)} existing source file(s)")
+        for name in sources[:12]:
+            print(f"  {name}")
+        if len(sources) > 12:
+            print(f"  … and {len(sources) - 12} more")
+        print("Review the list, then: clap build .")
+        return 0
     warning_flags = "warnings = true"
     c_source = '#include <stdio.h>\n\nint main(void) {\n    puts("Hello from CLAP");\n    return 0;\n}\n'
     if template == "cpp":
@@ -5208,7 +5253,7 @@ def _main(argv=None) -> int:
     if args.action == "bootstrap":
         return _bootstrap(args.json, args.warmup)
     if args.action == "init":
-        return _init(args.directory, args.template, ci=getattr(args, "ci", False))
+        return _init(args.directory, args.template, ci=getattr(args, "ci", False), adopt=getattr(args, "adopt", False))
     if args.action == "clean":
         return _clean(args)
     if args.action == "vendor":
