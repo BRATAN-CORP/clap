@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Object-cache entries are integrity-verified at lookup time: a corrupted or truncated cached object previously passed dependency validation, was copied into the build, and failed the link with an error that never mentioned the cache. Corrupt entries are now removed and the translation unit recompiles.
+- `clap vendor` extracts archives atomically: an interrupted extraction no longer leaves a partial directory that every later run refuses to touch.
+
 ## 0.47.0
 
 - `clap vendor` now accepts `.zip`/`.tar.gz`/`.tgz`/`.tar.xz`/`.tar.bz2` archives in addition to single headers: the archive blob is SHA-256-verified exactly as pinned, then extracted into `vendor/<name>/` with path-traversal/link protection and a `.clap-vendor.json` idempotency marker.
