@@ -6344,3 +6344,20 @@ def test_source_identity_matches_commit_hash_archives():
         "https://x.org/sqlite-src-3510100.zip"
     )
 
+def test_zig_compile_commands_default_to_wrapping_signed_overflow():
+    from clap_compiler.builder import _base_command
+
+    tc = Toolchain(name="zig", compiler="/opt/zig", linker="/opt/zig")
+    for cpp in (False, True):
+        cmd = _base_command(tc, cpp, None)
+        assert "-fwrapv" in cmd
+    cmd_target = _base_command(tc, False, "aarch64-linux-musl")
+    assert cmd_target.index("-fwrapv") < cmd_target.index("-target")
+
+
+def test_non_zig_toolchains_do_not_get_fwrapv_injected():
+    from clap_compiler.builder import _base_command
+
+    gcc = Toolchain(name="gcc", compiler="/usr/bin/gcc", linker="/usr/bin/gcc")
+    assert "-fwrapv" not in _base_command(gcc, False, None)
+
