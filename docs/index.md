@@ -130,6 +130,20 @@ $ file main-windows-x86_64.exe
 
 <section class="wrap">
 <div class="split">
+<video autoplay muted loop playsinline preload="metadata" aria-label="Vendoring the nlohmann/json release archive with hash verification" src="assets/demo-vendor.mp4"></video>
+<div>
+<h3>Dependencies without a package manager</h3>
+<p><code>clap vendor</code> downloads a pinned, SHA-256-verified copy of a single header or a whole release archive — extraction is safe against path traversal, and re-runs are idempotent.</p>
+<pre markdown="0">$ clap vendor .../json.tar.xz --sha256 d6c65…
+<span class="k">vendored 53 files, sha256 verified</span>
+$ clap run main.cpp -I vendor/json/single_include
+<span class="k">json answer: 42</span></pre>
+</div>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
 <div>
 <h3>CI in one flag</h3>
 <p><code>clap init --ci</code> scaffolds the project together with a cross-platform GitHub Actions workflow that matches the template — no YAML archaeology on day one.</p>
