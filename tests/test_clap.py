@@ -5212,3 +5212,180 @@ def test_init_doctest_template_scaffolds_and_runs(tmp_path):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Status: SUCCESS" in result.stdout
+
+
+def _write_dep_project(tmp_path, dep_block):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "depdemo"\nsources = ["main.c"]\n\n' + dep_block,
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+
+
+def test_sync_vendors_archive_and_is_idempotent(tmp_path, monkeypatch, capsys):
+    import hashlib
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("lib-1.0/include/lib.hpp", "// lib\n")
+    payload = buffer.getvalue()
+    digest = hashlib.sha256(payload).hexdigest()
+    _write_dep_project(
+        tmp_path,
+        f'[dependencies.lib]\nurl = "https://example.com/lib.zip"\nsha256 = "{digest}"\n',
+    )
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["sync"]) == 0
+    assert (tmp_path / "vendor" / "lib" / "include" / "lib.hpp").is_file()
+    marker = json.loads((tmp_path / "vendor" / "lib" / ".clap-vendor.json").read_text())
+    assert marker["sha256"] == digest
+    capsys.readouterr()
+    assert main(["sync"]) == 0
+    out = capsys.readouterr().out
+    assert "up to date" in out
+
+
+def test_sync_single_file_dependency(tmp_path, monkeypatch):
+    import hashlib
+
+    payload = b"// single header\n"
+    digest = hashlib.sha256(payload).hexdigest()
+    _write_dep_project(
+        tmp_path,
+        f'[dependencies.stb]\nurl = "https://example.com/stb_image.h"\nsha256 = "{digest}"\n',
+    )
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["sync"]) == 0
+    assert (tmp_path / "vendor" / "stb" / "stb_image.h").read_bytes() == payload
+    assert (tmp_path / "vendor" / "stb" / ".clap-vendor-stb_image.h.json").is_file()
+
+
+def test_sync_hash_mismatch_writes_nothing(tmp_path, monkeypatch):
+    import hashlib
+
+    payload = b"// evil\n"
+    _write_dep_project(
+        tmp_path,
+        '[dependencies.x]\nurl = "https://example.com/x.h"\nsha256 = "{}"\n'.format("0" * 64),
+    )
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["sync"]) == 1
+    assert not (tmp_path / "vendor").exists()
+
+
+def test_sync_replaces_drifted_pin(tmp_path, monkeypatch):
+    import hashlib
+
+    payload = b"// canonical\n"
+    digest = hashlib.sha256(payload).hexdigest()
+    _write_dep_project(
+        tmp_path,
+        f'[dependencies.x]\nurl = "https://example.com/x.h"\nsha256 = "{digest}"\n',
+    )
+    stale = tmp_path / "vendor" / "x"
+    stale.mkdir(parents=True)
+    (stale / "x.h").write_bytes(b"// tampered\n")
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["sync"]) == 0
+    assert (stale / "x.h").read_bytes() == payload
+
+
+def test_dependency_include_paths_reports_missing_and_drift(tmp_path):
+    import hashlib
+
+    digest = hashlib.sha256(b"x").hexdigest()
+    _write_dep_project(
+        tmp_path,
+        f'[dependencies.lib]\nurl = "https://example.com/lib.zip"\nsha256 = "{digest}"\n',
+    )
+    from clap_compiler.cli import _dependency_include_paths
+    from clap_compiler.project import load_project
+
+    project = load_project(tmp_path)
+    includes, problems = _dependency_include_paths(project)
+    assert includes == []
+    assert problems and "clap sync" in problems[0]
+
+    # vendored but drifted marker
+    dest = tmp_path / "vendor" / "lib"
+    dest.mkdir(parents=True)
+    (dest / ".clap-vendor.json").write_text(
+        json.dumps({"url": "https://example.com/lib.zip", "sha256": "0" * 64})
+    )
+    includes, problems = _dependency_include_paths(project)
+    assert includes == []
+    assert problems and "does not match" in problems[0]
+
+    # correct pin resolves the include root through the archive heuristic
+    (dest / ".clap-vendor.json").write_text(
+        json.dumps({"url": "https://example.com/lib.zip", "sha256": digest})
+    )
+    (dest / "include").mkdir()
+    (dest / "include" / "lib.hpp").write_text("// lib\n")
+    includes, problems = _dependency_include_paths(project)
+    assert problems == []
+    assert includes == [str((dest / "include").resolve())]
+
+
+def test_dependency_include_paths_honor_explicit_include(tmp_path):
+    import hashlib
+
+    digest = hashlib.sha256(b"x").hexdigest()
+    _write_dep_project(
+        tmp_path,
+        f'[dependencies.lib]\nurl = "https://example.com/lib.zip"\nsha256 = "{digest}"\ninclude = "single_include"\n',
+    )
+    from clap_compiler.cli import _dependency_include_paths
+    from clap_compiler.project import load_project
+
+    dest = tmp_path / "vendor" / "lib"
+    (dest / "single_include").mkdir(parents=True)
+    (dest / ".clap-vendor.json").write_text(
+        json.dumps({"url": "https://example.com/lib.zip", "sha256": digest})
+    )
+    project = load_project(tmp_path)
+    includes, problems = _dependency_include_paths(project)
+    assert problems == []
+    assert includes == [str((dest / "single_include").resolve())]
+
+
+def test_dependencies_table_validation(tmp_path):
+    _write_dep_project(
+        tmp_path,
+        '[dependencies.bad]\nurl = "http://insecure.example.com/x.h"\nsha256 = "{}"\n'.format("0" * 64),
+    )
+    from clap_compiler.project import ProjectError, load_project
+
+    try:
+        load_project(tmp_path)
+        assert False, "http dependency URL must be rejected"
+    except ProjectError as exc:
+        assert "https" in str(exc)
+
+    _write_dep_project(
+        tmp_path,
+        '[dependencies.bad]\nurl = "https://example.com/x.h"\nsha256 = "xyz"\n',
+    )
+    try:
+        load_project(tmp_path)
+        assert False, "short sha256 must be rejected"
+    except ProjectError as exc:
+        assert "64-character" in str(exc)

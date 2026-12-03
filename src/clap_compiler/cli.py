@@ -588,6 +588,11 @@ def _parser() -> argparse.ArgumentParser:
     deps = sub.add_parser(
         "deps", help="inspect dependency, lock, and vcpkg status"
     )
+    sync = sub.add_parser(
+        "sync", help="download and verify the dependencies declared in clap.toml into vendor/"
+    )
+    sync.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    sync.add_argument("--json", action="store_true", help="machine-readable output")
     deps.add_argument("directory", nargs="?", type=Path, default=Path("."))
     deps.add_argument("--json", action="store_true", help="machine-readable output")
     deps.add_argument(
@@ -3862,6 +3867,13 @@ def _build_or_run(args, program_args) -> int:
                 else str((project.root / include).resolve())
             )
             flags.append(include_flag(toolchain, include_path))
+        if project.dependencies:
+            dependency_includes, dependency_problems = _dependency_include_paths(project)
+            if dependency_problems:
+                _print_error("; ".join(dependency_problems), args.json)
+                return 2
+            for dependency_include in dependency_includes:
+                flags.append(include_flag(toolchain, dependency_include))
         for definition in project.defines:
             flags.append(define_flag(toolchain, definition))
         for library_path in project.library_paths:
@@ -4495,6 +4507,201 @@ def _vendor_archive_members(data: bytes, name: str):
     ]
 
 
+_ARCHIVE_SUFFIXES = (".tar.gz", ".tar.xz", ".tar.bz2", ".tgz", ".zip")
+
+
+def _vendor_is_archive_url(url: str) -> bool:
+    name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1].lower()
+    return any(name.endswith(suffix) for suffix in _ARCHIVE_SUFFIXES)
+
+
+def _vendor_download(url: str, sha256: str):
+    """Download and hash-verify; returns payload bytes or raises ValueError."""
+    import hashlib
+
+    import urllib.request
+
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "clap-compiler"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = response.read()
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"download failed: {exc}") from exc
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != sha256.lower():
+        raise ValueError(
+            f"sha256 mismatch: expected {sha256.lower()}, got {digest} — refusing to write unverified code into the project"
+        )
+    return data
+
+
+def _dependency_include_paths(project):
+    """Resolve declared dependencies to include directories.
+
+    Returns (include_dirs, problems). A dependency that is missing from vendor/
+    or whose recorded pin no longer matches clap.toml is a hard problem: the
+    build contract in clap.toml cannot be satisfied silently.
+    """
+    includes: List[str] = []
+    problems: List[str] = []
+    for name in sorted(project.dependencies):
+        dep = project.dependencies[name]
+        destination = project.root / "vendor" / name
+        if not destination.is_dir():
+            problems.append(
+                f"dependency {name!r} is declared in clap.toml but not vendored — run `clap sync`"
+            )
+            continue
+        recorded = None
+        marker = destination / ".clap-vendor.json"
+        if marker.is_file():
+            try:
+                recorded = json.loads(marker.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                recorded = None
+        else:
+            sidecars = sorted(destination.glob(".clap-vendor-*.json"))
+            if sidecars:
+                try:
+                    recorded = json.loads(sidecars[0].read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    recorded = None
+        if (
+            recorded is None
+            or recorded.get("sha256") != dep["sha256"]
+            or recorded.get("url") != dep["url"]
+        ):
+            problems.append(
+                f"vendor/{name} does not match the pin declared in clap.toml — run `clap sync` to repair it"
+            )
+            continue
+        if dep.get("include"):
+            include_root = (destination / dep["include"]).resolve()
+        elif _vendor_is_archive_url(dep["url"]):
+            include_root = _vendor_include_root(destination).resolve()
+        else:
+            include_root = destination.resolve()
+        includes.append(str(include_root))
+    return includes, problems
+
+
+def _sync(args) -> int:
+    import hashlib
+
+    directory = args.directory.resolve()
+    try:
+        project = load_project(directory)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    if project is None:
+        _print_error("no clap.toml found — declared dependencies live in the project configuration", args.json)
+        return 2
+    if not project.dependencies:
+        message = "no [dependencies] declared in clap.toml"
+        if args.json:
+            print(json.dumps({"success": True, "synced": [], "message": message}))
+        else:
+            print(message)
+        return 0
+    results = []
+    failures = []
+    for name in sorted(project.dependencies):
+        dep = project.dependencies[name]
+        url = dep["url"]
+        sha256 = dep["sha256"]
+        file_name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "vendored.h"
+        is_archive = _vendor_is_archive_url(url)
+        destination = project.root / "vendor" / name
+        changed = False
+        status = "synced"
+        if is_archive:
+            marker = destination / ".clap-vendor.json"
+            recorded = None
+            if marker.is_file():
+                try:
+                    recorded = json.loads(marker.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    recorded = None
+            if recorded and recorded.get("sha256") == sha256 and recorded.get("url") == url:
+                status = "up-to-date"
+                results.append({"name": name, "status": status, "path": str(destination)})
+                continue
+        else:
+            target = destination / file_name
+            if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == sha256:
+                sidecar = destination / f".clap-vendor-{file_name}.json"
+                recorded_url = None
+                if sidecar.is_file():
+                    try:
+                        recorded_url = json.loads(sidecar.read_text(encoding="utf-8")).get("url")
+                    except (OSError, json.JSONDecodeError):
+                        recorded_url = None
+                if recorded_url == url:
+                    results.append({"name": name, "status": "up-to-date", "path": str(destination)})
+                    continue
+        try:
+            data = _vendor_download(url, sha256)
+        except ValueError as exc:
+            failures.append({"name": name, "error": str(exc)})
+            continue
+        if is_archive:
+            try:
+                members = _vendor_archive_members(data, file_name)
+            except ValueError as exc:
+                failures.append({"name": name, "error": str(exc)})
+                continue
+            if not members:
+                failures.append({"name": name, "error": f"{file_name} is not a supported archive"})
+                continue
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(prefix=".clap-sync-", dir=str(destination.parent)))
+            try:
+                staged_destination = staging / "content"
+                staged_destination.mkdir(parents=True, exist_ok=True)
+                written = 0
+                for member_name, payload in members:
+                    target = staged_destination / member_name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(payload)
+                    written += 1
+                (staged_destination / ".clap-vendor.json").write_text(
+                    json.dumps({"url": url, "sha256": sha256, "members": written}, indent=2) + "\n",
+                    encoding="utf-8",
+                )
+                if destination.exists():
+                    shutil.rmtree(destination)
+                os.replace(staged_destination, destination)
+                changed = True
+            except OSError as exc:
+                failures.append({"name": name, "error": f"failed to extract: {exc}"})
+                continue
+            finally:
+                shutil.rmtree(staging, ignore_errors=True)
+        else:
+            destination.mkdir(parents=True, exist_ok=True)
+            target = destination / file_name
+            target.write_bytes(data)
+            (destination / f".clap-vendor-{file_name}.json").write_text(
+                json.dumps({"url": url, "sha256": sha256, "file": file_name}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            changed = True
+        results.append({"name": name, "status": status, "path": str(destination), "changed": changed})
+    success = not failures
+    if args.json:
+        print(json.dumps({"success": success, "synced": results, "failures": failures}, indent=2))
+    else:
+        for entry in results:
+            suffix = " (already up to date)" if entry["status"] == "up-to-date" else ""
+            print(f"{entry['name']}: vendored in {entry['path']}{suffix}")
+        for failure in failures:
+            print(f"{failure['name']}: FAILED — {failure['error']}", file=sys.stderr)
+        if not failures:
+            print("dependencies are in sync with clap.toml")
+    return 0 if success else 1
+
+
 def _vendor_list(args) -> int:
     vendor_root = Path("vendor")
     entries = []
@@ -4709,6 +4916,8 @@ def _main(argv=None) -> int:
         return _toolchain_command(args)
     if args.action == "lock":
         return _lock(args.directory, args.package, args.json)
+    if args.action == "sync":
+        return _sync(args)
     if args.action == "deps":
         return _deps(args.directory, args)
     if args.action == "inspect":
