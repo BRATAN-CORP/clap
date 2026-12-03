@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.70.0
+
+- Registry grows to 17 curated pins: **cgltf** — the single-header glTF 2.0 loader, verified end-to-end (`clap add cgltf` → sync → parse real assets).
+
 ## 0.69.2
 
 - Curated libraries — `clap add <name>` pins one with a verified hash:
