@@ -16,6 +16,16 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## One-liner installer validation (0.60.0)
+
+On 2026-12-03 the rustup-style Windows installer was validated end-to-end on a bare Windows Server 2022 AMD64 machine by the native platform agent, with any pre-existing pip-installed clap copies removed first so nothing could mask the result:
+
+- `irm https://bratan-corp.github.io/clap/install.ps1 | iex` downloaded the release portable zip, extracted it to `%LOCALAPPDATA%\Programs\clap` (layout `clap.exe` + `python\` verified), wrote the user PATH entry in the registry, and printed `clap 0.60.0` — all without touching system Python, because there is none in the zip's world.
+- In a fresh shell with PATH rebuilt exactly as a new terminal would see it, `Get-Command clap` resolved to the portable copy, `clap init hello` plus `clap run` printed `Hello from CLAP` with no Visual Studio or MinGW anywhere on the machine.
+- The curated registry worked from the portable install: `clap add doctest` pinned sha256 `44faa038e9c3…` and vendored, `clap add stb-truetype` pinned sha256 `428cfe93520f…` — the newer registry entries included.
+
+The same round independently confirmed the `clap init --template test` discovery papercut on Windows (bare `clap test` could not see `tests/`), which drove the 0.61.0 error hint and the 0.62.0 auto-discovery fix. The POSIX installer (`install.sh`) was validated end-to-end in sterile ubuntu:24.04 containers on both supported paths (pipx-present and pip-only), each run finishing at a working `clap run` hello-world.
+
 ## macOS pkg-config dependency shapes
 
 On macOS arm64 with CLAP 0.48.1 and a temporary `pkgconf 3.0.11` install, three dependency shapes passed end to end (`clap lock`, `clap deps`, `clap build`, `clap run` all exit 0; pkgconf was removed afterwards):
