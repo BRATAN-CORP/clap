@@ -5791,3 +5791,44 @@ def test_add_bare_lists_curated_registry(capsys):
     out = capsys.readouterr().out
     for key in cli.CURATED_DEPENDENCIES:
         assert key in out
+
+
+def test_remove_unpins_and_deletes_vendor_tree(tmp_path, capsys):
+    import types
+
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\n\n[dependencies.cjson]\nurl = "https://example.com/c.tgz"\nsha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\n'
+    )
+    vendored = tmp_path / "vendor" / "cjson"
+    vendored.mkdir(parents=True)
+    (vendored / "cJSON.c").write_text("// lib")
+    args = types.SimpleNamespace(name="cjson", directory=tmp_path, keep_files=False, json=False)
+    rc = cli._remove(args)
+    assert rc == 0
+    assert "dependencies.cjson" not in (tmp_path / "clap.toml").read_text()
+    assert not vendored.exists()
+
+
+def test_remove_unknown_dependency_errors(tmp_path, capsys):
+    import types
+
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\n')
+    args = types.SimpleNamespace(name="nope", directory=tmp_path, keep_files=False, json=False)
+    rc = cli._remove(args)
+    assert rc == 1
+    assert "not declared" in capsys.readouterr().err
+
+
+def test_remove_keep_files_leaves_vendor(tmp_path):
+    import types
+
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\n\n[dependencies.doctest]\nurl = "https://example.com/d.h"\nsha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\n'
+    )
+    vendored = tmp_path / "vendor" / "doctest"
+    vendored.mkdir(parents=True)
+    args = types.SimpleNamespace(name="doctest", directory=tmp_path, keep_files=True, json=False)
+    rc = cli._remove(args)
+    assert rc == 0
+    assert vendored.exists()
+    assert "dependencies.doctest" not in (tmp_path / "clap.toml").read_text()
