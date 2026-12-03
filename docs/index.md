@@ -58,195 +58,6 @@ Change detected; restarting...
 
 <section class="wrap">
 <div class="split">
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-doctest-poster.jpg" aria-label="doctest assertions running with zero setup" data-src="assets/demo-doctest.mp4"></video>
-<div>
-<h3>Real test assertions, zero hunting</h3>
-<p>Include <code>&lt;doctest/doctest.h&gt;</code> and it just compiles — the pinned, hash-verified single header bootstraps itself into the cache on first use.</p>
-<pre markdown="0">[doctest] test cases: 2 | <span class="k">2 passed</span> | 0 failed
-[doctest] Status: <span class="k">SUCCESS!</span></pre>
-</div>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/vscode-demo-poster.jpg" aria-label="CLAP VS Code extension demo" data-src="assets/vscode-demo.mp4"></video>
-<div>
-<h3>Your editor, already set up</h3>
-<p>The VS Code extension builds and runs with one click, streams output into the integrated terminal, surfaces real compiler diagnostics in Problems, and discovers tests in the native Test Explorer — no launch.json or tasks.json surgery. And when you do want those files, <code>clap vscode</code> generates them merge-safely, debugger configurations included.</p>
-</div>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>Coverage that CI understands</h3><p>One flag produces a Cobertura <code>coverage.xml</code> for CI ingestion, a self-contained HTML summary, and machine-checkable thresholds — real compiler instrumentation, not an approximation.</p>
-<pre markdown="0">$ clap test test_math.c --system --coverage \
-    --coverage-report coverage
-<span class="k">Status: SUCCESS</span>
-Line coverage:   87.50% (7/8)
-Branch coverage: 50.00% (2/4)</pre>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-coverage-poster.jpg" aria-label="Coverage report generation with gcov" data-src="assets/demo-coverage.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-ubsan-poster.jpg" aria-label="Undefined behaviour caught at runtime with one flag" data-src="assets/demo-ubsan.mp4"></video>
-<div>
-<h3>Undefined behaviour, caught</h3>
-<p>A release build prints garbage and moves on. The same binary built with <code>--sanitize undefined</code> aborts on the exact line — and even plain debug builds trap UB out of the box, because the pinned toolchain ships its own runtime. No package hunting, ever.</p>
-<pre markdown="0">$ clap run ub.c --profile release
-value: 1751155880  <span style="color:#e06c75">← garbage, silently</span>
-
-$ clap run ub.c --profile release --sanitize undefined
-<span style="color:#e06c75">panic: index out of bounds</span>
-ub.c:5: printf("value: %d\n", values[index]);</pre>
-</div>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>One host, every target</h3>
-<p>Cross-compilation profiles turn any machine into a build box for the others — verified end to end on real PE, ELF, and Mach-O artifacts. <code>clap targets</code> lists every preset.</p>
-<pre markdown="0">$ clap build main.c --profile windows-x86_64
-$ file main-windows-x86_64.exe
-<span class="k">PE32+ executable (console) x86-64</span></pre>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-cross-poster.jpg" aria-label="Cross-compiling Windows and macOS binaries from Linux" data-src="assets/demo-cross.mp4"></video>
-</div>
-
-</section>
-
-<section class="wrap">
-<div class="split">
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-static-poster.jpg" aria-label="Building a fully static Linux binary with the musl profile" data-src="assets/demo-static.mp4"></video>
-<div>
-<h3>Static Linux binaries, one command</h3>
-<p>The musl profiles produce executables with zero runtime dependencies — no glibc version roulette, no container base-image gymnastics. Build on any host, copy the single file, run it on any Linux of the same architecture. Verified: the binary above is <code>statically linked</code>, <code>ldd</code> wants nothing, and it runs.</p>
-<pre markdown="0">$ clap build main.c --profile linux-x86_64-musl -o app
-$ ldd app
-<span class="k">not a dynamic executable</span></pre>
-<p class="dim"><a href="CROSS_COMPILATION.html">Cross-compilation guide →</a></p>
-</div>
-</div>
-
-</section>
-
-<section class="wrap">
-<div class="split">
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-wasm-poster.jpg" aria-label="C compiled to WebAssembly with the wasm32-wasi target and running in Node.js" data-src="assets/demo-wasm.mp4"></video>
-<div>
-<h3>C to WebAssembly, same one command</h3>
-<p><code>--target</code> accepts any zig triple — including <code>wasm32-wasi</code>. The pinned toolchain already carries everything needed: one command turns C into a real wasm module that runs in Node.js, wasmtime, or the browser edge. No emscripten SDK, no docker image, no activation scripts.</p>
-<pre markdown="0">$ clap build main.c --target wasm32-wasi -o fib.wasm
-<span class="k">Built fib.wasm with zig (private)</span>
-$ node run.js
-<span class="k">fib(20) = 6765</span></pre>
-</div>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>Your CMake project, zero host tooling</h3>
-<p>Already have a CMake project? Keep it — CLAP drives it with the real CMake/Ninja backend, except the cmake, ninja <em>and compiler</em> are all pinned and provisioned by CLAP itself. A machine with no Visual Studio, no MinGW, no cmake installed builds your existing project on first contact.</p>
-<pre markdown="0">$ clap cmake .
-<span class="k">Built CMake project in …/build with zig (private)</span>
-$ clap test
-<span class="k">Tests passed in …/build</span></pre>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-cmake-poster.jpg" aria-label="An existing CMake project building and testing through the CLAP-provisioned pinned toolchain" data-src="assets/demo-cmake.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>Cross-compile becomes cross-run</h3>
-<p>On a Linux host with qemu-user, foreign-architecture binaries don&rsquo;t just build — they <em>execute</em>. The clip below is an x86_64 machine running a freshly built aarch64 static binary through plain <code>clap run</code>: transparent binfmt or qemu invocation, no extra flags, no manual emulation setup.</p>
-<pre markdown="0">$ uname -m
-<span class="k">x86_64</span>
-$ clap run main.c --profile linux-arm64-musl
-<span class="k">hello from an aarch64 binary</span></pre>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-crossrun-poster.jpg" aria-label="An aarch64 Linux binary executing on an x86_64 host through qemu-user" data-src="assets/demo-crossrun.mp4"></video>
-</div>
-
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>Every target, one command</h3>
-<p>Repeat <code>--profile</code> and CLAP matrix-builds each target in a single invocation — release engineering for a multi-platform binary without a CI matrix just to produce artifacts.</p>
-<pre markdown="0">$ clap build main.c \
-    --profile windows-x86_64 \
-    --profile macos-arm64 \
-    --profile linux-arm64
-<span class="k">Built main-windows-x86_64.exe</span>
-<span class="k">Built main-macos-arm64</span>
-<span class="k">Built main-linux-arm64</span></pre>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-matrix-poster.jpg" aria-label="Matrix build producing Windows, macOS, and Linux binaries in one command" data-src="assets/demo-matrix.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>It compiles real software</h3>
-<p>No porting, no build-system files: the SQLite amalgamation — about 260,000 lines in one translation unit — builds in eighteen seconds on a modest VM and answers SQL. Lua 5.4 builds in four. Same command, any host OS.</p>
-<pre markdown="0">$ clap build sqlite3.c shell.c -o sqlite3 --profile release
-<span class="k">Built ./sqlite3 with zig (private)</span>
-$ echo 'SELECT 40+2;' | ./sqlite3
-<span class="k">42</span></pre>
-<p class="dim"><a href="REAL_WORLD_BUILDS.html">Real-world build notes →</a></p>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-sqlite-poster.jpg" aria-label="SQLite compiled with one clap command and answering a SQL query" data-src="assets/demo-sqlite.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-sync-poster.jpg" aria-label="Declared dependencies synced and compiled with zero flags" data-src="assets/demo-sync.mp4"></video>
-<div>
-<h3>Dependencies, declared once</h3>
-<p>Pin a library in <code>clap.toml</code> and <code>clap sync</code> reproduces it anywhere — SHA-256-verified before a single byte is written. Builds add the include root automatically: no flags, no package manager, no drift.</p>
-<pre markdown="0">[dependencies.doctest]
-url = "https://…/doctest.h"
-sha256 = "44faa038…"
-
-$ clap sync
-<span class="k">dependencies are in sync with clap.toml</span>
-$ clap run
-<span class="k">test cases: 1 | 1 passed — zero flags</span></pre>
-<p class="dim"><a href="LIBRARY_RECIPES.html">Library recipes →</a></p>
-</div>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>…or vendored imperatively</h3>
-<p>One-off dependency? <code>clap vendor</code> downloads a pinned, SHA-256-verified copy of a single header or a whole release archive — extraction is safe against path traversal, <code>--list</code> inventories what you have, <code>--force</code> upgrades a pin with verify-before-write.</p>
-<pre markdown="0">$ clap vendor .../json.tar.xz --sha256 d6c65…
-<span class="k">vendored 53 files, sha256 verified</span>
-$ clap vendor --list
-<span class="k">vendor/json (53 files, sha256 d6c65…) from https://…</span></pre>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-vendor-poster.jpg" aria-label="Vendoring the nlohmann/json release archive with hash verification" data-src="assets/demo-vendor.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
 <div>
 <h3>Add a library in one word</h3>
 <p>Adopting existing code? <code>clap init --adopt</code> writes only <code>clap.toml</code> around your sources — nothing is scaffolded over them. Then one word adds a library: eight curated pins ship in the CLI itself — <code>doctest</code>, <code>cjson</code>, <code>sqlite</code>, <code>nlohmann-json</code>, <code>argparse</code>, <code>stb-image</code>, <code>stb-image-write</code>, <code>miniaudio</code> (bare <code>clap add</code> lists them), every download re-verified against the pin before anything is written. No URL hunting, no hash copying, no flags.</p>
@@ -257,24 +68,6 @@ $ clap run
 <p class="dim"><a href="CONFIGURATION.html#dependencies">The dependency model →</a></p>
 </div>
 <video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-lifecycle-poster.jpg" aria-label="Full dependency lifecycle: clap add lists the registry, cjson pinned and built zero-flag, then removed cleanly" data-src="assets/demo-lifecycle.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>Compiled libraries, zero configuration</h3>
-<p>Some libraries are meant to be <em>compiled</em>, not just included — cJSON, SQLite, miniz. Declare their source files once and they build as part of your project: the pin is content-verified, the include path is automatic, <code>sqlite3.c</code> compiles in the same zig invocation as your own sources. No submodules, no ExternalProject, no nested build systems.</p>
-<pre markdown="0">[dependencies.cjson]
-url = "https://…/v1.7.18.tar.gz"
-sha256 = "3aa80684…"
-sources = ["cJSON.c"]
-
-$ clap sync && clap run
-<span class="k">{"answer":42}</span></pre>
-<p class="dim"><a href="LIBRARY_RECIPES.html#sqlite--the-extreme-case-as-a-declared-dependency">SQLite as a dependency →</a></p>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-compiled-deps-poster.jpg" aria-label="cJSON declared with compiled sources, synced and running with zero flags" data-src="assets/demo-compiled-deps.mp4"></video>
 </div>
 </section>
 
@@ -297,22 +90,6 @@ main.c:3:26: error: expected ';' after expression
 <section class="wrap">
 <div class="split">
 <div>
-<h3>CI in one flag</h3>
-<p><code>clap init --ci</code> scaffolds the project together with a cross-platform GitHub Actions workflow built on the <code>setup-clap</code> composite action — pinned versions, toolchain caching, no YAML archaeology on day one.</p>
-<pre markdown="0">$ clap init --template doctest --ci myapp
-$ cat myapp/.github/workflows/ci.yml
-<span class="k">uses: BRATAN-CORP/clap/.github/actions/setup-clap@v…
-runs-on: [ubuntu, windows, macos]</span>
-$ cd myapp && clap run test_math.cpp
-<span class="k">test cases: 2 | 2 passed</span></pre>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-init-ci-poster.jpg" aria-label="clap init --ci generating a cross-platform CI workflow" data-src="assets/demo-init-ci.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
 <h3>Your editor already knows how</h3>
 <p>The VS Code extension puts the whole workflow where your hands are: project scaffolding from the Command Palette, doctest cases discovered into the native Test Explorer — click the arrow, watch them go green. Tasks, diagnostics, IntelliSense and F5 debugging included; the extension drives the same <code>clap</code> binary, no parallel implementation.</p>
 <pre markdown="0"><span class="c"># inside the editor</span>
@@ -326,15 +103,25 @@ CLAP: Watch Run
 </section>
 
 <section class="wrap">
-<div class="split">
-<div>
-<h3>Windows is a first-class citizen</h3>
-<p>Most "works everywhere" claims quietly mean "works everywhere except Windows, where you need Visual Studio first." CLAP needs nothing installed beyond Python — the same pinned Zig toolchain drives MSVC-compatible compilation on every host. This recording is a real PowerShell window on Windows Server 2022: install, init, run, and a live watch rebuild with zero setup.</p>
-<pre markdown="0">PS&gt; clap run
-<span class="k">Hello from CLAP</span></pre>
-<p class="dim">Recorded on Windows Server 2022, clap 0.48.1 from PyPI, no Visual Studio, no MinGW, no MSYS2.</p>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/clap-windows-poster.jpg" aria-label="PowerShell on Windows Server: clap init, run, and a watch-mode live rebuild" data-src="assets/clap-windows-demo.mp4"></video>
+<h2 style="margin-bottom:6px">Everything else, also proven on camera</h2>
+<p class="dim" style="margin-bottom:18px">Every feature below is a real recording of a real run, not a mockup — they lazy-load as you scroll.</p>
+<div class="proof-grid">
+<div class="card proof-card"><h4>Real test assertions, zero hunting</h4><p>Include &lt;doctest/doctest.h&gt; and it just compiles — the pinned, hash-verified single header bootstraps itself into the cache on first use.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-doctest-poster.jpg" aria-label="doctest assertions running with zero setup" data-src="assets/demo-doctest.mp4"></video></div>
+<div class="card proof-card"><h4>Your editor, already set up</h4><p>The VS Code extension builds and runs with one click, streams output into the integrated terminal, surfaces real compiler diagnostics in Problems, and discovers tests in the native Test Explorer — no…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/vscode-demo-poster.jpg" aria-label="CLAP VS Code extension demo" data-src="assets/vscode-demo.mp4"></video></div>
+<div class="card proof-card"><h4>Coverage that CI understands</h4><p>One flag produces a Cobertura coverage.xml for CI ingestion, a self-contained HTML summary, and machine-checkable thresholds — real compiler instrumentation, not an approximation.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-coverage-poster.jpg" aria-label="Coverage report generation with gcov" data-src="assets/demo-coverage.mp4"></video></div>
+<div class="card proof-card"><h4>Undefined behaviour, caught</h4><p>A release build prints garbage and moves on. The same binary built with --sanitize undefined aborts on the exact line — and even plain debug builds trap UB out of the box, because the pinned…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-ubsan-poster.jpg" aria-label="Undefined behaviour caught at runtime with one flag" data-src="assets/demo-ubsan.mp4"></video></div>
+<div class="card proof-card"><h4>One host, every target</h4><p>Cross-compilation profiles turn any machine into a build box for the others — verified end to end on real PE, ELF, and Mach-O artifacts. clap targets lists every preset.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-cross-poster.jpg" aria-label="Cross-compiling Windows and macOS binaries from Linux" data-src="assets/demo-cross.mp4"></video></div>
+<div class="card proof-card"><h4>Static Linux binaries, one command</h4><p>The musl profiles produce executables with zero runtime dependencies — no glibc version roulette, no container base-image gymnastics. Build on any host, copy the single file, run it on any Linux of…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-static-poster.jpg" aria-label="Building a fully static Linux binary with the musl profile" data-src="assets/demo-static.mp4"></video></div>
+<div class="card proof-card"><h4>C to WebAssembly, same one command</h4><p>--target accepts any zig triple — including wasm32-wasi. The pinned toolchain already carries everything needed: one command turns C into a real wasm module that runs in Node.js, wasmtime, or the…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-wasm-poster.jpg" aria-label="C compiled to WebAssembly with the wasm32-wasi target and running in Node.js" data-src="assets/demo-wasm.mp4"></video></div>
+<div class="card proof-card"><h4>Your CMake project, zero host tooling</h4><p>Already have a CMake project? Keep it — CLAP drives it with the real CMake/Ninja backend, except the cmake, ninja and compiler are all pinned and provisioned by CLAP itself. A machine with no Visual…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-cmake-poster.jpg" aria-label="An existing CMake project building and testing through the CLAP-provisioned pinned toolchain" data-src="assets/demo-cmake.mp4"></video></div>
+<div class="card proof-card"><h4>Cross-compile becomes cross-run</h4><p>On a Linux host with qemu-user, foreign-architecture binaries don&rsquo;t just build — they execute. The clip below is an x86_64 machine running a freshly built aarch64 static binary through plain…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-crossrun-poster.jpg" aria-label="An aarch64 Linux binary executing on an x86_64 host through qemu-user" data-src="assets/demo-crossrun.mp4"></video></div>
+<div class="card proof-card"><h4>Every target, one command</h4><p>Repeat --profile and CLAP matrix-builds each target in a single invocation — release engineering for a multi-platform binary without a CI matrix just to produce artifacts.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-matrix-poster.jpg" aria-label="Matrix build producing Windows, macOS, and Linux binaries in one command" data-src="assets/demo-matrix.mp4"></video></div>
+<div class="card proof-card"><h4>It compiles real software</h4><p>No porting, no build-system files: the SQLite amalgamation — about 260,000 lines in one translation unit — builds in eighteen seconds on a modest VM and answers SQL. Lua 5.4 builds in four. Same…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-sqlite-poster.jpg" aria-label="SQLite compiled with one clap command and answering a SQL query" data-src="assets/demo-sqlite.mp4"></video></div>
+<div class="card proof-card"><h4>Dependencies, declared once</h4><p>Pin a library in clap.toml and clap sync reproduces it anywhere — SHA-256-verified before a single byte is written. Builds add the include root automatically: no flags, no package manager, no drift.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-sync-poster.jpg" aria-label="Declared dependencies synced and compiled with zero flags" data-src="assets/demo-sync.mp4"></video></div>
+<div class="card proof-card"><h4>…or vendored imperatively</h4><p>One-off dependency? clap vendor downloads a pinned, SHA-256-verified copy of a single header or a whole release archive — extraction is safe against path traversal, --list inventories what you have,…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-vendor-poster.jpg" aria-label="Vendoring the nlohmann/json release archive with hash verification" data-src="assets/demo-vendor.mp4"></video></div>
+<div class="card proof-card"><h4>Compiled libraries, zero configuration</h4><p>Some libraries are meant to be compiled, not just included — cJSON, SQLite, miniz. Declare their source files once and they build as part of your project: the pin is content-verified, the include…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-compiled-deps-poster.jpg" aria-label="cJSON declared with compiled sources, synced and running with zero flags" data-src="assets/demo-compiled-deps.mp4"></video></div>
+<div class="card proof-card"><h4>CI in one flag</h4><p>clap init --ci scaffolds the project together with a cross-platform GitHub Actions workflow built on the setup-clap composite action — pinned versions, toolchain caching, no YAML archaeology on day…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-init-ci-poster.jpg" aria-label="clap init --ci generating a cross-platform CI workflow" data-src="assets/demo-init-ci.mp4"></video></div>
+<div class="card proof-card"><h4>Windows is a first-class citizen</h4><p>Most "works everywhere" claims quietly mean "works everywhere except Windows, where you need Visual Studio first." CLAP needs nothing installed beyond Python — the same pinned Zig toolchain drives…</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/clap-windows-poster.jpg" aria-label="PowerShell on Windows Server: clap init, run, and a watch-mode live rebuild" data-src="assets/clap-windows-demo.mp4"></video></div>
 </div>
 </section>
 
