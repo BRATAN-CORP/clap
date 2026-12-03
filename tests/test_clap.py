@@ -5951,7 +5951,6 @@ def _write_dist_project(tmp_path, artifact="exe"):
 
 def test_dist_packages_release_archive_with_checksums(tmp_path, capsys):
     _write_dist_project(tmp_path)
-    monkeypatch = None
     import os
     cwd = os.getcwd()
     os.chdir(tmp_path)
@@ -5966,7 +5965,8 @@ def test_dist_packages_release_archive_with_checksums(tmp_path, capsys):
     assert archives, f"no archive in {(tmp_path / 'dist').iterdir() and list((tmp_path / 'dist').iterdir())}"
     checksums = (tmp_path / "dist" / "checksums.txt").read_text()
     assert "hello-2.3.4-release" in checksums
-    import hashlib, tarfile
+    import hashlib
+    import tarfile
     digest = hashlib.sha256(archives[0].read_bytes()).hexdigest()
     assert digest in checksums
     with tarfile.open(archives[0]) as tf:
@@ -6080,4 +6080,84 @@ def test_install_without_project_or_files_errors(tmp_path, capsys):
         os.chdir(cwd)
     assert rc == 2
     assert "no clap.toml" in capsys.readouterr().err
+
+def _write_update_project(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "t"\nsources = ["main.c"]\n'
+        "\n[dependencies.cjson]\n"
+        'url = "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.15.tar.gz"\n'
+        'sha256 = "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5"\n'
+        'sources = "cJSON.c"\n'
+        "\n[dependencies.custom]\n"
+        'url = "https://example.com/custom.h"\n'
+        'sha256 = "0000000000000000000000000000000000000000000000000000000000000000"\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+
+
+def test_update_reports_stale_curated_pin(tmp_path, capsys):
+    _write_update_project(tmp_path)
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["update"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "cjson" in out and "updates available" in out
+    assert "--apply" in out
+    assert "not curated" in out and "custom" in out
+    # no mutation without --apply
+    assert "v1.7.15" in (tmp_path / "clap.toml").read_text()
+
+
+def test_update_apply_repins_to_registry_url(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "t"\nsources = ["main.c"]\n'
+        "\n[dependencies.cjson]\n"
+        'url = "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.15.tar.gz"\n'
+        'sha256 = "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5"\n'
+        'sources = "cJSON.c"\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["update", "--apply"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    assert "v1.7.18" in (tmp_path / "clap.toml").read_text()
+
+
+def test_update_up_to_date_dep_is_reported(tmp_path, capsys):
+    _write_update_project(tmp_path)
+    text = (tmp_path / "clap.toml").read_text().replace("v1.7.15", "v1.7.18")
+    (tmp_path / "clap.toml").write_text(text)
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["update"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "up to date" in out and "cjson" in out
+
+
+def test_update_unknown_name_errors(tmp_path, capsys):
+    _write_update_project(tmp_path)
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["update", "nosuchdep"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 2
+    assert "not declared" in capsys.readouterr().err
 

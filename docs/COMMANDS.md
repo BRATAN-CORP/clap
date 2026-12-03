@@ -147,6 +147,15 @@ checksums.txt                           # sha256 of every archive
 - Works for direct source files too: `clap dist main.c` (version falls back to `0.1.0`).
 - `--outdir` relocates the output directory; `--json` prints machine-readable artifact metadata.
 
+## `clap update` — refresh stale curated pins
+
+```bash
+clap update          # report which curated pins drifted behind the registry
+clap update --apply  # re-pin and re-vendor them
+```
+
+Curated registry entries occasionally move to newer upstream versions as CLAP itself is released. `clap update` compares every `[dependencies]` pin in clap.toml against the registry of your installed clap: matches are reported up to date, mismatches get re-pinned and re-vendored with `--apply` (verify-before-write, like `clap add --force`). Non-curated URL pins are reported as untracked — CLAP cannot know their upstream. Nothing mutates without `--apply`.
+
 ## `clap install` — put the binary on your machine
 
 ```bash
