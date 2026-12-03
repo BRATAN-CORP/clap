@@ -143,9 +143,18 @@ Verified output: `argparse count: 7` — everything after `--` is forwarded to t
 
 doctest needs no recipe at all: `#include <doctest/doctest.h>` compiles out of the box because CLAP bootstraps the pinned, hash-verified single header into the user cache on first use. `clap init --template doctest` scaffolds a working test project.
 
-## SQLite — the extreme case
+## SQLite — the extreme case, as a declared dependency
 
-The full SQLite amalgamation (two files, ~260k lines) builds and runs with no project setup — see [Real-world builds](REAL_WORLD_BUILDS.md) for the complete verified walkthrough, including compile times.
+The full SQLite amalgamation (~260k lines in one translation unit) works as a declarative dependency — verified end-to-end: `clap sync` vendors it, `sqlite3.c` compiles into the project, `#include <sqlite3.h>` resolves with zero flags, and `SELECT 40+2` answers `42`:
+
+```toml
+[dependencies.sqlite]
+url = "https://sqlite.org/2025/sqlite-amalgamation-3510100.zip"
+sha256 = "84a85d6a1b920234349f01720912c12391a4f0cb5cb998087e641dee3ef8ef2e"
+sources = ["sqlite3.c"]
+```
+
+For one-off command-line builds of the amalgamation see [Real-world builds](REAL_WORLD_BUILDS.md), including compile times.
 
 ## When a library is not single-header
 
