@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.54.0
+
+### Added
+
+- qemu-user cross-execution: `clap run`/`clap test` for foreign-architecture Linux targets execute the artifact on Linux hosts — transparently through binfmt_misc when registered, or through the `qemu-<arch>` binary otherwise. Without qemu-user the refusal now names the exact install command. Cross-compile becomes cross-run: an x86_64 host prints real output from a freshly built aarch64 static binary, verified end-to-end.
+- `setup-clap` composite GitHub Action at `BRATAN-CORP/clap/.github/actions/setup-clap`: installs clap-compiler from PyPI and caches the private zig toolchain per-OS. `clap init --ci` now generates workflows that use it, pinned to the generating release with a matching explicit version input.
+
+### Documentation
+
+- Single-file dependency provenance semantics documented: the payload hash is the source of truth, the sidecar is metadata, and `clap sync` repairs it in place — closing the loop on the macOS 0.53.0 validation finding.
+- Cross-compilation guide: cross-run realities, wasm32-wasi verified as a working zig target (C to WebAssembly, runs in Node.js WASI), compiled-dependencies demo and recipes.
+
 ## 0.53.0
 
 ### Added
