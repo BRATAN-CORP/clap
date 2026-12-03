@@ -85,6 +85,8 @@ Entries are relative paths inside `vendor/<name>/`; a missing file fails the bui
 
 Single-file pins (a URL pointing at one header rather than an archive) treat the payload itself as the source of truth: the live file hash is what drift detection verifies, and the `.clap-vendor-*.json` marker is provenance metadata only. A missing or tampered marker therefore does not block the build — the pin is still exactly what you declared — and `clap sync` rewrites the provenance in place instead of re-downloading.
 
+For CI, `clap deps` is the gate: it exits non-zero when any declared dependency is missing or drifted and zero when everything is synced — no build required, so the check costs seconds before the real matrix starts.
+
 Once synced, builds add the include root of every declared dependency automatically — `#include <nlohmann/json.hpp>` compiles with no `-I` flag at all. A dependency that is declared but missing, or whose vendored pin drifted, fails the build with the exact `clap sync` remedy instead of a misleading missing-header error.
 
 ## Platform overrides
