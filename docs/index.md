@@ -393,6 +393,7 @@ $ clap doctor --json   # versions, paths,
 <div class="card"><h3>0.22s — hello world</h3><p>Cold compile+link of a fresh <code>clap init</code> scaffold, toolchain already cached. A no-change check costs 0.11s; object-cache rebuild 0.14s.</p></div>
 <div class="card"><h3>~40s — one-time bootstrap</h3><p>First run on a clean machine: the pinned toolchain downloads, hash-verifies, extracts once. Everything after is offline-capable — watch it in the cold-start video above.</p></div>
 <div class="card"><h3>18s — SQLite, 4.1s — Lua</h3><p>Real amalgamated C: sqlite3.c is ~250k lines in 18s cold; the whole Lua interpreter 4.1s. Dependency objects cache like everything else.</p></div>
+<div class="card"><h3>The honest overhead: ~120ms</h3><p>CLAP is Python, so a trivial build pays ~120ms of fixed startup over invoking the compiler directly (60ms raw vs 180ms warm for a toy file). On anything real it is noise — 0.7% of the SQLite build. We measured it because you would.</p></div>
 <div class="card"><h3>Same speed, any target</h3><p>Cross-compiling is codegen, not emulation — building for windows-x86_64 or aarch64-linux-musl costs the same as native. Foreign binaries only cost extra when you <em>run</em> them under qemu.</p></div>
 </div>
 </section>
