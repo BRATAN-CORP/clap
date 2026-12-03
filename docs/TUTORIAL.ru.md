@@ -105,6 +105,10 @@ PASS test_boolean in 0.001s
 ## 6. Куда дальше
 
 - **[COMMANDS.md](COMMANDS.md)** — полный референс: кросс-компиляция на Windows/macOS/Linux-aarch64 одним флагом `--target`, полностью статические musl-бинарники, санитайзеры, покрытие, CMake-проекты, pkg-config зависимости
+- **Выпустить релиз, когда готово** — `clap dist` пакует релизные архивы для
+  Linux (статический musl, x86+ARM) и Windows с контрольными суммами одной командой;
+  `clap install` кладёт бинарник в `~/.local/bin`; проекты, созданные с `clap init --ci`,
+  уже выпускают релизы сами при push тега
 - **[LIBRARY_RECIPES.md](LIBRARY_RECIPES.md)** — проверенные copy-paste рецепты популярных библиотек
 - **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** — когда что-то пошло не так
 
