@@ -5678,6 +5678,23 @@ def test_init_adopt_discovers_src_and_include(tmp_path):
     assert 'includes = ["include"]' in text
 
 
+def test_bare_test_in_tests_dir_project_suggests_tests_argument(tmp_path, monkeypatch, capsys):
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_a.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["test"]) == 2
+    captured = capsys.readouterr()
+    assert "clap test tests" in captured.err + captured.out
+
+
+def test_bare_test_without_tests_dir_has_no_hint(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["test"]) == 2
+    captured = capsys.readouterr()
+    assert "clap test tests" not in captured.err + captured.out
+
+
 def test_curated_registry_entries_are_https_pinned():
     from clap_compiler.cli import CURATED_DEPENDENCIES
     for key, entry in CURATED_DEPENDENCIES.items():
