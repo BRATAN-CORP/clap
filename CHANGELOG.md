@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.67.0
+
+- **Registry grows to 13 curated pins**: `tiny-regex` (small portable regex engine for C, ~500 lines) and `inih` (simple INI parser). Both verified end-to-end before pinning — compiled with zero flags through `clap add` and exercised for real semantics (regex capture positions, INI handler round-trips).
+
 ## 0.66.1
 
 - **Hotfix: `clap install` actually exists now.** 0.66.0's release notes advertised it, but the command registration and tests were lost to a working-tree accident before the commit — installing 0.66.0 gave you an `invalid choice` error instead of the feature. This release ships the complete implementation with its regression tests, and the release process gained a guard against the class of mistake.
