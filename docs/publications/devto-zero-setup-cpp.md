@@ -75,6 +75,12 @@ dist/
 
 Everything builds on one machine via cross-compilation — no three CI runners. LICENSE/README ride along automatically. A failing target does not block the rest. `clap install` is the other side: the release build copied into `~/.local/bin` with a PATH hint. And `clap init --ci` generates a workflow where pushing a `v*` tag builds the matrix and attaches the archives to the GitHub release — release engineering from the first commit.
 
+## A field story: what a frontend is actually for
+
+While curating the registry I hit something no tool warns you about. zig is not just a compiler — it is a clang distribution with its own runtime, and in unoptimized builds it enables undefined-behavior traps. Neither gcc, clang nor MSVC do that. The practical consequence: libraries that hash through intentional signed overflow — which is most of the noise-generation and hash-table world: FastNoiseLite, stb, half the single-header ecosystem — are correct by the de-facto standard, yet abort on their very first call with a zig runtime panic. The program is correct. The compiler is formally right. The user is somehow guilty of nothing they can name.
+
+In 0.69.0 clap compiles with `-fwrapv` by default: wrapping overflow semantics like everywhere else, while zig's other checks (bounds, alignment) keep working. That, in one paragraph, is what a frontend is for: a single place where ecosystem reality gets absorbed once, instead of in every project separately.
+
 ## What else is in there
 
 - **Real test assertions**: `#include <doctest/doctest.h>` just builds — the pinned single header bootstraps itself, hash-verified.
