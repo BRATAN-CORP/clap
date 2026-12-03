@@ -5849,3 +5849,22 @@ def test_doctor_without_project_has_no_dependency_section(tmp_path, monkeypatch)
     monkeypatch.chdir(tmp_path)
     data = cli._doctor_json(probe=False)
     assert "dependencies" not in data
+
+
+def test_init_scaffolds_gitignore(tmp_path):
+    target = tmp_path / "proj"
+    rc = cli._init(target)
+    assert rc == 0
+    gitignore = (target / ".gitignore").read_text()
+    assert "vendor/" in gitignore
+    assert ".clap-ninja/" in gitignore
+    assert "proj.exe" in gitignore
+
+
+def test_init_preserves_existing_gitignore(tmp_path):
+    target = tmp_path / "proj"
+    target.mkdir()
+    (target / ".gitignore").write_text("custom-rule\n")
+    rc = cli._init(target)
+    assert rc == 0
+    assert (target / ".gitignore").read_text() == "custom-rule\n"

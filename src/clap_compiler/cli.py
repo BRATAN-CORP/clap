@@ -2622,6 +2622,22 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             hint = "\nThis looks like an existing codebase — `clap init --adopt .` writes only clap.toml around your sources."
         print("Refusing to overwrite: " + ", ".join(existing) + hint, file=sys.stderr)
         return 1
+    gitignore_path = directory / ".gitignore"
+    if not gitignore_path.exists():
+        files[".gitignore"] = (
+            "# CLAP build artifacts\n"
+            "build/\n"
+            ".clap-ninja/\n"
+            "compile_commands.json\n"
+            "\n"
+            "# vendored dependencies — `clap sync` reproduces them from clap.toml pins\n"
+            "vendor/\n"
+            "\n"
+            "# the binary itself\n"
+            f"{project_name}\n"
+            f"{project_name}.exe\n"
+        )
+        paths[".gitignore"] = gitignore_path
     for name, content in files.items():
         paths[name].parent.mkdir(parents=True, exist_ok=True)
         paths[name].write_text(content, encoding="utf-8")
