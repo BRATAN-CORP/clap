@@ -71,11 +71,7 @@ export function registerTestController(
             source = "";
           }
           const lines = source.split("\n");
-          let firstCaseLine = 0;
           const scanned = scanTestCaseLocations(source);
-          if (scanned.length > 0) {
-            firstCaseLine = scanned[0].line - 1;
-          }
           for (const entry of scanned) {
             const child = controller.createTestItem(
               `${test.id}::${entry.name}`,
@@ -89,10 +85,10 @@ export function registerTestController(
             );
             item.children.add(child);
           }
-          item.range = new vscode.Range(
-            new vscode.Position(firstCaseLine, 0),
-            new vscode.Position(firstCaseLine, lines[firstCaseLine]?.length ?? 0),
-          );
+          // Deliberately no range on the file item itself: parent rows in the
+          // Testing tree expand/collapse rather than navigate, and a range
+          // would make VS Code render child failures at the first TEST_CASE
+          // line — a passing case would look failed.
           return item;
         }),
       ),
