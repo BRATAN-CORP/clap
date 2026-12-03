@@ -3987,9 +3987,19 @@ def _build_or_run(args, program_args) -> int:
         discovery_base = project_start
         sources = _discover_source_files(project_start)
     if not sources:
+        hint = ""
+        if args.action == "test" and project_start is not None:
+            tests_dir = Path(project_start) / "tests"
+            has_test_sources = tests_dir.is_dir() and any(
+                any(tests_dir.glob(f"*{ext}"))
+                for ext in (".c", ".cpp", ".cc", ".cxx")
+            )
+            if has_test_sources:
+                hint = " There are test files in tests/ — did you mean `clap test tests`?"
         _print_error(
             "No source files. Pass files, define project.sources in clap.toml, "
-            "or use one unambiguous main.c/main.cpp-style file in the project root or src/.",
+            "or use one unambiguous main.c/main.cpp-style file in the project root or src/."
+            + hint,
             args.json,
         )
         return 2
