@@ -25,6 +25,14 @@ CLAP is not a compiler. It downloads a pinned, hash-verified zig toolchain
 (zig cc — real clang) into the user cache and drives it. First run fetches
 the toolchain, everything after that is offline-capable.
 
+Install: `pip install clap-compiler` — or, if pip itself is the problem, a
+rustup-style one-liner that needs no Python at all on Windows (it brings its
+own embedded interpreter in a portable zip):
+`irm https://bratan-corp.github.io/clap/install.ps1 | iex` (PowerShell),
+`curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh` (Linux/macOS).
+Both installer paths are validated end-to-end in sterile containers in CI-style
+scripts you can rerun yourself.
+
 What I think is actually interesting beyond the zero-setup part:
 
 - Cross-compilation is one flag: windows-x86_64, linux-arm64-musl (fully
@@ -77,7 +85,7 @@ Checked against typical awesome-cpp / awesome-cmake requirements:
 - [x] MIT license in repo root
 - [x] CI badge green on main
 - [x] README with clear description, install, usage
-- [x] Actively maintained (releases through 0.56.0)
+- [x] Actively maintained (releases through 0.60.0)
 - [x] Tests in CI on 3 OSes
 - [ ] Most lists want the project to be ~3-6 months old or broadly adopted before accepting — READ each list's CONTRIBUTING before submitting; a premature PR gets the project remembered negatively
 - [ ] awesome-cpp uses PR format `Name - description. [link]` — draft ready below
