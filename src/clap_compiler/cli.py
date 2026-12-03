@@ -5599,8 +5599,20 @@ def _add(args) -> int:
         return 2
     if not args.json:
         print(f"pinned {name} in {config_path} (sha256 {sha256[:12]}…)")
-    result = _sync(args)
-    if result == 0 and not args.json:
+    if args.json:
+        # agents need the hint as much as humans do: capture the sync document,
+        # augment it with the include hint, and emit exactly one json document
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            result = _sync(args)
+        try:
+            document = json.loads(captured.getvalue())
+        except json.JSONDecodeError:
+            print(captured.getvalue(), end="")
+            return result
+    else:
+        result = _sync(args)
+    if result == 0:
         try:
             refreshed = load_project(directory)
         except ProjectError:
@@ -5610,8 +5622,13 @@ def _add(args) -> int:
                 if entry["name"] == name and entry["status"] == "synced" and entry.get("include_root"):
                     hint = _include_usage_hint(Path(entry["include_root"]), name)
                     if hint:
-                        print(f'use it in your code: #include <{hint}>')
+                        if args.json:
+                            document["include_hint"] = hint
+                        else:
+                            print(f'use it in your code: #include <{hint}>')
                     break
+    if args.json:
+        print(json.dumps(document, indent=2))
     return result
 
 
