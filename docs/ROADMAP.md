@@ -48,6 +48,14 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - VS Code debugger launch configuration generation in `clap vscode` (gdb/lldb/cppvsdbg, merge-safe).
 - Interactive integrated-terminal execution validated natively on Windows PowerShell and macOS, including focus/reuse fixes in extension 0.2.6.
 - Truthful Windows portable artifact (embedded CPython + pinned CMake/Ninja + native launcher) validated on stripped-PATH Windows, attached to the 0.44.0 release, with a winget manifest draft; Snap package built in managed core24 LXD and validated end to end.
+- Declarative vendored dependencies: `[dependencies]` pins in clap.toml, `clap sync` hash-verified vendoring with drift repair, `clap add` one-command pinning, compiled-library `sources` linking with zero flags — validated end-to-end against real cJSON and the full SQLite amalgamation on Windows and macOS (0.52–0.53).
+- Curated dependency registry: `clap add doctest/cjson/sqlite/nlohmann-json` with pins verified against real downloads before shipping and re-verified at add time (0.55).
+- `clap init --adopt` for existing codebases: writes only clap.toml around discovered sources (recursive src/ trees in 0.56), refusal messages teaching the remedy in place (0.55–0.56).
+- qemu-user cross-execution: cross-compile becomes cross-run on Linux hosts, transparently through binfmt_misc or the qemu binary, with honest refusals elsewhere (0.54).
+- `setup-clap` composite GitHub Action with toolchain caching, validated in CI on all three operating systems; `clap init --ci` generates workflows that use it (0.54).
+- wasm32-wasi as a documented working zig target — C compiles to WebAssembly and executes in Node.js WASI, verified live (0.54).
+- VS Code Test Explorer integration, watch-run command, sync/add commands, curated-profile selection, Adopt Existing Sources command (extension 0.2.7–0.2.16).
+- Automated portable-zip release pipeline, docs-only CI gating, community-health files (SECURITY.md, issue forms), russian landing page, and the montage/demo evidence pipeline with frame-level verification.
 - GitHub Pages project site published from `docs/` with a landing page and documentation index.
 - Zero-setup doctest support with pinned SHA-256-verified single-header bootstrap, plus `clap init --template doctest`.
 - Zero-setup `--sanitize undefined` through the pinned Zig toolchain's native undefined-behaviour runtime.
