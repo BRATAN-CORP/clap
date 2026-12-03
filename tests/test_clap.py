@@ -388,6 +388,97 @@ def test_vendor_requires_https(tmp_path, capsys):
     assert "https" in capsys.readouterr().err
 
 
+def _fake_urlopen(payload):
+    import io
+
+    class FakeResponse(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    return lambda *a, **k: FakeResponse(payload)
+
+
+def test_vendor_extracts_zip_safely(tmp_path, capsys, monkeypatch):
+    import hashlib
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("json/json.hpp", "// json\n")
+        archive.writestr("json/detail/impl.hpp", "// impl\n")
+    payload = buffer.getvalue()
+    digest = hashlib.sha256(payload).hexdigest()
+    monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen(payload), raising=False)
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    import os
+    old = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        assert main(["vendor", "https://example.com/json.zip", "--sha256", digest]) == 0
+        assert (tmp_path / "vendor" / "json" / "json.hpp").read_text() == "// json\n"
+        assert (tmp_path / "vendor" / "json" / "detail" / "impl.hpp").is_file()
+        # idempotent re-run
+        assert main(["vendor", "https://example.com/json.zip", "--sha256", digest]) == 0
+        # different hash is refused without destruction
+        assert main(["vendor", "https://example.com/json.zip", "--sha256", "00" * 32]) == 1
+        assert (tmp_path / "vendor" / "json" / "json.hpp").is_file()
+    finally:
+        os.chdir(old)
+
+
+def test_vendor_rejects_path_traversal_members(tmp_path, capsys, monkeypatch):
+    import hashlib
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("../evil.hpp", "// evil\n")
+    payload = buffer.getvalue()
+    digest = hashlib.sha256(payload).hexdigest()
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    import os
+    old = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        assert main(["vendor", "https://example.com/evil.zip", "--sha256", digest]) == 1
+        assert not (tmp_path / "evil.hpp").exists()
+        assert "unsafe" in capsys.readouterr().err
+    finally:
+        os.chdir(old)
+
+
+def test_vendor_extracts_tarball(tmp_path, capsys, monkeypatch):
+    import hashlib
+    import io
+    import tarfile
+
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        content = "// header\n"
+        info = tarfile.TarInfo("include/lib.hpp")
+        info.size = len(content)
+        archive.addfile(info, io.BytesIO(content.encode()))
+    payload = buffer.getvalue()
+    digest = hashlib.sha256(payload).hexdigest()
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    import os
+    old = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        assert main(["vendor", "https://example.com/lib.tar.gz", "--sha256", digest]) == 0
+        assert (tmp_path / "vendor" / "lib" / "lib.hpp").read_text() == "// header\n"
+    finally:
+        os.chdir(old)
+
+
 def test_vendor_refuses_hash_mismatch(tmp_path, capsys, monkeypatch):
     import hashlib
     import io
