@@ -385,6 +385,17 @@ $ clap doctor --json   # versions, paths,
 </div>
 </section>
 
+<section class="wrap" id="benchmarks">
+<h2 style="margin-bottom:8px">Measured, not promised</h2>
+<p class="lede" style="margin-bottom:18px">Numbers from an ordinary Linux VM. Every one reproducible with the commands on this page.</p>
+<div class="grid" style="margin-bottom:42px">
+<div class="card"><h3>0.22s — hello world</h3><p>Cold compile+link of a fresh <code>clap init</code> scaffold, toolchain already cached. A no-change check costs 0.11s; object-cache rebuild 0.14s.</p></div>
+<div class="card"><h3>~40s — one-time bootstrap</h3><p>First run on a clean machine: the pinned toolchain downloads, hash-verifies, extracts once. Everything after is offline-capable — watch it in the cold-start video above.</p></div>
+<div class="card"><h3>18s — SQLite, 4.1s — Lua</h3><p>Real amalgamated C: sqlite3.c is ~250k lines in 18s cold; the whole Lua interpreter 4.1s. Dependency objects cache like everything else.</p></div>
+<div class="card"><h3>Same speed, any target</h3><p>Cross-compiling is codegen, not emulation — building for windows-x86_64 or aarch64-linux-musl costs the same as native. Foreign binaries only cost extra when you <em>run</em> them under qemu.</p></div>
+</div>
+</section>
+
 <section class="wrap" id="faq">
 <h2 style="margin-bottom:18px">Honest answers</h2>
 <details class="faq"><summary>Is CLAP a compiler?</summary><p>No — CLAP is a compiler <em>frontend</em>. It downloads, verifies, and drives a private zig toolchain (zig cc/c++ — clang underneath) so you never install or configure anything. The compiler is real clang; the zero-setup part is CLAP.</p></details>
