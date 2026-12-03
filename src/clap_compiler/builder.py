@@ -712,6 +712,7 @@ def _build_with_ninja(
                     [
                         f"build {_ninja_path(object_file, build_dir, absolute_ninja_paths)}: clap {_ninja_path(source, build_dir, absolute_ninja_paths)}",
                         "  command = " + _ninja_value(_shell_command(executed_command)),
+                        "  description = compiling " + source.name,
                         *dependency_lines,
                         "",
                     ]
@@ -739,6 +740,7 @@ def _build_with_ninja(
                 f"build {output_name}: clap "
                 + " ".join(_ninja_path(item, build_dir, absolute_ninja_paths) for item in objects),
                 "  command = " + _ninja_value(_shell_command(final_command)),
+                "  description = linking " + output.name,
                 "",
             ]
         )
