@@ -4,7 +4,7 @@
 
 ### Added
 
-- Declarative vendored dependencies: the `[dependencies]` table in `clap.toml` pins libraries by URL and SHA-256 once, and `clap sync` downloads, verifies, and extracts them into `vendor/<name>/` — idempotently, repairing drift with the configuration as the source of truth, always hash-verifying before any existing tree is touched. Archives and single files are both supported. Builds add every synced dependency's include root automatically, so `#include <doctest.h>` compiles with zero flags; a declared-but-missing or pin-drifted dependency fails the build with the exact `clap sync` remedy instead of a misleading missing-header error. `clap deps` now reports vendored dependency sync status alongside pkg-config and vcpkg.
+- Declarative vendored dependencies: the `[dependencies]` table in `clap.toml` pins libraries by URL and SHA-256 once, and `clap sync` downloads, verifies, and extracts them into `vendor/<name>/` — idempotently, repairing drift with the configuration as the source of truth, always hash-verifying before any existing tree is touched. Archives and single files are both supported. Builds add every synced dependency's include root automatically, so `#include <doctest.h>` compiles with zero flags; a declared-but-missing or pin-drifted dependency fails the build with the exact `clap sync` remedy instead of a misleading missing-header error. `clap deps` now reports vendored dependency sync status alongside pkg-config and vcpkg, and `clap add <url>` pins a dependency in one step — it downloads the file, computes the SHA-256 itself, appends the `[dependencies]` table to `clap.toml`, and vendors it immediately.
 
 ## 0.51.0
 
