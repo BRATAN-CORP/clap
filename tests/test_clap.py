@@ -6492,3 +6492,50 @@ def test_project_schema_dependency_keys_match_parser():
     schema_keys = set(schema["properties"]["dependencies"]["additionalProperties"]["properties"])
     parser_keys = {"url", "sha256", "include", "sources", "file_path"}
     assert schema_keys == parser_keys
+
+
+def _write_project_with_compiled_dependency(tmp_path):
+    """Project whose vendored dependency must be compiled in for the link to succeed."""
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[dependencies.cjson]\nurl = "https://example.com/c.tgz"\n'
+        'sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\n'
+        'sources = "cJSON.c"\n'
+    )
+    (tmp_path / "main.c").write_text(
+        "extern int lib_answer(void);\n"
+        "#include <stdio.h>\n"
+        'int main(void) { printf("%d\\n", lib_answer()); return 0; }\n'
+    )
+    vendored = tmp_path / "vendor" / "cjson"
+    vendored.mkdir(parents=True)
+    (vendored / "cJSON.c").write_text("int lib_answer(void) { return 42; }\n")
+    (vendored / ".clap-vendor.json").write_text(
+        '{"url": "https://example.com/c.tgz", '
+        '"sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", '
+        '"members": 1}\n'
+    )
+
+
+def test_directory_positional_includes_dependency_sources(tmp_path, monkeypatch):
+    """`clap build .` must compile dependency sources exactly like bare `clap build` —
+    passing the project directory is how most users invoke it, and the expansion
+    used to silently drop the library from the link."""
+    _write_project_with_compiled_dependency(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["build", "."]) == 0
+    assert (tmp_path / "x").exists() or (tmp_path / "x.exe").exists()
+
+
+def test_explicit_file_positional_keeps_exact_control(tmp_path, monkeypatch):
+    """`clap build main.c` names exactly one translation unit — dependency sources
+    must not sneak in, or small experiments inside a project stop being small."""
+    _write_project_with_compiled_dependency(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    # main.c references lib_answer, so exact-control mode must FAIL to link —
+    # proving the dependency source stayed out of the graph
+    assert main(["build", "main.c"]) != 0
