@@ -169,7 +169,8 @@ jobs:
           # curated pin, vendoring, zero-flag compile of the library source, include resolution
           & $clap add cjson 2>&1 | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "clap add cjson failed" }
-          [IO.File]::WriteAllText("main.c", [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("I2luY2x1ZGUgPGNKU09OLmg+CiNpbmNsdWRlIDxzdGRpby5oPgppbnQgbWFpbih2b2lkKSB7CiAgICBjSlNPTiAqZG9jID0gY0pTT05fUGFyc2UoIntcImFuc3dlclwiOjQyfSIpOwogICAgaWYgKCFkb2MpIHJldHVybiAxOwogICAgcHJpbnRmKCJhbnN3ZXI9JWRcbiIsIChpbnQpY0pTT05fR2V0TnVtYmVyVmFsdWUoY0pTT05fR2V0T2JqZWN0SXRlbShkb2MsICJhbnN3ZXIiKSkpOwogICAgY0pTT05fRGVsZXRlKGRvYyk7CiAgICByZXR1cm4gMDsKfQo=")))
+          $mainCsPath = Join-Path $pwd "main.c"
+          [IO.File]::WriteAllText($mainCsPath, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("I2luY2x1ZGUgPGNKU09OLmg+CiNpbmNsdWRlIDxzdGRpby5oPgppbnQgbWFpbih2b2lkKSB7CiAgICBjSlNPTiAqZG9jID0gY0pTT05fUGFyc2UoIntcImFuc3dlclwiOjQyfSIpOwogICAgaWYgKCFkb2MpIHJldHVybiAxOwogICAgcHJpbnRmKCJhbnN3ZXI9JWRcbiIsIChpbnQpY0pTT05fR2V0TnVtYmVyVmFsdWUoY0pTT05fR2V0T2JqZWN0SXRlbShkb2MsICJhbnN3ZXIiKSkpOwogICAgY0pTT05fRGVsZXRlKGRvYyk7CiAgICByZXR1cm4gMDsKfQo=")))
           $depout = & $clap run 2>&1 | Out-String
           if ($depout -notmatch "answer=42") { throw "portable zip dependency smoke failed: $depout" }
           Write-Output "PORTABLE ZIP SMOKE PASS: hello + cjson dependency lifecycle on real Windows"
