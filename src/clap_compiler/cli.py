@@ -174,6 +174,16 @@ CURATED_DEPENDENCIES = {
         "sha256": "6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e",
         "description": "audio playback/capture in one header — define MINIAUDIO_IMPLEMENTATION in one .c file",
     },
+    "stb-truetype": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_truetype.h",
+        "sha256": "428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f",
+        "description": "font rasterization — define STB_TRUETYPE_IMPLEMENTATION in one .c file",
+    },
+    "stb-vorbis": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_vorbis.c",
+        "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
+        "description": "ogg vorbis decoding — include the .c with STB_VORBIS_IMPLEMENTATION defined",
+    },
 }
 
 
