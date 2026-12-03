@@ -19,6 +19,7 @@ test("every public command kind has arguments", () => {
     "clean",
     "dist",
     "install",
+    "update",
   ]);
   for (const kind of commandKinds) {
     assert.ok(commandArguments(kind, "/workspace").length > 0, kind);
@@ -30,6 +31,12 @@ test("watchRun reruns the program on source changes", () => {
   assert.deepEqual(commandArguments("watchRun", "/workspace", "release"), ["run", "--watch", "--profile", "release"]);
 });
 
+
+
+test("update reports stale dependency pins without a profile argument", () => {
+  assert.deepEqual(commandArguments("update", "/workspace"), ["update"]);
+  assert.deepEqual(commandArguments("update", "/workspace", "linux-x86_64-musl"), ["update"]);
+});
 
 test("dist packages the release matrix", () => {
   assert.deepEqual(commandArguments("dist", "/workspace"), ["dist"]);

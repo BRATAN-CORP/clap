@@ -618,6 +618,8 @@ function taskLabel(kind: CommandKind): string {
       return "CLAP: Dist Release";
     case "install":
       return "CLAP: Install";
+    case "update":
+      return "CLAP: Update Dependencies";
   }
 }
 
@@ -701,6 +703,7 @@ export function activate(context: vscode.ExtensionContext): void {
     ["clap.clean", "clean"],
     ["clap.dist", "dist"],
     ["clap.install", "install"],
+    ["clap.updateDependencies", "update"],
     ["clap.refresh", "refresh"],
     ["clap.cancel", "cancel"],
   ];

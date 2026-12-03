@@ -3254,6 +3254,7 @@ def test_vscode_extension_scaffold_manifest_is_consistent():
         "clean",
         "dist",
         "install",
+        "updateDependencies",
         "refresh",
         "cancel",
     ]
