@@ -52,7 +52,7 @@ $ clap add cjson
 $ clap run
 <span class="k">{"answer":42}</span></pre>
 </div>
-<video muted loop playsinline preload="metadata" poster="../assets/demo-add-poster.jpg" aria-label="clap init --adopt, затем clap add cjson, затем clap run с выводом JSON" data-src="../assets/demo-add.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="../assets/demo-lifecycle-poster.jpg" aria-label="clap init --adopt, затем clap add cjson, затем clap run с выводом JSON" data-src="../assets/demo-lifecycle.mp4"></video>
 </div>
 </section>
 
