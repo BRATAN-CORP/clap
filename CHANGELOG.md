@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.68.0
+
+- **`clap add --json` machine-readable registry listing** — bare `clap add --json` prints the curated registry as JSON, so editors and scripts can enumerate pins without scraping human output. The VS Code extension (0.5.0) consumes this: its dependency picker now reflects the live registry instead of a hardcoded copy that kept drifting.
+
 ## 0.67.0
 
 - **Registry grows to 13 curated pins**: `tiny-regex` (small portable regex engine for C, ~500 lines) and `inih` (simple INI parser). Both verified end-to-end before pinning — compiled with zero flags through `clap add` and exercised for real semantics (regex capture positions, INI handler round-trips).
