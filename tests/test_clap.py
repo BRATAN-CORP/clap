@@ -5832,3 +5832,20 @@ def test_remove_keep_files_leaves_vendor(tmp_path):
     assert rc == 0
     assert vendored.exists()
     assert "dependencies.doctest" not in (tmp_path / "clap.toml").read_text()
+
+
+def test_doctor_reports_dependency_sync(tmp_path, monkeypatch, capsys):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\n\n[dependencies.cjson]\nurl = "https://example.com/c.tgz"\nsha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    data = cli._doctor_json(probe=False)
+    assert data["dependencies"]["declared"] == 1
+    assert data["dependencies"]["in_sync"] == 0
+    assert data["dependencies"]["missing"] == ["cjson"]
+
+
+def test_doctor_without_project_has_no_dependency_section(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    data = cli._doctor_json(probe=False)
+    assert "dependencies" not in data
