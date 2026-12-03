@@ -303,9 +303,9 @@ clap run test_math.cpp
 `clap init --ci` генерирует workflow для трёх ОС на базе composite-экшена из этого репозитория. В своих workflow используй так же:
 
 ```yaml
-- uses: BRATAN-CORP/clap/.github/actions/setup-clap@v0.54.0
+- uses: BRATAN-CORP/clap/.github/actions/setup-clap@v0.58.0
   with:
-    version: '0.54.0'   # пингуй оба вместе; пусто = последняя версия
+    version: '0.58.0'   # пингуй оба вместе; пусто = последняя версия
 - run: clap run test_math.cpp
 ```
 
