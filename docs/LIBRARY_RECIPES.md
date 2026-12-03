@@ -55,7 +55,7 @@ int main() {
 
 Verified output: `json answer: 42`.
 
-## stb_image — single header
+## stb_image — or just `clap add stb-image` — single header
 
 ```bash
 clap vendor https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h \
@@ -114,7 +114,7 @@ int main(void) {
 ```
 
 The imperative two-file equivalent — vendor `cJSON.h` and `cJSON.c` individually and pass the `.c` on the command line — still works exactly as before.
-## argparse — modern C++ CLI parsing
+## argparse — or just `clap add argparse` — modern C++ CLI parsing
 
 ```bash
 clap vendor https://raw.githubusercontent.com/p-ranav/argparse/v3.2/include/argparse/argparse.hpp \

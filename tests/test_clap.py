@@ -5775,3 +5775,19 @@ def test_init_adopt_cmake_empty_tree_still_adopts(tmp_path):
     rc = cli._init(tmp_path, adopt=True)
     assert rc == 0
     assert (tmp_path / "clap.toml").exists()
+
+
+def test_add_bare_lists_curated_registry(capsys):
+    class Args:
+        url = None
+        name = None
+        include = None
+        force = False
+        json = False
+        directory = None
+
+    rc = cli._add(Args())
+    assert rc == 0
+    out = capsys.readouterr().out
+    for key in cli.CURATED_DEPENDENCIES:
+        assert key in out
