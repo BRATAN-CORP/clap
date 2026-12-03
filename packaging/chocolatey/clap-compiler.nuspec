@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>clap-compiler</id>
-    <version>0.50.0</version>
+    <version>0.53.0</version>
     <title>CLAP Compiler</title>
     <authors>Miroslav Lavrov</authors>
     <projectUrl>https://github.com/BRATAN-CORP/clap</projectUrl>
