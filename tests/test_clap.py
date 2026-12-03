@@ -5271,7 +5271,6 @@ def test_sync_single_file_dependency(tmp_path, monkeypatch):
 
 
 def test_sync_hash_mismatch_writes_nothing(tmp_path, monkeypatch):
-    import hashlib
 
     payload = b"// evil\n"
     _write_dep_project(

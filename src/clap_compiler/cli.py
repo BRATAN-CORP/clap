@@ -4542,8 +4542,8 @@ def _dependency_include_paths(project):
     or whose recorded pin no longer matches clap.toml is a hard problem: the
     build contract in clap.toml cannot be satisfied silently.
     """
-    includes: List[str] = []
-    problems: List[str] = []
+    includes: list = []
+    problems: list = []
     for name in sorted(project.dependencies):
         dep = project.dependencies[name]
         destination = project.root / "vendor" / name
