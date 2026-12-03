@@ -121,6 +121,8 @@ BUILD_PROFILES = {
     "windows-arm64": {"target": "aarch64-windows-gnu"},
     "linux-x86_64": {"target": "x86_64-linux-gnu"},
     "linux-arm64": {"target": "aarch64-linux-gnu"},
+    "linux-x86_64-musl": {"target": "x86_64-linux-musl"},
+    "linux-arm64-musl": {"target": "aarch64-linux-musl"},
     "macos-x86_64": {"target": "x86_64-macos"},
     "macos-arm64": {"target": "aarch64-macos"},
 }

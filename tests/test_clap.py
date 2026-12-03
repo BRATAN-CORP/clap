@@ -377,6 +377,13 @@ def test_vscode_refuses_to_destroy_invalid_existing_json(tmp_path, capsys):
     assert tasks_path.read_text(encoding="utf-8") == original
 
 
+def test_musl_static_profiles_present():
+    from clap_compiler.cli import BUILD_PROFILES
+
+    assert BUILD_PROFILES["linux-x86_64-musl"]["target"] == "x86_64-linux-musl"
+    assert BUILD_PROFILES["linux-arm64-musl"]["target"] == "aarch64-linux-musl"
+
+
 def test_targets_lists_profiles(capsys):
     import sys
     from clap_compiler.cli import main
