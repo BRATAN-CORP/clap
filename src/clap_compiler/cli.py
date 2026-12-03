@@ -1617,6 +1617,19 @@ def _doctor_json(probe=False):
     data["ctest_version"] = _command_version(data["ctest"])
     data["ninja_version"] = _command_version(data["ninja"])
     data["probe"] = _probe_compiler(selected) if probe else None
+    try:
+        project = load_project(Path.cwd())
+    except ProjectError:
+        project = None
+    if project is not None and project.dependencies:
+        statuses = _dependency_status(project)
+        data["dependencies"] = {
+            "project": str(project.root),
+            "declared": len(statuses),
+            "in_sync": sum(1 for s in statuses if s.get("status") == "synced"),
+            "drifted": [s.get("name", "?") for s in statuses if s.get("status") == "drifted"],
+            "missing": [s.get("name", "?") for s in statuses if s.get("status") == "missing"],
+        }
     return data
 
 
@@ -1652,6 +1665,14 @@ def _doctor(use_json, probe=False) -> int:
             f"{data['object_cache_bytes']} bytes used of "
             f"{data['object_cache_max_bytes']}"
         )
+        deps = data.get("dependencies")
+        if deps:
+            line = f"dependencies: {deps['in_sync']}/{deps['declared']} vendored in sync"
+            if deps["drifted"]:
+                line += f" — DRIFTED: {', '.join(deps['drifted'])} (run `clap sync`)"
+            if deps["missing"]:
+                line += f" — missing: {', '.join(deps['missing'])} (run `clap sync`)"
+            print(line)
         cross = data.get("cross_run") or {}
         if "platform" in cross:
             print(f"cross-run: {cross['platform']}")
