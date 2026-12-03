@@ -4364,18 +4364,20 @@ def _build_or_run(args, program_args) -> int:
     # Passing directories means "build this project tree" — positional expansion
     # must not silently drop dependency sources, or `clap run .` fails to link
     # while bare `clap run` works. Passing explicit files keeps exact control.
-    files_are_all_directories = bool(args.files) and all(
+    positional_files = getattr(args, "files", None) or []
+    files_are_all_directories = bool(positional_files) and all(
         Path(value).is_dir() and not any(character in str(value) for character in "*?[")
-        for value in args.files
+        for value in positional_files
     )
-    if args.files and args.action in {"build", "run"}:
-        args.files = _expand_source_arguments(args.files)
+    if positional_files and args.action in {"build", "run"}:
+        args.files = _expand_source_arguments(positional_files)
+        positional_files = args.files
     sources = (
-        [path.resolve() for path in args.files]
-        if args.files
+        [path.resolve() for path in positional_files]
+        if positional_files
         else (project.sources if project else [])
     )
-    if project is not None and (not args.files or files_are_all_directories) and project.dependencies:
+    if project is not None and (not positional_files or files_are_all_directories) and project.dependencies:
         dependency_sources, dependency_source_problems = _dependency_source_paths(project)
         if dependency_source_problems:
             _print_error("; ".join(dependency_source_problems), args.json)

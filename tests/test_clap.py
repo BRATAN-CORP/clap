@@ -6539,3 +6539,15 @@ def test_explicit_file_positional_keeps_exact_control(tmp_path, monkeypatch):
     # main.c references lib_answer, so exact-control mode must FAIL to link —
     # proving the dependency source stayed out of the graph
     assert main(["build", "main.c"]) != 0
+
+
+def test_cmake_action_outside_cmake_project_errors_without_traceback(tmp_path, monkeypatch, capsys):
+    """`clap cmake` outside a CMake project falls through to the direct-build path,
+    whose Namespace has no `files` attribute — this must be a polite error, not a crash."""
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    rc = main(["cmake"])
+    assert rc != 0
+    err = capsys.readouterr().err
+    assert "Traceback" not in err and "AttributeError" not in err
