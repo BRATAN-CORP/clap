@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.60.0
+
+### Added
+
+- Registry: stb-truetype (font rasterization) and stb-vorbis (ogg vorbis decoding) — ten curated pins total, each compile-verified live before commit.
+
+
 ## 0.59.0
 
 ### Changed
