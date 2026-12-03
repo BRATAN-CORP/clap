@@ -407,6 +407,41 @@ def scenario_add(d, work):
     d.finish(1.6)
 
 
+def scenario_lifecycle(d, work):
+    """Full dependency lifecycle: discover, add, build, remove."""
+    (work / "main.c").write_text(
+        "#include <stdio.h>\n"
+        "#include <cJSON.h>\n"
+        "int main(void) {\n"
+        "    cJSON *root = cJSON_CreateObject();\n"
+        "    cJSON_AddNumberToObject(root, \"answer\", 42);\n"
+        "    char *out = cJSON_PrintUnformatted(root);\n"
+        "    printf(\"%s\\n\", out);\n"
+        "    cJSON_free(out);\n"
+        "    cJSON_Delete(root);\n"
+        "    return 0;\n"
+        "}\n"
+    )
+    d.type_cmd("clap init --adopt .", settle=0.8)
+    d.wait_text("adopting", 30)
+    d.wait(0.6)
+    d.type_cmd("clap add", settle=0.8)
+    d.wait_text("miniaudio", 15)
+    d.wait(1.2)
+    d.type_cmd("clap add cjson", settle=1.0)
+    d.wait_text("in sync", 90)
+    d.wait(0.6)
+    d.type_cmd("clap run", settle=1.0)
+    d.wait_text('{"answer":42}', 120)
+    d.wait(0.8)
+    d.type_cmd("clap remove cjson", settle=0.8)
+    d.wait_text("removed", 15)
+    d.wait(0.6)
+    d.type_cmd("cat clap.toml", settle=0.8)
+    d.wait(1.6)
+    d.finish(1.2)
+
+
 def scenario_compiled_deps(d, work):
     """Compiled dependencies: cJSON compiles into the project with zero flags."""
     (work / "clap.toml").write_text(
@@ -569,6 +604,7 @@ SCENARIOS = {
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
     "add": scenario_add,
+    "lifecycle": scenario_lifecycle,
     "compiled-deps": scenario_compiled_deps,
     "quickstart": scenario_quickstart,
     "coldstart": scenario_coldstart,

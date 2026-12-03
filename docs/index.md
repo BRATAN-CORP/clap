@@ -256,7 +256,7 @@ $ clap run
 <span class="k">{"answer":42}</span></pre>
 <p class="dim"><a href="CONFIGURATION.html#dependencies">The dependency model →</a></p>
 </div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-add-poster.jpg" aria-label="clap init --adopt then clap add cjson then clap run printing JSON output" data-src="assets/demo-add.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-lifecycle-poster.jpg" aria-label="Full dependency lifecycle: clap add lists the registry, cjson pinned and built zero-flag, then removed cleanly" data-src="assets/demo-lifecycle.mp4"></video>
 </div>
 </section>
 
