@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.71.2
+
+- Hotfix: `clap cmake` invoked outside a CMake project crashed with AttributeError instead of erroring politely — a regression in 0.71.1's dependency-sources fix on the fallthrough path. Regression test included.
+- `clap add` in a CMake-only project now explains the honest boundary (FetchContent / find_package) instead of claiming no project exists.
+
 ## 0.71.1
 
 - **Fix: `clap run .` / `clap build .` now compile dependency sources** — passing the project directory (the form every doc shows) silently dropped vendored libraries from the build graph and the link failed with undefined symbols, while bare `clap run` worked. Directory positionals now mean project mode; explicit file positionals keep exact control.
