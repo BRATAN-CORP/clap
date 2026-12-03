@@ -54,6 +54,11 @@ jobs:
           export CLAP_ZIG="$HOME/.cache/clap/toolchains/0.17.1/x86_64-linux/zig"
           version="${GITHUB_REF_NAME#v}"
           python packaging/winget/build_portable.py "$version" --output clap-portable.zip --wheel dist/clap_compiler-*-py3-none-any.whl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: portable-zip
+          path: clap-portable.zip
       - name: Attest portable artifact provenance
         if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -137,9 +142,34 @@ jobs:
         with:
           skip-existing: true
           attestations: true
+  zip-smoke:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: dist
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: portable-zip
+      - name: Smoke-test the portable zip on real Windows
+        shell: pwsh
+        run: |
+          Expand-Archive clap-portable.zip -DestinationPath smoke
+          $clap = Join-Path $pwd "smoke/clap.exe"
+          & $clap --version
+          if ($LASTEXITCODE -ne 0) { throw "clap --version failed" }
+          New-Item -ItemType Directory -Force smoke-proj | Out-Null
+          Set-Location smoke-proj
+          & $clap init hello
+          Set-Location hello
+          $out = & $clap run 2>&1 | Out-String
+          if ($out -notmatch "Hello from CLAP") { throw "portable zip hello-world failed: $out" }
+          Write-Output "PORTABLE ZIP SMOKE PASS: $out"
+
   verify:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [dist, pypi]
+    needs: [dist, pypi, zip-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: read
