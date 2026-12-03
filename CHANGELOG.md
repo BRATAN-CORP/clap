@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.69.0
+
+- **`clap update` closes the dependency lifecycle** (add → sync → remove → update): reports curated pins that drifted behind the registry, `--apply` re-pins and re-vendors through the same verify-before-write machinery as `clap add --force`. The bare command never mutates; `--json` emits exactly one document for tooling. Custom sources pinned under curated names (forks, alternate artifacts like sqlite full-source vs amalgamation) are detected by upstream identity and left untouched, and TOML rewriting validates its output before writing — a loud refusal instead of silent corruption.
+- **zig ecosystem compatibility fix**: zig cc/c++ enable UB-sanitizer traps in unoptimized builds — unlike gcc, clang and msvc — so correct programs using libraries that hash with intentional signed overflow (noise generation, hash tables) aborted on first use with a zig runtime panic. clap now compiles zig toolchains with `-fwrapv` by default, restoring the de-facto standard wrapping semantics while keeping zig's other runtime checks intact.
+- **Registry grows to 15 curated pins**: `uthash` (hash tables and linked lists for C structs) and `fastnoiselite` (procedural noise generation for C++) — both verified end-to-end through the zig toolchain before pinning.
+
 ## 0.68.0
 
 - **`clap add --json` machine-readable registry listing** — bare `clap add --json` prints the curated registry as JSON, so editors and scripts can enumerate pins without scraping human output. The VS Code extension (0.5.0) consumes this: its dependency picker now reflects the live registry instead of a hardcoded copy that kept drifting.
