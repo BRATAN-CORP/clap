@@ -23,6 +23,8 @@ On a machine with no compiler at all. No admin rights. No PATH editing.
 
 CLAP is not a compiler — it's an honest frontend. Underneath is real clang (via zig cc, which is clang with cross-compilation built in). The difference is delivery: CLAP downloads a pinned toolchain into your user cache, SHA-256-verified, and never touches your system. First run downloads; every run after starts instantly. After the first download, everything works offline except dependency fetching.
 
+Verified in a sterile docker container (ubuntu:24.04, nothing but python3+pip): pip install, clap init hello, clap run — 36 seconds to Hello, most of it the toolchain download, narrated by honest heartbeat messages instead of hanging silence. Warm runs after that are fractions of a second.
+
 This is not a toy wrapper: real C and C++, mixed projects, CMake projects, tests, coverage, sanitizers.
 
 ## Dependencies without the pain
