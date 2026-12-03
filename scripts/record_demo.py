@@ -183,7 +183,7 @@ def render_gif(frames, out_path, cursor=True):
     deduped = [images[0]]
     dd = [durations[0]]
     for i in range(1, len(images)):
-        if list(images[i].getdata()) == list(deduped[-1].getdata()):
+        if images[i].tobytes() == deduped[-1].tobytes():
             dd[-1] += durations[i]
         else:
             deduped.append(images[i])
@@ -245,6 +245,29 @@ def scenario_vendor(d, work):
     d.wait(0.8)
     d.type_cmd("clap run main.cpp -I vendor/json/single_include", settle=1.0)
     d.wait_text("json answer: 42", 240)
+    d.finish(1.6)
+
+
+def scenario_sqlite(d, work):
+    import zipfile
+    import urllib.request
+
+    archive = work / "sqlite-amalgamation.zip"
+    urllib.request.urlretrieve(
+        "https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip", archive
+    )
+    with zipfile.ZipFile(archive) as zf:
+        zf.extractall(work)
+    d.type_cmd("ls sqlite-amalgamation-3500400/", settle=0.8)
+    d.wait(1.2)
+    d.type_cmd("clap build sqlite-amalgamation-3500400/sqlite3.c sqlite-amalgamation-3500400/shell.c -o sqlite3 --profile release", settle=1.2)
+    d.wait_text("Built", 600)
+    d.wait(1.0)
+    d.type_cmd("echo 'CREATE TABLE t(x); INSERT INTO t VALUES (42); SELECT * FROM t;' | ./sqlite3 test.db", settle=1.0)
+    d.wait_text("42", 30)
+    d.wait(1.2)
+    d.type_cmd("./sqlite3 --version", settle=0.8)
+    d.wait(2.2)
     d.finish(1.6)
 
 
@@ -350,6 +373,7 @@ SCENARIOS = {
     "matrix": scenario_matrix,
     "vendor": scenario_vendor,
     "init-ci": scenario_init_ci,
+    "sqlite": scenario_sqlite,
 }
 
 
