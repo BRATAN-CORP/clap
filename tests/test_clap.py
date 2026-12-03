@@ -5733,3 +5733,26 @@ def test_add_curated_hash_mismatch_refuses(tmp_path, monkeypatch):
     rc = _add(args)
     assert rc == 1
     assert "[dependencies.doctest]" not in (tmp_path / "clap.toml").read_text()
+
+
+def test_init_adopt_discovers_nested_src_recursively(tmp_path):
+    deep = tmp_path / "src" / "core" / "util"
+    deep.mkdir(parents=True)
+    (deep / "engine.c").write_text("int engine(void){return 0;}\n")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    rc = cli._init(tmp_path, adopt=True)
+    assert rc == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert '"src/core/util/engine.c"' in text
+
+
+def test_init_adopt_skills_build_vendor_noise(tmp_path):
+    src = tmp_path / "src"
+    (src / "build").mkdir(parents=True)
+    (src / "build" / "generated.c").write_text("int generated(void){return 0;}\n")
+    (src / "real.c").write_text("int real(void){return 0;}\n")
+    rc = cli._init(tmp_path, adopt=True)
+    assert rc == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert '"src/real.c"' in text
+    assert "generated" not in text

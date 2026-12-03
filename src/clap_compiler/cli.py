@@ -2432,14 +2432,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         if toml_path.exists():
             print(f"Refusing to overwrite: {toml_path}", file=sys.stderr)
             return 1
+        skip_dirs = {"build", "vendor", ".git", "out", ".clap-ninja", "__pycache__", "node_modules"}
         discovered = []
         for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx"):
             discovered.extend(sorted(directory.glob(pattern)))
-        src_dir = directory / "src"
-        if src_dir.is_dir():
-            for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx"):
-                discovered.extend(sorted(src_dir.glob(pattern)))
-        skip_dirs = {"build", "vendor", ".git", "out"}
+            src_dir = directory / "src"
+            if src_dir.is_dir():
+                discovered.extend(sorted(src_dir.rglob(pattern)))
         discovered = [
             path
             for path in discovered
