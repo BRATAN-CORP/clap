@@ -187,3 +187,8 @@ The harness also preserves the structured `timing` object emitted by CLAP for su
 | CTest run | 0.005s | 0.013s | 0.046s |
 
 These numbers are regression signals, not benchmarks. Large changes in `compile` on the no-op scenario, unexpected growth in configure time, or a persistent gap between phase time and wall-clock time are the useful signals.
+
+## Generated release automation — end-to-end proof (2026-12-03)
+
+`clap init --ci` output validated in vivo in a scratch org repository: project scaffolded with `--template cpp --ci` (which pins setup-clap@v0.69.0), pushed, tagged. First run exposed a structural bug — the generated workflow triggered on `push: branches: [main]` only, so the tag-gated release job could never fire (zero release runs on the v0.1.0 tag push). After the template fix (`tags: ['v*']`), the v0.2.0 tag push ran the release job green: cross-compiled `linux-x86_64-musl.tar.gz`, `linux-arm64-musl.tar.gz`, `windows-x86_64.zip` plus `checksums.txt` attached to the GitHub release automatically. Artifact-level verification: the windows zip contains a single `demo.exe` with valid PE magic. Evidence repo: BRATAN-CORP/clap-ci-proof (private).
+

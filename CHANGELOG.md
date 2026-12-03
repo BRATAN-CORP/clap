@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.69.1
+
+- **Fix: `clap init --ci` release automation actually fires.** The generated workflow triggered only on branch pushes while its release job gated on tag refs — pushing `v*` ran nothing, making the 0.65.0 release automation structurally dead for every generated project. End-to-end validation in a real repository caught it: tag pushes produced zero release runs before the fix, and the corrected workflow now builds the cross-compiled release matrix and attaches archives to the GitHub release. The template emits `tags: ['v*']` alongside the branch trigger.
+- Registry grows to 16 curated pins: `cglm` (optimized graphics math, header-only), verified end-to-end through the zig toolchain before pinning.
+
 ## 0.69.0
 
 - **`clap update` closes the dependency lifecycle** (add → sync → remove → update): reports curated pins that drifted behind the registry, `--apply` re-pins and re-vendors through the same verify-before-write machinery as `clap add --force`. The bare command never mutates; `--json` emits exactly one document for tooling. Custom sources pinned under curated names (forks, alternate artifacts like sqlite full-source vs amalgamation) are detected by upstream identity and left untouched, and TOML rewriting validates its output before writing — a loud refusal instead of silent corruption.
