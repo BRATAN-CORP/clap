@@ -12,6 +12,7 @@ User documentation:
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — common failures and fixes
 - [COMPILE_COMMANDS.md](COMPILE_COMMANDS.md) — compilation database generation
 - [REAL_WORLD_BUILDS.md](REAL_WORLD_BUILDS.md) — SQLite and Lua compiled end to end with plain `clap build`
+- [LIBRARY_RECIPES.md](LIBRARY_RECIPES.md) — verified copy-paste recipes for nlohmann/json, stb, cJSON, argparse and more
 - [EDITORS.md](EDITORS.md) — Neovim, Emacs, CLion, and other editors via the compilation database
   and IDE consumption
 - [COVERAGE.md](COVERAGE.md) — coverage reports, branch coverage, thresholds

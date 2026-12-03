@@ -325,6 +325,8 @@ clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp 
 clap run main.cpp -I vendor
 ```
 
+Verified end-to-end recipes for nlohmann/json, stb_image, cJSON, argparse, doctest and SQLite live in [docs/LIBRARY_RECIPES.md](docs/LIBRARY_RECIPES.md) — each one was downloaded, hash-verified, compiled and run before being documented.
+
 The SHA-256 is mandatory: a hash mismatch refuses to write anything, re-running with the correct hash is idempotent, and an existing differently-hashed file is never overwritten silently. Commit `vendor/` like any other source.
 
 Archives work too — `.zip`, `.tar.gz`, `.tgz`, `.tar.xz`, and `.tar.bz2` downloads are hash-verified as blobs and then extracted into `vendor/<name>/` with path-traversal protection (absolute paths, `..` members, and links are refused rather than written). A `.clap-vendor.json` marker inside the directory makes re-runs idempotent and protects against silent replacement.
@@ -332,7 +334,7 @@ Archives work too — `.zip`, `.tar.gz`, `.tgz`, `.tar.xz`, and `.tar.bz2` downl
 ```bash
 clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz \
   --sha256 <release-archive-hash>
-clap run main.cpp -I vendor/json/single_include
+clap run main.cpp -I vendor/json/include
 ```
 
 ## CMake projects
