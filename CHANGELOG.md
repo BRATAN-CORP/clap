@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.61.0
+
+### Fixed
+
+- Bare `clap test` in a project that keeps tests in the conventional `tests/` directory (including everything `clap init --template test` scaffolds) now ends with a pointer to the working command — `clap test tests` — instead of a dead-end "No source files". Found while writing the tutorial, independently confirmed by native Windows validation.
+- `clap test --help` now documents what the positional paths are (files or recursively-expanded directories) and spells out the conventional-layout invocation; previously discovery rules existed nowhere but inside the error message.
+
+
 ## 0.60.0
 
 ### Added
