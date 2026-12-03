@@ -314,6 +314,7 @@ async function addDependency(): Promise<boolean> {
     { label: "stb-image-write", description: "image writing (png/jpg/bmp)" },
     { label: "stb-truetype", description: "font rasterization" },
     { label: "stb-vorbis", description: "ogg vorbis decoding" },
+    { label: "stb-ds", description: "dynamic arrays and hash maps for C" },
     { label: "miniaudio", description: "audio playback/capture in one header" },
   ];
   const urlItem = { label: "$(link) Enter an https URL…", description: "pin any archive or single file by URL" };
