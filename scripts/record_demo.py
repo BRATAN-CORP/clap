@@ -353,6 +353,29 @@ def scenario_static(d, work):
     d.finish(1.8)
 
 
+def scenario_sync(d, work):
+    """Declarative dependencies: clap.toml pin, clap sync, zero-flag build."""
+    (work / "clap.toml").write_text(
+        '[project]\nname = "syncdemo"\nsources = ["test_math.cpp"]\n\n'
+        "[dependencies.doctest]\n"
+        'url = "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h"\n'
+        'sha256 = "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb"\n'
+    )
+    (work / "test_math.cpp").write_text(
+        "#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN\n"
+        "#include <doctest.h>\n"
+        "TEST_CASE(\"addition\") { CHECK(2 + 2 == 4); }\n"
+    )
+    d.type_cmd("cat clap.toml", settle=0.8)
+    d.wait(2.2)
+    d.type_cmd("clap sync", settle=1.0)
+    d.wait_text("in sync", 90)
+    d.wait(0.8)
+    d.type_cmd("clap run", settle=1.0)
+    d.wait_text("Status: SUCCESS", 120)
+    d.finish(1.6)
+
+
 def scenario_cross(d, work):
     (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("cross");return 0;}\n')
     d.type_cmd("clap build main.c --profile windows-x86_64", settle=0.8)
@@ -417,6 +440,7 @@ SCENARIOS = {
     "doctest": scenario_doctest,
     "cross": scenario_cross,
     "static": scenario_static,
+    "sync": scenario_sync,
     "watch": scenario_watch,
     "ubsan": scenario_ubsan,
     "coverage": scenario_coverage,

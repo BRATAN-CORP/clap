@@ -170,15 +170,34 @@ $ echo 'SELECT 40+2;' | ./sqlite3
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-vendor-poster.jpg" aria-label="Vendoring the nlohmann/json release archive with hash verification" src="assets/demo-vendor.mp4"></video>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-sync-poster.jpg" aria-label="Declared dependencies synced and compiled with zero flags" src="assets/demo-sync.mp4"></video>
 <div>
-<h3>Dependencies without a package manager</h3>
-<p><code>clap vendor</code> downloads a pinned, SHA-256-verified copy of a single header or a whole release archive — extraction is safe against path traversal, and re-runs are idempotent.</p>
+<h3>Dependencies, declared once</h3>
+<p>Pin a library in <code>clap.toml</code> and <code>clap sync</code> reproduces it anywhere — SHA-256-verified before a single byte is written. Builds add the include root automatically: no flags, no package manager, no drift.</p>
+<pre markdown="0">[dependencies.doctest]
+url = "https://…/doctest.h"
+sha256 = "44faa038…"
+
+$ clap sync
+<span class="k">dependencies are in sync with clap.toml</span>
+$ clap run
+<span class="k">test cases: 1 | 1 passed — zero flags</span></pre>
+<p class="dim"><a href="LIBRARY_RECIPES.html">Library recipes →</a></p>
+</div>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
+<h3>…or vendored imperatively</h3>
+<p>One-off dependency? <code>clap vendor</code> downloads a pinned, SHA-256-verified copy of a single header or a whole release archive — extraction is safe against path traversal, <code>--list</code> inventories what you have, <code>--force</code> upgrades a pin with verify-before-write.</p>
 <pre markdown="0">$ clap vendor .../json.tar.xz --sha256 d6c65…
 <span class="k">vendored 53 files, sha256 verified</span>
-$ clap run main.cpp -I vendor/json/single_include
-<span class="k">json answer: 42</span></pre>
+$ clap vendor --list
+<span class="k">vendor/json (53 files, sha256 d6c65…) from https://…</span></pre>
 </div>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-vendor-poster.jpg" aria-label="Vendoring the nlohmann/json release archive with hash verification" src="assets/demo-vendor.mp4"></video>
 </div>
 </section>
 
