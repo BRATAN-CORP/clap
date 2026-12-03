@@ -639,6 +639,7 @@ def _parser() -> argparse.ArgumentParser:
         help="expected SHA-256 of the download; required so vendored code is pinned and tamper-evident",
     )
     vendor.add_argument(
+        "-o",
         "--output",
         type=Path,
         help="destination file/directory; defaults to vendor/<basename-of-url> (archives extract into vendor/<name>/)",
@@ -4552,7 +4553,8 @@ def _vendor(args) -> int:
         print(json.dumps({"success": True, "path": str(destination), "sha256": digest, "changed": True}))
     else:
         print(f"vendored {destination} ({len(data)} bytes, sha256 verified)")
-        print(f"use it with: clap build main.c -I {include_hint}")
+        example = "main.cpp" if destination.suffix.lower() in {".hpp", ".hh", ".hxx", ".h++"} else "main.c"
+        print(f"use it with: clap build {example} -I {include_hint}")
     return 0
 
 
