@@ -83,13 +83,20 @@ clap run imgtest.c -I vendor
 
 Verified output with a 2×2 PNG: `stb_image decoded 2x2 channels=3`.
 
-## cJSON — two files, one command each
+## cJSON — a compiled library, zero configuration
+
+Compiled (non-header-only) libraries declare their sources in the dependency entry — `cJSON.c` compiles and links into your project automatically. Verified end-to-end against the real v1.7.18 tarball:
+
+```toml
+[dependencies.cjson]
+url = "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz"
+sha256 = "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5"
+sources = ["cJSON.c"]
+```
 
 ```bash
-clap vendor https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.19/cJSON.h \
-  --sha256 25b0145150d500498e4d209cec69c18c42cf818bffcc54690be3b895a2a16dee
-clap vendor https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.19/cJSON.c \
-  --sha256 298581a04a36c0165da4b0aade235c23088cb2faa58651d720ea2f3706ed0b0d
+clap sync   # vendored — cJSON.c joins every build of this project
+clap run    # prints cjson: {"answer":42}
 ```
 
 ```c
@@ -106,12 +113,7 @@ int main(void) {
 }
 ```
 
-```bash
-clap run main.c vendor/cJSON.c -I vendor
-```
-
-Verified output: `cjson: {"answer":42}`.
-
+The imperative two-file equivalent — vendor `cJSON.h` and `cJSON.c` individually and pass the `.c` on the command line — still works exactly as before.
 ## argparse — modern C++ CLI parsing
 
 ```bash
