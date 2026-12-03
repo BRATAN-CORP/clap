@@ -190,7 +190,8 @@ async function runTests(
     const fileCases: vscode.TestItem[] = [];
     fileItem.children.forEach((child) => fileCases.push(child));
     const granular = fileCases.length > 0;
-    items.forEach((item) => run.started(item));
+    const statefulItems = granular ? items.filter((item) => item.children.size === 0) : items;
+    statefulItems.forEach((item) => run.started(item));
     const started = Date.now();
     const result = await executeClapTest(
       executable(),
@@ -219,7 +220,6 @@ async function runTests(
     }
     const cases = parseDoctestXml(result.output);
     const caseByName = new Map(cases.map((entry) => [entry.name, entry]));
-    const requested = new Set(items.map((item) => item.id));
     for (const child of fileCases) {
       const found = caseByName.get(child.label);
       if (!found) {
@@ -237,20 +237,6 @@ async function runTests(
           );
         }
         run.failed(child, message, elapsed);
-      }
-    }
-    if (requested.has(fileItem.id)) {
-      const failures = cases.filter((entry) => !entry.success).length;
-      if (result.code === 0 && failures === 0) {
-        run.passed(fileItem, elapsed);
-      } else {
-        run.failed(
-          fileItem,
-          new vscode.TestMessage(
-            failures > 0 ? `${failures} test case(s) failed` : `exit code ${result.code}`,
-          ),
-          elapsed,
-        );
       }
     }
   }
