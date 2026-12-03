@@ -3214,6 +3214,7 @@ def test_vscode_extension_scaffold_manifest_is_consistent():
     manifest = json.loads((root / "package.json").read_text(encoding="utf-8"))
     expected = [
         "init",
+        "initAdopt",
         "bootstrap",
         "build",
         "run",
