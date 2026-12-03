@@ -5415,3 +5415,67 @@ def test_deps_reports_vendored_status(tmp_path, monkeypatch, capsys):
     assert main(["deps"]) == 0
     out = capsys.readouterr().out
     assert "lib: synced" in out
+
+
+def test_add_pins_and_vendors_dependency(tmp_path, monkeypatch):
+    import hashlib
+
+    payload = b"// single header\n"
+    digest = hashlib.sha256(payload).hexdigest()
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n', encoding="utf-8"
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["add", "https://example.com/lib.h"]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert "[dependencies.lib]" in text
+    assert f'sha256 = "{digest}"' in text
+    assert (tmp_path / "vendor" / "lib" / "lib.h").read_bytes() == payload
+
+
+def test_add_refuses_duplicate_and_force_replaces(tmp_path, monkeypatch, capsys):
+    import hashlib
+
+    payload_v1 = b"// v1\n"
+    payload_v2 = b"// v2\n"
+    _write_dep_project(
+        tmp_path,
+        '[dependencies.lib]\nurl = "https://example.com/lib.h"\nsha256 = "{}"\n'.format(
+            hashlib.sha256(payload_v1).hexdigest()
+        ),
+    )
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload_v2))
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["add", "https://example.com/other/lib.h", "--name", "lib"]) == 1
+    capsys.readouterr()
+    assert main(["add", "https://example.com/other/lib.h", "--name", "lib", "--force"]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert text.count("[dependencies.lib]") == 1
+    assert "example.com/other/lib.h" in text
+    assert hashlib.sha256(payload_v2).hexdigest() in text
+    # project table survived the rewrite
+    assert "[project]" in text
+
+
+def test_add_requires_existing_project(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["add", "https://example.com/lib.h"]) == 2
+    assert "clap init" in capsys.readouterr().err
+
+
+def test_add_derives_names_from_urls():
+    from clap_compiler.cli import _dependency_name_for_url
+
+    assert _dependency_name_for_url("https://x/json.tar.xz") == "json"
+    assert _dependency_name_for_url("https://x/doctest.h") == "doctest"
+    assert _dependency_name_for_url("https://x/lib.zip?dl=1") == "lib"

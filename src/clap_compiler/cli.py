@@ -588,6 +588,15 @@ def _parser() -> argparse.ArgumentParser:
     deps = sub.add_parser(
         "deps", help="inspect dependency, lock, and vcpkg status"
     )
+    add = sub.add_parser(
+        "add", help="pin a dependency into clap.toml and vendor it — the one-command form of [dependencies] + sync"
+    )
+    add.add_argument("url", help="https URL of the archive or single file to pin")
+    add.add_argument("--name", help="dependency name; defaults to the archive or file stem")
+    add.add_argument("--include", help="include root inside the dependency tree when auto-detection is wrong")
+    add.add_argument("--force", action="store_true", help="replace the pin when the name is already declared")
+    add.add_argument("--json", action="store_true", help="machine-readable output")
+    add.add_argument("directory", nargs="?", type=Path, default=Path("."))
     sync = sub.add_parser(
         "sync", help="download and verify the dependencies declared in clap.toml into vendor/"
     )
@@ -4616,6 +4625,106 @@ def _dependency_include_paths(project):
     return includes, problems
 
 
+def _dependency_name_for_url(url: str) -> str:
+    name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "dependency"
+    lowered = name.lower()
+    for suffix in _ARCHIVE_SUFFIXES:
+        if lowered.endswith(suffix):
+            return name[: -len(suffix)]
+    if "." in name:
+        stem, _, _ext = name.rpartition(".")
+        return stem or name
+    return name
+
+
+def _remove_dependency_block(text: str, name: str) -> str:
+    """Drop an existing [dependencies.<name>] table; such tables hold scalar
+    keys only, so the block ends at the next table header or EOF."""
+    lines = text.splitlines(keepends=True)
+    header = f"[dependencies.{name}]"
+    out = []
+    skipping = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped == header:
+            skipping = True
+            continue
+        if skipping and stripped.startswith("["):
+            skipping = False
+        if not skipping:
+            out.append(line)
+    result = "".join(out)
+    while result.endswith("\n\n"):
+        result = result[:-1]
+    return result
+
+
+def _add(args) -> int:
+    import hashlib
+
+    import urllib.request
+
+    url = args.url
+    if not url.startswith("https://"):
+        _print_error("dependency URLs must use https so the download is authenticated", args.json)
+        return 2
+    directory = args.directory.resolve()
+    try:
+        project = load_project(directory)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    if project is None:
+        _print_error("no clap.toml found — run `clap init` first, then add dependencies to the project", args.json)
+        return 2
+    name = args.name or _dependency_name_for_url(url)
+    if not name or any(sep in name for sep in ("/", "\\", "..")) or name.startswith("."):
+        _print_error(f"dependency name {name!r} is invalid; pass --name with a plain directory-safe name", args.json)
+        return 2
+    existing = project.dependencies.get(name)
+    if existing and not args.force:
+        if existing.get("url") == url:
+            _print_error(
+                f"{name!r} already pins exactly this url in clap.toml — run `clap sync` if it is not vendored yet",
+                args.json,
+            )
+        else:
+            _print_error(
+                f"{name!r} is already declared with a different url; pass --force to replace the pin",
+                args.json,
+            )
+        return 1
+    try:
+        request = urllib.request.Request(url, headers={"User-Agent": "clap-compiler"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = response.read()
+    except (OSError, ValueError) as exc:
+        _print_error(f"download failed: {exc} — nothing was added to clap.toml", args.json)
+        return 1
+    sha256 = hashlib.sha256(data).hexdigest()
+    config_path = project.config_path
+    try:
+        text = config_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        _print_error(f"cannot read {config_path}: {exc}", args.json)
+        return 2
+    if existing:
+        text = _remove_dependency_block(text, name)
+    block = f"\n[dependencies.{name}]\nurl = \"{url}\"\nsha256 = \"{sha256}\"\n"
+    if args.include:
+        block += f"include = \"{args.include}\"\n"
+    base = text.rstrip("\n")
+    payload = (base + "\n\n" + block) if base.strip() else block
+    try:
+        config_path.write_text(payload, encoding="utf-8")
+    except OSError as exc:
+        _print_error(f"cannot write {config_path}: {exc}", args.json)
+        return 2
+    if not args.json:
+        print(f"pinned {name} in {config_path} (sha256 {sha256[:12]}…)")
+    return _sync(args)
+
+
 def _sync(args) -> int:
     import hashlib
 
@@ -4947,6 +5056,8 @@ def _main(argv=None) -> int:
         return _toolchain_command(args)
     if args.action == "lock":
         return _lock(args.directory, args.package, args.json)
+    if args.action == "add":
+        return _add(args)
     if args.action == "sync":
         return _sync(args)
     if args.action == "deps":
