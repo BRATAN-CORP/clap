@@ -5757,3 +5757,21 @@ def test_init_adopt_skills_build_vendor_noise(tmp_path):
     text = (tmp_path / "clap.toml").read_text()
     assert '"src/real.c"' in text
     assert "generated" not in text
+
+
+def test_init_adopt_cmake_project_uses_cmake_flow(tmp_path):
+    (tmp_path / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\nproject(x C)\n")
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "main.c").write_text("int main(void){return 0;}\n")
+    rc = cli._init(tmp_path, adopt=True)
+    assert rc == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert "sources" not in text
+
+
+def test_init_adopt_cmake_empty_tree_still_adopts(tmp_path):
+    (tmp_path / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\nproject(x C)\n")
+    rc = cli._init(tmp_path, adopt=True)
+    assert rc == 0
+    assert (tmp_path / "clap.toml").exists()

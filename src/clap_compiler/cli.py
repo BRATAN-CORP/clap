@@ -2444,6 +2444,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for path in discovered
             if not any(part in skip_dirs for part in path.parts)
         ]
+        has_cmake = (directory / "CMakeLists.txt").is_file()
+        if has_cmake:
+            toml_path.write_text(
+                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nwarnings = true\n',
+                encoding="utf-8",
+            )
+            print(f"Created {toml_path} for the existing CMake project (CMakeLists.txt drives the build)")
+            print("Next: clap cmake .")
+            return 0
         if not discovered:
             print(
                 "No C/C++ sources found to adopt — run plain `clap init` for a fresh scaffold.",
