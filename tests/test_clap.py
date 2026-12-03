@@ -6333,3 +6333,14 @@ def test_add_force_surfaces_invalid_toml_refusal_without_traceback(tmp_path, cap
     assert rc != 0
     assert "Traceback" not in captured.err + captured.out
 
+def test_source_identity_matches_commit_hash_archives():
+    assert cli._source_identity(
+        "https://github.com/kokke/tiny-regex-c/archive/f2632c6d9ed25272987471cdb8b70395c2460bdb.tar.gz"
+    ) == cli._source_identity(
+        "https://github.com/kokke/tiny-regex-c/archive/aaaaaaa6d9ed25272987471cdb8b70395c2460bdb.tar.gz"
+    )
+    # artifact type still distinguished when hex normalization applies
+    assert cli._source_identity("https://x.org/sqlite-amalgamation-3510100.zip") != cli._source_identity(
+        "https://x.org/sqlite-src-3510100.zip"
+    )
+
