@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.58.0
+
+### Added
+
+- `clap init` scaffolds a `.gitignore` covering build artifacts, the vendored dependency tree (with the explanation that `clap sync` reproduces it from pins), and the binary itself. Existing .gitignore files are never touched; `init --adopt` still writes only clap.toml.
+- `clap doctor` reports dependency sync health: vendored/synced counts plus the names of drifted or missing dependencies with the remedy. Verified against deliberately corrupted vendored files.
+- Curated registry round 2: `clap add stb-image-write` (image writing) and `clap add miniaudio` (audio playback/capture, 4MB single header). Registry is now eight libraries, all hash-verified.
+
+### Performance
+
+- CLI startup import cost down ~34% (80ms → 53ms measured): urllib.request is now deferred in the doctest bootstrap so invocations that never download anything skip the http import chain.
+
 ## 0.57.0
 
 ### Added
