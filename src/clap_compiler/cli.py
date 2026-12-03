@@ -184,6 +184,11 @@ CURATED_DEPENDENCIES = {
         "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
         "description": "ogg vorbis decoding — include the .c with STB_VORBIS_IMPLEMENTATION defined",
     },
+    "stb-ds": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_ds.h",
+        "sha256": "102409387db22bd11d1137f85642e3c851d9dc5be9fc33a2aa4e8ceca78353f1",
+        "description": "dynamic arrays and hash maps for C — define STB_DS_IMPLEMENTATION in one .c file",
+    },
 }
 
 
