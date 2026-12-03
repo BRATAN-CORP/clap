@@ -223,10 +223,11 @@ $ clap sync && clap run
 <div class="split">
 <div>
 <h3>CI in one flag</h3>
-<p><code>clap init --ci</code> scaffolds the project together with a cross-platform GitHub Actions workflow that matches the template — no YAML archaeology on day one.</p>
+<p><code>clap init --ci</code> scaffolds the project together with a cross-platform GitHub Actions workflow built on the <code>setup-clap</code> composite action — pinned versions, toolchain caching, no YAML archaeology on day one.</p>
 <pre markdown="0">$ clap init --template doctest --ci myapp
 $ cat myapp/.github/workflows/ci.yml
-<span class="k">runs-on: [ubuntu, windows, macos]</span>
+<span class="k">uses: BRATAN-CORP/clap/.github/actions/setup-clap@v…
+runs-on: [ubuntu, windows, macos]</span>
 $ cd myapp && clap run test_math.cpp
 <span class="k">test cases: 2 | 2 passed</span></pre>
 </div>

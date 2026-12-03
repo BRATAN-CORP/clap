@@ -747,7 +747,8 @@ def test_init_ci_generates_cross_platform_workflow(tmp_path, capsys):
     assert workflow.is_file()
     text = workflow.read_text(encoding="utf-8")
     assert "ubuntu-latest" in text and "windows-latest" in text and "macos-latest" in text
-    assert "pip install clap-compiler" in text
+    assert "actions/setup-clap@v" in text
+    assert "pip install" not in text
     assert "clap build ." in text
 
 

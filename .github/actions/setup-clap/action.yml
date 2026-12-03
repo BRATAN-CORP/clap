@@ -1,0 +1,40 @@
+name: setup-clap
+description: >-
+  Install clap-compiler from PyPI and cache the zero-setup zig toolchain
+  between runs. The action version matches the CLAP release it ships with —
+  pin BRATAN-CORP/clap/.github/actions/setup-clap@v0.54.0 (or any later tag).
+inputs:
+  version:
+    description: clap-compiler version to install (empty = latest)
+    required: false
+    default: ""
+  python-version:
+    description: Python version used to run clap
+    required: false
+    default: "3.12"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cache/clap
+          ~/Library/Caches/CLAP
+          ~\AppData\Local\CLAP
+        key: clap-toolchain-${{ runner.os }}-${{ inputs.version || 'latest' }}-${{ hashFiles('clap.toml', 'clap.lock.json') }}
+        restore-keys: |
+          clap-toolchain-${{ runner.os }}-${{ inputs.version || 'latest' }}-
+    - name: Install clap-compiler
+      shell: bash
+      run: |
+        if [ -n "${{ inputs.version }}" ]; then
+          python -m pip install "clap-compiler==${{ inputs.version }}"
+        else
+          python -m pip install clap-compiler
+        fi
+    - name: Report toolchain state
+      shell: bash
+      run: clap doctor --json | head -c 2000 || true

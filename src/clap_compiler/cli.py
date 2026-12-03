@@ -2402,10 +2402,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False) -> int:
             "    runs-on: ${{ matrix.os }}\n"
             "    steps:\n"
             "      - uses: actions/checkout@v4\n"
-            "      - uses: actions/setup-python@v5\n"
+            # the action ships with each release tag, so a CLAP of version X can
+            # always pin the action at vX — the tag is guaranteed to contain it.
+            f"      - uses: BRATAN-CORP/clap/.github/actions/setup-clap@v{__version__}\n"
             "        with:\n"
-            "          python-version: '3.12'\n"
-            "      - run: python -m pip install clap-compiler\n"
+            # reproducibility over convenience: the generated workflow builds with
+            # exactly the clap version that generated it; bump both pins to upgrade.
+            f"          version: '{__version__}'\n"
             f"      - run: {verify}\n"
         )
     paths = {name: directory / name for name in files}

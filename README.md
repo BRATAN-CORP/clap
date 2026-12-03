@@ -316,6 +316,19 @@ clap run test_math.cpp   # real assertions out of the box
 
 The pinned version is documented in `src/clap_compiler/doctest_dev.py`; in offline mode a missing cache entry fails closed with a clear error instead of a compiler diagnostic.
 
+### CI in one step — the `setup-clap` action
+
+`clap init --ci` generates a three-OS GitHub Actions workflow that uses the composite action shipped in this repository. Use it in your own workflows the same way:
+
+```yaml
+- uses: BRATAN-CORP/clap/.github/actions/setup-clap@v0.54.0
+  with:
+    version: '0.54.0'   # pin both together; empty means latest
+- run: clap run test_math.cpp
+```
+
+The action installs clap-compiler from PyPI and caches the private zig toolchain between runs — cold CI bootstrap drops to seconds after the first run. The action tag and the release it ships with are the same object: pin them together, bump them together.
+
 ### Declared dependencies — `clap add` and `clap sync`
 
 The reproducible way to consume libraries: `clap add` pins a dependency into `clap.toml` and vendors it in one command — it computes the SHA-256 itself, so there is no hash copying. Compiled libraries work too: a `sources` key in the dependency table builds `sqlite3.c` or `cJSON.c` directly into your project, zero configuration:
