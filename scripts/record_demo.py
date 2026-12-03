@@ -236,7 +236,7 @@ def scenario_vendor(d, work):
         "#include <nlohmann/json.hpp>\n"
         "#include <iostream>\n"
         "int main() {\n"
-        '    nlohmann::json j = {"answer", 42};\n'
+        '    nlohmann::json j = {{"answer", 42}};\n'
         '    std::cout << "json answer: " << j["answer"] << "\\n";\n'
         "}\n"
     )

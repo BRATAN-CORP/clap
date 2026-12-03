@@ -41,13 +41,13 @@ v1
 Change detected; restarting...
 <span class="k">v2 - reloaded</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" aria-label="CLAP watch mode rebuilding on file change" src="assets/demo-watch.mp4"></video>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-watch-poster.jpg" aria-label="CLAP watch mode rebuilding on file change" src="assets/demo-watch.mp4"></video>
 </div>
 </section>
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" aria-label="doctest assertions running with zero setup" src="assets/demo-doctest.mp4"></video>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-doctest-poster.jpg" aria-label="doctest assertions running with zero setup" src="assets/demo-doctest.mp4"></video>
 <div>
 <h3>Real test assertions, zero hunting</h3>
 <p>Include <code>&lt;doctest/doctest.h&gt;</code> and it just compiles — the pinned, hash-verified single header bootstraps itself into the cache on first use.</p>
@@ -77,13 +77,13 @@ Change detected; restarting...
 Line coverage:   87.50% (7/8)
 Branch coverage: 50.00% (2/4)</pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" aria-label="Coverage report generation with gcov" src="assets/demo-coverage.mp4"></video>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-coverage-poster.jpg" aria-label="Coverage report generation with gcov" src="assets/demo-coverage.mp4"></video>
 </div>
 </section>
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" aria-label="Undefined behaviour caught at runtime with one flag" src="assets/demo-ubsan.mp4"></video>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-ubsan-poster.jpg" aria-label="Undefined behaviour caught at runtime with one flag" src="assets/demo-ubsan.mp4"></video>
 <div>
 <h3>Undefined behaviour, caught</h3>
 <p>A release build prints garbage and moves on. The same binary built with <code>--sanitize undefined</code> aborts on the exact line — and even plain debug builds trap UB out of the box, because the pinned toolchain ships its own runtime. No package hunting, ever.</p>
@@ -106,7 +106,7 @@ ub.c:5: printf("value: %d\n", values[index]);</pre>
 $ file main-windows-x86_64.exe
 <span class="k">PE32+ executable (console) x86-64</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" aria-label="Cross-compiling Windows and macOS binaries from Linux" src="assets/demo-cross.mp4"></video>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-cross-poster.jpg" aria-label="Cross-compiling Windows and macOS binaries from Linux" src="assets/demo-cross.mp4"></video>
 </div>
 
 </section>
@@ -124,13 +124,13 @@ $ file main-windows-x86_64.exe
 <span class="k">Built main-macos-arm64</span>
 <span class="k">Built main-linux-arm64</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" aria-label="Matrix build producing Windows, macOS, and Linux binaries in one command" src="assets/demo-matrix.mp4"></video>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-matrix-poster.jpg" aria-label="Matrix build producing Windows, macOS, and Linux binaries in one command" src="assets/demo-matrix.mp4"></video>
 </div>
 </section>
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" aria-label="Vendoring the nlohmann/json release archive with hash verification" src="assets/demo-vendor.mp4"></video>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-vendor-poster.jpg" aria-label="Vendoring the nlohmann/json release archive with hash verification" src="assets/demo-vendor.mp4"></video>
 <div>
 <h3>Dependencies without a package manager</h3>
 <p><code>clap vendor</code> downloads a pinned, SHA-256-verified copy of a single header or a whole release archive — extraction is safe against path traversal, and re-runs are idempotent.</p>
@@ -153,7 +153,7 @@ $ cat myapp/.github/workflows/ci.yml
 $ cd myapp && clap run test_math.cpp
 <span class="k">test cases: 2 | 2 passed</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" aria-label="clap init --ci generating a cross-platform CI workflow" src="assets/demo-init-ci.mp4"></video>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-init-ci-poster.jpg" aria-label="clap init --ci generating a cross-platform CI workflow" src="assets/demo-init-ci.mp4"></video>
 </div>
 </section>
 
