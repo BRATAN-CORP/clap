@@ -86,6 +86,12 @@
   pre:hover .copy-btn { opacity: 1; }
   .copy-btn:hover { color: var(--text, #fff); border-color: var(--dim, #888); }
   .copy-btn.copied { color: #6f6; border-color: #6f6; opacity: 1; }
+
+  .proof-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 18px; }
+  .proof-card { display: flex; flex-direction: column; }
+  .proof-card h4 { margin: 0 0 6px; font-size: 0.98em; }
+  .proof-card p { font-size: 0.85em; opacity: 0.8; margin: 0 0 10px; }
+  .proof-card .proof-video { width: 100%; border-radius: 8px; margin-top: auto; }
 </style>
 </head>
 <body>

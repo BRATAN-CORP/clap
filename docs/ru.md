@@ -59,47 +59,16 @@ $ clap run
 <section class="wrap">
 <div class="split">
 <div>
-<h3>Компилируемые библиотеки с нулевой конфигурацией</h3>
-<p>Некоторые библиотеки надо <em>компилировать</em>, а не просто включать — cJSON, SQLite, miniz. Объяви их исходники один раз, и они собираются как часть проекта: пин проверен по содержимому, include-путь автоматический, <code>sqlite3.c</code> компилируется в том же вызове zig, что и твои исходники. Без сабмодулей, без ExternalProject, без вложенных систем сборки.</p>
-<pre markdown="0">[dependencies.cjson]
-url = "https://…/v1.7.18.tar.gz"
-sha256 = "3aa80684…"
-sources = ["cJSON.c"]
-
-$ clap sync && clap run
-<span class="k">{"answer":42}</span></pre>
+<h3>Когда первая сборка падает</h3>
+<p>Момент, решающий, продолжит ли новичок: строки прогресса говорят, <em>что</em> происходит, словами, а не шелл-шумом — и ошибка компилятора владеет экраном: с кареткой, строкой и подсказкой фикса. Поправил, перезапустил, поехал дальше. Без археологии логов.</p>
+<pre markdown="0">$ clap build main.c
+<span class="k">[1/2] compiling main.c
+main.c:3:26: error: expected ';' after expression
+    printf("hello world")
+                          ^
+                          ;</span></pre>
 </div>
-<video muted loop playsinline preload="metadata" poster="../assets/demo-compiled-deps-poster.jpg" aria-label="cJSON как декларативная зависимость, синхронизирована и запущена с нулём флагов" data-src="../assets/demo-compiled-deps.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>Кросс-компиляция становится кросс-запуском</h3>
-<p>На Linux с qemu-user чужие архитектуры реально выполняются: собрал aarch64-бинарь на x86_64 — и сразу увидел его вывод. Без qemu честный отказ называет точную команду установки вместо молчаливого обмана.</p>
-</div>
-<video muted loop playsinline preload="metadata" poster="../assets/demo-crossrun-poster.jpg" aria-label="Запуск aarch64-бинаря на x86_64-машине" data-src="../assets/demo-crossrun.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>C в WebAssembly — та же одна команда</h3>
-<p><code>--target wasm32-wasi</code> собирает твой C в настоящий WebAssembly, исполняемый в Node.js WASI — без emscripten и многогигабайтных SDK. Произвольные таргеты zig работают как есть.</p>
-</div>
-<video muted loop playsinline preload="metadata" poster="../assets/demo-wasm-poster.jpg" aria-label="C собирается в wasm и исполняется в Node.js" data-src="../assets/demo-wasm.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>Твой CMake-проект без хостового тулинга</h3>
-<p><code>clap cmake .</code> гоняет существующий CMakeLists с приватным тулчейном — без установленных cmake/ninja в системе. Проверено на реальных проектах.</p>
-</div>
-<video muted loop playsinline preload="metadata" poster="../assets/demo-cmake-poster.jpg" aria-label="Существующий CMake-проект собирается через clap" data-src="../assets/demo-cmake.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="../assets/demo-firstfail-poster.jpg" aria-label="первая ошибка сборки: чистый вывод, потом исправлено и работает" data-src="../assets/demo-firstfail.mp4"></video>
 </div>
 </section>
 
@@ -119,28 +88,14 @@ CLAP: Watch Run
 </section>
 
 <section class="wrap">
-<div class="split">
-<div>
-<h3>Когда первая сборка падает</h3>
-<p>Момент, решающий, продолжит ли новичок: строки прогресса говорят, <em>что</em> происходит, словами, а не шелл-шумом — и ошибка компилятора владеет экраном: с кареткой, строкой и подсказкой фикса. Поправил, перезапустил, поехал дальше. Без археологии логов.</p>
-<pre markdown="0">$ clap build main.c
-<span class="k">[1/2] compiling main.c
-main.c:3:26: error: expected ';' after expression
-    printf("hello world")
-                          ^
-                          ;</span></pre>
-</div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="../assets/demo-firstfail-poster.jpg" aria-label="первая ошибка сборки: чистый вывод, потом исправлено и работает" data-src="../assets/demo-firstfail.mp4"></video>
-</div>
-</section>
-
-<section class="wrap">
-<div class="split">
-<div>
-<h3>Windows — первоклассный гражданин</h3>
-<p>Настоящий PowerShell на Windows Server: init, run, watch-пересборка. Без Visual Studio, без MinGW — только Python и pip.</p>
-</div>
-<video muted loop playsinline preload="metadata" poster="../assets/clap-windows-demo-poster.jpg" aria-label="Живой PowerShell на Windows Server" data-src="../assets/clap-windows-demo.mp4"></video>
+<h2 style="margin-bottom:6px">Всё остальное — тоже доказано записью</h2>
+<p class="dim" style="margin-bottom:18px">Каждая фича ниже — живая запись настоящего прогона, а не иллюстрация. Подгружаются по скроллу.</p>
+<div class="proof-grid">
+<div class="card proof-card"><h4>Компилируемые библиотеки с нулевой конфигурацией</h4><p>Некоторые библиотеки надо компилировать, а не просто включать — cJSON, SQLite, miniz. Объяви их исходники один раз, и они собираются как часть проекта: пин проверен по содержимому, include-путь…</p><video muted loop playsinline preload="metadata" poster="../assets/demo-compiled-deps-poster.jpg" aria-label="cJSON как декларативная зависимость, синхронизирована и запущена с нулём флагов" data-src="../assets/demo-compiled-deps.mp4"></video></div>
+<div class="card proof-card"><h4>Кросс-компиляция становится кросс-запуском</h4><p>На Linux с qemu-user чужие архитектуры реально выполняются: собрал aarch64-бинарь на x86_64 — и сразу увидел его вывод. Без qemu честный отказ называет точную команду установки вместо молчаливого…</p><video muted loop playsinline preload="metadata" poster="../assets/demo-crossrun-poster.jpg" aria-label="Запуск aarch64-бинаря на x86_64-машине" data-src="../assets/demo-crossrun.mp4"></video></div>
+<div class="card proof-card"><h4>C в WebAssembly — та же одна команда</h4><p>--target wasm32-wasi собирает твой C в настоящий WebAssembly, исполняемый в Node.js WASI — без emscripten и многогигабайтных SDK. Произвольные таргеты zig работают как есть.</p><video muted loop playsinline preload="metadata" poster="../assets/demo-wasm-poster.jpg" aria-label="C собирается в wasm и исполняется в Node.js" data-src="../assets/demo-wasm.mp4"></video></div>
+<div class="card proof-card"><h4>Твой CMake-проект без хостового тулинга</h4><p>clap cmake . гоняет существующий CMakeLists с приватным тулчейном — без установленных cmake/ninja в системе. Проверено на реальных проектах.</p><video muted loop playsinline preload="metadata" poster="../assets/demo-cmake-poster.jpg" aria-label="Существующий CMake-проект собирается через clap" data-src="../assets/demo-cmake.mp4"></video></div>
+<div class="card proof-card"><h4>Windows — первоклассный гражданин</h4><p>Настоящий PowerShell на Windows Server: init, run, watch-пересборка. Без Visual Studio, без MinGW — только Python и pip.</p><video muted loop playsinline preload="metadata" poster="../assets/clap-windows-demo-poster.jpg" aria-label="Живой PowerShell на Windows Server" data-src="../assets/clap-windows-demo.mp4"></video></div>
 </div>
 </section>
 
