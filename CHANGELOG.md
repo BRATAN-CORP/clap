@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `clap vendor` now accepts `.zip`/`.tar.gz`/`.tgz`/`.tar.xz`/`.tar.bz2` archives in addition to single headers: the archive blob is SHA-256-verified exactly as pinned, then extracted into `vendor/<name>/` with path-traversal/link protection and a `.clap-vendor.json` idempotency marker.
+
 - Object-cache population no longer spawns a Python wrapper per translation unit: cache misses compile directly through Ninja and are stored into the cache once per build from the main process, removing the per-file interpreter startup cost from cache-populating builds. Cache validation now also covers translation units whose object file already exists, so stale objects are recompiled instead of silently trusted.
 - Recorded the `clap init --ci` demo segment and documented it on the project site.
 

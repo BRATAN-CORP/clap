@@ -320,6 +320,14 @@ clap run main.cpp -I vendor
 
 The SHA-256 is mandatory: a hash mismatch refuses to write anything, re-running with the correct hash is idempotent, and an existing differently-hashed file is never overwritten silently. Commit `vendor/` like any other source.
 
+Archives work too — `.zip`, `.tar.gz`, `.tgz`, `.tar.xz`, and `.tar.bz2` downloads are hash-verified as blobs and then extracted into `vendor/<name>/` with path-traversal protection (absolute paths, `..` members, and links are refused rather than written). A `.clap-vendor.json` marker inside the directory makes re-runs idempotent and protects against silent replacement.
+
+```bash
+clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz \
+  --sha256 <release-archive-hash>
+clap run main.cpp -I vendor/json/single_include
+```
+
 ## CMake projects
 
 If a directory has `CMakeLists.txt`, CLAP can treat it as a project:

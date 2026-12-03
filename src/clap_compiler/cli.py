@@ -630,9 +630,9 @@ def _parser() -> argparse.ArgumentParser:
     completion.add_argument("shell", choices=("bash", "zsh", "fish"))
     vendor = sub.add_parser(
         "vendor",
-        help="download a pinned, hash-verified single-header library into the project",
+        help="download a pinned, hash-verified single-header library or archive into the project",
     )
-    vendor.add_argument("url", help="https URL of the header to vendor")
+    vendor.add_argument("url", help="https URL of the header or .zip/.tar archive to vendor")
     vendor.add_argument(
         "--sha256",
         required=True,
@@ -641,7 +641,7 @@ def _parser() -> argparse.ArgumentParser:
     vendor.add_argument(
         "--output",
         type=Path,
-        help="destination file; defaults to vendor/<basename-of-url>",
+        help="destination file/directory; defaults to vendor/<basename-of-url> (archives extract into vendor/<name>/)",
     )
     vendor.add_argument("--json", action="store_true", help="machine-readable output")
     return parser
@@ -4342,6 +4342,54 @@ def _watch_mode(args, argv) -> int:
                 paths = _watch_candidates(args)
 
 
+def _vendor_archive_members(data: bytes, name: str):
+    """Yield (path, bytes) members of a vendored archive, rejecting unsafe entries.
+
+    Path traversal, absolute paths, and links are refused rather than written:
+    a hash-verified archive is verified as a blob, but its member layout is
+    still attacker-controlled content that must not escape vendor/.
+    """
+    import io
+    import tarfile
+    import zipfile
+
+    lowered = name.lower()
+    members = []
+    if lowered.endswith(".zip"):
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                members.append((info.filename, archive.read(info)))
+    elif lowered.endswith((".tar.gz", ".tgz", ".tar.xz", ".tar.bz2")):
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
+            for entry in archive.getmembers():
+                if not entry.isfile():
+                    # directories are implicit; symlinks/hardlinks are refused
+                    continue
+                extracted = archive.extractfile(entry)
+                if extracted is not None:
+                    members.append((entry.name, extracted.read()))
+    else:
+        return None
+    safe = []
+    for member_name, payload in members:
+        parts = member_name.replace("\\", "/").split("/")
+        if (
+            not member_name
+            or member_name.startswith(("/", "\\"))
+            or any(part in {"..", ""} for part in parts)
+            or (len(parts[0]) == 2 and parts[0][1] == ":")
+        ):
+            raise ValueError(f"unsafe archive member path: {member_name}")
+        safe.append((parts, payload))
+    roots = {parts[0] for parts, _ in safe}
+    strip = len(roots) == 1 and all(len(parts) > 1 for parts, _ in safe)
+    return [
+        ("/".join(parts[1:] if strip else parts), payload) for parts, payload in safe
+    ]
+
+
 def _vendor(args) -> int:
     import hashlib
 
@@ -4352,9 +4400,35 @@ def _vendor(args) -> int:
         _print_error("vendor URLs must use https so the download is authenticated", args.json)
         return 2
     name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "vendored.h"
-    destination = args.output or Path("vendor") / name
+    stem = name
+    for suffix in (".tar.gz", ".tar.xz", ".tar.bz2", ".tgz", ".zip"):
+        if stem.lower().endswith(suffix):
+            stem = stem[: -len(suffix)]
+            break
+    is_archive = stem != name
+    if is_archive and args.output is None:
+        destination = Path("vendor") / stem
+    else:
+        destination = args.output or Path("vendor") / name
     destination = destination.resolve()
-    if destination.exists():
+    marker = destination / ".clap-vendor.json" if is_archive else None
+    if is_archive and destination.exists():
+        try:
+            recorded = json.loads((marker or destination / ".clap-vendor.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            recorded = None
+        if recorded and recorded.get("sha256") == args.sha256.lower() and recorded.get("url") == url:
+            if args.json:
+                print(json.dumps({"success": True, "path": str(destination), "sha256": args.sha256.lower(), "changed": False}))
+            else:
+                print(f"already vendored {destination} (sha256 verified)")
+            return 0
+        _print_error(
+            f"{destination} already exists; refusing to overwrite — remove it first if the replacement is intentional",
+            args.json,
+        )
+        return 1
+    if not is_archive and destination.exists():
         existing = hashlib.sha256(destination.read_bytes()).hexdigest()
         if existing == args.sha256.lower():
             message = f"already vendored {destination} (sha256 verified)"
@@ -4382,6 +4456,32 @@ def _vendor(args) -> int:
             args.json,
         )
         return 1
+    if is_archive:
+        try:
+            members = _vendor_archive_members(data, name)
+        except ValueError as exc:
+            _print_error(str(exc), args.json)
+            return 1
+        if not members:
+            _print_error(f"{name} is not a supported archive (.zip, .tar.gz, .tgz, .tar.xz, .tar.bz2)", args.json)
+            return 1
+        destination.mkdir(parents=True, exist_ok=True)
+        written = 0
+        for member_name, payload in members:
+            target = destination / member_name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(payload)
+            written += 1
+        marker.write_text(
+            json.dumps({"url": url, "sha256": digest, "members": written}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        if args.json:
+            print(json.dumps({"success": True, "path": str(destination), "sha256": digest, "changed": True, "members": written}))
+        else:
+            print(f"vendored {written} files into {destination} ({len(data)} bytes downloaded, sha256 verified)")
+            print(f"use it with: clap build main.cpp -I {str(destination).replace(chr(92), '/')}")
+        return 0
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(data)
     include_hint = str(destination.parent).replace("\\", "/")
@@ -4389,7 +4489,7 @@ def _vendor(args) -> int:
         print(json.dumps({"success": True, "path": str(destination), "sha256": digest, "changed": True}))
     else:
         print(f"vendored {destination} ({len(data)} bytes, sha256 verified)")
-        print(f"use it with: clap build main.c -I {include_hint}" if destination.parent.name == "vendor" else f"use it with: clap build main.c -I {include_hint}")
+        print(f"use it with: clap build main.c -I {include_hint}")
     return 0
 
 
