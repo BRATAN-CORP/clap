@@ -295,6 +295,16 @@ TEST_CASE("addition") {
 clap run test_math.cpp
 ```
 
+### Декларативные зависимости — `clap add` и `clap sync`
+
+Воспроизводимый способ подключать библиотеки: `clap add` пингует зависимость в `clap.toml` и вендорит одной командой — SHA-256 вычисляется сам, копировать хэш не нужно:
+
+```bash
+clap add https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h
+```
+
+`clap sync` скачивает, верифицирует и раскладывает все объявленные зависимости в `vendor/<name>/` — на свежем клоне одна команда воспроизводит точное дерево. Сборка сама добавляет include-roots: `#include <doctest.h>` компилится вообще без `-I`. Отсутствующая или дрифтанувшая зависимость роняет сборку с точным ремеди, а `clap deps` показывает статус синка.
+
 ### Vendoring single-header библиотек
 
 Для других header-only зависимостей `clap vendor` скачивает pinned, hash-проверенную копию в проект — без submodule и пакетного менеджера:
