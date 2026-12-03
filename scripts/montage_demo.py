@@ -15,14 +15,18 @@ W, H = 960, 620
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT_MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 
+# (gif, title, subtitle, speed) — speed multiplies playback rate; the cold-start
+# download pause is compressed hardest because the wait is the point.
 SEGMENTS = [
-    ("demo-quickstart.gif", "install  ·  init  ·  run", "Zero setup on a clean machine"),
-    ("demo-watch.gif", "watch mode", "Save the file — CLAP rebuilds and restarts"),
-    ("demo-doctest.gif", "real test assertions", "doctest bootstraps itself, pinned and verified"),
-    ("demo-coverage.gif", "coverage reports", "Compiler-instrumented coverage your CI understands"),
-    ("demo-ubsan.gif", "undefined behaviour sanitizer", "One flag — UB crashes with the exact line"),
-    ("demo-vendor.gif", "vendored dependencies", "Pinned, hash-verified single headers — no package manager"),
-    ("demo-cross.gif", "cross-compilation", "Windows, Linux, and macOS binaries from one host"),
+    ("demo-coldstart.gif", "zero setup, literally", "No compiler on the machine — one command fixes that", 0.35),
+    ("demo-quickstart.gif", "install  ·  init  ·  run", "Zero setup on a clean machine", 0.65),
+    ("demo-watch.gif", "watch mode", "Save the file — CLAP rebuilds and restarts", 0.65),
+    ("demo-doctest.gif", "real test assertions", "doctest bootstraps itself, pinned and verified", 0.65),
+    ("demo-coverage.gif", "coverage reports", "Compiler-instrumented coverage your CI understands", 0.65),
+    ("demo-ubsan.gif", "undefined behaviour sanitizer", "One flag — UB crashes with the exact line", 0.65),
+    ("demo-vendor.gif", "vendored dependencies", "Pinned, hash-verified release archives — no package manager", 0.65),
+    ("demo-sqlite.gif", "real-world proof", "SQLite amalgamation compiles with zero project setup", 0.45),
+    ("demo-cross.gif", "cross-compilation", "Windows, Linux, and macOS binaries from one host", 0.65),
 ]
 
 
@@ -50,7 +54,7 @@ def main(assets, out_path):
     opening = work / "card-open.png"
     title_card(["CLAP", "zero-setup C/C++ compiler frontend"], opening)
     parts.append(("image", opening, 2.6))
-    for gif, title, subtitle in SEGMENTS:
+    for gif, title, subtitle, speed in SEGMENTS:
         card = work / f"card-{title[:6].strip()}.png"
         title_card([title, subtitle], card)
         parts.append(("image", card, 1.8))
@@ -72,7 +76,7 @@ def main(assets, out_path):
             seg = work / (path.stem + ".mp4")
             subprocess.run(
                 ["ffmpeg", "-y", "-i", str(path),
-                 "-vf", "setpts=0.65*PTS,scale=960:620:force_original_aspect_ratio=decrease,pad=960:620:(ow-iw)/2:(oh-ih)/2:color=0x0d1117",
+                 "-vf", f"setpts={speed}*PTS,scale=960:620:force_original_aspect_ratio=decrease,pad=960:620:(ow-iw)/2:(oh-ih)/2:color=0x0d1117",
                  "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30", str(seg)],
                 check=True, capture_output=True,
             )
