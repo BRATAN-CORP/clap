@@ -52,6 +52,7 @@ Fair question — if gcc is already installed, one file genuinely is that simple
 
 ## Documentation
 
+- **[Tutorial](docs/TUTORIAL.md)** — your first ten minutes, zero to tested project
 - **[Command reference](docs/COMMANDS.md)** — every command, flag, template, and profile
 - **[Documentation index](docs/README.md)** — all guides in one place
 - **[Examples](examples/)** — runnable projects from hello-world to SQLite-as-a-dependency
