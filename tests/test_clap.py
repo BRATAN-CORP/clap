@@ -6389,3 +6389,18 @@ def test_add_unknown_curated_name_without_match_stays_clean(tmp_path, monkeypatc
     assert main(["add", "zzqxwnever"]) == 2
     out = capsys.readouterr()
     assert "did you mean" not in (out.out + out.err)
+
+
+def test_cgltf_pin_matches_upstream_bytes():
+    """The cgltf curated pin must match the real upstream single-header download."""
+    import hashlib
+    import urllib.request
+
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+
+    pin = CURATED_DEPENDENCIES["cgltf"]
+    request = urllib.request.Request(pin["url"], headers={"User-Agent": "clap-compiler"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        data = response.read()
+    assert len(data) > 100000  # real header bytes, not a 404 page
+    assert hashlib.sha256(data).hexdigest() == pin["sha256"]
