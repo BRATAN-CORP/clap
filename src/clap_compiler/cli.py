@@ -4014,7 +4014,11 @@ def _source_identity(url: str) -> str:
         kept.append(segment.lower())
     # filename matters — amalgamation vs full-source zips are different artifacts —
     # but version digits inside it do not
-    filename = re.sub(r"\d+(\.\d+)*", "<v>", parts[-1].lower()) if parts else ""
+    filename = ""
+    if parts:
+        filename = parts[-1].lower()
+        filename = re.sub(r"[0-9a-f]{7,}", "<v>", filename)  # commit-hash archives
+        filename = re.sub(r"\d+(\.\d+)*", "<v>", filename)  # version numbers
     kept.append(filename)
     return "/".join(kept)
 
