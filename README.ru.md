@@ -17,13 +17,27 @@
 
 CLAP — это zero-setup frontend для компиляции C/C++: для тех случаев, когда нужно просто собрать проект, а не устраивать обряд посвящения в toolchain.
 
-Без вечеров с зеркалами MinGW. Без “поставь Visual Studio Build Tools и перезагрузись”. Без лекции про `PATH`. Ставишь Python-пакет, запускаешь `clap build`, получаешь бинарник.
+CLAP компилирует и запускает C/C++ код, не заставляя тебя сначала устанавливать компилятор.
 
-CLAP **не** превращает C в Python и не является новым языком. Он просто делает компиляцию C почти такой же спокойной, как запуск Python-скрипта. С маскотом тоже всё просто: 👏 — это clap, 🐍 — питюня без церемоний. Под капотом — закреплённый и проверенный по SHA-256 Zig/Clang toolchain. Python здесь отвечает за установку, маршрутизацию и скучную инфраструктурную работу.
+На чистой машине никакого `gcc` не ждёт — на Windows его не было никогда. CLAP сам скачивает закреплённый, проверенный по хэшам компилятор в твой пользовательский кэш при первой сборке, а дальше не мешает. Без инсталлера Visual Studio, без зеркал MinGW, без редактирования `PATH`, без админки. `pip install clap-compiler`, `clap run main.c`, готово.
+
+Один файл — это фокус для демонстрации, а не суть. Суть — всё то, ради чего люди обычно тянутся к системе сборки: CLAP даёт cargo-style workflow для C и C++ — тесты, которые запускаются сами, библиотеки, добавляемые одним словом, watch-режим, кросс-компиляция, статические бинарники, санитайзеры — с нулевой конфигурацией, пока она тебе реально не понадобится.
+
+Под капотом CLAP — тонкий фронтенд над настоящим Clang (через Zig toolchain). Он **не** превращает C в Python; он просто убирает вечер настройки, стоящий между тобой и рабочим бинарником. С маскотом всё просто: 👏 — это clap, 🐍 — питонячья безцеремонность.
 
 ![Демо терминала CLAP](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/terminal-demo.svg)
 
 ![CLAP quickstart — install, init, build, run](docs/assets/demo-quickstart.gif)
+
+## А чем не устраивает `gcc main.c`?
+
+Честный вопрос — заданный дословно на Reddit. Честные ответы:
+
+**Тем, что на чистой машине gcc нет.** Windows им не комплектовалась никогда. Стандартные ответы — MSVC (инсталлер на гигабайты, лицензии, перезагрузка), MinGW (выбери дистрибутив, выбери зеркало, пропиши `PATH`, молись) или MSYS2/Cygwin/WSL (Linux-окружение, чтобы компилировать под Windows — со своей кривой обучения). Каждый — нормальный инструмент, но ни один не ставится за минуту. CLAP — ставится: один pip install, и компилятор приезжает сам, закреплённый и проверенный.
+
+**И тем, что один файл — это где начинаются вопросы.** `gcc main.c` работает — пока тебе не нужен второй файл, раннер тестов, библиотека, warnings-as-errors, статический бинарник для сервера или Windows-сборка того, что ты написал на Linux. Именно в этот момент людям говорят «учи CMake». Ответ CLAP: не нужно образование по системам сборки, чтобы компилировать проекты малого и среднего размера. Тесты находятся и бегут сами, зависимости пинятся по хэшу и вендорятся одной командой, `clap build --profile x86_64-linux-musl` делает статический бинарь без зависимостей, `clap run main.c --watch` пересобирает на лету.
+
+**Если у тебя уже всё настроено — оставляй.** gcc, clang, MSVC, CMake — CLAP их не заменяет. Он умеет драйвить существующие CMake-проекты приватным тулчейном и откатывается на системный компилятор, когда ты попросишь. Ценность — первый час на чистой машине и cargo-эргономика для проектов, не оправдывающих систему сборки.
 
 ## Что он умеет
 
@@ -69,25 +83,15 @@ GitHub всё ещё можно ставить напрямую через `pip 
 
 Нужен Python 3.10+. Для первой загрузки приватного toolchain нужен интернет; после этого сборки работают с `--offline`.
 
-### Пакетные менеджеры
+### Другие способы установки
 
-PyPI — canonical-пакет. Таблица разделяет опубликованные каналы, submissions на moderation, legacy public artifacts и unpublished drafts.
+| Канал | Статус |
+| --- | --- |
+| Scoop (Windows) | `scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap && scoop install clap/clap-compiler` |
+| Portable zip | самодостаточный, Python не нужен — из [releases](https://github.com/BRATAN-CORP/clap/releases) |
+| Расширение VS Code | [bratan-corp.clap-compiler](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler) — интеграция с редактором, опционально |
 
-| Пакетный менеджер | Пакет | Статус |
-| --- | --- | --- |
-| PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | опубликован: `python -m pip install clap-compiler` |
-| VS Code Marketplace | [`bratan-corp.clap-compiler`](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler) | extension опубликован |
-| Open VSX | [`bratan-corp.clap-compiler`](https://open-vsx.org/extension/bratan-corp/clap-compiler) | не опубликован; нужны Eclipse account, signed publisher agreement и access token |
-| npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | локально проверенная unpublished wrapper-заготовка |
-| Homebrew | `clap-compiler` | нативно проверенная unpublished formula-заготовка |
-| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | опубликован в public bucket: `scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap`, затем `scoop install clap/clap-compiler` |
-| Chocolatey | [`clap-compiler`](https://community.chocolatey.org/packages/clap-compiler) | версия 0.43.0 pushed/submitted и сейчас проходит moderation; пока не approved и не видна в normal search |
-| winget | [`BRATAN-CORP.CLAP`](https://github.com/microsoft/winget-pkgs/pull/493908) | legacy portable 0.35.1 submission ожидает review; для текущих releases нужен truthful updated artifact |
-| Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | заготовка `.deb` |
-| Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |
-| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | Docker-validated unpublished draft |
-| Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | Docker-validated unpublished draft |
-| GitHub Releases | [releases](https://github.com/BRATAN-CORP/clap/releases) | сюда попадут артефакты релизов |
+Остальные каналы в работе — Chocolatey (модерация), winget, Homebrew, AUR, npm, Nix. Полная таблица статусов и заметки по упаковке: [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
 ## Быстрый старт
 
