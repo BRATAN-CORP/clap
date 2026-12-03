@@ -184,6 +184,12 @@ CURATED_DEPENDENCIES = {
         "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
         "description": "ogg vorbis decoding — include the .c with STB_VORBIS_IMPLEMENTATION defined",
     },
+    "tiny-regex": {
+        "url": "https://github.com/kokke/tiny-regex-c/archive/f2632c6d9ed25272987471cdb8b70395c2460bdb.tar.gz",
+        "sha256": "a79fe8748a56023c800a8e7356d30fee503f3e1ba4a69aca9d892b4a8bb18fa3",
+        "sources": "re.c",
+        "description": "small portable regex engine for C, ~500 lines",
+    },
     "stb-ds": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_ds.h",
         "sha256": "102409387db22bd11d1137f85642e3c851d9dc5be9fc33a2aa4e8ceca78353f1",
