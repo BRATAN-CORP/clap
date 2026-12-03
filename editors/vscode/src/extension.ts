@@ -305,10 +305,12 @@ async function addDependency(): Promise<boolean> {
   }
   const url = await vscode.window.showInputBox({
     title: "CLAP: Add Dependency",
-    prompt: "https URL of the archive or single file to pin",
-    placeHolder: "https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz",
+    prompt: "https URL of the archive or single file to pin — or a curated name",
+    placeHolder: "cjson, doctest, sqlite, argparse, stb-image, miniaudio, nlohmann-json, stb-image-write — or an https URL",
     validateInput: (value) =>
-      value.startsWith("https://") ? undefined : "dependency URLs must use https",
+      value.startsWith("https://") || /^[a-z0-9][a-z0-9-]*$/.test(value)
+        ? undefined
+        : "pass an https URL or a curated name (bare `clap add` lists them)",
   });
   if (!url) {
     return false;
