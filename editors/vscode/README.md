@@ -2,7 +2,7 @@
 
 Build, run, test, and inspect C/C++ projects from VS Code without manually installing MinGW, Visual Studio Build Tools, CMake, or Ninja.
 
-CLAP uses the `clap-compiler` Python package and its checksum-pinned Zig/Clang toolchain. The extension adds a fast editor surface on top of that toolchain: one-click builds, native tasks, compiler diagnostics, cancellation, dependency inspection, coverage reports, Test Explorer discovery for direct tests, debugger launch configurations, and project creation.
+CLAP uses the `clap-compiler` Python package and its checksum-pinned Zig/Clang toolchain. The extension adds a fast editor surface on top of that toolchain: one-click builds, native tasks, compiler diagnostics, cancellation, dependency inspection, coverage reports, Test Explorer discovery for direct tests, debugger launch configurations, and project creation. Debugging uses the `cppdbg`/`cppvsdbg` debug engines, which ship with Microsoft's [C/C++ extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools) — install it alongside for F5 to work (build/run/test need nothing beyond CLAP itself).
 
 ## Requirements
 
