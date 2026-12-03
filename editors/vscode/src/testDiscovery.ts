@@ -34,15 +34,27 @@ export function testItemLabel(relativePath: string): string {
  */
 const TEST_CASE_PATTERN = /TEST_CASE(?:_FIXTURE)?\s*\(\s*(?:[^,"()]+\s*,\s*)?"([^"\n]+)"/g;
 
-export function scanTestCases(source: string): string[] {
-  const names: string[] = [];
+export interface ScannedTestCase {
+  name: string;
+  /** 1-based line of the TEST_CASE declaration in the original source. */
+  line: number;
+}
+
+export function scanTestCaseLocations(source: string): ScannedTestCase[] {
+  const cases: ScannedTestCase[] = [];
   const withoutComments = source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "))
     .replace(/(^|[^:])\/\/[^\n"]*/g, "$1");
   for (const match of withoutComments.matchAll(TEST_CASE_PATTERN)) {
-    names.push(match[1]);
+    const index = match.index ?? 0;
+    const line = (withoutComments.slice(0, index).match(/\n/g) ?? []).length + 1;
+    cases.push({ name: match[1], line });
   }
-  return names;
+  return cases;
+}
+
+export function scanTestCases(source: string): string[] {
+  return scanTestCaseLocations(source).map((entry) => entry.name);
 }
 
 export interface DoctestCaseResult {

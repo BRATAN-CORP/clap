@@ -569,12 +569,22 @@ export function activate(context: vscode.ExtensionContext): void {
     );
   }
 
+  const updateProjectContext = async (): Promise<void> => {
+    const found = await vscode.workspace.findFiles("**/clap.toml", "**/build*/**", 1);
+    void vscode.commands.executeCommand("setContext", "clap.hasProject", found.length > 0);
+  };
+  void updateProjectContext();
+
   const configurationWatchPatterns = ["**/clap.toml", "**/CMakeLists.txt"];
   for (const pattern of configurationWatchPatterns) {
     const watcher = vscode.workspace.createFileSystemWatcher(pattern);
-    watcher.onDidCreate(scheduleStatusRefresh, undefined, context.subscriptions);
-    watcher.onDidChange(scheduleStatusRefresh, undefined, context.subscriptions);
-    watcher.onDidDelete(scheduleStatusRefresh, undefined, context.subscriptions);
+    const onConfigurationEvent = (): void => {
+      scheduleStatusRefresh();
+      void updateProjectContext();
+    };
+    watcher.onDidCreate(onConfigurationEvent, undefined, context.subscriptions);
+    watcher.onDidChange(onConfigurationEvent, undefined, context.subscriptions);
+    watcher.onDidDelete(onConfigurationEvent, undefined, context.subscriptions);
     context.subscriptions.push(watcher);
   }
 

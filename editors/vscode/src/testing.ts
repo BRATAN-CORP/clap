@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import {
   isTestSource,
   parseDoctestXml,
-  scanTestCases,
+  scanTestCaseLocations,
   stripDoctestXml,
   testItemLabel,
 } from "./testDiscovery";
@@ -70,14 +70,29 @@ export function registerTestController(
           } catch {
             source = "";
           }
-          for (const name of scanTestCases(source)) {
+          const lines = source.split("\n");
+          let firstCaseLine = 0;
+          const scanned = scanTestCaseLocations(source);
+          if (scanned.length > 0) {
+            firstCaseLine = scanned[0].line - 1;
+          }
+          for (const entry of scanned) {
             const child = controller.createTestItem(
-              `${test.id}::${name}`,
-              name,
+              `${test.id}::${entry.name}`,
+              entry.name,
               vscode.Uri.file(test.fsPath),
+            );
+            const lineIndex = Math.min(Math.max(entry.line - 1, 0), lines.length - 1);
+            child.range = new vscode.Range(
+              new vscode.Position(lineIndex, 0),
+              new vscode.Position(lineIndex, lines[lineIndex]?.length ?? 0),
             );
             item.children.add(child);
           }
+          item.range = new vscode.Range(
+            new vscode.Position(firstCaseLine, 0),
+            new vscode.Position(firstCaseLine, lines[firstCaseLine]?.length ?? 0),
+          );
           return item;
         }),
       ),
