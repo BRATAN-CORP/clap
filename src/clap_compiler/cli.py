@@ -192,6 +192,11 @@ CURATED_DEPENDENCIES = {
         "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
         "description": "ogg vorbis decoding — include the .c with STB_VORBIS_IMPLEMENTATION defined",
     },
+    "fastnoiselite": {
+        "url": "https://raw.githubusercontent.com/Auburn/FastNoiseLite/785f37a9ad76e283586a379675085f2063ae03f7/Cpp/FastNoiseLite.h",
+        "sha256": "47a29750dfe13d15651febd235f3c26b1cc57af7c6e26583b838fd7ab5215dc2",
+        "description": "procedural noise generation for C++, header-only",
+    },
     "uthash": {
         "url": "https://github.com/troydhanson/uthash/archive/refs/tags/v2.3.0.tar.gz",
         "sha256": "e10382ab75518bad8319eb922ad04f907cb20cccb451a3aa980c9d005e661acc",
