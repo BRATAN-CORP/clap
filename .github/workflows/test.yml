@@ -83,6 +83,21 @@ jobs:
       - run: "dpkg-deb --info dist/deb/clap-compiler_*_all.deb | grep '^ Package: clap-compiler$'"
       - run: bash -n packaging/aur/PKGBUILD
 
+  examples-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-clap
+        with:
+          version: ''
+      # the examples are user-facing documentation that executes — rot here is
+      # a broken first impression. Run each one exactly as the README describes.
+      - run: clap run examples/hello
+      - run: clap run examples/mixed
+      - run: clap test examples/tests
+      - run: clap build examples/library
+      - run: clap cmake examples/cmake
+
   windows-native-smoke:
     if: github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
