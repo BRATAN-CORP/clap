@@ -231,6 +231,29 @@ def scenario_doctest(d, work):
 
 
 
+def scenario_firstfail(d, work):
+    broken = work / "main.c"
+    broken.write_text(
+        "#include <stdio.h>\n"
+        "int main(void) {\n"
+        '    printf("hello world")\n'
+        "    return 0;\n"
+        "}\n"
+    )
+    d.type_cmd("cat main.c", settle=0.8)
+    d.wait(1.6)
+    d.type_cmd("clap build main.c", settle=1.0)
+    d.wait_text("error: expected ';' after expression", 120)
+    d.wait(2.2)
+    d.type_cmd("sed -i 's/world\")/world\");/' main.c", settle=0.8)
+    d.wait(0.8)
+    d.shell.sendline("clear")
+    d.wait(0.4)
+    d.type_cmd("clap run main.c", settle=1.0)
+    d.wait_text("hello world", 60)
+    d.finish(1.5)
+
+
 def scenario_vendor(d, work):
     test = work / "main.cpp"
     test.write_text(
@@ -607,6 +630,7 @@ SCENARIOS = {
     "lifecycle": scenario_lifecycle,
     "compiled-deps": scenario_compiled_deps,
     "quickstart": scenario_quickstart,
+    "firstfail": scenario_firstfail,
     "coldstart": scenario_coldstart,
     "doctest": scenario_doctest,
     "cross": scenario_cross,
