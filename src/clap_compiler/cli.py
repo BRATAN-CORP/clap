@@ -5421,6 +5421,7 @@ def _add(args) -> int:
             entry = CURATED_DEPENDENCIES[key]
             print(f"  {key:<14} {entry['description']}")
         print("\nOr pass any https URL: clap add https://example.com/lib.tar.gz")
+        print("Already have pins? `clap update` refreshes the stale ones.")
         return 0
     if not url.startswith("https://") and "://" not in url:
         key = url.lower()

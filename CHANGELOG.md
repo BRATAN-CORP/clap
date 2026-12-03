@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.69.2
+
+- Curated libraries — `clap add <name>` pins one with a verified hash:
+
+  argparse       modern C++ argument parser, single header (v3.2)
+  cglm           optimized math library for graphics, header-only (v0.9.6)
+  cjson          ultralightweight JSON parser in C (v1.7.18)
+  doctest        single-header C++ test framework (v2.4.11)
+  fastnoiselite  procedural noise generation for C++, header-only
+  inih           simple .INI file parser for C (r63)
+  miniaudio      audio playback/capture in one header — define MINIAUDIO_IMPLEMENTATION in one .c file
+  nlohmann-json  JSON for Modern C++, single header (v3.11.3)
+  sqlite         SQLite amalgamation, the whole database in one .c (3.51.1)
+  stb-ds         dynamic arrays and hash maps for C — define STB_DS_IMPLEMENTATION in one .c file
+  stb-image      image loading (jpeg/png/...) — define STB_IMAGE_IMPLEMENTATION in one .c file
+  stb-image-write image writing (png/jpg/bmp) — define STB_IMAGE_WRITE_IMPLEMENTATION in one .c file
+  stb-truetype   font rasterization — define STB_TRUETYPE_IMPLEMENTATION in one .c file
+  stb-vorbis     ogg vorbis decoding — include the .c with STB_VORBIS_IMPLEMENTATION defined
+  tiny-regex     small portable regex engine for C, ~500 lines
+  uthash         hash tables and linked lists for C structs, header-only (v2.3.0)
+
+Or pass any https URL: clap add https://example.com/lib.tar.gz
+Already have pins? `clap update` refreshes the stale ones. with a near-miss curated name now suggests the likely pins (`clap add json` → cjson, nlohmann-json) instead of only listing everything.
+
 ## 0.69.1
 
 - **Fix: `clap init --ci` release automation actually fires.** The generated workflow triggered only on branch pushes while its release job gated on tag refs — pushing `v*` ran nothing, making the 0.65.0 release automation structurally dead for every generated project. End-to-end validation in a real repository caught it: tag pushes produced zero release runs before the fix, and the corrected workflow now builds the cross-compiled release matrix and attaches archives to the GitHub release. The template emits `tags: ['v*']` alongside the branch trigger.
