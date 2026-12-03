@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/BRATAN-CORP/clap/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/BRATAN-CORP/clap/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE)
-[![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-lightgrey.svg)](#поддержка-платформ)
 [![PyPI](https://img.shields.io/pypi/v/clap-compiler.svg)](https://pypi.org/project/clap-compiler/)
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-published-007acc?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler)
@@ -67,7 +67,7 @@ python -m pip install clap-compiler
 
 GitHub всё ещё можно ставить напрямую через `pip install git+https://github.com/BRATAN-CORP/clap.git`, если нужны unreleased-изменения.
 
-Нужен Python 3.9+. Для первой загрузки приватного toolchain нужен интернет; после этого сборки работают с `--offline`.
+Нужен Python 3.10+. Для первой загрузки приватного toolchain нужен интернет; после этого сборки работают с `--offline`.
 
 ### Пакетные менеджеры
 

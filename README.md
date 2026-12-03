@@ -8,7 +8,7 @@ English | [Русский](https://github.com/BRATAN-CORP/clap/blob/main/README.
 
 [![CI](https://github.com/BRATAN-CORP/clap/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/BRATAN-CORP/clap/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE)
-[![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-lightgrey.svg)](#platform-support)
 [![PyPI](https://img.shields.io/pypi/v/clap-compiler.svg)](https://pypi.org/project/clap-compiler/)
 [![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-published-007acc?logo=visualstudiocode&logoColor=white)](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler)
@@ -16,11 +16,13 @@ English | [Русский](https://github.com/BRATAN-CORP/clap/blob/main/README.
 [![Chocolatey](https://img.shields.io/badge/Chocolatey-moderation-orange)](https://community.chocolatey.org/packages/clap-compiler)
 [![Site](https://img.shields.io/badge/site-demo%20videos%20%C2%B7%20docs-0d1117)](https://bratan-corp.github.io/clap/)
 
-CLAP is a zero-setup C/C++ compiler frontend for people who just want the thing to build.
+CLAP compiles and runs C/C++ code without making you install a compiler first.
 
-No afternoon lost to MinGW mirrors. No “please install Visual Studio Build Tools and restart your machine”. No lecture about `PATH`. Install the Python package, run `clap build`, and get a binary.
+On a fresh machine there is no `gcc` waiting for you — on Windows there never was. CLAP downloads a pinned, checksum-verified compiler into your user cache the first time you build, then stays out of the way. No Visual Studio installer, no MinGW mirrors, no `PATH` editing, no administrator anything. `pip install clap-compiler`, `clap run main.c`, done.
 
-CLAP does **not** try to turn C into Python. It only makes compiling C feel almost as uneventful as running Python. The mascot logic is equally simple: 👏 for clap, 🐍 for the Python-like lack of ceremony. Under the hood it uses a pinned, checksum-verified Zig/Clang toolchain; Python is the installer, dispatcher, and boring glue.
+A single file is the party trick, not the point. The point is everything that normally makes people reach for a build system: CLAP gives you a cargo-style workflow for C and C++ — tests that run themselves, libraries you add in one word, watch mode, cross-compilation, static binaries, sanitisers — with zero configuration until you actually want some.
+
+Under the hood CLAP is a thin frontend over real Clang (via the Zig toolchain). It does not try to turn C into Python; it just removes the afternoon of setup that stands between you and a working binary. The mascot logic is equally simple: 👏 for clap, 🐍 for the Python-like lack of ceremony.
 
 ![CLAP terminal demo](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/terminal-demo.svg)
 
@@ -29,6 +31,16 @@ CLAP does **not** try to turn C into Python. It only makes compiling C feel almo
 ![Cold start — no compiler on the machine, CLAP downloads its own pinned toolchain](docs/assets/demo-coldstart.gif)
 
 More recorded demos — watch mode, doctest, coverage, UBSan, cross-compilation, real-world SQLite — on the [project site](https://bratan-corp.github.io/clap/).
+
+## Why not just `gcc main.c`?
+
+Fair question — asked verbatim on Reddit. Honest answers:
+
+**Because there is no gcc on a fresh machine.** Windows never shipped one. The usual answers are MSVC (multi-gigabyte installer, license acceptance, restart), MinGW (pick a distribution, pick a mirror, edit `PATH`, hope), or MSYS2/Cygwin/WSL (a Linux environment to compile for Windows, which is its own learning curve). Each is a fine tool — none of them is a sixty-second setup. CLAP is: one pip install, and the compiler arrives by itself, pinned and verified.
+
+**And because one file is where the real questions start.** `gcc main.c` works — until you want a second file, a test runner, a library, warnings as errors, a static binary for a server, or a Windows build of the thing you wrote on Linux. That is the moment people are told to learn CMake. CLAP's answer: you shouldn't need a build-system education to compile small-to-medium projects. Tests discover and run themselves, dependencies pin by hash and vendor in one command, `clap build --profile x86_64-linux-musl` produces a dependency-free static binary, `clap run main.c --watch` rebuilds as you type.
+
+**If you already have a working setup, keep it.** gcc, clang, MSVC, CMake — CLAP doesn't replace them. It can drive your existing CMake projects with a pinned toolchain, and it falls back to a system compiler when you ask it to. The value is the first hour on a clean machine and the cargo-like ergonomics for projects that don't justify a build system.
 
 ## What it does
 
@@ -80,29 +92,17 @@ python -m pip install clap-compiler
 
 The GitHub repository can still be installed directly with `pip install git+https://github.com/BRATAN-CORP/clap.git` when testing unreleased changes.
 
-Python 3.9+ is required. The first private toolchain bootstrap needs internet access; after that `--offline` builds work.
+Python 3.10+ is required. The first private toolchain bootstrap needs internet access; after that `--offline` builds work.
 
-### Package homes
+### Other ways to install
 
-PyPI is the canonical package. The table distinguishes published channels, moderated submissions, legacy public artifacts, and unpublished drafts.
+| Channel | Status |
+| --- | --- |
+| Scoop (Windows) | `scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap && scoop install clap/clap-compiler` |
+| Portable zip | self-contained, no Python needed — from [releases](https://github.com/BRATAN-CORP/clap/releases) |
+| VS Code extension | [bratan-corp.clap-compiler](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler) — editor integration, optional |
 
-Publication account, credential, legal, and ordering requirements live in [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
-
-| Package manager | Package | Status |
-| --- | --- | --- |
-| PyPI | [`clap-compiler`](https://pypi.org/project/clap-compiler/) | published: `python -m pip install clap-compiler` |
-| VS Code Marketplace | [`bratan-corp.clap-compiler`](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler) | published extension |
-| Open VSX | [`bratan-corp.clap-compiler`](https://open-vsx.org/extension/bratan-corp/clap-compiler) | unpublished; requires Eclipse account, signed publisher agreement, and access token |
-| npm | [`clap-compiler`](https://www.npmjs.com/package/clap-compiler) | locally validated unpublished wrapper draft |
-| Homebrew | `clap-compiler` | natively validated unpublished formula draft |
-| Scoop | [`clap-compiler`](https://github.com/BRATAN-CORP/scoop-clap) | published in the public bucket: `scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap`, then `scoop install clap/clap-compiler` |
-| Chocolatey | [`clap-compiler`](https://community.chocolatey.org/packages/clap-compiler) | version 0.43.0 pushed/submitted and currently in moderation; not yet approved or visible in normal search |
-| winget | [`BRATAN-CORP.CLAP`](https://github.com/microsoft/winget-pkgs/pull/493908) | legacy portable 0.35.1 submission is pending review; current releases still need a truthful updated artifact |
-| Debian/Ubuntu | [`clap-compiler`](https://packages.debian.org/search?keywords=clap-compiler) | `.deb` placeholder |
-| Snap Store | [`clap-compiler`](https://snapcraft.io/clap-compiler) | unvalidated draft |
-| AUR | [`clap-compiler`](https://aur.archlinux.org/packages/clap-compiler) | Docker-validated unpublished draft |
-| Nix/NixOS | [`clap-compiler`](https://search.nixos.org/packages?query=clap-compiler) | Docker-validated unpublished draft |
-| GitHub Releases | [releases](https://github.com/BRATAN-CORP/clap/releases) | release artifacts land here |
+More channels in progress — Chocolatey (moderation), winget, Homebrew, AUR, npm, Nix. Full status table and packaging notes: [`docs/PUBLISHING.md`](docs/PUBLISHING.md).
 
 ## Quick start
 
