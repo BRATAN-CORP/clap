@@ -112,6 +112,7 @@ clap run main.c
 clap run main.cpp
 clap build main.c -o hello
 clap build main.c util.c -j 8  # компилировать объекты параллельно
+clap build src/                  # каталоги раскрываются рекурсивно; glob-паттерны работают везде, даже в PowerShell
 clap run main.c --sanitize undefined  # ловить undefined behaviour в рантайме
 clap run main.c --system --sanitize address  # AddressSanitizer через системный GCC/Clang
 clap build main.c --coverage       # включить coverage instrumentation GCC/Clang
@@ -301,8 +302,10 @@ clap run test_math.cpp
 ```bash
 clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz \
   --sha256 d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d
-clap run main.cpp -I vendor/json/single_include
+clap run main.cpp -I vendor/json/include
 ```
+
+Проверенные end-to-end рецепты для nlohmann/json, stb_image, cJSON, argparse, doctest и SQLite — в [docs/LIBRARY_RECIPES.md](docs/LIBRARY_RECIPES.md) (англ.).
 
 SHA-256 обязателен: при mismatch ничего не записывается, повторный запуск с правильным hash идемпотентен, а существующий файл с другим hash никогда не перезаписывается молча. Коммитьте `vendor/` как обычный исходник.
 
