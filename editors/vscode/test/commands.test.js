@@ -63,3 +63,13 @@ test("inspectSummary reads the stable nested inspect schema", () => {
   );
   assert.deepEqual(inspectSummary({ project: null }), { count: 0, output: undefined });
 });
+
+
+test("profile argument is forwarded to build/run/test when set", () => {
+  const build = commandArguments("build", "/workspace", "release");
+  assert.deepEqual(build.slice(-2), ["--profile", "release"]);
+  const run = commandArguments("run", "/workspace", "linux-x86_64-musl");
+  assert.deepEqual(run, ["run", "--profile", "linux-x86_64-musl"]);
+  const plain = commandArguments("run", "/workspace");
+  assert.deepEqual(plain, ["run"]);
+});

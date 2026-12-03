@@ -1,5 +1,9 @@
 import * as path from "path";
 
+function profileArguments(profile?: string): string[] {
+  return profile ? ["--profile", profile] : [];
+}
+
 export type CommandKind =
   | "bootstrap"
   | "build"
@@ -25,7 +29,7 @@ export const commandKinds: CommandKind[] = [
   "clean",
 ];
 
-export function commandArguments(kind: CommandKind, workspaceRoot: string): string[] {
+export function commandArguments(kind: CommandKind, workspaceRoot: string, profile?: string): string[] {
   switch (kind) {
     case "bootstrap":
       return ["bootstrap", "--warmup"];
@@ -34,11 +38,12 @@ export function commandArguments(kind: CommandKind, workspaceRoot: string): stri
         "build",
         "--compile-commands-output",
         path.join(workspaceRoot, "compile_commands.json"),
+        ...profileArguments(profile),
       ];
     case "run":
-      return ["run"];
+      return ["run", ...profileArguments(profile)];
     case "test":
-      return ["test", "--junit-xml", path.join(workspaceRoot, "test-results.xml")];
+      return ["test", "--junit-xml", path.join(workspaceRoot, "test-results.xml"), ...profileArguments()];
     case "coverage":
       return [
         "test",
@@ -46,6 +51,7 @@ export function commandArguments(kind: CommandKind, workspaceRoot: string): stri
         path.join(workspaceRoot, "coverage"),
         "--junit-xml",
         path.join(workspaceRoot, "test-results.xml"),
+        ...profileArguments(profile),
       ];
     case "inspect":
       return ["inspect"];

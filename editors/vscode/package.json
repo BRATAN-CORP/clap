@@ -2,7 +2,7 @@
   "name": "clap-compiler",
   "displayName": "CLAP Compiler",
   "description": "Run CLAP C/C++ builds, tests, coverage, dependency inspection, and toolchain commands from VS Code.",
-  "version": "0.2.12",
+  "version": "0.2.13",
   "publisher": "bratan-corp",
   "license": "MIT",
   "private": true,
@@ -142,6 +142,24 @@
           "type": "boolean",
           "default": true,
           "description": "Show a compact CLAP project status item in the status bar."
+        },
+        "clap.profile": {
+          "type": "string",
+          "enum": [
+            "",
+            "debug",
+            "release",
+            "windows-x86_64",
+            "windows-arm64",
+            "linux-x86_64",
+            "linux-arm64",
+            "linux-x86_64-musl",
+            "linux-arm64-musl",
+            "macos-x86_64",
+            "macos-arm64"
+          ],
+          "default": "",
+          "description": "Build profile passed to build/run/test/coverage as --profile (cross-compilation presets and release mode; empty keeps the default debug build)."
         },
         "clap.runInTerminal": {
           "type": "boolean",
