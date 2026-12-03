@@ -57,6 +57,24 @@ On Linux with qemu-user installed, foreign architectures actually execute: build
 
 Bonus: `--target wasm32-wasi` compiles your C to real WebAssembly that runs in Node.js WASI — no emscripten, no multi-gigabyte SDK.
 
+## Distribution: one command releases
+
+Wrote a CLI tool? The tedious part is shipping binaries for every platform — usually a CI matrix, artifacts, packaging scripts. In CLAP it is one command:
+
+```
+clap dist
+```
+
+```
+dist/
+  mytool-1.0.0-linux-x86_64-musl.tar.gz   # static musl — runs on any Linux
+  mytool-1.0.0-linux-arm64-musl.tar.gz
+  mytool-1.0.0-windows-x86_64.zip         # mytool.exe inside
+  checksums.txt                           # sha256 of every archive
+```
+
+Everything builds on one machine via cross-compilation — no three CI runners. LICENSE/README ride along automatically. A failing target does not block the rest. `clap install` is the other side: the release build copied into `~/.local/bin` with a PATH hint. And `clap init --ci` generates a workflow where pushing a `v*` tag builds the matrix and attaches the archives to the GitHub release — release engineering from the first commit.
+
 ## What else is in there
 
 - **Real test assertions**: `#include <doctest/doctest.h>` just builds — the pinned single header bootstraps itself, hash-verified.
