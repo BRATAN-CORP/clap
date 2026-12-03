@@ -1,0 +1,10 @@
+{
+  "name": "CLAP zero-setup C++",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "pip install clap-compiler",
+  "customizations": {
+    "vscode": {
+      "extensions": ["bratan-corp.clap-compiler"]
+    }
+  }
+}
