@@ -4512,7 +4512,6 @@ def _vendor_list(args) -> int:
                     "files": sum(1 for item in marker.parent.rglob("*") if item.is_file()) - 1,
                 }
             )
-        archive_dirs = {str(marker.parent) for marker in vendor_root.rglob(".clap-vendor.json")}
         for item in sorted(vendor_root.iterdir()):
             if item.is_file() and not item.name.startswith("."):
                 url = None
