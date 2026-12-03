@@ -8,6 +8,8 @@ CLAP is designed to be safe for autonomous agents: every command is non-interact
 - Never parse human output or progress text; it is not a stable interface.
 - Use `clap inspect .` to discover the project layout, toolchain resolution, dependency locks, and cache state before and after making changes.
 - Use `clap doctor` to diagnose environment problems instead of probing manually.
+- For third-party libraries, prefer the declarative workflow: `clap add <url>` pins and vendors in one step, `clap sync` reproduces the pins exactly, and builds then need zero extra flags. Use `clap deps` as the fail-fast gate before building: it exits non-zero when anything is missing or drifted. Edit `clap.toml` pins only when changing versions deliberately — never patch files inside `vendor/`; repair is always `clap sync`.
+- Cross-compilation needs no orchestration: `--profile` selects a documented target, and on Linux hosts `clap run`/`clap test` execute foreign-architecture artifacts transparently when qemu-user is present — check `clap doctor` cross-run lines before assuming.
 
 ## Behavioral contract
 
