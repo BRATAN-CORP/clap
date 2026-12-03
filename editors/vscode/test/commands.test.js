@@ -17,6 +17,7 @@ test("every public command kind has arguments", () => {
     "toolchainInfo",
     "configure",
     "clean",
+    "dist",
   ]);
   for (const kind of commandKinds) {
     assert.ok(commandArguments(kind, "/workspace").length > 0, kind);
@@ -26,6 +27,12 @@ test("every public command kind has arguments", () => {
 test("watchRun reruns the program on source changes", () => {
   assert.deepEqual(commandArguments("watchRun", "/workspace"), ["run", "--watch"]);
   assert.deepEqual(commandArguments("watchRun", "/workspace", "release"), ["run", "--watch", "--profile", "release"]);
+});
+
+
+test("dist packages the release matrix", () => {
+  assert.deepEqual(commandArguments("dist", "/workspace"), ["dist"]);
+  assert.deepEqual(commandArguments("dist", "/workspace", "windows-x86_64"), ["dist", "--profile", "windows-x86_64"]);
 });
 
 test("build regenerates a workspace compilation database", () => {
