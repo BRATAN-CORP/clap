@@ -76,7 +76,6 @@ def main():
     zip_sha = args.zip_sha256 or portable_zip_sha256(version)
     print(f"wheel {wheel_sha}\nsdist {sdist_sha}\nzip   {zip_sha}")
 
-    old = re.compile(r"0\.4[0-9]\.[0-9]+")
 
     tests = ROOT / "tests" / "test_packaging_manifests.py"
     replace(tests, r'PUBLISHED_VERSION = "[^"]+"', f'PUBLISHED_VERSION = "{version}"', count=1)
