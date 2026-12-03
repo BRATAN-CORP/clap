@@ -334,7 +334,7 @@ The action installs clap-compiler from PyPI and caches the private zig toolchain
 
 ### Declared dependencies — `clap add` and `clap sync`
 
-The reproducible way to consume libraries: `clap add` pins a dependency into `clap.toml` and vendors it in one command — it computes the SHA-256 itself, so there is no hash copying. Curated hash-verified pins ship in the CLI for the common cases — `clap add doctest`, `clap add cjson`, `clap add sqlite`, `clap add nlohmann-json` — no URL hunting at all. Compiled libraries work too: a `sources` key in the dependency table builds `sqlite3.c` or `cJSON.c` directly into your project, zero configuration:
+The reproducible way to consume libraries: `clap add` pins a dependency into `clap.toml` and vendors it in one command — it computes the SHA-256 itself, so there is no hash copying. Curated hash-verified pins ship in the CLI for the common cases — bare `clap add` lists all eight (doctest, cjson, sqlite, nlohmann-json, argparse, stb-image, stb-image-write, miniaudio) — no URL hunting at all. Compiled libraries work too: a `sources` key in the dependency table builds `sqlite3.c` or `cJSON.c` directly into your project, zero configuration:
 
 ```bash
 clap add https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h
@@ -349,7 +349,7 @@ sha256 = "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb"
 
 ![Adopt an existing file, clap add cjson, run — real JSON output with zero flags](docs/assets/demo-add.gif)
 
-`clap sync` downloads, hash-verifies, and extracts every declared dependency into `vendor/<name>/` — on a fresh clone, one command reproduces the exact dependency tree. Builds then add the include roots automatically, so `#include <doctest.h>` compiles with no `-I` at all; a missing or drifted dependency fails the build with the exact remedy instead of a misleading missing-header error. `clap deps` reports the sync status of everything declared.
+`clap sync` downloads, hash-verifies, and extracts every declared dependency into `vendor/<name>/` — on a fresh clone, one command reproduces the exact dependency tree. Builds then add the include roots automatically, so `#include <doctest.h>` compiles with no `-I` at all; a missing or drifted dependency fails the build with the exact remedy instead of a misleading missing-header error. `clap deps` reports the sync status of everything declared, `clap doctor` surfaces drift in the environment check, and `clap remove <name>` unpins and deletes the vendored tree in one step.
 
 ### Vendoring single-header libraries
 
