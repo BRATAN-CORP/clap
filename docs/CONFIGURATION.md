@@ -83,6 +83,8 @@ sources = ["cJSON.c"]
 
 Entries are relative paths inside `vendor/<name>/`; a missing file fails the build with the exact remedy. Verified end-to-end: the cJSON recipe compiles `cJSON.c` into the project and `#include <cJSON.h>` resolves with zero flags.
 
+Single-file pins (a URL pointing at one header rather than an archive) treat the payload itself as the source of truth: the live file hash is what drift detection verifies, and the `.clap-vendor-*.json` marker is provenance metadata only. A missing or tampered marker therefore does not block the build — the pin is still exactly what you declared — and `clap sync` rewrites the provenance in place instead of re-downloading.
+
 Once synced, builds add the include root of every declared dependency automatically — `#include <nlohmann/json.hpp>` compiles with no `-I` flag at all. A dependency that is declared but missing, or whose vendored pin drifted, fails the build with the exact `clap sync` remedy instead of a misleading missing-header error.
 
 ## Platform overrides
