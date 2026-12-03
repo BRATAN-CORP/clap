@@ -7,7 +7,6 @@ injects the include directory automatically when a translation unit includes
 """
 
 import hashlib
-import urllib.request
 from pathlib import Path
 
 DOCTEST_VERSION = "2.4.11"
@@ -32,6 +31,8 @@ def doctest_include_dir(cache_root: Path, allow_download: bool = True):
     try:
         root.mkdir(parents=True, exist_ok=True)
         (root / "doctest").mkdir(parents=True, exist_ok=True)
+        import urllib.request
+
         with urllib.request.urlopen(DOCTEST_URL, timeout=30) as response:
             data = response.read()
         if hashlib.sha256(data).hexdigest() != DOCTEST_SHA256:
