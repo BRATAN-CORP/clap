@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.50.0
+
+### Added
+
+- `clap targets` lists the documented build profiles and cross-compilation presets with their meanings, notes that arbitrary Zig/Clang triples work via `--target`, and `--json` exposes the same information to agents. The presets previously existed but were invisible without reading the source.
+- New cross-compilation profiles `linux-x86_64-musl` and `linux-arm64-musl`: fully static Linux binaries with zero runtime dependencies, verified end to end — the x86-64 musl artifact is `statically linked` per `file`, `ldd` reports `not a dynamic executable`, and the binary executes unchanged on any same-architecture Linux. The documented distribution answer for Linux deployment.
+
 ## 0.49.0
 
 ### Added
