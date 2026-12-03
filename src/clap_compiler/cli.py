@@ -5426,9 +5426,15 @@ def _add(args) -> int:
         key = url.lower()
         curated = CURATED_DEPENDENCIES.get(key)
         if curated is None:
+            suggestions = [name for name in sorted(CURATED_DEPENDENCIES) if key in name or name in key]
+            if not suggestions:
+                import difflib
+
+                suggestions = difflib.get_close_matches(key, sorted(CURATED_DEPENDENCIES), n=3, cutoff=0.4)
+            hint = f" — did you mean: {', '.join(suggestions)}?" if suggestions else ""
             known = ", ".join(sorted(CURATED_DEPENDENCIES))
             _print_error(
-                f"{url!r} is not a URL or a curated library — pass an https URL, or one of: {known}",
+                f"{url!r} is not a URL or a curated library{hint} — pass an https URL, or one of: {known}",
                 args.json,
             )
             return 2
