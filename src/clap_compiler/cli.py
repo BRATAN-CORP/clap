@@ -160,11 +160,13 @@ CURATED_DEPENDENCIES = {
     "nlohmann-json": {
         "url": "https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp",
         "sha256": "9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6",
+        "file_path": "nlohmann/json.hpp",
         "description": "JSON for Modern C++, single header (v3.11.3)",
     },
     "argparse": {
         "url": "https://raw.githubusercontent.com/p-ranav/argparse/v3.2/include/argparse/argparse.hpp",
         "sha256": "1aed230e73c21fd8adda36b84199b4e2f7ba434bdc5492a5d3052bcc1bd5aee7",
+        "file_path": "argparse/argparse.hpp",
         "description": "modern C++ argument parser, single header (v3.2)",
     },
     "stb-image": {
@@ -220,6 +222,11 @@ CURATED_DEPENDENCIES = {
         "sha256": "be5e7d384561eb0fca59724a92b7fb44bf03e588a7eae5123a7d796002928184",
         "include": "include",
         "description": "optimized math library for graphics, header-only (v0.9.6)",
+    },
+    "stb-rect-pack": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_rect_pack.h",
+        "sha256": "cc13ffb3eee8b07b82274a16481007ee1f8c852203a89ab41a3ab8a4a9e32db9",
+        "description": "rectangle packer for font atlases and sprite sheets — define STB_RECT_PACK_IMPLEMENTATION in one .c file",
     },
     "cgltf": {
         "url": "https://raw.githubusercontent.com/jkuhlmann/cgltf/v1.15/cgltf.h",
@@ -5152,6 +5159,77 @@ def _vendor_include_root(destination: Path) -> Path:
     return root
 
 
+def _dependency_file_target(destination: Path, dep: dict, file_name: str) -> Path:
+    """Where a single-file dependency's payload lives inside vendor/<name>/.
+
+    Curated pins may carry ``file_path`` to preserve a namespaced layout
+    (``nlohmann/json.hpp``) so idiomatic includes compile; anything fishy
+    (absolute, parent-traversing) falls back to the flat basename.
+    """
+    relative = dep.get("file_path") or file_name
+    parts = Path(relative).parts
+    if Path(relative).is_absolute() or any(part in ("..", "") for part in parts):
+        return destination / file_name
+    return destination / relative
+
+
+def _include_usage_hint(include_root: Path, dep_name: str) -> str:
+    """Best-effort `#include <…>` hint derived from the real vendored layout.
+
+    The include root is exactly what the compiler is handed, so any header
+    reachable from it is a valid include — the question is only which one a
+    user most likely wants. Preference order: a header whose stem matches the
+    dependency name, then the only direct header, then a namespaced canonical
+    header (``<ns/ns.h>``-style). Returns "" when nothing is clear-cut.
+    """
+    header_suffixes = {".h", ".hh", ".hpp", ".hxx", ".h++"}
+    try:
+        direct = sorted(
+            p for p in include_root.iterdir() if p.is_file() and p.suffix.lower() in header_suffixes
+        )
+    except OSError:
+        return ""
+    normalized = dep_name.lower().replace("-", "").replace("_", "")
+
+    def stem_matches(path):
+        stem = path.stem.lower().replace("-", "").replace("_", "")
+        return stem == normalized or stem == normalized + "lite" or normalized in stem
+
+    for header in direct:
+        if stem_matches(header):
+            return header.name
+    if len(direct) == 1:
+        return direct[0].name
+    if not direct:
+        try:
+            subdirs = sorted(p for p in include_root.iterdir() if p.is_dir())
+        except OSError:
+            return ""
+        namespaced = []
+        for sub in subdirs:
+            try:
+                inner = sorted(
+                    p for p in sub.iterdir() if p.is_file() and p.suffix.lower() in header_suffixes
+                )
+            except OSError:
+                continue
+            for header in inner:
+                if stem_matches(header) or header.stem.lower() == sub.name.lower():
+                    namespaced.append(f"{sub.name}/{header.name}")
+        if namespaced:
+            return namespaced[0]
+        if len(subdirs) == 1:
+            try:
+                inner = sorted(
+                    p for p in subdirs[0].iterdir() if p.is_file() and p.suffix.lower() in header_suffixes
+                )
+            except OSError:
+                inner = []
+            if len(inner) == 1:
+                return f"{subdirs[0].name}/{inner[0].name}"
+    return ""
+
+
 def _vendor_archive_members(data: bytes, name: str):
     """Yield (path, bytes) members of a vendored archive, rejecting unsafe entries.
 
@@ -5262,7 +5340,7 @@ def _dependency_status(project):
                 import hashlib as _hashlib
 
                 file_name = dep["url"].split("?")[0].rstrip("/").rsplit("/", 1)[-1]
-                target = destination / file_name
+                target = _dependency_file_target(destination, dep, file_name)
                 pin_matches = (
                     target.is_file()
                     and _hashlib.sha256(target.read_bytes()).hexdigest() == dep["sha256"]
@@ -5506,6 +5584,9 @@ def _add(args) -> int:
     include_value = args.include or (curated or {}).get("include")
     if include_value:
         block += f"include = \"{include_value}\"\n"
+    file_path_value = (curated or {}).get("file_path")
+    if file_path_value:
+        block += f"file_path = \"{file_path_value}\"\n"
     sources_value = (curated or {}).get("sources")
     if sources_value and not args.include:
         block += f"sources = [\"{sources_value}\"]\n"
@@ -5518,7 +5599,20 @@ def _add(args) -> int:
         return 2
     if not args.json:
         print(f"pinned {name} in {config_path} (sha256 {sha256[:12]}…)")
-    return _sync(args)
+    result = _sync(args)
+    if result == 0 and not args.json:
+        try:
+            refreshed = load_project(directory)
+        except ProjectError:
+            refreshed = None
+        if refreshed is not None:
+            for entry in _dependency_status(refreshed):
+                if entry["name"] == name and entry["status"] == "synced" and entry.get("include_root"):
+                    hint = _include_usage_hint(Path(entry["include_root"]), name)
+                    if hint:
+                        print(f'use it in your code: #include <{hint}>')
+                    break
+    return result
 
 
 def _dependency_source_paths(project):
@@ -5590,7 +5684,7 @@ def _sync(args) -> int:
                 results.append({"name": name, "status": status, "path": str(destination)})
                 continue
         else:
-            target = destination / file_name
+            target = _dependency_file_target(destination, dep, file_name)
             if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == sha256:
                 sidecar = destination / f".clap-vendor-{file_name}.json"
                 recorded = None
@@ -5650,7 +5744,8 @@ def _sync(args) -> int:
                 shutil.rmtree(staging, ignore_errors=True)
         else:
             destination.mkdir(parents=True, exist_ok=True)
-            target = destination / file_name
+            target = _dependency_file_target(destination, dep, file_name)
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
             (destination / f".clap-vendor-{file_name}.json").write_text(
                 json.dumps({"url": url, "sha256": sha256, "file": file_name}, indent=2) + "\n",
