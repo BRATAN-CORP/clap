@@ -417,6 +417,28 @@ def scenario_cross(d, work):
     d.finish(1.5)
 
 
+def scenario_crossrun(d, work):
+    """Cross-execution: an ARM64 linux binary runs on an x86_64 host."""
+    (work / "main.c").write_text(
+        '#include <stdio.h>\n'
+        'int main(void) {\n'
+        '#if defined(__aarch64__)\n'
+        '    puts("hello from an aarch64 binary");\n'
+        '#else\n'
+        '    puts("hello from x86_64");\n'
+        '#endif\n'
+        '    return 0;\n}\n'
+    )
+    d.type_cmd("uname -m", settle=0.8)
+    d.wait(1.4)
+    d.type_cmd("clap run main.c --profile linux-arm64-musl", settle=1.0)
+    d.wait_text("hello from an aarch64 binary", 120)
+    d.wait(0.8)
+    d.type_cmd("file main-linux-arm64-musl | cut -c1-64", settle=0.8)
+    d.wait(2.0)
+    d.finish(1.6)
+
+
 def scenario_watch(d, work):
     src = work / "main.c"
     src.write_text('#include <stdio.h>\nint main(void){puts("v1");return 0;}\n')
@@ -463,6 +485,7 @@ def scenario_coldstart(d, work):
 
 
 SCENARIOS = {
+    "crossrun": scenario_crossrun,
     "compiled-deps": scenario_compiled_deps,
     "quickstart": scenario_quickstart,
     "coldstart": scenario_coldstart,

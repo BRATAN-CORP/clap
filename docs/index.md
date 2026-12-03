@@ -139,6 +139,22 @@ $ ldd app
 <section class="wrap">
 <div class="split">
 <div>
+<h3>Cross-compile becomes cross-run</h3>
+<p>On a Linux host with qemu-user, foreign-architecture binaries don&rsquo;t just build — they <em>execute</em>. The clip below is an x86_64 machine running a freshly built aarch64 static binary through plain <code>clap run</code>: transparent binfmt or qemu invocation, no extra flags, no manual emulation setup.</p>
+<pre markdown="0">$ uname -m
+<span class="k">x86_64</span>
+$ clap run main.c --profile linux-arm64-musl
+<span class="k">hello from an aarch64 binary</span></pre>
+</div>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-crossrun-poster.jpg" aria-label="An aarch64 Linux binary executing on an x86_64 host through qemu-user" src="assets/demo-crossrun.mp4"></video>
+</div>
+</div>
+
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
 <h3>Every target, one command</h3>
 <p>Repeat <code>--profile</code> and CLAP matrix-builds each target in a single invocation — release engineering for a multi-platform binary without a CI matrix just to produce artifacts.</p>
 <pre markdown="0">$ clap build main.c \
