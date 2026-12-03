@@ -44,11 +44,15 @@ jobs:
           mkdir -p smoke && cd smoke
           printf '#include <stdio.h>\nint main(void){puts("action smoke ok");return 0;}\n' > main.c
           clap run main.c | grep 'action smoke ok'
-      - name: cross-run smoke (linux only)
+      - name: cross-run smoke — tree version, qemu-user (linux only)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          sudo apt-get install -y qemu-user >/dev/null 2>&1 || sudo apt-get update -qq && sudo apt-get install -y qemu-user >/dev/null
+          # the action-validating install above pins a released version; the
+          # cross-run feature under test ships in the tree, so validate it
+          # against the checkout — PyPI can only carry it after the release.
+          sudo apt-get update -qq && sudo apt-get install -y qemu-user >/dev/null
+          python -m pip install --force-reinstall --no-deps . >/dev/null
           cd smoke
           clap run main.c --profile linux-arm64-musl | grep 'action smoke ok'
 
