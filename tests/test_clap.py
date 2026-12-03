@@ -377,6 +377,65 @@ def test_vscode_refuses_to_destroy_invalid_existing_json(tmp_path, capsys):
     assert tasks_path.read_text(encoding="utf-8") == original
 
 
+def test_vendor_list_empty(tmp_path, monkeypatch, capsys):
+    import sys
+    from clap_compiler.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    argv = sys.argv
+    try:
+        sys.argv = ["clap", "vendor", "--list"]
+        rc = main()
+    finally:
+        sys.argv = argv
+    assert rc == 0
+    assert "nothing vendored yet" in capsys.readouterr().out
+
+
+def test_vendor_list_file_and_archive(tmp_path, monkeypatch, capsys):
+    import json as jsonlib
+    import sys
+    from clap_compiler.cli import main
+
+    vendor = tmp_path / "vendor"
+    vendor.mkdir()
+    (vendor / "stb_image.h").write_text("/* stub */")
+    archive = vendor / "json"
+    archive.mkdir()
+    (archive / ".clap-vendor.json").write_text(
+        jsonlib.dumps({"url": "https://example.test/json.tar.xz", "sha256": "ab" * 32})
+    )
+    (archive / "json.hpp").write_text("// stub")
+    monkeypatch.chdir(tmp_path)
+    argv = sys.argv
+    try:
+        sys.argv = ["clap", "vendor", "--list"]
+        rc = main()
+    finally:
+        sys.argv = argv
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "stb_image.h" in out
+    assert "json" in out
+    assert "https://example.test/json.tar.xz" in out
+
+
+def test_vendor_requires_url_or_list(tmp_path, monkeypatch, capsys):
+    import sys
+    from clap_compiler.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    argv = sys.argv
+    try:
+        sys.argv = ["clap", "vendor"]
+        rc = main()
+    except SystemExit:
+        rc = 2
+    finally:
+        sys.argv = argv
+    assert rc == 2
+
+
 def test_musl_static_profiles_present():
     from clap_compiler.cli import BUILD_PROFILES
 

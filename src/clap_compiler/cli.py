@@ -638,10 +638,10 @@ def _parser() -> argparse.ArgumentParser:
         "vendor",
         help="download a pinned, hash-verified single-header library or archive into the project",
     )
-    vendor.add_argument("url", help="https URL of the header or .zip/.tar archive to vendor")
+    vendor.add_argument("url", nargs="?", help="https URL of the header or .zip/.tar archive to vendor")
+    vendor.add_argument("--list", action="store_true", help="list vendored dependencies in the project and exit")
     vendor.add_argument(
         "--sha256",
-        required=True,
         help="expected SHA-256 of the download; required so vendored code is pinned and tamper-evident",
     )
     vendor.add_argument(
@@ -4494,11 +4494,63 @@ def _vendor_archive_members(data: bytes, name: str):
     ]
 
 
+def _vendor_list(args) -> int:
+    vendor_root = Path("vendor")
+    entries = []
+    if vendor_root.is_dir():
+        for marker in sorted(vendor_root.rglob(".clap-vendor.json")):
+            try:
+                recorded = json.loads(marker.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                recorded = {}
+            entries.append(
+                {
+                    "path": str(marker.parent),
+                    "kind": "archive",
+                    "url": recorded.get("url"),
+                    "sha256": recorded.get("sha256"),
+                    "files": sum(1 for item in marker.parent.rglob("*") if item.is_file()) - 1,
+                }
+            )
+        archive_dirs = {str(marker.parent) for marker in vendor_root.rglob(".clap-vendor.json")}
+        for item in sorted(vendor_root.iterdir()):
+            if item.is_file() and not item.name.startswith("."):
+                entries.append(
+                    {
+                        "path": str(item),
+                        "kind": "file",
+                        "url": None,
+                        "sha256": hashlib.sha256(item.read_bytes()).hexdigest(),
+                        "files": 1,
+                    }
+                )
+    if args.json:
+        print(json.dumps({"vendored": entries}, indent=2))
+    elif not entries:
+        print("nothing vendored yet — clap vendor <url> --sha256 <hash> adds pinned dependencies to vendor/")
+    else:
+        for entry in entries:
+            hash_short = (entry["sha256"] or "?")[:12]
+            if entry["kind"] == "archive":
+                print(f"{entry['path']}  ({entry['files']} files, sha256 {hash_short}…)  from {entry['url'] or 'unknown url'}")
+            else:
+                print(f"{entry['path']}  (single file, sha256 {hash_short}…)")
+    return 0
+
+
 def _vendor(args) -> int:
     import hashlib
 
     import urllib.request
 
+    if args.list:
+        return _vendor_list(args)
+    if not args.url:
+        _print_error("clap vendor requires a URL (or use --list to inspect vendored dependencies)", args.json)
+        return 2
+    if not args.sha256:
+        _print_error("--sha256 is required so vendored code is pinned and tamper-evident", args.json)
+        return 2
     url = args.url
     if not url.startswith("https://"):
         _print_error("vendor URLs must use https so the download is authenticated", args.json)
