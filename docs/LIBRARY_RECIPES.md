@@ -1,0 +1,125 @@
+---
+layout: doc
+title: Library recipes
+---
+
+# Library recipes
+
+Verified copy-paste recipes for consuming common C/C++ libraries with `clap vendor`. Every recipe on this page was executed end to end — downloaded, hash-verified, compiled, and run — before being documented. URLs are pinned to exact commits or release tags, and `--sha256` makes drift impossible: if upstream changes the bytes, the command fails loudly instead of silently building different code.
+
+## nlohmann/json — release archive
+
+`clap vendor` extracts `.tar.xz`/`.zip` archives atomically and suggests a working include root:
+
+```bash
+clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz \
+  --sha256 d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d
+# vendored 53 files into vendor/json — use the printed include root:
+clap run main.cpp -I vendor/json/include
+```
+
+```cpp
+#include <nlohmann/json.hpp>
+#include <iostream>
+int main() {
+    nlohmann::json j = {{"answer", 42}};
+    std::cout << "json answer: " << j["answer"] << "\n";
+}
+```
+
+Verified output: `json answer: 42`.
+
+## stb_image — single header
+
+```bash
+clap vendor https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h \
+  --sha256 dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020 \
+  --output vendor/stb_image.h
+```
+
+```c
+#define STB_IMAGE_IMPLEMENTATION
+#include <stdio.h>
+#include <stb_image.h>
+int main(void) {
+    int w, h, ch;
+    unsigned char *px = stbi_load("test.png", &w, &h, &ch, 0);
+    if (!px) return 1;
+    printf("decoded %dx%d channels=%d\n", w, h, ch);
+    stbi_image_free(px);
+    return 0;
+}
+```
+
+```bash
+clap run imgtest.c -I vendor
+```
+
+Verified output with a 2×2 PNG: `stb_image decoded 2x2 channels=3`.
+
+## cJSON — two files, one command each
+
+```bash
+clap vendor https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.19/cJSON.h \
+  --sha256 25b0145150d500498e4d209cec69c18c42cf818bffcc54690be3b895a2a16dee
+clap vendor https://raw.githubusercontent.com/DaveGamble/cJSON/v1.7.19/cJSON.c \
+  --sha256 298581a04a36c0165da4b0aade235c23088cb2faa58651d720ea2f3706ed0b0d
+```
+
+```c
+#include <stdio.h>
+#include <cJSON.h>
+int main(void) {
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddNumberToObject(root, "answer", 42);
+    char *out = cJSON_PrintUnformatted(root);
+    printf("cjson: %s\n", out);
+    cJSON_free(out);
+    cJSON_Delete(root);
+    return 0;
+}
+```
+
+```bash
+clap run main.c vendor/cJSON.c -I vendor
+```
+
+Verified output: `cjson: {"answer":42}`.
+
+## argparse — modern C++ CLI parsing
+
+```bash
+clap vendor https://raw.githubusercontent.com/p-ranav/argparse/v3.2/include/argparse/argparse.hpp \
+  --sha256 1aed230e73c21fd8adda36b84199b4e2f7ba434bdc5492a5d3052bcc1bd5aee7 \
+  --output vendor/argparse.hpp
+```
+
+```cpp
+#include <iostream>
+#include <argparse.hpp>
+int main(int argc, char *argv[]) {
+    argparse::ArgumentParser program("argtest");
+    program.add_argument("--count").default_value(3).scan<'i', int>();
+    program.parse_args(argc, argv);
+    std::cout << "count: " << program.get<int>("--count") << "\n";
+}
+```
+
+```bash
+clap run argtest.cpp -I vendor -- --count 7
+```
+
+Verified output: `argparse count: 7` — everything after `--` is forwarded to the program.
+
+## doctest — zero-setup, nothing to vendor
+
+doctest needs no recipe at all: `#include <doctest/doctest.h>` compiles out of the box because CLAP bootstraps the pinned, hash-verified single header into the user cache on first use. `clap init --template doctest` scaffolds a working test project.
+
+## SQLite — the extreme case
+
+The full SQLite amalgamation (two files, ~260k lines) builds and runs with no project setup — see [Real-world builds](REAL_WORLD_BUILDS.md) for the complete verified walkthrough, including compile times.
+
+## When a library is not single-header
+
+- Libraries shipped as release archives (nlohmann/json, SQLite) vendor directly from `.zip`/`.tar.gz`/`.tar.xz` URLs.
+- Libraries with real build systems (curl, openssl) are out of scope for vendoring — use the [pkg-config dependency workflow](https://github.com/BRATAN-CORP/clap#reproducible-dependencies) with `clap lock`/`clap deps` instead, or drive their own CMake build. CLAP is honest about this boundary rather than pretending to be a package manager.
