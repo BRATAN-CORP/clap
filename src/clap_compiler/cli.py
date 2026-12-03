@@ -1748,6 +1748,7 @@ def _dependency_report(directory: Path, args) -> dict:
                 **_vcpkg_prerequisite_status(resolved["triplet"]),
             }
 
+    vendored = _dependency_status(project) if project.dependencies else []
     success = (
         lock_error is None
         and not lock_stale
@@ -1755,6 +1756,7 @@ def _dependency_report(directory: Path, args) -> dict:
         and all(package["status"] == "ok" for package in packages)
         and all(item["exists"] for item in path_entries(project.includes, "include"))
         and all(item["exists"] for item in path_entries(project.library_paths, "library path"))
+        and all(entry["status"] == "synced" for entry in vendored)
     )
     return {
         "schema_version": 1,
@@ -1787,6 +1789,7 @@ def _dependency_report(directory: Path, args) -> dict:
             "libraries": list(project.libraries),
             "defines": list(project.defines),
         },
+        "vendored": vendored,
         "vcpkg": {
             "configured": bool(vcpkg),
             "error": vcpkg_error,
@@ -1823,6 +1826,13 @@ def _print_deps(data) -> None:
                 print(f"    action: {item['recommended_action']}")
         for library in manual["libraries"]:
             print(f"  library: {library}")
+    vendored = data.get("vendored") or []
+    if vendored:
+        print("vendored dependencies:")
+        for entry in vendored:
+            print(f"  {entry['name']}: {entry['status']} ({entry['url']})")
+            if entry["status"] != "synced":
+                print("    action: run `clap sync`")
     vcpkg = data["vcpkg"]
     if vcpkg["configured"]:
         state = "installed" if vcpkg["installed_exists"] else "not installed"
@@ -4535,6 +4545,54 @@ def _vendor_download(url: str, sha256: str):
     return data
 
 
+def _dependency_status(project):
+    """Per-dependency sync status for the declared [dependencies] tables."""
+    entries = []
+    for name in sorted(project.dependencies):
+        dep = project.dependencies[name]
+        destination = project.root / "vendor" / name
+        entry = {
+            "name": name,
+            "url": dep["url"],
+            "sha256": dep["sha256"],
+            "path": str(destination),
+            "include_root": None,
+            "status": "missing",
+        }
+        if destination.is_dir():
+            recorded = None
+            marker = destination / ".clap-vendor.json"
+            if marker.is_file():
+                try:
+                    recorded = json.loads(marker.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    recorded = None
+            else:
+                sidecars = sorted(destination.glob(".clap-vendor-*.json"))
+                if sidecars:
+                    try:
+                        recorded = json.loads(sidecars[0].read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError):
+                        recorded = None
+            if (
+                recorded is None
+                or recorded.get("sha256") != dep["sha256"]
+                or recorded.get("url") != dep["url"]
+            ):
+                entry["status"] = "drifted"
+            else:
+                entry["status"] = "synced"
+                if dep.get("include"):
+                    include_root = (destination / dep["include"]).resolve()
+                elif _vendor_is_archive_url(dep["url"]):
+                    include_root = _vendor_include_root(destination).resolve()
+                else:
+                    include_root = destination.resolve()
+                entry["include_root"] = str(include_root)
+        entries.append(entry)
+    return entries
+
+
 def _dependency_include_paths(project):
     """Resolve declared dependencies to include directories.
 
@@ -4544,44 +4602,17 @@ def _dependency_include_paths(project):
     """
     includes: list = []
     problems: list = []
-    for name in sorted(project.dependencies):
-        dep = project.dependencies[name]
-        destination = project.root / "vendor" / name
-        if not destination.is_dir():
+    for entry in _dependency_status(project):
+        if entry["status"] == "missing":
             problems.append(
-                f"dependency {name!r} is declared in clap.toml but not vendored — run `clap sync`"
+                f"dependency {entry['name']!r} is declared in clap.toml but not vendored — run `clap sync`"
             )
-            continue
-        recorded = None
-        marker = destination / ".clap-vendor.json"
-        if marker.is_file():
-            try:
-                recorded = json.loads(marker.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                recorded = None
-        else:
-            sidecars = sorted(destination.glob(".clap-vendor-*.json"))
-            if sidecars:
-                try:
-                    recorded = json.loads(sidecars[0].read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    recorded = None
-        if (
-            recorded is None
-            or recorded.get("sha256") != dep["sha256"]
-            or recorded.get("url") != dep["url"]
-        ):
+        elif entry["status"] == "drifted":
             problems.append(
-                f"vendor/{name} does not match the pin declared in clap.toml — run `clap sync` to repair it"
+                f"vendor/{entry['name']} does not match the pin declared in clap.toml — run `clap sync` to repair it"
             )
-            continue
-        if dep.get("include"):
-            include_root = (destination / dep["include"]).resolve()
-        elif _vendor_is_archive_url(dep["url"]):
-            include_root = _vendor_include_root(destination).resolve()
         else:
-            include_root = destination.resolve()
-        includes.append(str(include_root))
+            includes.append(entry["include_root"])
     return includes, problems
 
 
