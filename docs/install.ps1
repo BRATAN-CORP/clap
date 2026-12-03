@@ -8,14 +8,11 @@ $ErrorActionPreference = "Stop"
 $repo = "BRATAN-CORP/clap"
 $dest = Join-Path $env:LOCALAPPDATA "Programs\clap"
 
-Write-Host "Fetching latest CLAP release..."
-$release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest"
-$asset = $release.assets | Where-Object { $_.name -eq "clap-portable.zip" } | Select-Object -First 1
-if (-not $asset) { throw "clap-portable.zip not found in the latest release." }
-
+# github's releases/latest/download/ redirect needs no API call — no rate limits.
+$url = "https://github.com/$repo/releases/latest/download/clap-portable.zip"
 $tmp = Join-Path $env:TEMP "clap-portable.zip"
-Write-Host "Downloading $($asset.name) ($([math]::Round($asset.size/1MB,1)) MB)..."
-Invoke-WebRequest $asset.browser_download_url -OutFile $tmp
+Write-Host "Downloading clap-portable.zip..."
+Invoke-WebRequest $url -OutFile $tmp
 
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
