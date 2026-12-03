@@ -70,9 +70,18 @@ url = "https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz"
 sha256 = "d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d"
 ```
 
-Each key is the dependency name and becomes its directory under `vendor/`. `url` must use `https`, `sha256` must be the 64-character lowercase hex digest of the download, and `include` optionally overrides the include root inside the extracted tree (conventional `include/`/`single_include/` layouts are auto-detected otherwise). Archives (`.zip`, `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.bz2`) extract into `vendor/<name>/`; anything else is treated as a single file downloaded into `vendor/<name>/`.
+Each key is the dependency name and becomes its directory under `vendor/`. `url` must use `https`, `sha256` must be the 64-character lowercase hex digest of the download, and `include` optionally overrides the include root inside the extracted tree (conventional `include/`/`single_include/` layouts are auto-detected otherwise). `sources` optionally lists files inside the dependency tree that must be compiled and linked into the project — this is how compiled (non-header-only) libraries like cJSON or the SQLite amalgamation are consumed: Archives (`.zip`, `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.bz2`) extract into `vendor/<name>/`; anything else is treated as a single file downloaded into `vendor/<name>/`.
 
 `clap add <url>` is the one-command way to write this table — it downloads the file, computes the SHA-256 pin itself, appends the `[dependencies]` entry, and vendors it immediately; editing the table by hand works exactly the same. `clap sync` downloads and verifies every declared dependency into `vendor/`. It is idempotent — entries already matching the pin report `up to date` — and it repairs drift: if `vendor/` contents no longer match the pin in `clap.toml`, the configuration wins because it is the source of truth. The download is always hash-verified before any existing tree is touched.
+
+```toml
+[dependencies.cjson]
+url = "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz"
+sha256 = "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5"
+sources = ["cJSON.c"]
+```
+
+Entries are relative paths inside `vendor/<name>/`; a missing file fails the build with the exact remedy. Verified end-to-end: the cJSON recipe compiles `cJSON.c` into the project and `#include <cJSON.h>` resolves with zero flags.
 
 Once synced, builds add the include root of every declared dependency automatically — `#include <nlohmann/json.hpp>` compiles with no `-I` flag at all. A dependency that is declared but missing, or whose vendored pin drifted, fails the build with the exact `clap sync` remedy instead of a misleading missing-header error.
 
