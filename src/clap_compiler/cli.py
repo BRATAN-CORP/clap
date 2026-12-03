@@ -164,6 +164,16 @@ CURATED_DEPENDENCIES = {
         "sha256": "dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020",
         "description": "image loading (jpeg/png/...) — define STB_IMAGE_IMPLEMENTATION in one .c file",
     },
+    "stb-image-write": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image_write.h",
+        "sha256": "5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b",
+        "description": "image writing (png/jpg/bmp) — define STB_IMAGE_WRITE_IMPLEMENTATION in one .c file",
+    },
+    "miniaudio": {
+        "url": "https://raw.githubusercontent.com/mackron/miniaudio/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6/miniaudio.h",
+        "sha256": "6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e",
+        "description": "audio playback/capture in one header — define MINIAUDIO_IMPLEMENTATION in one .c file",
+    },
 }
 
 
