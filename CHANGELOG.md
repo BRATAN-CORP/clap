@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.59.0
+
+### Changed
+
+- Build progress no longer echoes full compiler command lines: ninja edges carry descriptions, so output reads `compiling main.c` / `linking main` and compiler diagnostics dominate failure output — much friendlier first-build-failure experience. `--verbose` still prints exact commands on demand.
+
+### Fixed
+
+- `clap run` on a library project (artifact = static/shared) now refuses with a clear explanation instead of trying to execute a `.a` archive. Found while QA-ing the examples end-to-end.
+
+### Added
+
+- CI: examples-smoke job — the documented example projects are exercised on every change so the examples can never silently rot.
+
+
 ## 0.58.0
 
 ### Added
