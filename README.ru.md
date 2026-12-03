@@ -103,6 +103,7 @@ clap run
 # clap init app --template cmake
 # clap init app --template cmake-library
 # clap init app --ci   # также сгенерировать workflow для GitHub Actions
+# clap init --adopt .  # существующий код? записать только clap.toml, приняв твои исходники
 ```
 
 Можно и без проекта:
