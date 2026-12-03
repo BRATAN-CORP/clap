@@ -224,6 +224,8 @@ clap build main.c --profile windows-x86_64 --profile macos-arm64 --profile linux
 
 Matrix builds apply to `clap build` only; `run`/`test` and explicit `--target` combinations fail fast because executing several cross binaries in one command would be meaningless.
 
+On Linux hosts with qemu-user installed, foreign-architecture Linux binaries are not just built but **executed** — `clap run --profile linux-arm64-musl` prints real output from an ARM64 binary on an x86_64 machine, transparently through binfmt_misc or the qemu binary. Static musl builds are the reliable shape for this; see [the cross-compilation guide](docs/CROSS_COMPILATION.md).
+
 
 
 

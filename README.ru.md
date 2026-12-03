@@ -208,6 +208,8 @@ clap build main.c --profile windows-x86_64 --profile macos-arm64 --profile linux
 
 Матричные сборки работают только для `clap build`; комбинации с `run`/`test` и явным `--target` падают сразу, потому что запускать несколько cross-бинарей одной командой бессмысленно.
 
+На Linux-хостах с qemu-user cross-бинари не только собираются, но и **выполняются** — `clap run --profile linux-arm64-musl` печатает реальный вывод ARM64-бинаря на x86_64-машине, прозрачно через binfmt_misc или qemu. Надёжная форма для этого — статические musl-сборки; см. [гайд по кросс-компиляции](docs/CROSS_COMPILATION.md).
+
 
 
 

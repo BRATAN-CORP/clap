@@ -5578,3 +5578,62 @@ def test_dependency_source_paths_resolution(tmp_path):
     (dest / "lib.c").unlink()
     paths, problems = _dependency_source_paths(project)
     assert problems and "lib.c" in problems[0]
+
+
+def test_qemu_launcher_returns_none_for_non_linux_targets(monkeypatch):
+    monkeypatch.setattr("clap_compiler.cli.sys.platform", "linux")
+    assert cli._qemu_launcher("aarch64-windows") is None
+    assert cli._qemu_launcher("aarch64-macos") is None
+    assert cli._qemu_launcher(None) is None
+
+
+def test_qemu_launcher_none_off_linux(monkeypatch):
+    monkeypatch.setattr("clap_compiler.cli.sys.platform", "darwin")
+    assert cli._qemu_launcher("x86_64-linux-musl") is None
+
+
+def test_qemu_launcher_uses_binfmt_when_registered(monkeypatch, tmp_path):
+    monkeypatch.setattr("clap_compiler.cli.sys.platform", "linux")
+    monkeypatch.setattr("clap_compiler.cli.platform.machine", lambda: "x86_64")
+
+    class FakeBinfmt:
+        def is_file(self):
+            return True
+
+        def read_text(self, errors=None):
+            return "enabled\ninterpreter /usr/libexec/qemu-binfmt/aarch64-binfmt-P"
+
+    monkeypatch.setattr("clap_compiler.cli.Path", lambda p: FakeBinfmt() if "binfmt_misc" in str(p) else Path(p))
+    assert cli._qemu_launcher("aarch64-linux-musl") == []
+
+
+def test_qemu_launcher_prefix_when_no_binfmt(monkeypatch):
+    monkeypatch.setattr("clap_compiler.cli.sys.platform", "linux")
+    monkeypatch.setattr("clap_compiler.cli.platform.machine", lambda: "aarch64")
+    monkeypatch.setattr("clap_compiler.cli.shutil.which", lambda name: "/usr/bin/qemu-x86_64" if name == "qemu-x86_64" else None)
+
+    class NoBinfmt:
+        def is_file(self):
+            return False
+
+    monkeypatch.setattr("clap_compiler.cli.Path", lambda p: NoBinfmt() if "binfmt_misc" in str(p) else Path(p))
+    assert cli._qemu_launcher("x86_64-linux-musl") == ["/usr/bin/qemu-x86_64"]
+
+
+def test_qemu_launcher_none_without_qemu(monkeypatch):
+    monkeypatch.setattr("clap_compiler.cli.sys.platform", "linux")
+    monkeypatch.setattr("clap_compiler.cli.platform.machine", lambda: "x86_64")
+    monkeypatch.setattr("clap_compiler.cli.shutil.which", lambda name: None)
+
+    class NoBinfmt:
+        def is_file(self):
+            return False
+
+    monkeypatch.setattr("clap_compiler.cli.Path", lambda p: NoBinfmt() if "binfmt_misc" in str(p) else Path(p))
+    assert cli._qemu_launcher("aarch64-linux-musl") is None
+
+
+def test_qemu_launcher_same_arch_is_none(monkeypatch):
+    monkeypatch.setattr("clap_compiler.cli.sys.platform", "linux")
+    monkeypatch.setattr("clap_compiler.cli.platform.machine", lambda: "x86_64")
+    assert cli._qemu_launcher("x86_64-linux-musl") is None
