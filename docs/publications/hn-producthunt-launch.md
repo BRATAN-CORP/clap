@@ -88,3 +88,27 @@ Checked against typical awesome-cpp / awesome-cmake requirements:
 ```
 
 **Do not submit yet** — let the project accumulate some organic age/stars first. Target window: after the habr + dev.to articles land, not before.
+
+---
+
+## Reddit post-mortem (r/C_Programming, Dec 2026) — lessons burned in
+
+The first post scored 0 upvotes / 18 comments. Read this before posting anywhere again.
+
+### What happened
+
+- Moderator mikeblas pinned: "What role did AI have in the creation of your project?" — rule #1 of the sub literally requires declaring AI use, and they suspected it.
+- Top substantive comment: "I glanced through your Readme, and TBH I barely understood a word of it. It seems to add layers of complexity rather than simplify things. I suggest that perhaps a better use-case is a complicated build rather than a trivial one."
+- The gcc objection: "What's wrong with just typing gcc main.c -o hello?" — multiple commenters pile on with tcc/bcc/winlibs alternatives.
+- "I refuse to install Python. If you want to do something like this for Windows, use PowerShell."
+- Name collision with the Rust clap crate noted immediately.
+- Rule #9: only established Reddit users can share project links — a fresh account posting its own project reads as spam regardless of content.
+
+### Rules for the next attempt
+
+1. **Declare the AI role upfront, in the post itself.** The honest answer: the project is heavily AI-assisted (Devin) under human direction — say it before the moderator asks. Hiding it is the fastest way to lose the sub permanently; owning it is actually a story people engage with.
+2. **Never lead with the trivial single-file use case.** gcc/tcc/bcc already do that and everyone knows it. Lead with what they can't: zero-setup toolchain on Windows, one-word dependencies with hash pins, cargo-style test discovery, static musl binaries, cross-compilation without configuration.
+3. **The README must survive a 30-second skim by someone who has never heard of the project.** (Fixed in the Dec 3 rewrite — re-verify before posting.)
+4. **Use an established account or don't post.** A new account + project link = spam-shaped. Consider posting in r/cprogramming or the weekly threads first, and answering the "How do I Post my Project?" wiki requirements literally.
+5. **Have the portable-zip answer ready for the Python objectors** — it exists, it is self-contained, mention it proactively on Windows-focused posts.
+6. **Answer every comment within hours, honestly, including the hostile ones.** The thread showed people engage when you concede the fair points (yes, gcc is fine for one file) instead of defending.
