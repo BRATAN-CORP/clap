@@ -154,6 +154,16 @@ CURATED_DEPENDENCIES = {
         "sha256": "9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6",
         "description": "JSON for Modern C++, single header (v3.11.3)",
     },
+    "argparse": {
+        "url": "https://raw.githubusercontent.com/p-ranav/argparse/v3.2/include/argparse/argparse.hpp",
+        "sha256": "1aed230e73c21fd8adda36b84199b4e2f7ba434bdc5492a5d3052bcc1bd5aee7",
+        "description": "modern C++ argument parser, single header (v3.2)",
+    },
+    "stb-image": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h",
+        "sha256": "dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020",
+        "description": "image loading (jpeg/png/...) — define STB_IMAGE_IMPLEMENTATION in one .c file",
+    },
 }
 
 
