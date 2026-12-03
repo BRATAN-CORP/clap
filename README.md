@@ -127,6 +127,7 @@ clap run main.c
 clap run main.cpp
 clap build main.c -o hello
 clap build main.c util.c -j 8  # compile objects in parallel
+clap build src/                  # directories expand recursively; globs work everywhere, even PowerShell
 clap run main.c --sanitize undefined  # catch undefined behaviour at runtime
 clap run main.c --system --sanitize address  # AddressSanitizer via system GCC/Clang
 clap build main.c --coverage       # write compiler coverage instrumentation
