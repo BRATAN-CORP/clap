@@ -2,7 +2,7 @@
 # The hash cannot reference the not-yet-created release containing this exact file without becoming self-referential.
 # Maintainer: Miroslav Lavrov <149431165+miroslavrov@users.noreply.github.com>
 pkgname=clap-compiler
-pkgver=0.59.0
+pkgver=0.60.0
 pkgrel=1
 pkgdesc='Zero-setup C/C++ compiler frontend'
 arch=('any')

@@ -6,7 +6,7 @@
 
 python3Packages.buildPythonApplication rec {
   pname = "clap-compiler";
-  version = "0.59.0";
+  version = "0.60.0";
   pyproject = true;
 
   src = fetchurl {
