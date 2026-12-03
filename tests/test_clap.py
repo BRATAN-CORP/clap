@@ -1460,6 +1460,17 @@ sbom = true
 object_cache = true
 release = false
 debug = true
+version = "1.2.3"
+
+[dependencies.doctest]
+url = "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h"
+sha256 = "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb"
+
+[dependencies.cjson]
+url = "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz"
+sha256 = "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5"
+sources = "cJSON.c"
+include = "."
 
 [project.platform.linux]
 flags = ["-fPIC"]
