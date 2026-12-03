@@ -191,6 +191,7 @@ $ cd myapp && clap run test_math.cpp
 <table>
 <tr><th>Channel</th><th>Command</th><th>Status</th></tr>
 <tr><td>PyPI</td><td><code>pip install clap-compiler</code></td><td>published, validated on Windows/macOS/Linux</td></tr>
+<tr><td>uv / pipx</td><td><code>uv tool install clap-compiler</code></td><td>same PyPI artifact, validated end to end</td></tr>
 <tr><td>Scoop</td><td><code>scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap</code></td><td>published, validated end to end</td></tr>
 <tr><td>Portable zip</td><td><code>clap-portable.zip</code> from releases</td><td>fully self-contained — no Python needed, validated on stripped-PATH Windows</td></tr>
 <tr><td>VS Code</td><td><a href="https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler">CLAP Compiler extension</a></td><td>published on the Marketplace</td></tr>

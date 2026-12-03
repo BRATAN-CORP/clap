@@ -58,10 +58,12 @@ automation.
 
 ### From PyPI
 
-With [pipx](https://pipx.pypa.io/) — recommended for a CLI tool:
+With [pipx](https://pipx.pypa.io/) or [uv](https://docs.astral.sh/uv/) — recommended for a CLI tool:
 
 ```bash
 pipx install clap-compiler
+# or
+uv tool install clap-compiler
 ```
 
 Or with plain pip:
