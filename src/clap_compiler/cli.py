@@ -4012,6 +4012,10 @@ def _source_identity(url: str) -> str:
         if re.fullmatch(r"v?\d+(\.\d+)*", segment) or re.fullmatch(r"[0-9a-f]{40}", segment):
             continue
         kept.append(segment.lower())
+    # filename matters — amalgamation vs full-source zips are different artifacts —
+    # but version digits inside it do not
+    filename = re.sub(r"\d+(\.\d+)*", "<v>", parts[-1].lower()) if parts else ""
+    kept.append(filename)
     return "/".join(kept)
 
 
@@ -5458,7 +5462,11 @@ def _add(args) -> int:
         _print_error(f"cannot read {config_path}: {exc}", args.json)
         return 2
     if existing:
-        text = _remove_dependency_block(text, name)
+        try:
+            text = _remove_dependency_block(text, name)
+        except ValueError as exc:
+            _print_error(str(exc), args.json)
+            return 2
     block = f"\n[dependencies.{name}]\nurl = \"{url}\"\nsha256 = \"{sha256}\"\n"
     include_value = args.include or (curated or {}).get("include")
     if include_value:
