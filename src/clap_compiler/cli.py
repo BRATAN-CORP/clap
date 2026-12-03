@@ -4569,25 +4569,31 @@ def _dependency_status(project):
             "status": "missing",
         }
         if destination.is_dir():
-            recorded = None
-            marker = destination / ".clap-vendor.json"
-            if marker.is_file():
-                try:
-                    recorded = json.loads(marker.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    recorded = None
-            else:
-                sidecars = sorted(destination.glob(".clap-vendor-*.json"))
-                if sidecars:
+            if _vendor_is_archive_url(dep["url"]):
+                recorded = None
+                marker = destination / ".clap-vendor.json"
+                if marker.is_file():
                     try:
-                        recorded = json.loads(sidecars[0].read_text(encoding="utf-8"))
+                        recorded = json.loads(marker.read_text(encoding="utf-8"))
                     except (OSError, json.JSONDecodeError):
                         recorded = None
-            if (
-                recorded is None
-                or recorded.get("sha256") != dep["sha256"]
-                or recorded.get("url") != dep["url"]
-            ):
+                pin_matches = (
+                    recorded is not None
+                    and recorded.get("sha256") == dep["sha256"]
+                    and recorded.get("url") == dep["url"]
+                )
+            else:
+                # single-file dependencies are verified against the payload itself:
+                # the file content is the dependency, the sidecar is only provenance
+                import hashlib as _hashlib
+
+                file_name = dep["url"].split("?")[0].rstrip("/").rsplit("/", 1)[-1]
+                target = destination / file_name
+                pin_matches = (
+                    target.is_file()
+                    and _hashlib.sha256(target.read_bytes()).hexdigest() == dep["sha256"]
+                )
+            if not pin_matches:
                 entry["status"] = "drifted"
             else:
                 entry["status"] = "synced"
@@ -4771,15 +4777,23 @@ def _sync(args) -> int:
             target = destination / file_name
             if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == sha256:
                 sidecar = destination / f".clap-vendor-{file_name}.json"
-                recorded_url = None
+                recorded = None
                 if sidecar.is_file():
                     try:
-                        recorded_url = json.loads(sidecar.read_text(encoding="utf-8")).get("url")
+                        recorded = json.loads(sidecar.read_text(encoding="utf-8"))
                     except (OSError, json.JSONDecodeError):
-                        recorded_url = None
-                if recorded_url == url:
+                        recorded = None
+                if recorded and recorded.get("url") == url and recorded.get("sha256") == sha256:
                     results.append({"name": name, "status": "up-to-date", "path": str(destination)})
                     continue
+                # the payload is the correct pin but provenance is missing or stale —
+                # repair it in place instead of re-downloading verified bytes
+                sidecar.write_text(
+                    json.dumps({"url": url, "sha256": sha256, "file": file_name}, indent=2) + "\n",
+                    encoding="utf-8",
+                )
+                results.append({"name": name, "status": "repaired", "path": str(destination), "changed": True})
+                continue
         try:
             data = _vendor_download(url, sha256)
         except ValueError as exc:

@@ -5481,3 +5481,56 @@ def test_add_derives_names_from_urls():
     assert _dependency_name_for_url("https://x/json.tar.xz") == "json"
     assert _dependency_name_for_url("https://x/doctest.h") == "doctest"
     assert _dependency_name_for_url("https://x/lib.zip?dl=1") == "lib"
+
+
+def test_sync_repairs_tampered_single_file_sidecar(tmp_path, monkeypatch):
+    """Regression: macOS 0.52.0 validation — tampered sidecar metadata made
+    `clap deps` report drifted forever because sync trusted the payload and
+    skipped rewriting provenance."""
+    import hashlib
+
+    payload = b"// the one true header\n"
+    digest = hashlib.sha256(payload).hexdigest()
+    _write_dep_project(
+        tmp_path,
+        f'[dependencies.lib]\nurl = "https://example.com/lib.h"\nsha256 = "{digest}"\n',
+    )
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["sync"]) == 0
+    sidecar = tmp_path / "vendor" / "lib" / ".clap-vendor-lib.h.json"
+    metadata = json.loads(sidecar.read_text())
+    metadata["sha256"] = "0" * 64
+    sidecar.write_text(json.dumps(metadata))
+
+    # deps no longer trusts the sidecar for single-file pins: payload matches
+    assert main(["deps"]) == 0
+    # and sync repairs the provenance without re-downloading
+    assert main(["sync"]) == 0
+    repaired = json.loads(sidecar.read_text())
+    assert repaired["sha256"] == digest
+
+
+def test_single_file_payload_tampering_is_drift(tmp_path, monkeypatch):
+    import hashlib
+
+    payload = b"// pristine\n"
+    digest = hashlib.sha256(payload).hexdigest()
+    _write_dep_project(
+        tmp_path,
+        f'[dependencies.lib]\nurl = "https://example.com/lib.h"\nsha256 = "{digest}"\n',
+    )
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["sync"]) == 0
+    (tmp_path / "vendor" / "lib" / "lib.h").write_bytes(b"// tampered payload\n")
+    assert main(["deps"]) == 1
+    # sync re-downloads and restores the pinned bytes
+    assert main(["sync"]) == 0
+    assert (tmp_path / "vendor" / "lib" / "lib.h").read_bytes() == payload
