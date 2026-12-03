@@ -183,6 +183,30 @@ $ cd myapp && clap run test_math.cpp
 </section>
 
 <section class="wrap">
+<h2>Built for humans and agents</h2>
+<div class="split">
+<div>
+<h3>Every command speaks JSON</h3>
+<p>CI pipelines and AI coding agents get the same stable interface: <code>--json</code> on build, run, test, inspect, doctor, deps and coverage — structured diagnostics with file, line and column instead of scraped console text. The site serves a machine-readable summary at <a href="llms.txt">llms.txt</a> so agents can check capabilities before writing a single command.</p>
+</div>
+<pre markdown="0">$ clap build main.c --json
+{
+  "success": true,
+  "output": "/home/demo/main",
+  "diagnostics": [],
+  "toolchain": {
+    "name": "zig",
+    "version": "0.17.1",
+    "source": "private"
+  },
+  "timing": {"compile": 0.09, "total": 0.10}
+}
+$ clap doctor --json   # versions, paths,
+                       # cache state — all structured</pre>
+</div>
+</section>
+
+<section class="wrap">
 <h2>Honest positioning</h2>
 <p>CLAP is not a build system replacement and not a new language — it is a thin, predictable frontend over real compilers:</p>
 <div class="tablewrap"><table>
@@ -207,6 +231,18 @@ $ cd myapp && clap run test_math.cpp
 <tr><td>VS Code</td><td><a href="https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler">CLAP Compiler extension</a></td><td>published on the Marketplace</td></tr>
 <tr><td>Snap / winget / Chocolatey</td><td colspan="2">artifacts built and validated — store submission in progress</td></tr>
 </table></div>
+</section>
+
+<section class="wrap">
+<h2>Questions people actually ask</h2>
+<div class="grid">
+<div class="card"><h3>Is CLAP a compiler?</h3><p>No. It is a frontend that bootstraps and drives a real production compiler — a pinned Zig/Clang toolchain, SHA-256-verified on download. Your code is compiled by Clang, not interpreted or translated.</p></div>
+<div class="card"><h3>Does it phone home or need accounts?</h3><p>No accounts, no telemetry, no activation. The only network traffic is the toolchain and library downloads you ask for, each pinned and hash-verified. <code>--offline</code> disables even that.</p></div>
+<div class="card"><h3>What if I already use CMake?</h3><p>Keep it. CLAP drives existing CMake projects with the same zero-setup toolchain — <code>clap cmake .</code> configures, builds, tests. CLAP replaces the toolchain setup pain, not your build files.</p></div>
+<div class="card"><h3>Is the toolchain safe?</h3><p>Every download is pinned to an exact version and verified against a SHA-256 that lives in the source tree. Object-cache entries are integrity-checked too — corruption self-heals by recompiling instead of failing opaquely.</p></div>
+<div class="card"><h3>Does it work offline?</h3><p>Once the toolchain is cached, yes — fully. First use needs one download per machine. Corporate mirrors: point the cache at a pre-populated directory.</p></div>
+<div class="card"><h3>Why not just install gcc?</h3><p>On Linux you can (<code>--system</code> uses it). On Windows "just install a compiler" is exactly the afternoon CLAP deletes — no MinGW mirrors, no Visual Studio gigabytes, no PATH surgery, same compiler on every machine.</p></div>
+</div>
 </section>
 
 <section class="wrap">
