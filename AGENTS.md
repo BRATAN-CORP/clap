@@ -20,4 +20,4 @@ CLAP is designed to be safe for autonomous agents: every command is non-interact
 - Run `scripts/ci-local.sh` before opening a pull request; it mirrors the GitHub CI gate.
 - Tests are pytest-based in `tests/`; extension unit tests run with `npm test` in `editors/vscode/`.
 - Do not claim platform behavior (Windows/macOS) without validation evidence; see `docs/PLATFORM_VALIDATION.md` for how evidence is recorded.
-- Packaging pins (homebrew/scoop/aur/snap/nix/winget/chocolatey/npm) must move together with `tests/test_packaging_manifests.py` constants or CI fails.
+- Packaging pins (homebrew/scoop/aur/snap/nix/winget/chocolatey/npm) must move together with `tests/test_packaging_manifests.py` constants or CI fails. Use `python scripts/update_packaging_pins.py <version>` after the release workflow publishes — never edit the pins by hand.

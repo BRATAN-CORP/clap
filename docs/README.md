@@ -11,6 +11,7 @@ User documentation:
   ([Russian version](../README.ru.md))
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — common failures and fixes
 - [COMPILE_COMMANDS.md](COMPILE_COMMANDS.md) — compilation database generation
+- [REAL_WORLD_BUILDS.md](REAL_WORLD_BUILDS.md) — SQLite and Lua compiled end to end with plain `clap build`
   and IDE consumption
 - [COVERAGE.md](COVERAGE.md) — coverage reports, branch coverage, thresholds
 - [clean-machine-demo.md](clean-machine-demo.md) — reproducible clean-machine

@@ -22,7 +22,6 @@ SEGMENTS = [
     ("demo-coverage.gif", "coverage reports", "Compiler-instrumented coverage your CI understands"),
     ("demo-ubsan.gif", "undefined behaviour sanitizer", "One flag — UB crashes with the exact line"),
     ("demo-vendor.gif", "vendored dependencies", "Pinned, hash-verified single headers — no package manager"),
-    ("demo-matrix.gif", "matrix builds", "Every target in a single command"),
     ("demo-cross.gif", "cross-compilation", "Windows, Linux, and macOS binaries from one host"),
 ]
 
@@ -73,7 +72,7 @@ def main(assets, out_path):
             seg = work / (path.stem + ".mp4")
             subprocess.run(
                 ["ffmpeg", "-y", "-i", str(path),
-                 "-vf", "scale=960:620:force_original_aspect_ratio=decrease,pad=960:620:(ow-iw)/2:(oh-ih)/2:color=0x0d1117",
+                 "-vf", "setpts=0.65*PTS,scale=960:620:force_original_aspect_ratio=decrease,pad=960:620:(ow-iw)/2:(oh-ih)/2:color=0x0d1117",
                  "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30", str(seg)],
                 check=True, capture_output=True,
             )

@@ -16,6 +16,16 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## PyPI 0.47.0 release validation
+
+Published `clap-compiler==0.47.0` was installed with `pip --no-cache-dir` in clean virtual environments on 2026-12-03. The release workflow verified exact GitHub/PyPI artifact hashes before publication.
+
+On Windows Server 2022 AMD64, install passed, `clap --version` printed `clap 0.47.0`, fresh `clap init` plus `clap run` printed `Hello from CLAP`. The archive vendoring workflow passed end to end: `clap vendor …/json.tar.xz --sha256 d6c65aca…` printed `vendored 53 files into …\vendor\json (110988 bytes downloaded, sha256 verified)`, and a `main.cpp` using `#include <nlohmann/json.hpp>` with `j = {{"answer", 42}}` compiled and printed `json answer: 42` via `clap run main.cpp -I vendor/json/single_include`. The release portable zip (54.2 MB) passed on a stripped PATH without system Python: `clap.exe --version` printed `clap 0.47.0` and a demo project printed `Hello from CLAP`. The doctest template passed: `clap init --template doctest` plus `clap test` ran 2/2 test cases with the pinned header from cache, `[doctest] Status: SUCCESS!`.
+
+On macOS arm64, install passed in 41.8s including the one-time private Zig bootstrap. Archive vendoring passed in 0.83s with the identical verified output, the nlohmann compile printed `json answer: 42` in 12.4s, the doctest template passed 2/2, and a `clap run --watch` smoke test rebuilt and restarted within 1.3s of a source edit, printing `Change detected; restarting...`; SIGINT stopped the watch cleanly with no leftover processes.
+
+On Linux x86_64 the maintainer VM install passed with the same `clap 0.47.0`/`Hello from CLAP` flow. No defects were found on any platform.
+
 ## PyPI 0.43.0 release validation
 
 Published `clap-compiler==0.43.0` was installed with `pip --no-cache-dir` in clean virtual environments on 2026-12-02. The release workflow had already verified exact GitHub/PyPI artifact hashes.

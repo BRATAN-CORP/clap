@@ -130,6 +130,21 @@ $ file main-windows-x86_64.exe
 
 <section class="wrap">
 <div class="split">
+<div>
+<h3>It compiles real software</h3>
+<p>No porting, no build-system files: the SQLite amalgamation — about 260,000 lines in one translation unit — builds in eighteen seconds on a modest VM and answers SQL. Lua 5.4 builds in four. Same command, any host OS.</p>
+<pre markdown="0">$ clap build sqlite3.c shell.c -o sqlite3 --profile release
+<span class="k">Built ./sqlite3 with zig (private)</span>
+$ echo 'SELECT 40+2;' | ./sqlite3
+<span class="k">42</span></pre>
+<p class="dim"><a href="REAL_WORLD_BUILDS.html">Real-world build notes →</a></p>
+</div>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-sqlite-poster.jpg" aria-label="SQLite compiled with one clap command and answering a SQL query" src="assets/demo-sqlite.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
 <video autoplay muted loop playsinline preload="metadata" poster="assets/demo-vendor-poster.jpg" aria-label="Vendoring the nlohmann/json release archive with hash verification" src="assets/demo-vendor.mp4"></video>
 <div>
 <h3>Dependencies without a package manager</h3>
