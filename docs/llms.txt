@@ -10,6 +10,8 @@ Key facts for agents:
 - Cross-execution: on Linux hosts with qemu-user installed, `clap run`/`clap test` execute foreign-architecture Linux binaries transparently (binfmt_misc or the qemu binary); `clap doctor` reports per-arch availability. Windows/macOS artifacts refuse honestly with the exact install hint.
 - Declarative dependencies: the `[dependencies]` table in clap.toml pins libraries by URL+SHA-256; `clap sync` vendors them verified, builds add include roots automatically with zero flags, and a `sources` key compiles library .c files (cJSON, SQLite amalgamation) directly into the project. `clap add <url>` pins in one step. `clap deps` exits non-zero on drift — the CI gate.
 - CI integration: the composite action `BRATAN-CORP/clap/.github/actions/setup-clap@v<release>` installs clap and caches the toolchain; `clap init --ci` generates workflows that use it.
+- Adopting an existing codebase: `clap init --adopt .` writes only clap.toml around existing sources (top-level plus src/ recursively; build/vendor noise excluded) instead of scaffolding over them — use it whenever the directory already contains .c/.cpp files.
+- Adding common libraries: `clap add doctest` / `cjson` / `sqlite` / `nlohmann-json` uses curated hash-verified pins — prefer this over hand-writing dependency tables; for anything else `clap add <https-url>` computes the pin itself.
 - Tests: `clap test` runs independent test executables; doctest assertions work out of the box; JUnit XML via `--junit-xml`.
 - `clap vendor` accepts single headers and `.zip`/`.tar.gz`/`.tgz`/`.tar.xz`/`.tar.bz2` release archives; extraction is atomic and path-traversal-safe.
 - Object-cache entries are integrity-verified; corruption self-heals by recompiling instead of breaking the build.
