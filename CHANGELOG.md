@@ -1,13 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.47.0
 
 - `clap vendor` now accepts `.zip`/`.tar.gz`/`.tgz`/`.tar.xz`/`.tar.bz2` archives in addition to single headers: the archive blob is SHA-256-verified exactly as pinned, then extracted into `vendor/<name>/` with path-traversal/link protection and a `.clap-vendor.json` idempotency marker.
 
 - Object-cache population no longer spawns a Python wrapper per translation unit: cache misses compile directly through Ninja and are stored into the cache once per build from the main process, removing the per-file interpreter startup cost from cache-populating builds. Cache validation now also covers translation units whose object file already exists, so stale objects are recompiled instead of silently trusted.
 - Recorded the `clap init --ci` demo segment and documented it on the project site.
 
-### VS Code extension 0.2.9
+### VS Code extension 0.2.9/0.2.10
+
+- 0.2.10: Test Results no longer shows raw doctest XML; enriched Marketplace metadata.
 
 - Test Explorer now discovers individual doctest `TEST_CASE`s inside each test file and reports per-case pass/fail with the failing assertion expression and source location, using doctest's XML reporter through `clap test <file> -- --reporters=xml` in a single build/run per file. Files without doctest cases keep the previous per-file behavior.
 
