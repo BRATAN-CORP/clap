@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.71.1
+
+- **Fix: `clap run .` / `clap build .` now compile dependency sources** — passing the project directory (the form every doc shows) silently dropped vendored libraries from the build graph and the link failed with undefined symbols, while bare `clap run` worked. Directory positionals now mean project mode; explicit file positionals keep exact control.
+- `clap add --json` carries `include_hint` for agent consumers.
+- Schema and documentation drift fixes: `file_path` in project-v1.json with an anti-drift regression test, registry count corrections.
+- CI hardening: the real-Windows zip smoke test now exercises the dependency lifecycle (curated pin, library compile, include resolution) on every release.
+
 ## 0.71.0
 
 - `clap add` now prints the exact `#include` line for the vendored layout — no more guessing whether it is cJSON.h, json.hpp, or nlohmann/json.hpp.
