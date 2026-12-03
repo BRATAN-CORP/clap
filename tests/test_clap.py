@@ -6001,3 +6001,21 @@ def test_dist_without_project_or_files_errors(tmp_path, capsys):
         os.chdir(cwd)
     assert rc == 2
     assert "no clap.toml" in capsys.readouterr().err
+
+def test_init_ci_includes_release_job_for_exe_templates(tmp_path):
+    target = tmp_path / "relapp"
+    assert main(["init", str(target), "--ci"]) == 0
+    text = (target / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "release:" in text
+    assert "clap dist" in text
+    assert "gh release create" in text
+    assert "contents: write" in text
+    assert (target / ".gitignore").read_text(encoding="utf-8").strip().endswith("dist/")
+
+
+def test_init_ci_library_template_has_no_release_job(tmp_path):
+    target = tmp_path / "libapp"
+    assert main(["init", str(target), "--template", "library", "--ci"]) == 0
+    text = (target / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "clap dist" not in text
+

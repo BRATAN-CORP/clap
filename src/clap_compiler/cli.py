@@ -2645,6 +2645,25 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             f"          version: '{__version__}'\n"
             f"      - run: {verify}\n"
         )
+        if template in {"c", "cpp", "mixed"}:
+            files[".github/workflows/ci.yml"] += (
+                "\n"
+                "  release:\n"
+                "    # tag push → cross-compiled release archives attached to the GitHub release\n"
+                "    if: startsWith(github.ref, 'refs/tags/v')\n"
+                "    runs-on: ubuntu-latest\n"
+                "    permissions:\n"
+                "      contents: write\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@v4\n"
+                f"      - uses: BRATAN-CORP/clap/.github/actions/setup-clap@v{__version__}\n"
+                "        with:\n"
+                f"          version: '{__version__}'\n"
+                "      - run: clap dist\n"
+                "      - run: gh release create ${{ github.ref_name }} dist/* --generate-notes\n"
+                "        env:\n"
+                "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
+            )
     paths = {name: directory / name for name in files}
     existing = [str(path) for path in paths.values() if path.exists()]
     if existing:
@@ -2669,6 +2688,9 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "# the binary itself\n"
             f"{project_name}\n"
             f"{project_name}.exe\n"
+            "\n"
+            "# release packaging output\n"
+            "dist/\n"
         )
         paths[".gitignore"] = gitignore_path
     for name, content in files.items():
