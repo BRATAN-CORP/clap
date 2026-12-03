@@ -31,7 +31,7 @@ PIN_CONTRACT = {
     "stb-truetype": {"define": "STB_TRUETYPE_IMPLEMENTATION"},
     "stb-ds": {"define": "STB_DS_IMPLEMENTATION"},
     "stb-rect-pack": {"define": "STB_RECT_PACK_IMPLEMENTATION"},
-    "stb-vorbis": {"define": "STB_VORBIS_IMPLEMENTATION"},
+    "stb-vorbis": {"header": "stb_vorbis.c"},
     "miniaudio": {"define": "MINIAUDIO_IMPLEMENTATION"},
     "cgltf": {"define": "CGLTF_IMPLEMENTATION"},
 }
@@ -56,7 +56,10 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
     hint = ""
     dep_entry = CURATED_DEPENDENCIES[name]
     include_base = vendored / dep_entry["include"] if dep_entry.get("include") else vendored
-    hint = _include_usage_hint(include_base, name)
+    if contract.get("header"):
+        hint = contract["header"]
+    else:
+        hint = _include_usage_hint(include_base, name)
     if not hint:
         for root, _dirs, files in os.walk(include_base):
             for f in sorted(files):

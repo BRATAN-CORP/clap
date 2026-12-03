@@ -192,7 +192,7 @@ CURATED_DEPENDENCIES = {
     "stb-vorbis": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_vorbis.c",
         "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
-        "description": "ogg vorbis decoding — include the .c with STB_VORBIS_IMPLEMENTATION defined",
+        "description": "ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists)",
     },
     "fastnoiselite": {
         "url": "https://raw.githubusercontent.com/Auburn/FastNoiseLite/785f37a9ad76e283586a379675085f2063ae03f7/Cpp/FastNoiseLite.h",
