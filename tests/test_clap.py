@@ -6233,3 +6233,49 @@ def test_source_identity_distinguishes_versions_from_forks():
         "https://raw.githubusercontent.com/nothings/stb/1111111111111111111111111111111111111111/stb_image.h"
     )
 
+def test_remove_dependency_block_refuses_to_emit_invalid_toml():
+    # a multiline string whose content mimics a commented dependency header:
+    # naive removal must refuse loudly instead of corrupting the manifest
+    text = (
+        '[project]\nname = "t"\n'
+        'notes = """\n'
+        "example config:\n"
+        "[dependencies.cjson] # inside the string, not a real table\n"
+        '"""\n'
+        "\n[dependencies.other]\n"
+        'url = "https://x/z.tar.gz"\n'
+    )
+    try:
+        cli._remove_dependency_block(text, "cjson")
+        corrupted = False
+    except ValueError:
+        corrupted = True
+    assert corrupted or False, "must raise rather than emit invalid TOML"
+
+
+def test_source_identity_ignores_www_prefix():
+    assert cli._source_identity("https://sqlite.org/2025/sqlite-amalgamation-3510100.zip") == cli._source_identity(
+        "https://www.sqlite.org/2025/sqlite-amalgamation-3510100.zip"
+    )
+
+
+def test_update_tracks_sqlite_pin_without_www_prefix(tmp_path, capsys):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "t"\nsources = ["main.c"]\n'
+        "\n[dependencies.sqlite]\n"
+        'url = "https://sqlite.org/2024/sqlite-amalgamation-3450000.zip"\n'
+        'sha256 = "0000000000000000000000000000000000000000000000000000000000000000"\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["update"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "updates available" in out and "sqlite" in out
+    assert "custom source" not in out
+

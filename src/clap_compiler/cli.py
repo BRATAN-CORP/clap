@@ -8,6 +8,13 @@ import json
 import os
 import platform
 import re
+try:
+    import tomllib
+except ModuleNotFoundError:  # python 3.10
+    try:
+        import tomli as tomllib
+    except ModuleNotFoundError:  # pragma: no cover
+        tomllib = None
 import shlex
 import shutil
 import subprocess
@@ -3998,6 +4005,8 @@ def _source_identity(url: str) -> str:
     same identity are the same upstream at different versions; different identities
     mean a genuinely different source — e.g. a fork pinned under a curated name."""
     parts = url.split("//", 1)[-1].split("/")
+    if parts and parts[0].lower().startswith("www."):
+        parts[0] = parts[0][4:]
     kept = []
     for segment in parts[:-1]:
         if re.fullmatch(r"v?\d+(\.\d+)*", segment) or re.fullmatch(r"[0-9a-f]{40}", segment):
@@ -5295,6 +5304,16 @@ def _remove_dependency_block(text: str, name: str) -> str:
     result = "".join(out)
     while result.endswith("\n\n"):
         result = result[:-1]
+    # line-oriented removal can be fooled by text that only looks like a table
+    # header — e.g. inside a multiline string. Refuse to emit broken TOML:
+    # a loud failure beats silent corruption of the user's manifest.
+    try:
+        tomllib.loads(result)
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(
+            f"refusing to rewrite clap.toml: removing [dependencies.{name}] would "
+            f"produce invalid TOML ({exc}) — remove the table by hand"
+        ) from exc
     return result
 
 
@@ -5321,7 +5340,11 @@ def _remove(args) -> int:
     except OSError as exc:
         _print_error(f"cannot read {config_path}: {exc}", args.json)
         return 2
-    stripped = _remove_dependency_block(text, name)
+    try:
+        stripped = _remove_dependency_block(text, name)
+    except ValueError as exc:
+        _print_error(str(exc), args.json)
+        return 2
     try:
         config_path.write_text(stripped, encoding="utf-8")
     except OSError as exc:
