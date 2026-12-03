@@ -288,6 +288,30 @@ def scenario_dist(d, work):
     d.wait(2.4)
     d.finish(1.8)
 
+def scenario_update(d, work):
+    d.type_cmd("clap init demo && cd demo", settle=1.0)
+    d.wait_text("clap.toml", 20)
+    d.shell.sendline("clear")
+    d.wait(0.4)
+    d.type_cmd("clap add cjson", settle=1.0)
+    d.wait_text("vendored", 240)
+    d.wait(0.8)
+    # age the pin deliberately, like a project written a year ago
+    d.type_cmd("sed -i 's/v1.7.18/v1.7.15/' clap.toml && grep url clap.toml", settle=1.0)
+    d.wait(1.2)
+    d.shell.sendline("clear")
+    d.wait(0.4)
+    d.type_cmd("clap update", settle=1.0)
+    d.wait_text("--apply", 30)
+    d.wait(1.6)
+    d.type_cmd("clap update --apply", settle=1.0)
+    d.wait_text("in sync", 240)
+    d.wait(1.0)
+    d.type_cmd("grep url clap.toml", settle=1.0)
+    d.wait(2.2)
+    d.finish(1.8)
+
+
 def scenario_sqlite(d, work):
     import zipfile
     import urllib.request
@@ -655,6 +679,7 @@ SCENARIOS = {
     "coverage": scenario_coverage,
     "matrix": scenario_matrix,
     "dist": scenario_dist,
+    "update": scenario_update,
     "vendor": scenario_vendor,
     "init-ci": scenario_init_ci,
     "sqlite": scenario_sqlite,
