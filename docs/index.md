@@ -42,7 +42,7 @@ Change detected; restarting...
 <div class="split">
 <div>
 <h3>Add a library in one word</h3>
-<p>Adopting existing code? <code>clap init --adopt</code> writes only <code>clap.toml</code> around your sources — nothing is scaffolded over them. Then one word adds a library: ten curated pins ship in the CLI itself — <code>doctest</code>, <code>cjson</code>, <code>sqlite</code>, <code>nlohmann-json</code>, <code>argparse</code>, <code>stb-image</code>, <code>stb-image-write</code>, <code>miniaudio</code>, <code>stb-truetype</code>, <code>stb-vorbis</code> (bare <code>clap add</code> lists them), every download re-verified against the pin before anything is written. No URL hunting, no hash copying, no flags.</p>
+<p>Adopting existing code? <code>clap init --adopt</code> writes only <code>clap.toml</code> around your sources — nothing is scaffolded over them. Then one word adds a library: eleven curated pins ship in the CLI itself — <code>doctest</code>, <code>cjson</code>, <code>sqlite</code>, <code>nlohmann-json</code>, <code>argparse</code>, <code>stb-image</code>, <code>stb-image-write</code>, <code>miniaudio</code>, <code>stb-truetype</code>, <code>stb-vorbis</code>, <code>stb-ds</code> (bare <code>clap add</code> lists them), every download re-verified against the pin before anything is written. No URL hunting, no hash copying, no flags.</p>
 <pre markdown="0">$ clap init --adopt .
 $ clap add cjson
 $ clap run
