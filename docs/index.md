@@ -162,7 +162,6 @@ $ clap run main.c --profile linux-arm64-musl
 </div>
 <video autoplay muted loop playsinline preload="metadata" poster="assets/demo-crossrun-poster.jpg" aria-label="An aarch64 Linux binary executing on an x86_64 host through qemu-user" src="assets/demo-crossrun.mp4"></video>
 </div>
-</div>
 
 </section>
 
