@@ -5250,6 +5250,14 @@ def _add(args) -> int:
     url = args.url
     curated = None
     if url is None:
+        if getattr(args, "json", False):
+            print(json.dumps({
+                "curated": [
+                    {"name": key, "description": CURATED_DEPENDENCIES[key]["description"]}
+                    for key in sorted(CURATED_DEPENDENCIES)
+                ]
+            }, indent=2))
+            return 0
         print("Curated libraries — `clap add <name>` pins one with a verified hash:\n")
         for key in sorted(CURATED_DEPENDENCIES):
             entry = CURATED_DEPENDENCIES[key]
