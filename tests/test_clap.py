@@ -6404,3 +6404,69 @@ def test_cgltf_pin_matches_upstream_bytes():
         data = response.read()
     assert len(data) > 100000  # real header bytes, not a 404 page
     assert hashlib.sha256(data).hexdigest() == pin["sha256"]
+
+
+def test_stb_rect_pack_pin_matches_upstream_bytes():
+    """The stb-rect-pack curated pin must match the real upstream download."""
+    import hashlib
+    import urllib.request
+
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+
+    pin = CURATED_DEPENDENCIES["stb-rect-pack"]
+    request = urllib.request.Request(pin["url"], headers={"User-Agent": "clap-compiler"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        data = response.read()
+    assert len(data) > 10000
+    assert hashlib.sha256(data).hexdigest() == pin["sha256"]
+
+
+def test_add_nlohmann_json_preserves_namespaced_layout(tmp_path, monkeypatch, capsys):
+    """Single-file pins carrying file_path must vendor into the namespaced layout
+    so idiomatic `#include <nlohmann/json.hpp>` compiles, and the post-add hint
+    must print exactly that form."""
+    (tmp_path / "clap.toml").write_text('[project]\nname = "proj"\nsources = ["main.cpp"]\n')
+    (tmp_path / "main.cpp").write_text("int main() { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["add", "nlohmann-json"]) == 0
+    vendored = tmp_path / "vendor" / "nlohmann-json" / "nlohmann" / "json.hpp"
+    assert vendored.is_file()
+    assert not (tmp_path / "vendor" / "nlohmann-json" / "json.hpp").exists()
+    out = capsys.readouterr()
+    assert "#include <nlohmann/json.hpp>" in out.out
+
+
+def test_file_path_parent_traversal_rejected(tmp_path):
+    """A hand-edited file_path escaping vendor/<name>/ is a config error, not a write."""
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "proj"\nsources = ["main.c"]\n\n'
+        '[dependencies.evil]\nurl = "https://example.com/lib.h"\n'
+        'sha256 = "' + "a" * 64 + '"\nfile_path = "../escape.h"\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    import pytest
+
+    from clap_compiler.project import ProjectError, load_project
+
+    with pytest.raises(ProjectError):
+        load_project(tmp_path)
+
+
+def test_include_usage_hint_flat_single_header(tmp_path):
+    from clap_compiler.cli import _include_usage_hint
+
+    root = tmp_path / "inc"
+    root.mkdir()
+    (root / "doctest.h").write_text("// header\n")
+    assert _include_usage_hint(root, "doctest") == "doctest.h"
+
+
+def test_include_usage_hint_namespaced_single_header(tmp_path):
+    from clap_compiler.cli import _include_usage_hint
+
+    ns = tmp_path / "inc" / "nlohmann"
+    ns.mkdir(parents=True)
+    (ns / "json.hpp").write_text("// header\n")
+    assert _include_usage_hint(tmp_path / "inc", "nlohmann-json") == "nlohmann/json.hpp"
