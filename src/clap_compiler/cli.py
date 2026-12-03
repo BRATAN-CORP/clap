@@ -491,7 +491,13 @@ def _parser() -> argparse.ArgumentParser:
         "--sbom-output", type=Path, help="explicit SPDX SBOM output path"
     )
     test = sub.add_parser("test", help="run CTest for CMake projects or direct test executables")
-    test.add_argument("paths", nargs="*", type=Path)
+    test.add_argument(
+        "paths",
+        nargs="*",
+        type=Path,
+        help="test files or directories (directories expand recursively). "
+        "Omit to use the project's sources — or pass `tests` for the conventional layout: clap test tests",
+    )
     test.add_argument(
         "-j",
         "--jobs",
