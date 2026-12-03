@@ -18,6 +18,7 @@ test("every public command kind has arguments", () => {
     "configure",
     "clean",
     "dist",
+    "install",
   ]);
   for (const kind of commandKinds) {
     assert.ok(commandArguments(kind, "/workspace").length > 0, kind);
