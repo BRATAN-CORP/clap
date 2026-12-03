@@ -6024,6 +6024,9 @@ def test_init_ci_includes_release_job_for_exe_templates(tmp_path):
     assert "clap dist" in text
     assert "gh release create" in text
     assert "contents: write" in text
+    # the release job can only fire if tag pushes trigger the workflow —
+    # regression: 0.65.0 generated branches-only triggers, making the job dead
+    assert "tags: ['v*']" in text
     assert (target / ".gitignore").read_text(encoding="utf-8").strip().endswith("dist/")
 
 
