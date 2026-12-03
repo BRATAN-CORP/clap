@@ -19,20 +19,13 @@ FONT_MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 # download pause is compressed hardest because the wait is the point.
 SEGMENTS = [
     ("demo-coldstart.gif", "zero setup, literally", "No compiler on the machine — one command fixes that", 0.35),
-    ("demo-quickstart.gif", "install  ·  init  ·  run", "Zero setup on a clean machine", 0.65),
-    ("clap-windows-demo.mp4", "windows too, really", "Real PowerShell on Windows Server — no Visual Studio, no MinGW", 0.6),
-    ("demo-watch.gif", "watch mode", "Save the file — CLAP rebuilds and restarts", 0.65),
-    ("demo-doctest.gif", "real test assertions", "doctest bootstraps itself, pinned and verified", 0.65),
-    ("demo-coverage.gif", "coverage reports", "Compiler-instrumented coverage your CI understands", 0.65),
-    ("demo-ubsan.gif", "undefined behaviour sanitizer", "One flag — UB crashes with the exact line", 0.65),
-    ("demo-sync.gif", "dependencies, declared once", "clap add pins it — zero flags to use it", 0.7),
-    ("demo-compiled-deps.gif", "compiled libraries, zero configuration", "sqlite, cjson — the .c compiles into your build", 1.4),
-    ("demo-wasm.gif", "beyond native: wasm32-wasi", "C to webassembly — no emscripten, no SDK", 1.0),
-    ("demo-cmake.gif", "existing cmake projects welcome", "Your CMakeLists.txt builds with zero host tooling", 1.0),
-    ("demo-crossrun.gif", "cross-compile becomes cross-run", "qemu-user executes foreign architectures in place", 1.0),
-    ("demo-vendor.gif", "vendored dependencies", "Pinned, hash-verified release archives — no package manager", 0.65),
+    ("demo-quickstart.gif", "install  ·  init  ·  run", "Zero setup on a clean machine", 0.55),
+    ("clap-windows-demo.mp4", "windows too, really", "Real PowerShell on Windows Server — no Visual Studio, no MinGW", 0.55),
+    ("demo-add.gif", "libraries in one word", "clap add cjson — pinned, verified, zero flags", 0.8),
+    ("demo-compiled-deps.gif", "compiled libraries, zero configuration", "sqlite, cjson — the .c compiles into your build", 1.3),
+    ("demo-crossrun.gif", "cross-compile becomes cross-run", "qemu-user executes foreign architectures in place", 0.9),
+    ("demo-wasm.gif", "beyond native: wasm32-wasi", "C to webassembly — no emscripten, no SDK", 0.9),
     ("demo-sqlite.gif", "real-world proof", "SQLite amalgamation compiles with zero project setup", 0.45),
-    ("demo-cross.gif", "cross-compilation", "Windows, Linux, and macOS binaries from one host", 0.65),
 ]
 
 
