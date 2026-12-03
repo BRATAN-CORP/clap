@@ -3992,6 +3992,17 @@ def _build_or_run(args, program_args) -> int:
     if not sources and project is None:
         discovery_base = project_start
         sources = _discover_source_files(project_start)
+    if not sources and args.action == "test" and not args.files and project_start is not None:
+        tests_dir = Path(project_start) / "tests"
+        if tests_dir.is_dir():
+            discovered_tests = _expand_source_arguments([tests_dir])
+            if discovered_tests:
+                if not args.json:
+                    print(
+                        f"No project sources found — running the tests in {tests_dir} as independent executables",
+                        file=sys.stderr,
+                    )
+                return _run_multiple_direct_tests(args, program_args, discovered_tests)
     if not sources:
         hint = ""
         if args.action == "test" and project_start is not None:
