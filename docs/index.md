@@ -37,7 +37,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <h3>Zero setup means zero setup</h3>
 <p>No compiler installed, empty cache, fresh machine. One command downloads the pinned, SHA-256-verified toolchain into the user cache — no admin rights, no Visual Studio, no MinGW hunting — then builds and runs. Every machine, every time, the same compiler.</p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-coldstart-poster.jpg" aria-label="Cold start: clap downloads its own toolchain and runs a C program on an empty machine" src="assets/demo-coldstart.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-coldstart-poster.jpg" aria-label="Cold start: clap downloads its own toolchain and runs a C program on an empty machine" data-src="assets/demo-coldstart.mp4"></video>
 </div>
 </section>
 
@@ -52,13 +52,13 @@ v1
 Change detected; restarting...
 <span class="k">v2 - reloaded</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-watch-poster.jpg" aria-label="CLAP watch mode rebuilding on file change" src="assets/demo-watch.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-watch-poster.jpg" aria-label="CLAP watch mode rebuilding on file change" data-src="assets/demo-watch.mp4"></video>
 </div>
 </section>
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-doctest-poster.jpg" aria-label="doctest assertions running with zero setup" src="assets/demo-doctest.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-doctest-poster.jpg" aria-label="doctest assertions running with zero setup" data-src="assets/demo-doctest.mp4"></video>
 <div>
 <h3>Real test assertions, zero hunting</h3>
 <p>Include <code>&lt;doctest/doctest.h&gt;</code> and it just compiles — the pinned, hash-verified single header bootstraps itself into the cache on first use.</p>
@@ -70,7 +70,7 @@ Change detected; restarting...
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" poster="assets/vscode-demo-poster.jpg" aria-label="CLAP VS Code extension demo" src="assets/vscode-demo.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/vscode-demo-poster.jpg" aria-label="CLAP VS Code extension demo" data-src="assets/vscode-demo.mp4"></video>
 <div>
 <h3>Your editor, already set up</h3>
 <p>The VS Code extension builds and runs with one click, streams output into the integrated terminal, surfaces real compiler diagnostics in Problems, and discovers tests in the native Test Explorer — no launch.json or tasks.json surgery. And when you do want those files, <code>clap vscode</code> generates them merge-safely, debugger configurations included.</p>
@@ -88,13 +88,13 @@ Change detected; restarting...
 Line coverage:   87.50% (7/8)
 Branch coverage: 50.00% (2/4)</pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-coverage-poster.jpg" aria-label="Coverage report generation with gcov" src="assets/demo-coverage.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-coverage-poster.jpg" aria-label="Coverage report generation with gcov" data-src="assets/demo-coverage.mp4"></video>
 </div>
 </section>
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-ubsan-poster.jpg" aria-label="Undefined behaviour caught at runtime with one flag" src="assets/demo-ubsan.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-ubsan-poster.jpg" aria-label="Undefined behaviour caught at runtime with one flag" data-src="assets/demo-ubsan.mp4"></video>
 <div>
 <h3>Undefined behaviour, caught</h3>
 <p>A release build prints garbage and moves on. The same binary built with <code>--sanitize undefined</code> aborts on the exact line — and even plain debug builds trap UB out of the box, because the pinned toolchain ships its own runtime. No package hunting, ever.</p>
@@ -117,14 +117,14 @@ ub.c:5: printf("value: %d\n", values[index]);</pre>
 $ file main-windows-x86_64.exe
 <span class="k">PE32+ executable (console) x86-64</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-cross-poster.jpg" aria-label="Cross-compiling Windows and macOS binaries from Linux" src="assets/demo-cross.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-cross-poster.jpg" aria-label="Cross-compiling Windows and macOS binaries from Linux" data-src="assets/demo-cross.mp4"></video>
 </div>
 
 </section>
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-static-poster.jpg" aria-label="Building a fully static Linux binary with the musl profile" src="assets/demo-static.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-static-poster.jpg" aria-label="Building a fully static Linux binary with the musl profile" data-src="assets/demo-static.mp4"></video>
 <div>
 <h3>Static Linux binaries, one command</h3>
 <p>The musl profiles produce executables with zero runtime dependencies — no glibc version roulette, no container base-image gymnastics. Build on any host, copy the single file, run it on any Linux of the same architecture. Verified: the binary above is <code>statically linked</code>, <code>ldd</code> wants nothing, and it runs.</p>
@@ -139,7 +139,7 @@ $ ldd app
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-wasm-poster.jpg" aria-label="C compiled to WebAssembly with the wasm32-wasi target and running in Node.js" src="assets/demo-wasm.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-wasm-poster.jpg" aria-label="C compiled to WebAssembly with the wasm32-wasi target and running in Node.js" data-src="assets/demo-wasm.mp4"></video>
 <div>
 <h3>C to WebAssembly, same one command</h3>
 <p><code>--target</code> accepts any zig triple — including <code>wasm32-wasi</code>. The pinned toolchain already carries everything needed: one command turns C into a real wasm module that runs in Node.js, wasmtime, or the browser edge. No emscripten SDK, no docker image, no activation scripts.</p>
@@ -161,7 +161,7 @@ $ node run.js
 $ clap test
 <span class="k">Tests passed in …/build</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-cmake-poster.jpg" aria-label="An existing CMake project building and testing through the CLAP-provisioned pinned toolchain" src="assets/demo-cmake.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-cmake-poster.jpg" aria-label="An existing CMake project building and testing through the CLAP-provisioned pinned toolchain" data-src="assets/demo-cmake.mp4"></video>
 </div>
 </section>
 
@@ -175,7 +175,7 @@ $ clap test
 $ clap run main.c --profile linux-arm64-musl
 <span class="k">hello from an aarch64 binary</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-crossrun-poster.jpg" aria-label="An aarch64 Linux binary executing on an x86_64 host through qemu-user" src="assets/demo-crossrun.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-crossrun-poster.jpg" aria-label="An aarch64 Linux binary executing on an x86_64 host through qemu-user" data-src="assets/demo-crossrun.mp4"></video>
 </div>
 
 </section>
@@ -193,7 +193,7 @@ $ clap run main.c --profile linux-arm64-musl
 <span class="k">Built main-macos-arm64</span>
 <span class="k">Built main-linux-arm64</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-matrix-poster.jpg" aria-label="Matrix build producing Windows, macOS, and Linux binaries in one command" src="assets/demo-matrix.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-matrix-poster.jpg" aria-label="Matrix build producing Windows, macOS, and Linux binaries in one command" data-src="assets/demo-matrix.mp4"></video>
 </div>
 </section>
 
@@ -208,13 +208,13 @@ $ echo 'SELECT 40+2;' | ./sqlite3
 <span class="k">42</span></pre>
 <p class="dim"><a href="REAL_WORLD_BUILDS.html">Real-world build notes →</a></p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-sqlite-poster.jpg" aria-label="SQLite compiled with one clap command and answering a SQL query" src="assets/demo-sqlite.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-sqlite-poster.jpg" aria-label="SQLite compiled with one clap command and answering a SQL query" data-src="assets/demo-sqlite.mp4"></video>
 </div>
 </section>
 
 <section class="wrap">
 <div class="split">
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-sync-poster.jpg" aria-label="Declared dependencies synced and compiled with zero flags" src="assets/demo-sync.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-sync-poster.jpg" aria-label="Declared dependencies synced and compiled with zero flags" data-src="assets/demo-sync.mp4"></video>
 <div>
 <h3>Dependencies, declared once</h3>
 <p>Pin a library in <code>clap.toml</code> and <code>clap sync</code> reproduces it anywhere — SHA-256-verified before a single byte is written. Builds add the include root automatically: no flags, no package manager, no drift.</p>
@@ -241,7 +241,7 @@ $ clap run
 $ clap vendor --list
 <span class="k">vendor/json (53 files, sha256 d6c65…) from https://…</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-vendor-poster.jpg" aria-label="Vendoring the nlohmann/json release archive with hash verification" src="assets/demo-vendor.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-vendor-poster.jpg" aria-label="Vendoring the nlohmann/json release archive with hash verification" data-src="assets/demo-vendor.mp4"></video>
 </div>
 </section>
 
@@ -256,7 +256,7 @@ $ clap run
 <span class="k">{"answer":42}</span></pre>
 <p class="dim"><a href="CONFIGURATION.html#dependencies">The dependency model →</a></p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-add-poster.jpg" aria-label="clap init --adopt then clap add cjson then clap run printing JSON output" src="assets/demo-add.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-add-poster.jpg" aria-label="clap init --adopt then clap add cjson then clap run printing JSON output" data-src="assets/demo-add.mp4"></video>
 </div>
 </section>
 
@@ -274,7 +274,7 @@ $ clap sync && clap run
 <span class="k">{"answer":42}</span></pre>
 <p class="dim"><a href="LIBRARY_RECIPES.html#sqlite--the-extreme-case-as-a-declared-dependency">SQLite as a dependency →</a></p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-compiled-deps-poster.jpg" aria-label="cJSON declared with compiled sources, synced and running with zero flags" src="assets/demo-compiled-deps.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-compiled-deps-poster.jpg" aria-label="cJSON declared with compiled sources, synced and running with zero flags" data-src="assets/demo-compiled-deps.mp4"></video>
 </div>
 </section>
 
@@ -290,7 +290,7 @@ runs-on: [ubuntu, windows, macos]</span>
 $ cd myapp && clap run test_math.cpp
 <span class="k">test cases: 2 | 2 passed</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-init-ci-poster.jpg" aria-label="clap init --ci generating a cross-platform CI workflow" src="assets/demo-init-ci.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-init-ci-poster.jpg" aria-label="clap init --ci generating a cross-platform CI workflow" data-src="assets/demo-init-ci.mp4"></video>
 </div>
 </section>
 
@@ -303,7 +303,7 @@ $ cd myapp && clap run test_math.cpp
 <span class="k">Hello from CLAP</span></pre>
 <p class="dim">Recorded on Windows Server 2022, clap 0.48.1 from PyPI, no Visual Studio, no MinGW, no MSYS2.</p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="assets/clap-windows-poster.jpg" aria-label="PowerShell on Windows Server: clap init, run, and a watch-mode live rebuild" src="assets/clap-windows-demo.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/clap-windows-poster.jpg" aria-label="PowerShell on Windows Server: clap init, run, and a watch-mode live rebuild" data-src="assets/clap-windows-demo.mp4"></video>
 </div>
 </section>
 
@@ -408,3 +408,27 @@ $ clap doctor --json   # versions, paths,
 <details class="faq"><summary>How fast is it?</summary><p>Full evidence in <a href="PERFORMANCE.html">the benchmark page</a>: no-op rebuilds in tens of milliseconds thanks to the ninja backend, parallel compilation, and an object cache with integrity self-healing. Numbers are measured, not estimated.</p></details>
 <details class="faq"><summary>Who verifies all these claims?</summary><p>Every feature ships with its verification: real recordings on this page (inspect the final frames), native Windows/macOS/Linux validation in <a href="PLATFORM_VALIDATION.html">platform validation</a>, and a test suite that runs in CI on all three operating systems. Where something doesn't work — cross-running a Windows binary on Linux, for example — the docs say so plainly.</p></details>
 </section>
+
+<script>
+// Progressive enhancement: below-fold demo videos only download when near the viewport.
+// Without JS the posters still render and the page is fully readable.
+(function () {
+  var videos = document.querySelectorAll("video[data-src]");
+  if (!videos.length || !("IntersectionObserver" in window)) {
+    videos.forEach(function (v) { v.src = v.dataset.src; v.autoplay = true; });
+    return;
+  }
+  var observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      var v = entry.target;
+      v.src = v.dataset.src;
+      v.autoplay = true;
+      v.muted = true;
+      v.play().catch(function () {});
+      observer.unobserve(v);
+    });
+  }, { rootMargin: "400px" });
+  videos.forEach(function (v) { observer.observe(v); });
+})();
+</script>
