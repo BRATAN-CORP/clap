@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.71.3
+
+- CI-only release: fixes the extended Windows zip-smoke test harness itself (a .NET/PowerShell path-resolution gotcha in the test script — the product was never affected). Content identical to 0.71.2; exists so the full release gate runs green end to end.
+
 ## 0.71.2
 
 - Hotfix: `clap cmake` invoked outside a CMake project crashed with AttributeError instead of erroring politely — a regression in 0.71.1's dependency-sources fix on the fallthrough path. Regression test included.
