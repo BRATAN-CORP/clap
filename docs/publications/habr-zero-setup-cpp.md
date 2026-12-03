@@ -99,6 +99,8 @@ irm https://bratan-corp.github.io/clap/install.ps1 | iex   # Windows PowerShell
 curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
 ```
 
+Если не знаете, с чего начать, — написали [туториал «первые десять минут»](https://bratan-corp.github.io/clap/TUTORIAL.html): от установки до первого зелёного теста на doctest, каждая команда в нём выполнена перед тем как быть напечатанной.
+
 Сайт проекта с живыми записями терминала (всё снято с реальных запусков, последние кадры проверены): https://bratan-corp.github.io/clap/
 
 Репозиторий: https://github.com/BRATAN-CORP/clap — MIT, issues и PR открыты.
