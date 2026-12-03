@@ -16,7 +16,8 @@ export type CommandKind =
   | "configure"
   | "clean"
   | "watchRun"
-  | "sync";
+  | "sync"
+  | "dist";
 
 export const commandKinds: CommandKind[] = [
   "bootstrap",
@@ -30,6 +31,7 @@ export const commandKinds: CommandKind[] = [
   "toolchainInfo",
   "configure",
   "clean",
+  "dist",
 ];
 
 export function commandArguments(kind: CommandKind, workspaceRoot: string, profile?: string): string[] {
@@ -70,6 +72,8 @@ export function commandArguments(kind: CommandKind, workspaceRoot: string, profi
       return ["vscode", workspaceRoot];
     case "clean":
       return ["clean"];
+    case "dist":
+      return ["dist", ...profileArguments(profile)];
   }
 }
 

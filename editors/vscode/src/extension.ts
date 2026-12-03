@@ -581,6 +581,8 @@ function taskLabel(kind: CommandKind): string {
       return "CLAP: Configure";
     case "clean":
       return "CLAP: Clean";
+    case "dist":
+      return "CLAP: Dist Release";
   }
 }
 
@@ -590,7 +592,7 @@ function createClapTask(kind: CommandKind, folder: vscode.WorkspaceFolder, disam
   const execution = new vscode.ProcessExecution(executablePath(), commandArguments(kind, root, configuredProfile()), {
     cwd: root,
   });
-  const compilerOutput = kind === "build" || kind === "run" || kind === "test" || kind === "coverage";
+  const compilerOutput = kind === "build" || kind === "run" || kind === "test" || kind === "coverage" || kind === "dist";
   const label = disambiguate ? `${taskLabel(kind)} (${folder.name})` : taskLabel(kind);
   const task = new vscode.Task(
     definition,
@@ -662,6 +664,7 @@ export function activate(context: vscode.ExtensionContext): void {
     ["clap.toolchainInfo", "toolchainInfo"],
     ["clap.configure", "configure"],
     ["clap.clean", "clean"],
+    ["clap.dist", "dist"],
     ["clap.refresh", "refresh"],
     ["clap.cancel", "cancel"],
   ];
