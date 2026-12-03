@@ -14,24 +14,6 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 </div>
 
 <section class="wrap">
-<h2>Everything a toolchain day-one needs</h2>
-<div class="grid">
-<div class="card"><h3>Zero setup</h3><p>A pinned, SHA-256-verified Zig-based toolchain lives in your user cache. No admin rights, no system pollution, reproducible everywhere.</p></div>
-<div class="card"><h3>Real C and C++</h3><p>Not a toy language, not a subset — actual C/C++ through a production compiler, including mixed C/C++ projects linked correctly.</p></div>
-<div class="card"><h3>Cross-compile out of the box</h3><p>Build Windows .exe, Linux ARM64, or macOS binaries from any host with one flag. Validated by real artifact inspection.</p></div>
-<div class="card"><h3>Tests with real assertions</h3><p>doctest bootstraps itself pinned and verified — write TEST_CASE/CHECK with zero package hunting. Parallel execution, JUnit XML, fail-fast.</p></div>
-<div class="card"><h3>Compiler-instrumented coverage</h3><p>gcov/llvm-cov coverage with Cobertura XML, HTML and JSON summaries, and hard CI thresholds — real compiler instrumentation, one flag, no plugins.</p></div>
-<div class="card"><h3>UBSan zero-setup</h3><p><code>--sanitize undefined</code> works out of the box with the pinned toolchain — undefined behaviour crashes with a precise diagnostic instead of silently corrupting results.</p></div>
-<div class="card"><h3>Matrix builds</h3><p>One command, every target: repeat <code>--profile</code> and ship Windows, macOS, and Linux binaries from a single build invocation.</p></div>
-<div class="card"><h3>Watch mode</h3><p><code>clap run --watch</code> rebuilds and restarts on every save — including killing a still-running program's process tree.</p></div>
-<div class="card"><h3>VS Code integration</h3><p>Published extension: one-click build/run/test, compiler diagnostics as you type, debugger launch configs, walkthrough onboarding.</p></div>
-<div class="card"><h3>CMake projects too</h3><p>Real CMake/Ninja backend when your project outgrows single files — with the same zero-setup toolchain underneath.</p></div>
-<div class="card"><h3>Agent-friendly</h3><p>Stable <code>--json</code> output on every command, designed for CI pipelines and AI coding agents alike.</p></div>
-<div class="card"><h3>Reproducible dependencies</h3><p><code>clap lock</code> pins pkg-config versions and flags into <code>clap.lock.json</code>; <code>clap vendor URL --sha256</code> fetches hash-verified single-header libraries. Builds fail loudly on drift.</p></div>
-</div>
-</section>
-
-<section class="wrap">
 <div class="split">
 <div>
 <h3>Zero setup means zero setup</h3>
