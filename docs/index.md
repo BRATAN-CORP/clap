@@ -8,7 +8,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <h1>Compile C/C++ with <em>nothing but pip</em></h1>
 <p>No MinGW. No Visual Studio. No Xcode. CLAP bootstraps a pinned, hash-verified private toolchain and builds your code on a completely clean machine.</p>
 <div class="install"><span class="p">$</span> pip install clap-compiler<br><span class="p">$</span> clap init hello && cd hello<br><span class="p">$</span> clap run<br><span class="c"># → Hello from CLAP</span></div>
-<div><video class="demo" src="assets/clap-demo.mp4" autoplay muted loop playsinline></video></div>
+<div><video class="demo" src="assets/clap-demo.mp4" autoplay muted loop playsinline poster="assets/clap-demo-poster.jpg"></video></div>
 <div><a class="btn primary" href="https://github.com/BRATAN-CORP/clap#readme">Get started</a><a class="btn ghost" href="README.html">Documentation</a></div>
 </div>
 
