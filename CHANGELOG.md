@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.62.0
+
+### Added
+
+- Bare `clap test` now auto-discovers the conventional `tests/` layout: when no project sources exist and tests/ holds test files, they run as independent executables with zero arguments — exactly what `clap init --template test` scaffolds. The 0.61.0 hint graduated into the behavior itself.
+
+
 ## 0.61.0
 
 ### Fixed
