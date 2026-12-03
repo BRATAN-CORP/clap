@@ -193,12 +193,21 @@ async function runTests(
     const statefulItems = granular ? items.filter((item) => item.children.size === 0) : items;
     statefulItems.forEach((item) => run.started(item));
     const started = Date.now();
+    const leafSelection = items.filter((item) => item.children.size === 0);
+    const partial =
+      granular &&
+      leafSelection.length > 0 &&
+      leafSelection.length < fileCases.length &&
+      items.every((item) => item.children.size === 0);
+    const filterArgs = partial
+      ? [`-tc=${leafSelection.map((item) => item.label).join(",")}`]
+      : [];
     const result = await executeClapTest(
       executable(),
       root,
       fileItem.uri.fsPath,
       output,
-      granular ? ["--reporters=xml"] : [],
+      granular ? ["--reporters=xml", ...filterArgs] : filterArgs,
     );
     const elapsed = Date.now() - started;
     const displayOutput = granular ? stripDoctestXml(result.output) : result.output;
@@ -220,7 +229,11 @@ async function runTests(
     }
     const cases = parseDoctestXml(result.output);
     const caseByName = new Map(cases.map((entry) => [entry.name, entry]));
+    const selectedIds = new Set(leafSelection.map((item) => item.id));
     for (const child of fileCases) {
+      if (partial && !selectedIds.has(child.id)) {
+        continue;
+      }
       const found = caseByName.get(child.label);
       if (!found) {
         run.errored(child, new vscode.TestMessage("test case did not report a result"));
