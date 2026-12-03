@@ -2567,7 +2567,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         files = {
             "tests/test_arithmetic.c": "int main(void) {\n    return 2 + 2 == 4 ? 0 : 1;\n}\n",
             "tests/test_boolean.c": "int main(void) {\n    return 1 ? 0 : 1;\n}\n",
-            "tests/README.md": "# Direct tests\n\nRun these independent test executables with:\n\n```bash\nclap test tests\n```\n\nUse `clap test tests -j 2` for opt-in parallel execution or `clap test tests --fail-fast` for sequential early exit.\n",
+            "tests/README.md": "# Direct tests\n\nBare `clap test` discovers this layout automatically — no arguments needed:\n\n```bash\nclap test\n```\n\nUse `clap test -j 2` for opt-in parallel execution or `clap test --fail-fast` for sequential early exit.\n",
         }
     elif template == "doctest":
         files = {
