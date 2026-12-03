@@ -49,6 +49,7 @@ class Project:
     debug: bool = False
     platform_overrides: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)
     dependencies: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    version: str = "0.1.0"
 
 
 def find_config(start: Path) -> Optional[Path]:
@@ -137,6 +138,7 @@ def load_project(start: Path) -> Optional[Project]:
         "release",
         "debug",
         "platform",
+        "version",
     }
     unknown = sorted(set(section) - allowed)
     if unknown:
@@ -295,6 +297,9 @@ def load_project(start: Path) -> Optional[Project]:
     sbom = _bool(section.get("sbom", False), "project.sbom")
     object_cache = _bool(section.get("object_cache", False), "project.object_cache")
     release = _bool(section.get("release", False), "project.release")
+    version = section.get("version", "0.1.0")
+    if not isinstance(version, str) or not version.strip():
+        raise ProjectError("project.version must be a non-empty string")
     debug = _bool(section.get("debug", False), "project.debug")
     if release and debug:
         raise ProjectError("project.release and project.debug cannot both be true")
@@ -346,6 +351,7 @@ def load_project(start: Path) -> Optional[Project]:
         debug,
         platform_overrides,
         dependencies,
+        version,
     )
 
 

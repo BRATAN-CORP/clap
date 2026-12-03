@@ -123,6 +123,30 @@ Repeat `--profile` to matrix-build several targets in a single invocation — ea
 clap build main.c --profile windows-x86_64 --profile macos-arm64 --profile linux-arm64
 ```
 
+## `clap dist` — release packaging
+
+`clap dist` is the release-engineering command: it cross-compiles the project for a matrix of targets and packs each binary into a distributable archive, in one invocation:
+
+```bash
+clap dist
+```
+
+Produces in `dist/`:
+
+```
+hello-0.1.0-linux-x86_64-musl.tar.gz    # static musl binary + LICENSE/README when present
+hello-0.1.0-linux-arm64-musl.tar.gz
+hello-0.1.0-windows-x86_64.zip          # hello.exe inside
+checksums.txt                           # sha256 of every archive
+```
+
+- The default matrix is `linux-x86_64-musl`, `linux-arm64-musl`, `windows-x86_64` — all static or self-contained. Override with repeated `--profile` flags (`clap dist --profile release --profile macos-arm64`).
+- Archive names use the project name and the `[project] version` key from clap.toml (default `0.1.0`).
+- Windows payloads always carry the `.exe` suffix.
+- A target that fails to build does not block the rest — failures are listed at the end and the exit code is nonzero, but every successful target is still packed.
+- Works for direct source files too: `clap dist main.c` (version falls back to `0.1.0`).
+- `--outdir` relocates the output directory; `--json` prints machine-readable artifact metadata.
+
 Matrix builds apply to `clap build` only; `run`/`test` and explicit `--target` combinations fail fast because executing several cross binaries in one command would be meaningless.
 
 On Linux hosts with qemu-user installed, foreign-architecture Linux binaries are not just built but **executed** — `clap run --profile linux-arm64-musl` prints real output from an ARM64 binary on an x86_64 machine, transparently through binfmt_misc or the qemu binary. Static musl builds are the reliable shape for this; see [the cross-compilation guide](CROSS_COMPILATION.md).

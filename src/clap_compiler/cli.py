@@ -722,6 +722,18 @@ def _parser() -> argparse.ArgumentParser:
     delete.add_argument(
         "--yes", action="store_true", help="confirm deletion without prompting"
     )
+    dist = sub.add_parser(
+        "dist",
+        help="one-command release packaging: cross-compile for a target matrix and pack archives + checksums into dist/",
+    )
+    dist.add_argument("paths", nargs="*", type=Path, help="project directory (default: current) or direct source files")
+    dist.add_argument(
+        "--profile",
+        action="append",
+        help="target profile to include; repeat for several. Defaults to the release matrix: linux-x86_64-musl, linux-arm64-musl, windows-x86_64",
+    )
+    dist.add_argument("--outdir", type=Path, default=None, help="output directory (default: <project>/dist)")
+    dist.add_argument("--json", action="store_true", help="machine-readable output")
     targets = sub.add_parser(
         "targets", help="list documented cross-compilation targets and build profiles"
     )
@@ -3929,6 +3941,111 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
     return destination
 
 
+def _dist(args) -> int:
+    """Build the project for a release matrix and pack per-target archives with checksums."""
+    import hashlib
+    import tarfile
+    import zipfile
+
+    files = [p for p in (args.paths or []) if p.is_file()]
+    directory = next((p for p in (args.paths or []) if p.is_dir()), Path("."))
+    if args.paths and not files and not any(p.is_dir() for p in args.paths):
+        _print_error(f"path not found: {args.paths[0]}", args.json)
+        return 2
+    project = load_project(directory)
+    if project is None and not files:
+        _print_error(
+            "no clap.toml found and no source files given — run inside a project or pass sources: clap dist main.c",
+            args.json,
+        )
+        return 2
+    if project is not None and project.artifact != "exe":
+        _print_error(
+            f"clap dist packages executables; this project's artifact is '{project.artifact}'",
+            args.json,
+        )
+        return 2
+    name = project.name if project is not None else files[0].stem
+    version = project.version if project is not None else "0.1.0"
+    root = project.root if project is not None else directory.resolve()
+    profiles = args.profile or ["linux-x86_64-musl", "linux-arm64-musl", "windows-x86_64"]
+    outdir = (args.outdir or (root / "dist")).resolve()
+    staging = outdir / ".staging"
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True, exist_ok=True)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    extras = []
+    for extra in ("LICENSE", "LICENSE.md", "LICENSE.txt", "README.md"):
+        candidate = root / extra
+        if candidate.is_file():
+            extras.append(candidate)
+
+    built = []
+    failures = []
+    for profile in profiles:
+        target_dir = staging / profile
+        target_dir.mkdir(parents=True, exist_ok=True)
+        output_base = target_dir / name
+        argv = ["build"]
+        argv.extend(str(f) for f in files)
+        if not files:
+            argv.append(str(directory))
+        argv.extend(["--profile", profile, "--release", "--output", str(output_base)])
+        if not args.json:
+            print(f"=== dist: {profile} ===")
+        rc = main(argv)
+        produced = sorted(
+            p for p in target_dir.iterdir() if p.is_file() and not p.name.endswith((".pdb", ".ilk"))
+        )
+        if rc != 0 or not produced:
+            failures.append(profile)
+            continue
+        binary = produced[0]
+        payload = staging / f"payload-{profile}"
+        if payload.exists():
+            shutil.rmtree(payload)
+        payload.mkdir()
+        binary_name = binary.name
+        if "windows" in profile and not binary_name.lower().endswith(".exe"):
+            binary_name += ".exe"
+        shutil.copy2(binary, payload / binary_name)
+        binary.unlink()
+        for extra in extras:
+            shutil.copy2(extra, payload / extra.name)
+        archive_base = f"{name}-{version}-{profile}"
+        if "windows" in profile:
+            archive_path = outdir / f"{archive_base}.zip"
+            with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as zf:
+                for item in sorted(payload.iterdir()):
+                    zf.write(item, item.name)
+        else:
+            archive_path = outdir / f"{archive_base}.tar.gz"
+            with tarfile.open(archive_path, "w:gz") as tf:
+                for item in sorted(payload.iterdir()):
+                    tf.add(item, item.name)
+        shutil.rmtree(payload, ignore_errors=True)
+        digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+        built.append({"profile": profile, "archive": str(archive_path), "sha256": digest})
+    shutil.rmtree(staging, ignore_errors=True)
+
+    if built:
+        checksum_lines = [f"{item['sha256']}  {Path(item['archive']).name}" for item in built]
+        (outdir / "checksums.txt").write_text("\n".join(checksum_lines) + "\n", encoding="utf-8")
+    if args.json:
+        print(json.dumps({"artifacts": built, "failures": failures, "outdir": str(outdir)}, indent=2))
+    else:
+        for item in built:
+            print(f"packed {Path(item['archive']).name}")
+        if built:
+            print(f"checksums: {outdir / 'checksums.txt'}")
+        if failures:
+            print("failed targets: " + ", ".join(failures), file=sys.stderr)
+    return 1 if failures or not built else 0
+
+
+
 def _build_or_run(args, program_args) -> int:
     profiles = getattr(args, "profile", None)
     if isinstance(profiles, list):
@@ -5527,6 +5644,8 @@ def _main(argv=None) -> int:
             print()
             print("Any Zig/Clang target triple also works directly: clap build main.c --target aarch64-linux-gnu")
         return 0
+    if args.action == "dist":
+        return _dist(args)
     if args.action == "test":
         args.directory = args.paths[0] if args.paths else Path(".")
     cmake_source = _cmake_input(args)
