@@ -121,6 +121,22 @@ CLAP: Watch Run
 <section class="wrap">
 <div class="split">
 <div>
+<h3>Когда первая сборка падает</h3>
+<p>Момент, решающий, продолжит ли новичок: строки прогресса говорят, <em>что</em> происходит, словами, а не шелл-шумом — и ошибка компилятора владеет экраном: с кареткой, строкой и подсказкой фикса. Поправил, перезапустил, поехал дальше. Без археологии логов.</p>
+<pre markdown="0">$ clap build main.c
+<span class="k">[1/2] compiling main.c
+main.c:3:26: error: expected ';' after expression
+    printf("hello world")
+                          ^
+                          ;</span></pre>
+</div>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="../assets/demo-firstfail-poster.jpg" aria-label="первая ошибка сборки: чистый вывод, потом исправлено и работает" data-src="../assets/demo-firstfail.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
 <h3>Windows — первоклассный гражданин</h3>
 <p>Настоящий PowerShell на Windows Server: init, run, watch-пересборка. Без Visual Studio, без MinGW — только Python и pip.</p>
 </div>
