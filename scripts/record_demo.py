@@ -112,7 +112,10 @@ def new_session(cols=COLS, rows=ROWS, cwd=None):
     env = dict(os.environ)
     env["TERM"] = "xterm-256color"
     env["PS1"] = ""
-    env["PATH"] = "/tmp/venv-clap/bin:" + env.get("PATH", "")
+    # interactive bash re-sourced from scratch can lose ambient tool paths;
+    # pin the ones demos rely on explicitly.
+    extra = [p for p in ("/tmp/venv-clap/bin", "/home/ubuntu/.local/node24/bin") if Path(p).is_dir()]
+    env["PATH"] = ":".join(extra) + ":" + env.get("PATH", "")
     shell = pexpect.spawn(
         "/bin/bash", ["--norc", "-i"],
         dimensions=(rows, cols), cwd=cwd, env=env, encoding="utf-8", codec_errors="replace",
@@ -439,6 +442,31 @@ def scenario_crossrun(d, work):
     d.finish(1.6)
 
 
+def scenario_wasm(d, work):
+    """wasm32-wasi: C compiles to WebAssembly and runs in Node.js."""
+    (work / "main.c").write_text(
+        '#include <stdio.h>\n'
+        'int fib(int n) { return n < 2 ? n : fib(n-1) + fib(n-2); }\n'
+        'int main(void) { printf("fib(20) = %d\\n", fib(20)); return 0; }\n'
+    )
+    (work / "run.js").write_text(
+        'const fs = require("fs");\n'
+        'const { WASI } = require("wasi");\n'
+        'const wasi = new WASI({ version: "preview1" });\n'
+        'const bytes = fs.readFileSync("fib.wasm");\n'
+        'WebAssembly.instantiate(bytes, { wasi_snapshot_preview1: wasi.wasiImport })\n'
+        '  .then(({ instance }) => wasi.start(instance));\n'
+    )
+    d.type_cmd("clap build main.c --target wasm32-wasi -o fib.wasm", settle=1.0)
+    d.wait_text("Built", 120)
+    d.wait(0.8)
+    d.type_cmd("file fib.wasm", settle=0.8)
+    d.wait(1.6)
+    d.type_cmd("node run.js 2>/dev/null", settle=0.8)
+    d.wait_text("fib(20) = 6765", 60)
+    d.finish(1.6)
+
+
 def scenario_watch(d, work):
     src = work / "main.c"
     src.write_text('#include <stdio.h>\nint main(void){puts("v1");return 0;}\n')
@@ -485,6 +513,7 @@ def scenario_coldstart(d, work):
 
 
 SCENARIOS = {
+    "wasm": scenario_wasm,
     "crossrun": scenario_crossrun,
     "compiled-deps": scenario_compiled_deps,
     "quickstart": scenario_quickstart,
