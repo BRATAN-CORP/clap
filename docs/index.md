@@ -123,6 +123,21 @@ $ file main-windows-x86_64.exe
 
 <section class="wrap">
 <div class="split">
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-static-poster.jpg" aria-label="Building a fully static Linux binary with the musl profile" src="assets/demo-static.mp4"></video>
+<div>
+<h3>Static Linux binaries, one command</h3>
+<p>The musl profiles produce executables with zero runtime dependencies — no glibc version roulette, no container base-image gymnastics. Build on any host, copy the single file, run it on any Linux of the same architecture. Verified: the binary above is <code>statically linked</code>, <code>ldd</code> wants nothing, and it runs.</p>
+<pre markdown="0">$ clap build main.c --profile linux-x86_64-musl -o app
+$ ldd app
+<span class="k">not a dynamic executable</span></pre>
+<p class="dim"><a href="CROSS_COMPILATION.html">Cross-compilation guide →</a></p>
+</div>
+</div>
+
+</section>
+
+<section class="wrap">
+<div class="split">
 <div>
 <h3>Every target, one command</h3>
 <p>Repeat <code>--profile</code> and CLAP matrix-builds each target in a single invocation — release engineering for a multi-platform binary without a CI matrix just to produce artifacts.</p>
