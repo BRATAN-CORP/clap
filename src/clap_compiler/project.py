@@ -48,6 +48,7 @@ class Project:
     release: bool = False
     debug: bool = False
     platform_overrides: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)
+    dependencies: Dict[str, Dict[str, str]] = field(default_factory=dict)
 
 
 def find_config(start: Path) -> Optional[Path]:
@@ -190,6 +191,40 @@ def load_project(start: Path) -> Optional[Project]:
         section.get("library_paths", []), "project.library_paths"
     )
     packages = _string_list(section.get("packages", []), "project.packages")
+    dependencies_table = data.get("dependencies", {})
+    if not isinstance(dependencies_table, dict):
+        raise ProjectError(f"{config_path}: [dependencies] must be a table of tables")
+    dependencies: Dict[str, Dict[str, str]] = {}
+    for dep_name, dep in dependencies_table.items():
+        if not dep_name or any(sep in dep_name for sep in ("/", "\\", "..")):
+            raise ProjectError(
+                f"{config_path}: dependency name {dep_name!r} is invalid; use a plain directory-safe name"
+            )
+        if not isinstance(dep, dict):
+            raise ProjectError(f"{config_path}: dependencies.{dep_name} must be a table")
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include"})
+        if unknown_dep_keys:
+            raise ProjectError(
+                f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
+            )
+        dep_url = _string(dep.get("url", ""), f"dependencies.{dep_name}.url")
+        if not dep_url.startswith("https://"):
+            raise ProjectError(
+                f"{config_path}: dependencies.{dep_name}.url must use https so downloads are authenticated"
+            )
+        dep_sha = _string(dep.get("sha256", ""), f"dependencies.{dep_name}.sha256").lower()
+        if len(dep_sha) != 64 or any(ch not in "0123456789abcdef" for ch in dep_sha):
+            raise ProjectError(
+                f"{config_path}: dependencies.{dep_name}.sha256 must be a 64-character lowercase hex digest"
+            )
+        dep_include = dep.get("include")
+        if dep_include is not None:
+            dep_include = _string(dep_include, f"dependencies.{dep_name}.include")
+        entry = {"url": dep_url, "sha256": dep_sha}
+        if dep_include:
+            entry["include"] = dep_include
+        dependencies[dep_name] = entry
+
     platform_table = section.get("platform", {})
     if not isinstance(platform_table, dict):
         raise ProjectError(f"{config_path}: project.platform must be a table")
@@ -301,6 +336,7 @@ def load_project(start: Path) -> Optional[Project]:
         release,
         debug,
         platform_overrides,
+        dependencies,
     )
 
 

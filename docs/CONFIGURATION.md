@@ -60,6 +60,22 @@ sbom = true                   # emit a software bill of materials with each buil
 object_cache = true           # cache object files across builds (integrity-verified)
 ```
 
+## Declared dependencies
+
+The top-level `[dependencies]` table pins vendored libraries declaratively — the reproducible form of `clap vendor`:
+
+```toml
+[dependencies.json]
+url = "https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz"
+sha256 = "d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d"
+```
+
+Each key is the dependency name and becomes its directory under `vendor/`. `url` must use `https`, `sha256` must be the 64-character lowercase hex digest of the download, and `include` optionally overrides the include root inside the extracted tree (conventional `include/`/`single_include/` layouts are auto-detected otherwise). Archives (`.zip`, `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.bz2`) extract into `vendor/<name>/`; anything else is treated as a single file downloaded into `vendor/<name>/`.
+
+`clap sync` downloads and verifies every declared dependency into `vendor/`. It is idempotent — entries already matching the pin report `up to date` — and it repairs drift: if `vendor/` contents no longer match the pin in `clap.toml`, the configuration wins because it is the source of truth. The download is always hash-verified before any existing tree is touched.
+
+Once synced, builds add the include root of every declared dependency automatically — `#include <nlohmann/json.hpp>` compiles with no `-I` flag at all. A dependency that is declared but missing, or whose vendored pin drifted, fails the build with the exact `clap sync` remedy instead of a misleading missing-header error.
+
 ## Platform overrides
 
 Per-target additions merge on top of the base configuration when the build target matches:

@@ -9,6 +9,23 @@ Verified copy-paste recipes for consuming common C/C++ libraries with `clap vend
 
 `clap vendor --list` inventories everything vendored so far — archives with their source URL and pinned hash, single files with a live-computed one. Upgrading to a newer pin is `--force`: the new download is hash-verified before anything existing is touched.
 
+## The declarative way — `[dependencies]` + `clap sync`
+
+Everything below works imperatively, but the reproducible form is declaring the pin once in `clap.toml`:
+
+```toml
+[dependencies.json]
+url = "https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz"
+sha256 = "d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d"
+```
+
+```bash
+clap sync     # downloads, hash-verifies, extracts into vendor/json
+clap run      # #include <nlohmann/json.hpp> just compiles — no -I flag
+```
+
+The include root is added to every build automatically, a missing or drifted dependency fails with the exact remedy, and `clap sync` re-verified before touching anything existing. Clone the project on a fresh machine and one `clap sync` reproduces the exact dependency tree — this is the recommended way to consume the recipes below.
+
 ## nlohmann/json — release archive
 
 `clap vendor` extracts `.tar.xz`/`.zip` archives atomically and suggests a working include root:
