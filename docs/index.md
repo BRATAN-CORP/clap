@@ -10,6 +10,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <div class="install"><span class="p">$</span> pip install clap-compiler<br><span class="p">$</span> clap init hello && cd hello<br><span class="p">$</span> clap run<br><span class="c"># → Hello from CLAP</span></div>
 <div><video class="demo" src="assets/clap-demo.mp4" autoplay muted loop playsinline poster="assets/clap-demo-poster.jpg"></video></div>
 <div><a class="btn primary" href="https://github.com/BRATAN-CORP/clap#readme">Get started</a><a class="btn ghost" href="README.html">Documentation</a></div>
+<p style="margin-top:22px"><a href="ru/" style="color:var(--dim);font-size:14px">Русская версия →</a></p>
 </div>
 
 <section class="wrap">
