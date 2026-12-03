@@ -6483,3 +6483,12 @@ def test_add_json_output_carries_include_hint(tmp_path, monkeypatch, capsys):
     document = json.loads(capsys.readouterr().out)
     assert document["success"] is True
     assert document["include_hint"] == "sqlite3.h"
+
+
+def test_project_schema_dependency_keys_match_parser():
+    """The dependency keys the schema allows must exactly match what project.py
+    accepts — drift either way means editors and clap disagree about clap.toml."""
+    schema = _project_schema()
+    schema_keys = set(schema["properties"]["dependencies"]["additionalProperties"]["properties"])
+    parser_keys = {"url", "sha256", "include", "sources", "file_path"}
+    assert schema_keys == parser_keys

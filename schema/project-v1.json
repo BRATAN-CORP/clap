@@ -189,7 +189,7 @@
     },
     "dependencies": {
       "type": "object",
-      "description": "Pinned dependencies vendored by `clap sync` \u2014 each sub-table is one dependency.",
+      "description": "Pinned dependencies vendored by `clap sync` — each sub-table is one dependency.",
       "additionalProperties": {
         "type": "object",
         "required": [
@@ -206,7 +206,7 @@
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$",
-            "description": "SHA-256 of the download, lowercase hex \u2014 verified on every sync."
+            "description": "SHA-256 of the download, lowercase hex — verified on every sync."
           },
           "include": {
             "type": "string",
@@ -220,7 +220,11 @@
             "items": {
               "type": "string"
             },
-            "description": "Compiled-in source files inside the dependency tree (cjson, sqlite, tiny-regex, inih style) \u2014 built with zero extra flags."
+            "description": "Compiled-in source files inside the dependency tree (cjson, sqlite, tiny-regex, inih style) — built with zero extra flags."
+          },
+          "file_path": {
+            "type": "string",
+            "description": "Where a single-file dependency's payload lives inside vendor/<name>/ — preserves namespaced layouts (nlohmann/json.hpp) so idiomatic includes compile."
           }
         }
       }

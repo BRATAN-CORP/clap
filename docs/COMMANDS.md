@@ -279,7 +279,7 @@ The action installs clap-compiler from PyPI and caches the private zig toolchain
 
 ### Declared dependencies — `clap add` and `clap sync`
 
-The reproducible way to consume libraries: `clap add` pins a dependency into `clap.toml` and vendors it in one command — it computes the SHA-256 itself, so there is no hash copying. Curated hash-verified pins ship in the CLI for the common cases — bare `clap add` lists all eight (doctest, cjson, sqlite, nlohmann-json, argparse, stb-image, stb-image-write, miniaudio) — no URL hunting at all. Compiled libraries work too: a `sources` key in the dependency table builds `sqlite3.c` or `cJSON.c` directly into your project, zero configuration:
+The reproducible way to consume libraries: `clap add` pins a dependency into `clap.toml` and vendors it in one command — it computes the SHA-256 itself, so there is no hash copying. Curated hash-verified pins ship in the CLI for the common cases — bare `clap add` lists the whole registry (doctest, cjson, sqlite, nlohmann-json, argparse, the stb family, miniaudio, cglm, cgltf, uthash and more) — no URL hunting at all. After a successful add, CLAP prints the exact `#include` line matching the vendored layout (and exposes it as `include_hint` in `--json`); curated pins that upstream expects namespaced — `nlohmann/json.hpp`, `argparse/argparse.hpp` — vendor into that layout through the pin's `file_path`, so the idiomatic include compiles. Compiled libraries work too: a `sources` key in the dependency table builds `sqlite3.c` or `cJSON.c` directly into your project, zero configuration:
 
 ```bash
 clap add https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h
