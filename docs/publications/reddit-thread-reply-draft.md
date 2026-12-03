@@ -22,7 +22,7 @@ sounds pasted-in will do more harm than no reply.
 
 ## Reply to harrison_314 (Python refusal)
 
-> Fair — and it's why the portable zip exists: self-contained, Python bundled inside, nothing installed system-wide, delete the folder and it's gone. Python is the delivery vehicle and glue; the compiler is real clang and never touches Python at runtime.
+> Fair — and it's why the portable zip exists: self-contained, Python bundled inside, nothing installed system-wide, delete the folder and it's gone. Python is the delivery vehicle and glue; the compiler is real clang and never touches Python at runtime. There's now a rustup-style one-liner that fetches it — `irm https://bratan-corp.github.io/clap/install.ps1 | iex` — validated end-to-end on a bare Windows Server 2022 machine this week: install, fresh-shell PATH, hello world, no Visual Studio anywhere.
 >
 > A pure-PowerShell port isn't planned — the cross-platform truth lives in one codebase — but the zip means Python never has to be *your* dependency.
 
