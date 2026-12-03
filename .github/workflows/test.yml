@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+    # docs-only changes cannot affect the compiler or the action — skip the
+    # matrix rather than queue macos runners for a markdown diff
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - 'LICENSE'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
