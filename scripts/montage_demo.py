@@ -20,6 +20,7 @@ FONT_MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
 SEGMENTS = [
     ("demo-coldstart.gif", "zero setup, literally", "No compiler on the machine — one command fixes that", 0.35),
     ("demo-quickstart.gif", "install  ·  init  ·  run", "Zero setup on a clean machine", 0.65),
+    ("clap-windows-demo.mp4", "windows too, really", "Real PowerShell on Windows Server — no Visual Studio, no MinGW", 0.6),
     ("demo-watch.gif", "watch mode", "Save the file — CLAP rebuilds and restarts", 0.65),
     ("demo-doctest.gif", "real test assertions", "doctest bootstraps itself, pinned and verified", 0.65),
     ("demo-coverage.gif", "coverage reports", "Compiler-instrumented coverage your CI understands", 0.65),
