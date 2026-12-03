@@ -324,9 +324,9 @@ The pinned version is documented in `src/clap_compiler/doctest_dev.py`; in offli
 `clap init --ci` generates a three-OS GitHub Actions workflow that uses the composite action shipped in this repository. Use it in your own workflows the same way:
 
 ```yaml
-- uses: BRATAN-CORP/clap/.github/actions/setup-clap@v0.54.0
+- uses: BRATAN-CORP/clap/.github/actions/setup-clap@v0.58.0
   with:
-    version: '0.54.0'   # pin both together; empty means latest
+    version: '0.58.0'   # pin both together; empty means latest
 - run: clap run test_math.cpp
 ```
 
