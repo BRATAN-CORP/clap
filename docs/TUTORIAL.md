@@ -106,7 +106,7 @@ ready-made layout:
 ```bash
 clap init lab --template test
 cd lab
-clap test tests
+clap test        # tests/ is discovered automatically — no arguments needed
 ```
 
 ```

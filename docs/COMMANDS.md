@@ -180,7 +180,7 @@ For project paths longer than the classic Windows `MAX_PATH`, enable Win32 long-
 
 ## Testing
 
-For a CMake project, `clap test` builds the project and runs CTest. For a direct source file or a `clap.toml` executable project, it builds the executable and runs it, using the program exit code as the test result. Arguments after `--` go to the test executable:
+For a CMake project, `clap test` builds the project and runs CTest. For a direct source file or a `clap.toml` executable project, it builds the executable and runs it, using the program exit code as the test result. If there is no project at all but a conventional `tests/` directory holds test files, bare `clap test` discovers them and runs each as an independent executable — zero arguments needed, which is exactly what `clap init --template test` scaffolds. Arguments after `--` go to the test executable:
 
 ```bash
 clap test . -- --verbose

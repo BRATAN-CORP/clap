@@ -93,7 +93,7 @@ clap test test_calc.cpp
 ```bash
 clap init lab --template test
 cd lab
-clap test tests
+clap test        # tests/ подхватывается автоматически — аргументы не нужны
 ```
 
 ```
