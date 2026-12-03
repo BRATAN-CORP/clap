@@ -32,6 +32,29 @@ How to read the comparisons:
 - For the heavy CMake project, deleting the build directory drops the measured median from the cold object-cache configure/build cost to roughly the configure-plus-cache-hit cost; CMake configure still dominates the small hit case, but the heavy compile work is avoided.
 - `parallel-j1` versus `parallel-j4` measures Ninja compile scheduling over 33 independent translation units. It is a scaling measurement, not a promised linear speedup; link time, Python startup, and machine load bound the result.
 
+## Scaling spot-check: 121 translation units
+
+Recorded 2026-12-03 on the same machine with the pinned private Zig toolchain, generated project of 120 interdependent modules plus a main file:
+
+| Measurement | Wall time | Meaning |
+| --- | ---: | --- |
+| cold parallel build | 0.505s | first build of all 121 translation units |
+| no-op rebuild | 0.096s | unchanged rebuild check |
+| single-source change | 0.144s | rebuild after touching one module; object cache restores unaffected objects |
+
+These are orchestration-cost measurements on small translation units — real-world compile time is dominated by source size, not file count. They show that Ninja parallelism plus the object cache keep the per-file fixed cost low enough that adding files is cheap.
+
+## Real-world compile times
+
+Same machine, pinned toolchain, `--profile release`:
+
+| Project | Size | Cold build time |
+| --- | ---: | ---: |
+| SQLite 3.50.4 amalgamation + shell | ~260k lines in 2 TUs | 17.7s |
+| Lua 5.4.8 interpreter | 34 TUs | 4.1s |
+
+Both produce working binaries (verified by running SQL queries / Lua scripts); see [REAL_WORLD_BUILDS.md](REAL_WORLD_BUILDS.md).
+
 ## Per-edge timing diagnostics
 
 `clap build --timing` still reports the coarse toolchain/compile/run/total phases. For direct Ninja builds, JSON output additionally contains `timing_steps`: compile/link/archive edges whose Ninja log entries were refreshed by that invocation. Each step includes the raw Ninja output, resolved target, kind, start/end offsets in milliseconds, duration, and `source` when an object can be mapped back to an input source file. A no-op rebuild has an empty list; that is intentional and means Ninja found no work to do.

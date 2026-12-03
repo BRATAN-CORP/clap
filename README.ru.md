@@ -299,9 +299,9 @@ clap run test_math.cpp
 Для других header-only зависимостей `clap vendor` скачивает pinned, hash-проверенную копию в проект — без submodule и пакетного менеджера:
 
 ```bash
-clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp \
-  --sha256 9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6
-clap run main.cpp -I vendor
+clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz \
+  --sha256 d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d
+clap run main.cpp -I vendor/json/single_include
 ```
 
 SHA-256 обязателен: при mismatch ничего не записывается, повторный запуск с правильным hash идемпотентен, а существующий файл с другим hash никогда не перезаписывается молча. Коммитьте `vendor/` как обычный исходник.
