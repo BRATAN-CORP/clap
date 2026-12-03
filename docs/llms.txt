@@ -6,7 +6,10 @@ Key facts for agents:
 
 - Install: `pip install clap-compiler`; every command supports `--json` with an additive-stable schema.
 - Zero-setup features: pinned SHA-256-verified Zig toolchain bootstrap, doctest single-header bootstrap, `--sanitize undefined` through Zig's runtime, `clap vendor URL --sha256` for header-only libraries.
-- Cross-compilation: `--profile windows-x86_64|windows-arm64|linux-x86_64|linux-arm64|macos-x86_64|macos-arm64`; repeating `--profile` matrix-builds all targets in one invocation.
+- Cross-compilation: `--profile windows-x86_64|windows-arm64|linux-x86_64|linux-arm64|linux-x86_64-musl|linux-arm64-musl|macos-x86_64|macos-arm64`; repeating `--profile` matrix-builds all targets in one invocation. The musl profiles produce fully static dependency-free Linux binaries. `--target` accepts any zig triple — wasm32-wasi verified: C compiles to WebAssembly that runs in Node.js WASI.
+- Cross-execution: on Linux hosts with qemu-user installed, `clap run`/`clap test` execute foreign-architecture Linux binaries transparently (binfmt_misc or the qemu binary); `clap doctor` reports per-arch availability. Windows/macOS artifacts refuse honestly with the exact install hint.
+- Declarative dependencies: the `[dependencies]` table in clap.toml pins libraries by URL+SHA-256; `clap sync` vendors them verified, builds add include roots automatically with zero flags, and a `sources` key compiles library .c files (cJSON, SQLite amalgamation) directly into the project. `clap add <url>` pins in one step. `clap deps` exits non-zero on drift — the CI gate.
+- CI integration: the composite action `BRATAN-CORP/clap/.github/actions/setup-clap@v<release>` installs clap and caches the toolchain; `clap init --ci` generates workflows that use it.
 - Tests: `clap test` runs independent test executables; doctest assertions work out of the box; JUnit XML via `--junit-xml`.
 - `clap vendor` accepts single headers and `.zip`/`.tar.gz`/`.tgz`/`.tar.xz`/`.tar.bz2` release archives; extraction is atomic and path-traversal-safe.
 - Object-cache entries are integrity-verified; corruption self-heals by recompiling instead of breaking the build.
