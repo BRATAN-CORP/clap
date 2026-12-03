@@ -52,6 +52,16 @@ test("scanTestCases finds doctest cases and ignores comments", () => {
   ].join("\n");
   assert.deepEqual(scanTestCases(source), ["addition works", "spaced case", "fixture case"]);
   assert.deepEqual(scanTestCases("int main() { return 0; }"), []);
+
+  const { scanTestCaseLocations } = require("../out/testDiscovery.js");
+  const located = scanTestCaseLocations(source);
+  assert.deepEqual(
+    located.map((entry) => [entry.name, entry.line]),
+    [["addition works", 2], ["spaced case", 3], ["fixture case", 4]],
+  );
+  // Comment-stripping must not shift line numbers of real cases.
+  const padded = "// line1\n// line2\n" + source;
+  assert.equal(scanTestCaseLocations(padded)[0].line, 4);
 });
 
 test("parseDoctestXml reports per-case success and failure details", () => {
