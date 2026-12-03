@@ -215,6 +215,12 @@ CURATED_DEPENDENCIES = {
         "sources": "re.c",
         "description": "small portable regex engine for C, ~500 lines",
     },
+    "cglm": {
+        "url": "https://github.com/recp/cglm/archive/refs/tags/v0.9.6.tar.gz",
+        "sha256": "be5e7d384561eb0fca59724a92b7fb44bf03e588a7eae5123a7d796002928184",
+        "include": "include",
+        "description": "optimized math library for graphics, header-only (v0.9.6)",
+    },
     "stb-ds": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_ds.h",
         "sha256": "102409387db22bd11d1137f85642e3c851d9dc5be9fc33a2aa4e8ceca78353f1",
