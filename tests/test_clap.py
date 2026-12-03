@@ -3411,6 +3411,36 @@ def test_object_cache_unchanged_clean_build_uses_cache_layout(tmp_path, monkeypa
     assert "clap_compiler.object_cache" not in ninja_file.read_text(encoding="utf-8")
 
 
+def test_vendor_include_root_prefers_conventional_include_tree(tmp_path):
+    from clap_compiler.cli import _vendor_include_root
+
+    root = tmp_path / "json"
+    (root / "include" / "nlohmann").mkdir(parents=True)
+    (root / "include" / "nlohmann" / "json.hpp").write_text("// json")
+    (root / "single_include" / "nlohmann").mkdir(parents=True)
+    (root / "single_include" / "nlohmann" / "json.hpp").write_text("// json")
+    (root / "CMakeLists.txt").write_text("cmake")
+    assert _vendor_include_root(root) == root / "include"
+
+
+def test_vendor_include_root_descends_single_child_namespace(tmp_path):
+    from clap_compiler.cli import _vendor_include_root
+
+    root = tmp_path / "lib"
+    (root / "single_include" / "ns").mkdir(parents=True)
+    (root / "single_include" / "ns" / "lib.hpp").write_text("// lib")
+    assert _vendor_include_root(root) == root / "single_include"
+
+
+def test_vendor_include_root_flat_layout_stays_at_destination(tmp_path):
+    from clap_compiler.cli import _vendor_include_root
+
+    root = tmp_path / "stb"
+    root.mkdir()
+    (root / "stb_image.h").write_text("// stb")
+    assert _vendor_include_root(root) == root
+
+
 def test_object_cache_corrupted_object_entry_recovers_with_recompile(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
