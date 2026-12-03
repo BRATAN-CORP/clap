@@ -696,6 +696,14 @@ def _parser() -> argparse.ArgumentParser:
     remove.add_argument("directory", nargs="?", type=Path, default=Path("."))
     remove.add_argument("--keep-files", action="store_true", help="unpin but leave the vendored files on disk")
     remove.add_argument("--json", action="store_true", help="machine-readable output")
+    update_cmd = sub.add_parser(
+        "update",
+        help="check pinned dependencies against the curated registry and refresh stale pins",
+    )
+    update_cmd.add_argument("names", nargs="*", help="dependencies to update (default: all curated ones)")
+    update_cmd.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    update_cmd.add_argument("--apply", action="store_true", help="actually re-pin and re-vendor; without it only reports")
+    update_cmd.add_argument("--json", action="store_true", help="machine-readable output")
     deps.add_argument("directory", nargs="?", type=Path, default=Path("."))
     deps.add_argument("--json", action="store_true", help="machine-readable output")
     deps.add_argument(
@@ -3983,6 +3991,73 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
     return destination
 
 
+def _update(args) -> int:
+    """Report/refresh curated dependency pins that drifted behind the registry."""
+    directory = args.directory.resolve()
+    project = load_project(directory)
+    if project is None:
+        _print_error("no clap.toml found — run inside a project", args.json)
+        return 2
+    deps = project.dependencies or {}
+    if not deps:
+        if args.json:
+            print(json.dumps({"updates": [], "note": "no dependencies declared"}, indent=2))
+        else:
+            print("no dependencies declared in clap.toml")
+        return 0
+    wanted = [n.lower() for n in args.names] if args.names else None
+    unknown = [n for n in (wanted or []) if n not in deps]
+    if unknown:
+        _print_error(
+            "not declared in clap.toml: " + ", ".join(unknown),
+            args.json,
+        )
+        return 2
+    updates = []
+    current = []
+    non_curated = []
+    for name, dep in sorted(deps.items()):
+        if wanted and name.lower() not in wanted:
+            continue
+        curated = CURATED_DEPENDENCIES.get(name.lower())
+        if curated is None:
+            non_curated.append(name)
+            continue
+        if dep.get("url") == curated["url"]:
+            current.append(name)
+        else:
+            updates.append({"name": name, "pinned": dep.get("url"), "available": curated["url"]})
+    if args.json:
+        print(json.dumps({"updates": updates, "current": current, "non_curated": non_curated, "applied": bool(args.apply and updates)}, indent=2))
+    else:
+        if updates:
+            print("updates available:")
+            for item in updates:
+                print(f"  {item['name']}: registry has a different pin")
+        if current:
+            print("up to date: " + ", ".join(current))
+        if non_curated:
+            print("not curated (untracked upstream): " + ", ".join(non_curated))
+    if not updates:
+        return 0
+    if not args.apply:
+        if not args.json:
+            print("\nrun `clap update --apply` to re-pin and re-vendor")
+        return 0
+    failures = []
+    for item in updates:
+        if not args.json:
+            print(f"updating {item['name']}…")
+        rc = main(["add", item["name"], str(directory), "--force"])
+        if rc != 0:
+            failures.append(item["name"])
+    if failures:
+        _print_error("failed to update: " + ", ".join(failures), args.json)
+        return 1
+    return 0
+
+
+
 def _install(args) -> int:
     """Build in release mode and copy the binary into <prefix>/bin, with a PATH hint."""
     files = [p for p in (args.paths or []) if p.is_file()]
@@ -5762,6 +5837,8 @@ def _main(argv=None) -> int:
             print()
             print("Any Zig/Clang target triple also works directly: clap build main.c --target aarch64-linux-gnu")
         return 0
+    if args.action == "update":
+        return _update(args)
     if args.action == "install":
         return _install(args)
     if args.action == "dist":
