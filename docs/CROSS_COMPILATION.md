@@ -52,7 +52,7 @@ clap build main.c --profile linux-x86_64-musl
 
 - **gnu triples are dynamic.** An `aarch64-linux-gnu` binary expects aarch64 glibc on the target machine (`/lib/ld-linux-aarch64.so.1` must exist). For dependency-free Linux artifacts use the musl triples.
 - **macOS artifacts are unsigned.** The Mach-O is real and correctly formed, but running it on a Mac involves the usual Gatekeeper dance for unsigned binaries; distribution to macOS users is a signing/notarization question, not a compilation one.
-- **Cross-building is not cross-testing.** `clap build`/`clap run` cross-compile, but `run` executes the artifact on the host — so `run` only makes sense for the host target. `clap test` for a non-host target builds but does not execute the test binary.
+- **Cross-building is not cross-testing — except Linux-on-Linux.** Windows and macOS artifacts never execute on a foreign host. But on a Linux host with qemu-user installed (`sudo apt install qemu-user`), `clap run`/`clap test` execute foreign-architecture Linux binaries transparently: either directly through binfmt_misc when it is registered, or through the `qemu-<arch>` binary when only that is present. Verified end-to-end: an `aarch64-linux-musl` binary built on x86_64 prints its output through `clap run` with zero extra flags. Static musl builds are the reliable shape — dynamic gnu binaries may miss their loader inside qemu. Without qemu-user the honest refusal stands, now with the install hint.
 - Windows artifacts (`.exe` + `.pdb`) have been executed on real Windows machines as part of platform validation; PE output is not merely well-formed but runnable.
 
 ## Multi-target matrix builds

@@ -1247,6 +1247,46 @@ def _target_matches_host(target):
     return True
 
 
+_QEMU_ARCHES = {
+    "x86_64", "aarch64", "arm", "riscv64", "i386", "ppc64le", "s390x", "mips", "mips64",
+}
+
+
+def _qemu_launcher(target):
+    """How to run a foreign-arch Linux binary on this Linux host.
+
+    Returns [] when binfmt_misc already makes direct execution work, a non-empty
+    command prefix when a qemu-user binary is available, or None when cross
+    execution is impossible here. Only linux-on-linux is ever possible; dynamic
+    (gnu) binaries may still miss their loader inside qemu — static musl builds
+    are the reliable shape.
+    """
+    if not target or not sys.platform.startswith("linux"):
+        return None
+    normalized = target.lower()
+    if "linux" not in normalized:
+        return None
+    machine = platform.machine().lower()
+    host_arch = (
+        "x86_64"
+        if machine in {"amd64", "x86_64"}
+        else "aarch64"
+        if machine in {"arm64", "aarch64"}
+        else machine
+    )
+    target_arch = {"arm64": "aarch64"}.get(normalized.split("-", 1)[0], normalized.split("-", 1)[0])
+    if target_arch == host_arch or target_arch not in _QEMU_ARCHES:
+        return None
+    binfmt = Path(f"/proc/sys/fs/binfmt_misc/qemu-{target_arch}")
+    try:
+        if binfmt.is_file() and binfmt.read_text(errors="replace").startswith("enabled"):
+            return []
+    except OSError:
+        pass
+    qemu = shutil.which(f"qemu-{target_arch}")
+    return [qemu] if qemu else None
+
+
 def _command_version(executable: Optional[str]) -> Optional[str]:
     if not executable:
         return None
@@ -4149,14 +4189,20 @@ def _build_or_run(args, program_args) -> int:
             result.success = False
             result.error = f"compilation database generation failed: {exc}"
     run_result = None
+    run_prefix = None
     cannot_run = (
         args.action in {"run", "test"}
         and result.success
         and not _target_matches_host(target)
     )
     if cannot_run:
+        run_prefix = _qemu_launcher(target)
+    if cannot_run and run_prefix is None:
+        hint = ""
+        if sys.platform.startswith("linux") and target and "linux" in target.lower():
+            hint = " — install qemu-user (Debian/Ubuntu: sudo apt install qemu-user) to run it here"
         result.success = False
-        result.error = f"Built for target {target}; it cannot run on this host"
+        result.error = f"Built for target {target}; it cannot run on this host{hint}"
         run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
     if result.success and args.action in {"run", "test"}:
         if args.json or getattr(args, "junit_xml", None):
@@ -4168,6 +4214,8 @@ def _build_or_run(args, program_args) -> int:
                     if executable
                     else [str(result.output), *program_args]
                 )
+                if run_prefix:
+                    command = [*run_prefix, *command]
                 completed = subprocess.run(
                     command,
                     executable=executable,
@@ -4197,6 +4245,8 @@ def _build_or_run(args, program_args) -> int:
                     if executable
                     else [str(result.output), *program_args]
                 )
+                if run_prefix:
+                    command = [*run_prefix, *command]
                 run_started = time.monotonic()
                 completed = subprocess.run(
                     command,
