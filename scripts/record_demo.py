@@ -8,11 +8,9 @@ product running, not mocked output.
 Usage: python scripts/record_demo.py [scenario ...] --output docs/assets
 """
 
-import io
 import os
 import shutil
 import sys
-import tempfile
 import time
 from pathlib import Path
 
