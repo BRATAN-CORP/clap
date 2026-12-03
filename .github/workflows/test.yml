@@ -26,6 +26,26 @@ jobs:
       - run: python -m pytest -q
 
 
+  action-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-clap
+        with:
+          version: '0.53.0'
+      - run: clap --version
+      - name: end-to-end build through the action's install
+        shell: bash
+        run: |
+          mkdir -p smoke && cd smoke
+          printf '#include <stdio.h>\nint main(void){puts("action smoke ok");return 0;}\n' > main.c
+          clap run main.c | grep 'action smoke ok'
+
+
   packaging-smoke:
     runs-on: ubuntu-latest
     steps:
