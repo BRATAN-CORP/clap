@@ -9,6 +9,8 @@ title: CLAP documentation index
 
 - [README](../README.md) — what CLAP is and the 60-second start
   ([Russian version](../README.ru.md))
+- [TUTORIAL.md](TUTORIAL.md) — your first ten minutes: zero to a tested
+  project, every command verified
 - [COMMANDS.md](COMMANDS.md) — the complete command reference: every flag,
   configuration key, template, profile, dependency and toolchain feature
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — common failures and fixes
