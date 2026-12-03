@@ -36,7 +36,7 @@ clap run
 # → {"answer":42}
 ```
 
-`clap add cjson` isn't network magic: the CLI ships a registry of hash-verified pins (doctest, cjson, sqlite, nlohmann-json). Every pin was verified against the real download before inclusion, and downloads are re-verified against the pin at add time — the registry is a convenience, never a trust root. For anything else, `clap add <https-url>` computes the hash itself.
+`clap add cjson` isn't network magic: the CLI ships a registry of hash-verified pins — bare `clap add` lists all eight (doctest, cjson, sqlite, nlohmann-json, argparse, stb-image, stb-image-write, miniaudio). Every pin was verified against the real download before inclusion, and downloads are re-verified against the pin at add time — the registry is a convenience, never a trust root. For anything else, `clap add <https-url>` computes the hash itself.
 
 Compiled libraries (cjson, sqlite) link with zero flags: their `.c` files compile in the same compiler invocation as yours. All of SQLite — 260k lines in one translation unit — builds as a declarative dependency.
 
@@ -64,6 +64,9 @@ Bonus: `--target wasm32-wasi` compiles your C to real WebAssembly that runs in N
 - **CMake projects**: `clap cmake .` drives your existing CMakeLists with zero host tooling.
 - **VS Code**: published extension — one-click build/run/test, Test Explorer, debugger configs.
 - **compile_commands.json** for clangd, one flag.
+- **The inverse operation**: `clap remove cjson` unpins and deletes the vendored tree in one step.
+- **Diagnostics**: `clap doctor` surfaces dependency drift by name, not just toolchain health.
+- **Honest gitignore**: `clap init` scaffolds one, vendor/ excluded with the reason written in the file — `clap sync` reproduces the tree from pins.
 
 ## Honest boundaries
 
