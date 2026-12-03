@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.1
+
+### Fixed
+
+- `clap vendor` success output for extracted archives now suggests an include root that actually compiles: conventional `include/`/`single_include/` trees are detected, single-child chains are descended, and the previous extraction-root hint (which failed the very first build for archives like nlohmann/json) is gone. Found by macOS platform validation of 0.48.0.
+
 ## 0.48.0
 
 - Object-cache entries are integrity-verified at lookup time: a corrupted or truncated cached object previously passed dependency validation, was copied into the build, and failed the link with an error that never mentioned the cache. Corrupt entries are now removed and the translation unit recompiles.
