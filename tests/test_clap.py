@@ -6365,3 +6365,27 @@ def test_non_zig_toolchains_do_not_get_fwrapv_injected():
     gcc = Toolchain(name="gcc", compiler="/usr/bin/gcc", linker="/usr/bin/gcc")
     assert "-fwrapv" not in _base_command(gcc, False, None)
 
+
+
+def test_add_unknown_curated_name_suggests_close_matches(tmp_path, monkeypatch, capsys):
+    """`clap add json` and similar near-misses should name the likely curated pins."""
+    (tmp_path / "clap.toml").write_text('[project]\nname = "proj"\nsources = ["main.c"]\n')
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["add", "json"]) == 2
+    out = capsys.readouterr()
+    combined = out.out + out.err
+    assert "did you mean" in combined and "cjson" in combined and "nlohmann-json" in combined
+
+
+def test_add_unknown_curated_name_without_match_stays_clean(tmp_path, monkeypatch, capsys):
+    (tmp_path / "clap.toml").write_text('[project]\nname = "proj"\nsources = ["main.c"]\n')
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["add", "zzqxwnever"]) == 2
+    out = capsys.readouterr()
+    assert "did you mean" not in (out.out + out.err)
