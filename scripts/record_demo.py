@@ -338,6 +338,21 @@ def scenario_ubsan(d, work):
     d.wait(1.6)
     d.finish(1.6)
 
+def scenario_static(d, work):
+    """Static Linux binaries: one command, zero runtime dependencies."""
+    (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("static hello");return 0;}\n')
+    d.type_cmd("clap build main.c --profile linux-x86_64-musl -o app-static", settle=0.8)
+    d.wait_text("Built", 120)
+    d.wait(0.6)
+    d.type_cmd("file app-static | cut -c1-70", settle=0.8)
+    d.wait(2.0)
+    d.type_cmd("ldd app-static 2>&1 | head -1", settle=0.8)
+    d.wait(2.0)
+    d.type_cmd("./app-static", settle=0.8)
+    d.wait_text("static hello", 30)
+    d.finish(1.8)
+
+
 def scenario_cross(d, work):
     (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("cross");return 0;}\n')
     d.type_cmd("clap build main.c --profile windows-x86_64", settle=0.8)
@@ -401,6 +416,7 @@ SCENARIOS = {
     "coldstart": scenario_coldstart,
     "doctest": scenario_doctest,
     "cross": scenario_cross,
+    "static": scenario_static,
     "watch": scenario_watch,
     "ubsan": scenario_ubsan,
     "coverage": scenario_coverage,

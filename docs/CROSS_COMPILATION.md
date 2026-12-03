@@ -17,6 +17,8 @@ CLAP cross-compiles out of the box because the pinned Zig toolchain carries ever
 | `windows-arm64` | `aarch64-windows-gnu` |
 | `linux-x86_64` | `x86_64-linux-gnu` |
 | `linux-arm64` | `aarch64-linux-gnu` |
+| `linux-x86_64-musl` | `x86_64-linux-musl` (static) |
+| `linux-arm64-musl` | `aarch64-linux-musl` (static) |
 | `macos-x86_64` | `x86_64-macos` |
 | `macos-arm64` | `aarch64-macos` |
 
@@ -42,7 +44,8 @@ Every row below was produced on an x86-64 Linux host with CLAP 0.49.x and inspec
 The musl row is the distribution trick worth knowing: **Linux musl targets produce fully static binaries with no runtime dependencies at all.** The x86-64 musl build above was executed directly on the build host and printed its output — a genuinely portable Linux binary in one command:
 
 ```bash
-clap build main.c --target x86_64-linux-musl --profile release
+clap build main.c --profile linux-x86_64-musl
+# or equivalently: clap build main.c --target x86_64-linux-musl
 ```
 
 ## Honest caveats
