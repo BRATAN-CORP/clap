@@ -7,6 +7,7 @@ title: CLAP documentation index
 
 **Start here:**
 
+- [COMPARISON.md](COMPARISON.md) — honest answers to “why not gcc/CMake/Meson/xmake”
 - [README](../README.md) — what CLAP is and the 60-second start
   ([Russian version](../README.ru.md))
 - [TUTORIAL.md](TUTORIAL.md) — your first ten minutes: zero to a tested
