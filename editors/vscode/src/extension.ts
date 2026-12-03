@@ -304,15 +304,38 @@ async function addDependency(): Promise<boolean> {
     void vscode.window.showErrorMessage((error as Error).message);
     return false;
   }
-  const url = await vscode.window.showInputBox({
+  const curated = [
+    { label: "doctest", description: "single-header C++ test framework" },
+    { label: "cjson", description: "ultralightweight JSON parser in C" },
+    { label: "sqlite", description: "the whole database in one .c, compiled in" },
+    { label: "nlohmann-json", description: "JSON for Modern C++" },
+    { label: "argparse", description: "modern C++ argument parser" },
+    { label: "stb-image", description: "image loading (jpeg/png/…)" },
+    { label: "stb-image-write", description: "image writing (png/jpg/bmp)" },
+    { label: "stb-truetype", description: "font rasterization" },
+    { label: "stb-vorbis", description: "ogg vorbis decoding" },
+    { label: "miniaudio", description: "audio playback/capture in one header" },
+  ];
+  const urlItem = { label: "$(link) Enter an https URL…", description: "pin any archive or single file by URL" };
+  const pick = await vscode.window.showQuickPick([...curated, urlItem], {
     title: "CLAP: Add Dependency",
-    prompt: "https URL of the archive or single file to pin — or a curated name",
-    placeHolder: "cjson, doctest, sqlite, argparse, stb-image, miniaudio, nlohmann-json, stb-image-write — or an https URL",
-    validateInput: (value) =>
-      value.startsWith("https://") || /^[a-z0-9][a-z0-9-]*$/.test(value)
-        ? undefined
-        : "pass an https URL or a curated name (bare `clap add` lists them)",
+    placeHolder: "curated libraries are pinned with a verified hash — or pin anything by URL",
   });
+  if (!pick) {
+    return false;
+  }
+  let url: string | undefined;
+  if (pick === urlItem) {
+    url = await vscode.window.showInputBox({
+      title: "CLAP: Add Dependency",
+      prompt: "https URL of the archive or single file to pin",
+      placeHolder: "https://example.com/lib.tar.gz",
+      validateInput: (value) =>
+        value.startsWith("https://") ? undefined : "dependency URLs must use https",
+    });
+  } else {
+    url = pick.label;
+  }
   if (!url) {
     return false;
   }
