@@ -10,7 +10,7 @@ permalink: /ru/
 <p>Без MinGW. Без Visual Studio. Без Xcode. CLAP сам поднимает закреплённый, проверенный по хэшу приватный тулчейн и собирает твой код на совершенно чистой машине.</p>
 <div class="install"><span class="p">$</span> pip install clap-compiler<br><span class="p">$</span> clap init hello && cd hello<br><span class="p">$</span> clap run<br><span class="c"># → Hello from CLAP</span></div>
 <div><video class="demo" src="../assets/clap-demo.mp4" autoplay muted loop playsinline poster="../assets/clap-demo-poster.jpg"></video></div>
-<div><a class="btn primary" href="https://github.com/BRATAN-CORP/clap#readme">Начать</a><a class="btn ghost" href="../README.html">Документация</a></div>
+<div><a class="btn primary" href="../TUTORIAL.ru.html">Начать</a><a class="btn ghost" href="../README.html">Документация</a></div>
 <p style="margin-top:22px"><a href="../index.html" style="color:var(--dim);font-size:14px">English version →</a></p>
 </div>
 
