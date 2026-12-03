@@ -2,6 +2,7 @@ import argparse
 import copy
 import glob
 import hashlib
+import contextlib
 import io
 import json
 import os
@@ -3991,6 +3992,21 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
     return destination
 
 
+def _source_identity(url: str) -> str:
+    """Reduce an archive url to its source identity: scheme/host/path minus the
+    filename and any version-ish segments (tags, commit hashes). Two urls with the
+    same identity are the same upstream at different versions; different identities
+    mean a genuinely different source — e.g. a fork pinned under a curated name."""
+    parts = url.split("//", 1)[-1].split("/")
+    kept = []
+    for segment in parts[:-1]:
+        if re.fullmatch(r"v?\d+(\.\d+)*", segment) or re.fullmatch(r"[0-9a-f]{40}", segment):
+            continue
+        kept.append(segment.lower())
+    return "/".join(kept)
+
+
+
 def _update(args) -> int:
     """Report/refresh curated dependency pins that drifted behind the registry."""
     directory = args.directory.resolve()
@@ -4016,6 +4032,7 @@ def _update(args) -> int:
     updates = []
     current = []
     non_curated = []
+    diverged = []
     for name, dep in sorted(deps.items()):
         if wanted and name.lower() not in wanted:
             continue
@@ -4025,11 +4042,12 @@ def _update(args) -> int:
             continue
         if dep.get("url") == curated["url"]:
             current.append(name)
-        else:
+        elif _source_identity(dep.get("url") or "") == _source_identity(curated["url"]):
             updates.append({"name": name, "pinned": dep.get("url"), "available": curated["url"]})
-    if args.json:
-        print(json.dumps({"updates": updates, "current": current, "non_curated": non_curated, "applied": bool(args.apply and updates)}, indent=2))
-    else:
+        else:
+            diverged.append(name)
+    report = {"updates": updates, "current": current, "non_curated": non_curated, "diverged": diverged}
+    if not args.json:
         if updates:
             print("updates available:")
             for item in updates:
@@ -4038,19 +4056,34 @@ def _update(args) -> int:
             print("up to date: " + ", ".join(current))
         if non_curated:
             print("not curated (untracked upstream): " + ", ".join(non_curated))
-    if not updates:
-        return 0
-    if not args.apply:
-        if not args.json:
+        if diverged:
+            print("custom source (left untouched): " + ", ".join(diverged))
+    if not updates or not args.apply:
+        if args.json:
+            report["applied"] = False
+            print(json.dumps(report, indent=2))
+        elif updates:
             print("\nrun `clap update --apply` to re-pin and re-vendor")
         return 0
     failures = []
+    applied = []
     for item in updates:
         if not args.json:
             print(f"updating {item['name']}…")
-        rc = main(["add", item["name"], str(directory), "--force"])
+        if args.json:
+            sink = io.StringIO()
+            with contextlib.redirect_stdout(sink):
+                rc = main(["add", item["name"], str(directory), "--force"])
+        else:
+            rc = main(["add", item["name"], str(directory), "--force"])
         if rc != 0:
             failures.append(item["name"])
+        else:
+            applied.append(item["name"])
+    if args.json:
+        report["applied"] = not failures
+        report["results"] = {"updated": applied, "failed": failures}
+        print(json.dumps(report, indent=2))
     if failures:
         _print_error("failed to update: " + ", ".join(failures), args.json)
         return 1
@@ -5247,12 +5280,12 @@ def _remove_dependency_block(text: str, name: str) -> str:
     """Drop an existing [dependencies.<name>] table; such tables hold scalar
     keys only, so the block ends at the next table header or EOF."""
     lines = text.splitlines(keepends=True)
-    header = f"[dependencies.{name}]"
+    header_re = re.compile(r"^\[dependencies\." + re.escape(name) + r"\]\s*(#.*)?$")
     out = []
     skipping = False
     for line in lines:
         stripped = line.strip()
-        if stripped == header:
+        if header_re.match(stripped):
             skipping = True
             continue
         if skipping and stripped.startswith("["):
