@@ -185,20 +185,20 @@ $ cd myapp && clap run test_math.cpp
 <section class="wrap">
 <h2>Honest positioning</h2>
 <p>CLAP is not a build system replacement and not a new language — it is a thin, predictable frontend over real compilers:</p>
-<table>
+<div class="tablewrap"><table>
 <tr><th></th><th>CLAP</th><th>raw CMake</th><th>Meson / xmake</th></tr>
 <tr><td>Windows compiler setup</td><td>pinned Zig downloaded and checksum-verified automatically</td><td>install MSVC/MinGW yourself</td><td>install a compiler yourself</td></tr>
 <tr><td>Build language</td><td>none — compile files directly or drive existing CMake projects</td><td>CMake language</td><td>their own DSLs</td></tr>
 <tr><td>First <code>hello</code> build</td><td><code>clap init hello && clap run</code></td><td>write CMakeLists, configure, build</td><td>write build file, setup, compile</td></tr>
 <tr><td>Reproducible toolchain</td><td>pinned version plus SHA-256 verification in the user cache</td><td>system-dependent</td><td>system-dependent</td></tr>
 <tr><td>IDE integration</td><td>VS Code extension, tasks, diagnostics, compile_commands.json</td><td>CMake tools extension</td><td>varies</td></tr>
-</table>
+</table></div>
 <p>If you already have a working CMake or Meson setup, keep it — CLAP drives CMake projects rather than replacing them.</p>
 </section>
 
 <section class="wrap">
 <h2>Install</h2>
-<table>
+<div class="tablewrap"><table>
 <tr><th>Channel</th><th>Command</th><th>Status</th></tr>
 <tr><td>PyPI</td><td><code>pip install clap-compiler</code></td><td>published, validated on Windows/macOS/Linux</td></tr>
 <tr><td>uv / pipx</td><td><code>uv tool install clap-compiler</code></td><td>same PyPI artifact, validated end to end</td></tr>
@@ -206,7 +206,7 @@ $ cd myapp && clap run test_math.cpp
 <tr><td>Portable zip</td><td><code>clap-portable.zip</code> from releases</td><td>fully self-contained — no Python needed, validated on stripped-PATH Windows</td></tr>
 <tr><td>VS Code</td><td><a href="https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler">CLAP Compiler extension</a></td><td>published on the Marketplace</td></tr>
 <tr><td>Snap / winget / Chocolatey</td><td colspan="2">artifacts built and validated — store submission in progress</td></tr>
-</table>
+</table></div>
 </section>
 
 <section class="wrap">

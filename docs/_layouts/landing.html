@@ -29,13 +29,13 @@
   .install { margin: 30px auto 0; display: inline-block; text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 20px; font-family: "SFMono-Regular", Consolas, monospace; font-size: 15px; }
   .install .c { color: var(--dim); }
   .install .p { color: var(--green); }
-  .hero .demo { margin: 40px auto 0; max-width: 880px; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 18px 50px rgba(0,0,0,.5); }
+  .hero .demo { margin: 40px auto 0; width: 100%; max-width: 880px; height: auto; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 18px 50px rgba(0,0,0,.5); display: block; }
   .btn { display: inline-block; margin-top: 28px; padding: 11px 26px; border-radius: 8px; font-weight: 600; text-decoration: none; }
   .btn.primary { background: var(--accent); color: #161b22; }
   .btn.ghost { border: 1px solid var(--border); color: var(--text); margin-left: 12px; }
   section { padding: 56px 0; }
   h2 { font-size: 28px; margin-bottom: 24px; letter-spacing: -0.3px; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
   .card h3 { font-size: 17px; margin-bottom: 8px; }
   .card p { color: var(--dim); font-size: 14.5px; }
@@ -43,7 +43,7 @@
   th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
   th { color: var(--dim); font-weight: 600; }
   td code, p code, li code { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; font-size: 13.5px; }
-  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
   .split img, .split video { width: 100%; border-radius: 10px; border: 1px solid var(--border); display: block; }
   .split h3 { font-size: 20px; margin-bottom: 10px; }
   .split p { color: var(--dim); }
@@ -53,7 +53,26 @@
   footer a { color: var(--blue); text-decoration: none; }
   section a { color: var(--blue); }
   section a:hover { color: var(--text); }
-  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } .split { grid-template-columns: 1fr; } .hero h1 { font-size: 32px; } }
+  .tablewrap { overflow-x: auto; }
+  @media (max-width: 860px) {
+    .split { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .hero { padding: 44px 0 32px; }
+    .hero h1 { font-size: 30px; }
+    .hero p { font-size: 16.5px; }
+    section { padding: 36px 0; }
+    nav a { margin-left: 12px; font-size: 14px; }
+    .install { max-width: 100%; overflow-x: auto; font-size: 13.5px; }
+    .btn { padding: 10px 18px; }
+    .btn.ghost { margin-left: 8px; }
+  }
+  @media (max-width: 520px) {
+    nav .wrap { flex-wrap: wrap; row-gap: 6px; }
+    .hero h1 { font-size: 26px; }
+    h2 { font-size: 22px; }
+    .wrap { padding: 0 16px; }
+    .btn { display: block; text-align: center; margin-left: 0 !important; }
+    .btn.ghost { margin-top: 10px; }
+  }
 </style>
 </head>
 <body>
