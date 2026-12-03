@@ -128,6 +128,35 @@ BUILD_PROFILES = {
 }
 
 
+# Curated, hash-verified pins for `clap add <name>` — every entry's sha256 was
+# verified against the real download before being written here. URLs must be
+# immutable (tag- or commit-pinned), never a moving branch.
+CURATED_DEPENDENCIES = {
+    "doctest": {
+        "url": "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h",
+        "sha256": "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb",
+        "description": "single-header C++ test framework (v2.4.11)",
+    },
+    "cjson": {
+        "url": "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz",
+        "sha256": "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5",
+        "sources": "cJSON.c",
+        "description": "ultralightweight JSON parser in C (v1.7.18)",
+    },
+    "sqlite": {
+        "url": "https://www.sqlite.org/2025/sqlite-amalgamation-3510100.zip",
+        "sha256": "84a85d6a1b920234349f01720912c12391a4f0cb5cb998087e641dee3ef8ef2e",
+        "sources": "sqlite3.c",
+        "description": "SQLite amalgamation, the whole database in one .c (3.51.1)",
+    },
+    "nlohmann-json": {
+        "url": "https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp",
+        "sha256": "9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6",
+        "description": "JSON for Modern C++, single header (v3.11.3)",
+    },
+}
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="clap",
@@ -4815,7 +4844,19 @@ def _add(args) -> int:
     import urllib.request
 
     url = args.url
-    if not url.startswith("https://"):
+    curated = None
+    if not url.startswith("https://") and "://" not in url:
+        key = url.lower()
+        curated = CURATED_DEPENDENCIES.get(key)
+        if curated is None:
+            known = ", ".join(sorted(CURATED_DEPENDENCIES))
+            _print_error(
+                f"{url!r} is not a URL or a curated library — pass an https URL, or one of: {known}",
+                args.json,
+            )
+            return 2
+        url = curated["url"]
+    if curated is None and not url.startswith("https://"):
         _print_error("dependency URLs must use https so the download is authenticated", args.json)
         return 2
     directory = args.directory.resolve()
@@ -4827,7 +4868,8 @@ def _add(args) -> int:
     if project is None:
         _print_error("no clap.toml found — run `clap init` first, then add dependencies to the project", args.json)
         return 2
-    name = args.name or _dependency_name_for_url(url)
+    curated_key = args.url.lower() if curated is not None else None
+    name = args.name or curated_key or _dependency_name_for_url(url)
     if not name or any(sep in name for sep in ("/", "\\", "..")) or name.startswith("."):
         _print_error(f"dependency name {name!r} is invalid; pass --name with a plain directory-safe name", args.json)
         return 2
@@ -4852,6 +4894,13 @@ def _add(args) -> int:
         _print_error(f"download failed: {exc} — nothing was added to clap.toml", args.json)
         return 1
     sha256 = hashlib.sha256(data).hexdigest()
+    if curated is not None:
+        if sha256 != curated["sha256"]:
+            _print_error(
+                f"downloaded bytes for {args.url!r} do not match the curated pin — refusing to add; the upstream file may have been replaced",
+                args.json,
+            )
+            return 1
     config_path = project.config_path
     try:
         text = config_path.read_text(encoding="utf-8")
@@ -4861,8 +4910,12 @@ def _add(args) -> int:
     if existing:
         text = _remove_dependency_block(text, name)
     block = f"\n[dependencies.{name}]\nurl = \"{url}\"\nsha256 = \"{sha256}\"\n"
-    if args.include:
-        block += f"include = \"{args.include}\"\n"
+    include_value = args.include or (curated or {}).get("include")
+    if include_value:
+        block += f"include = \"{include_value}\"\n"
+    sources_value = (curated or {}).get("sources")
+    if sources_value and not args.include:
+        block += f"sources = [\"{sources_value}\"]\n"
     base = text.rstrip("\n")
     payload = (base + "\n\n" + block) if base.strip() else block
     try:

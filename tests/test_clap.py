@@ -5669,3 +5669,67 @@ def test_init_adopt_discovers_src_and_include(tmp_path):
     text = (tmp_path / "clap.toml").read_text()
     assert '"src/main.cpp"' in text
     assert 'includes = ["include"]' in text
+
+
+def test_curated_registry_entries_are_https_pinned():
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+    for key, entry in CURATED_DEPENDENCIES.items():
+        assert entry["url"].startswith("https://"), key
+        assert len(entry["sha256"]) == 64, key
+        int(entry["sha256"], 16)
+        # immutability: tag/commit-pinned URLs, never a moving branch
+        assert "/master/" not in entry["url"] and "/main/" not in entry["url"], key
+
+
+def test_add_curated_unknown_name_errors(tmp_path, capsys):
+    import argparse
+    from clap_compiler.cli import _add
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nsources = ["main.c"]\n')
+    args = argparse.Namespace(url="not-a-real-lib", name=None, force=False,
+                              include=None, json=False, directory=tmp_path)
+    assert _add(args) == 2
+    assert "curated" in capsys.readouterr().err.lower()
+
+
+def test_add_curated_writes_canonical_pin(tmp_path, monkeypatch):
+    import argparse, io
+    import urllib.request
+    from clap_compiler.cli import _add, CURATED_DEPENDENCIES
+    entry = CURATED_DEPENDENCIES["doctest"]
+    payload = b"fake-doctest-bytes"
+    import hashlib
+    # patch the registry hash so the fake payload passes verification
+    monkeypatch.setitem(CURATED_DEPENDENCIES["doctest"], "sha256", hashlib.sha256(payload).hexdigest())
+
+    class FakeResponse:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return payload
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: FakeResponse())
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nsources = ["main.c"]\n')
+    args = argparse.Namespace(url="doctest", name=None, force=False,
+                              include=None, json=True, directory=tmp_path)
+    rc = _add(args)
+    assert rc == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert "[dependencies.doctest]" in text
+    assert entry["url"] in text
+
+
+def test_add_curated_hash_mismatch_refuses(tmp_path, monkeypatch):
+    import argparse
+    import urllib.request
+    from clap_compiler.cli import _add
+    # real registry hash will NOT match fake bytes
+    class FakeResponse:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b"tampered"
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: FakeResponse())
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nsources = ["main.c"]\n')
+    args = argparse.Namespace(url="doctest", name=None, force=False,
+                              include=None, json=True, directory=tmp_path)
+    rc = _add(args)
+    assert rc == 1
+    assert "[dependencies.doctest]" not in (tmp_path / "clap.toml").read_text()
