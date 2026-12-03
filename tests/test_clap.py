@@ -377,6 +377,40 @@ def test_vscode_refuses_to_destroy_invalid_existing_json(tmp_path, capsys):
     assert tasks_path.read_text(encoding="utf-8") == original
 
 
+def test_targets_lists_profiles(capsys):
+    import sys
+    from clap_compiler.cli import main
+
+    argv = sys.argv
+    try:
+        sys.argv = ["clap", "targets"]
+        rc = main()
+    finally:
+        sys.argv = argv
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "windows-x86_64" in out
+    assert "aarch64-linux-gnu" in out
+    assert "--target" in out
+
+
+def test_targets_json(capsys):
+    import json as jsonlib
+    import sys
+    from clap_compiler.cli import main
+
+    argv = sys.argv
+    try:
+        sys.argv = ["clap", "targets", "--json"]
+        rc = main()
+    finally:
+        sys.argv = argv
+    assert rc == 0
+    data = jsonlib.loads(capsys.readouterr().out)
+    names = {row["profile"] for row in data["profiles"]}
+    assert {"debug", "release", "windows-x86_64", "macos-arm64"} <= names
+
+
 def test_expand_source_arguments_directory_recursive(tmp_path):
     from clap_compiler.cli import _expand_source_arguments
 

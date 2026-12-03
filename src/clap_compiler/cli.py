@@ -624,6 +624,10 @@ def _parser() -> argparse.ArgumentParser:
     delete.add_argument(
         "--yes", action="store_true", help="confirm deletion without prompting"
     )
+    targets = sub.add_parser(
+        "targets", help="list documented cross-compilation targets and build profiles"
+    )
+    targets.add_argument("--json", action="store_true", help="machine-readable output")
     completion = sub.add_parser(
         "completion", help="print a shell completion script"
     )
@@ -4650,6 +4654,28 @@ def _main(argv=None) -> int:
         return _vendor(args)
     if args.action == "completion":
         print(generate_completion(args.shell, _parser()), end="")
+        return 0
+    if args.action == "targets":
+        rows = []
+        for name, profile in sorted(BUILD_PROFILES.items()):
+            if profile.get("target"):
+                kind = "cross"
+                detail = profile["target"]
+            elif profile.get("release"):
+                kind = "mode"
+                detail = "optimized build, no debug info"
+            else:
+                kind = "mode"
+                detail = "debug build (default)"
+            rows.append({"profile": name, "kind": kind, "detail": detail})
+        if args.json:
+            print(json.dumps({"profiles": rows}, indent=2))
+        else:
+            print("Build profiles (use with --profile):")
+            for row in rows:
+                print(f"  {row['profile']:<16} {row['detail']}")
+            print()
+            print("Any Zig/Clang target triple also works directly: clap build main.c --target aarch64-linux-gnu")
         return 0
     if args.action == "test":
         args.directory = args.paths[0] if args.paths else Path(".")
