@@ -192,6 +192,12 @@ CURATED_DEPENDENCIES = {
         "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
         "description": "ogg vorbis decoding — include the .c with STB_VORBIS_IMPLEMENTATION defined",
     },
+    "uthash": {
+        "url": "https://github.com/troydhanson/uthash/archive/refs/tags/v2.3.0.tar.gz",
+        "sha256": "e10382ab75518bad8319eb922ad04f907cb20cccb451a3aa980c9d005e661acc",
+        "include": "src",
+        "description": "hash tables and linked lists for C structs, header-only (v2.3.0)",
+    },
     "inih": {
         "url": "https://github.com/benhoyt/inih/archive/refs/tags/r63.tar.gz",
         "sha256": "5d7967de62c5bfdc4f9f5ab06ce44c9e498bae021c7dac5792c0696e76aa9963",
