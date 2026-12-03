@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.49.0
+
+### Added
+
+- `clap build` and `clap run` accept directories as positional inputs: `clap build src/` expands the tree recursively into its source files, skipping hidden entries and noise directories (`build/`, `vendor/`, `.git`, `node_modules`, `__pycache__`) so artifacts and vendored dependencies never leak into the link. Glob patterns (`clap build "src/**/*.c"`) expand cross-platform — essential on PowerShell, which performs no shell globbing. Duplicate inputs collapse before compiling.
+
+### Fixed
+
+- `clap vendor` gains the conventional `-o` short form for `--output`, and its usage hint now suggests `main.cpp` when the vendored file is a C++ header instead of unconditionally saying `main.c`.
+
 ## 0.48.1
 
 ### Fixed
