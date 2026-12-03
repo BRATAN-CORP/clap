@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.71.0
+
+- `clap add` now prints the exact `#include` line for the vendored layout — no more guessing whether it is cJSON.h, json.hpp, or nlohmann/json.hpp.
+- Single-file curated pins can preserve namespaced layouts (`file_path`): `nlohmann-json` and `argparse` now vendor so the idiomatic `<nlohmann/json.hpp>` / `<argparse/argparse.hpp>` includes compile — previously they were flattened and the canonical form failed.
+- Registry grows to 18 curated pins: **stb-rect-pack** — rectangle packer for font atlases and sprite sheets, verified end-to-end.
+
 ## 0.70.0
 
 - Registry grows to 17 curated pins: **cgltf** — the single-header glTF 2.0 loader, verified end-to-end (`clap add cgltf` → sync → parse real assets).
