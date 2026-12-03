@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.51.0
+
+### Added
+
+- `clap vendor --list` inventories everything vendored so far: archives report their source URL, pinned hash, and file count from their marker; single files report a live-computed hash and the recorded URL. One command answers "what exactly is in vendor/".
+- `clap vendor` now writes a `.clap-vendor-<name>.json` provenance sidecar for single-file downloads, recording the source URL and verified SHA-256 — the same trust model archives already had.
+- `clap vendor --force` replaces an existing vendored dependency: the new download is fully hash-verified before anything existing is touched, so a botched upgrade can never destroy a working pin. Previously replacement required manual deletion.
+
 ## 0.50.0
 
 ### Added
