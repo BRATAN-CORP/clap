@@ -281,6 +281,22 @@ $ clap sync && clap run
 <section class="wrap">
 <div class="split">
 <div>
+<h3>When the first build fails</h3>
+<p>The moment that decides whether a beginner keeps going: progress lines say <em>what</em> is happening in words, not shell noise — and the compiler error owns the screen, with the caret, the line, and the fix hint. Fix it, re-run, move on. No log archaeology.</p>
+<pre markdown="0">$ clap build main.c
+<span class="k">[1/2] compiling main.c
+main.c:3:26: error: expected ';' after expression
+    printf("hello world")
+                          ^
+                          ;</span></pre>
+</div>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-firstfail-poster.jpg" aria-label="first build failure: clean error output, then fixed and running" data-src="assets/demo-firstfail.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
 <h3>CI in one flag</h3>
 <p><code>clap init --ci</code> scaffolds the project together with a cross-platform GitHub Actions workflow built on the <code>setup-clap</code> composite action — pinned versions, toolchain caching, no YAML archaeology on day one.</p>
 <pre markdown="0">$ clap init --template doctest --ci myapp
