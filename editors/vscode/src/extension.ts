@@ -251,6 +251,50 @@ async function initProject(): Promise<boolean> {
   });
 }
 
+async function adoptProject(): Promise<boolean> {
+  let root: string;
+  try {
+    root = workspaceRoot();
+  } catch (error) {
+    void vscode.window.showErrorMessage((error as Error).message);
+    return false;
+  }
+  const executable = executablePath();
+  const args = ["init", "--adopt", "."];
+  output.appendLine(`$ ${displayCommand(executable, args)}`);
+  output.show(true);
+
+  return new Promise<boolean>((resolve) => {
+    const child = cp.spawn(executable, args, {
+      cwd: root,
+      env: process.env,
+      shell: false,
+      windowsHide: true,
+    });
+    child.stdout.on("data", (data: Buffer) => output.append(data.toString()));
+    child.stderr.on("data", (data: Buffer) => output.append(data.toString()));
+    child.on("error", (error: NodeJS.ErrnoException) => {
+      const detail = error.code === "ENOENT"
+        ? `CLAP executable not found: ${executable}. Install clap-compiler or set clap.executablePath.`
+        : `Could not start CLAP: ${error.message}`;
+      output.appendLine(detail);
+      void vscode.window.showErrorMessage(detail);
+      resolve(false);
+    });
+    child.on("close", (code) => {
+      output.appendLine("");
+      if (code !== 0) {
+        void vscode.window.showErrorMessage(`CLAP adopt failed with exit code ${code} — the workspace may already have clap.toml or contain no C/C++ sources.`);
+        resolve(false);
+        return;
+      }
+      void refreshStatus(false);
+      void vscode.window.showInformationMessage("Adopted the workspace sources into clap.toml — review the sources list.");
+      resolve(true);
+    });
+  });
+}
+
 async function addDependency(): Promise<boolean> {
   let root: string;
   try {
@@ -575,8 +619,9 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(output, status, compilerDiagnostics);
   context.subscriptions.push(vscode.tasks.registerTaskProvider("clap", new ClapTaskProvider()));
 
-  const registrations: Array<[string, CommandKind | "refresh" | "cancel" | "init" | "add"]> = [
+  const registrations: Array<[string, CommandKind | "refresh" | "cancel" | "init" | "add" | "initAdopt"]> = [
     ["clap.init", "init"],
+    ["clap.initAdopt", "initAdopt"],
     ["clap.bootstrap", "bootstrap"],
     ["clap.build", "build"],
     ["clap.run", "run"],
@@ -608,6 +653,9 @@ export function activate(context: vscode.ExtensionContext): void {
         }
         if (kind === "add") {
           return addDependency();
+        }
+        if (kind === "initAdopt") {
+          return adoptProject();
         }
         return runClap(kind);
       }),

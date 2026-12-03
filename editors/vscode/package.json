@@ -60,6 +60,7 @@
     "onCommand:clap.configure",
     "onCommand:clap.clean",
     "onCommand:clap.init",
+    "onCommand:clap.initAdopt",
     "onCommand:clap.refresh",
     "onCommand:clap.cancel"
   ],
@@ -68,6 +69,11 @@
       {
         "command": "clap.init",
         "title": "New Project from Template",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.initAdopt",
+        "title": "CLAP: Adopt Existing Sources",
         "category": "CLAP"
       },
       {
@@ -277,7 +283,7 @@
           {
             "id": "clap.runTests",
             "title": "Run and test",
-            "description": "Run the executable or execute tests with JUnit output.\n[Run](command:clap.run) \u2022 [Test](command:clap.test)",
+            "description": "Run the executable or execute tests with JUnit output.\n[Run](command:clap.run) • [Test](command:clap.test)",
             "media": {
               "markdown": "media/walkthrough/test.md"
             },
