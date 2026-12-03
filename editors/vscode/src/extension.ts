@@ -272,9 +272,10 @@ async function runClap(kind: CommandKind, explicitRoot?: string): Promise<boolea
   const args = commandArguments(kind, root, configuredProfile());
   output.appendLine(`$ ${displayCommand(executable, args)}`);
 
-  if (kind === "run" && runInIntegratedTerminal()) {
-    const existing = vscode.window.terminals.find((terminal) => terminal.name === "CLAP Run");
-    const terminal = existing ?? vscode.window.createTerminal({ name: "CLAP Run", cwd: root });
+  if ((kind === "run" && runInIntegratedTerminal()) || kind === "watchRun") {
+    const terminalName = kind === "watchRun" ? "CLAP Watch" : "CLAP Run";
+    const existing = vscode.window.terminals.find((terminal) => terminal.name === terminalName);
+    const terminal = existing ?? vscode.window.createTerminal({ name: terminalName, cwd: root });
     terminal.show(false);
     const commandLine = [executable, ...args].map(terminalQuote).join(" ");
     const invocation = process.platform === "win32" ? `& ${commandLine}` : commandLine;
@@ -461,6 +462,8 @@ function taskLabel(kind: CommandKind): string {
       return "CLAP: Build";
     case "run":
       return "CLAP: Run";
+    case "watchRun":
+      return "CLAP: Watch Run";
     case "test":
       return "CLAP: Test";
     case "coverage":
@@ -545,6 +548,7 @@ export function activate(context: vscode.ExtensionContext): void {
     ["clap.bootstrap", "bootstrap"],
     ["clap.build", "build"],
     ["clap.run", "run"],
+    ["clap.watchRun", "watchRun"],
     ["clap.test", "test"],
     ["clap.coverage", "coverage"],
     ["clap.inspect", "inspect"],
