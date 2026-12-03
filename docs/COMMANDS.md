@@ -147,6 +147,10 @@ checksums.txt                           # sha256 of every archive
 - Works for direct source files too: `clap dist main.c` (version falls back to `0.1.0`).
 - `--outdir` relocates the output directory; `--json` prints machine-readable artifact metadata.
 
+### Release automation in generated CI
+
+`clap init --ci` (executable templates) writes a workflow whose `release` job runs exactly this pipeline: a `v*` tag push builds the matrix with `clap dist` and attaches the archives to the GitHub release. To cut a release of your project: `git tag v1.0.0 && git push --tags` — nothing else to configure.
+
 Matrix builds apply to `clap build` only; `run`/`test` and explicit `--target` combinations fail fast because executing several cross binaries in one command would be meaningless.
 
 On Linux hosts with qemu-user installed, foreign-architecture Linux binaries are not just built but **executed** — `clap run --profile linux-arm64-musl` prints real output from an ARM64 binary on an x86_64 machine, transparently through binfmt_misc or the qemu binary. Static musl builds are the reliable shape for this; see [the cross-compilation guide](CROSS_COMPILATION.md).
