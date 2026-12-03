@@ -2672,6 +2672,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "on:\n"
             "  push:\n"
             "    branches: [main]\n"
+            # tag pushes must trigger the workflow or the release job below can never fire
+            "    tags: ['v*']\n"
             "  pull_request:\n"
             "\n"
             "jobs:\n"
