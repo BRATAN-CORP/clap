@@ -138,6 +138,20 @@ $ ldd app
 
 <section class="wrap">
 <div class="split">
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-wasm-poster.jpg" aria-label="C compiled to WebAssembly with the wasm32-wasi target and running in Node.js" src="assets/demo-wasm.mp4"></video>
+<div>
+<h3>C to WebAssembly, same one command</h3>
+<p><code>--target</code> accepts any zig triple — including <code>wasm32-wasi</code>. The pinned toolchain already carries everything needed: one command turns C into a real wasm module that runs in Node.js, wasmtime, or the browser edge. No emscripten SDK, no docker image, no activation scripts.</p>
+<pre markdown="0">$ clap build main.c --target wasm32-wasi -o fib.wasm
+<span class="k">Built fib.wasm with zig (private)</span>
+$ node run.js
+<span class="k">fib(20) = 6765</span></pre>
+</div>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
 <div>
 <h3>Cross-compile becomes cross-run</h3>
 <p>On a Linux host with qemu-user, foreign-architecture binaries don&rsquo;t just build — they <em>execute</em>. The clip below is an x86_64 machine running a freshly built aarch64 static binary through plain <code>clap run</code>: transparent binfmt or qemu invocation, no extra flags, no manual emulation setup.</p>
