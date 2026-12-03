@@ -167,6 +167,7 @@ $ clap doctor --json   # versions, paths,
 <h2>Install</h2>
 <div class="tablewrap"><table>
 <tr><th>Channel</th><th>Command</th><th>Status</th></tr>
+<tr><td><strong>One-liner installer</strong></td><td><code>irm https://bratan-corp.github.io/clap/install.ps1 | iex</code> (Windows) · <code>curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh</code> (Linux/macOS)</td><td>rustup-style — Windows brings its own Python, validated end-to-end in a sterile container</td></tr>
 <tr><td>PyPI</td><td><code>pip install clap-compiler</code></td><td>published, validated on Windows/macOS/Linux</td></tr>
 <tr><td>uv / pipx</td><td><code>uv tool install clap-compiler</code></td><td>same PyPI artifact, validated end to end</td></tr>
 <tr><td>Scoop</td><td><code>scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap</code></td><td>published, validated end to end</td></tr>

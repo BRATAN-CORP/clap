@@ -25,7 +25,14 @@ clap init hello && cd hello
 clap run      # first run fetches the pinned toolchain; everything after is instant
 ```
 
-Windows without Python? Grab the self-contained [portable zip](https://github.com/BRATAN-CORP/clap/releases) — or `scoop install clap/clap-compiler` ([bucket](https://github.com/BRATAN-CORP/scoop-clap)). There is also a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler).
+Or the rustup-style one-liner — no Python needed on Windows, it brings its own:
+
+```powershell
+irm https://bratan-corp.github.io/clap/install.ps1 | iex   # Windows PowerShell
+curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
+```
+
+Alternatives: self-contained [portable zip](https://github.com/BRATAN-CORP/clap/releases), `scoop install clap/clap-compiler` ([bucket](https://github.com/BRATAN-CORP/scoop-clap)), and a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler).
 
 ## What you get
 

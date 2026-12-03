@@ -127,6 +127,7 @@ CLAP: Watch Run
 <section class="wrap">
 <h2>Установка</h2>
 <div class="install" style="margin-top:0"><span class="p">$</span> pip install clap-compiler<br><span class="c"># Windows/macOS/Linux — нужен только Python 3.10+</span></div>
+<div class="install"><span class="p">PS&gt;</span> irm https://bratan-corp.github.io/clap/install.ps1 | iex<br><span class="p">$</span> curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh<br><span class="c"># one-liner в стиле rustup — на Windows Python не нужен, инсталлер привозит свой</span></div>
 <p style="margin-top:20px;color:var(--dim)">Полная документация — в <a href="https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md">README на русском</a> и <a href="../README.html">английской документации</a>.</p>
 </section>
 

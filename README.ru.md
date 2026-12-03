@@ -25,7 +25,14 @@ clap init hello && cd hello
 clap run      # первый запуск скачивает тулчейн; дальше — мгновенно
 ```
 
-Windows без Python? Бери самодостаточный [portable zip](https://github.com/BRATAN-CORP/clap/releases) — или `scoop install clap/clap-compiler` ([бакет](https://github.com/BRATAN-CORP/scoop-clap)). Есть и [расширение для VS Code](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler).
+Или one-liner в стиле rustup — Python на Windows не нужен, он привозит свой:
+
+```powershell
+irm https://bratan-corp.github.io/clap/install.ps1 | iex   # Windows PowerShell
+curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
+```
+
+Альтернативы: самодостаточный [portable zip](https://github.com/BRATAN-CORP/clap/releases), `scoop install clap/clap-compiler` ([бакет](https://github.com/BRATAN-CORP/scoop-clap)), [расширение VS Code](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler).
 
 ## Что ты получаешь
 
