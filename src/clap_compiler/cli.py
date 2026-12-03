@@ -184,6 +184,12 @@ CURATED_DEPENDENCIES = {
         "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
         "description": "ogg vorbis decoding — include the .c with STB_VORBIS_IMPLEMENTATION defined",
     },
+    "inih": {
+        "url": "https://github.com/benhoyt/inih/archive/refs/tags/r63.tar.gz",
+        "sha256": "5d7967de62c5bfdc4f9f5ab06ce44c9e498bae021c7dac5792c0696e76aa9963",
+        "sources": "ini.c",
+        "description": "simple .INI file parser for C (r63)",
+    },
     "tiny-regex": {
         "url": "https://github.com/kokke/tiny-regex-c/archive/f2632c6d9ed25272987471cdb8b70395c2460bdb.tar.gz",
         "sha256": "a79fe8748a56023c800a8e7356d30fee503f3e1ba4a69aca9d892b4a8bb18fa3",
