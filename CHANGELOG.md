@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.63.0
+
+### Added
+
+- Registry: stb-ds — dynamic arrays and hash maps for C (`arrput`/`arrlen`/hashmaps with zero hand-rolled realloc), eleven curated pins total, compile-verified live before commit.
+- Bare `clap` with no arguments now prints the full help plus a getting-started line and exits zero instead of erroring on missing arguments — friendlier very first touch.
+
+
 ## 0.62.0
 
 ### Added
