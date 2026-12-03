@@ -5388,3 +5388,30 @@ def test_dependencies_table_validation(tmp_path):
         assert False, "short sha256 must be rejected"
     except ProjectError as exc:
         assert "64-character" in str(exc)
+
+
+def test_deps_reports_vendored_status(tmp_path, monkeypatch, capsys):
+    import hashlib
+
+    digest = hashlib.sha256(b"x").hexdigest()
+    _write_dep_project(
+        tmp_path,
+        f'[dependencies.lib]\nurl = "https://example.com/lib.zip"\nsha256 = "{digest}"\n',
+    )
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["deps"]) == 1
+    out = capsys.readouterr().out
+    assert "lib: missing" in out
+
+    dest = tmp_path / "vendor" / "lib"
+    dest.mkdir(parents=True)
+    (dest / ".clap-vendor.json").write_text(
+        json.dumps({"url": "https://example.com/lib.zip", "sha256": digest})
+    )
+    (dest / "include").mkdir()
+    (dest / "include" / "lib.hpp").write_text("// lib\n")
+    assert main(["deps"]) == 0
+    out = capsys.readouterr().out
+    assert "lib: synced" in out
