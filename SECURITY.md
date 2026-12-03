@@ -2,19 +2,27 @@
 
 ## Supported versions
 
-CLAP is still in the `0.x` line. Security fixes are applied to the newest release on `main`; older prereleases are not individually maintained.
+Only the latest PyPI release of `clap-compiler` receives security fixes.
+The toolchain pin and dependency hashes are release artifacts — staying
+current is the supported configuration.
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for a vulnerability. Use GitHub's private vulnerability reporting for this repository if it is available, or contact the maintainer through the email address attached to the repository commits.
+Please do not open a public issue for security reports. Use GitHub's
+private vulnerability reporting on the repository's Security tab, or
+contact the maintainer through the email on their GitHub profile.
 
-Include:
+What counts as a security issue in this project:
 
-- the affected version or commit;
-- the platform and toolchain backend;
-- a minimal reproduction;
-- whether the issue involves archive extraction, command execution, cache poisoning, or credential/data exposure.
+- hash verification bypasses in toolchain or dependency downloads
+- path traversal in archive extraction or vendor layout
+- command injection through project configuration or file names
+- credential or token leakage in any output, including `--json`
 
-## Supply-chain model
+What does not count: compiler warnings, denial of service through
+malformed source code you compile yourself (the compiler is the attack
+surface there, not CLAP), or issues in the zig toolchain itself — report
+those upstream.
 
-CLAP's private toolchain downloads are pinned by version, exact archive size, and SHA-256 digest. Archive members are checked for path traversal, and archive links are rejected. Bugs in this verification path are security issues and should be reported privately.
+You can expect an acknowledgement within a few days. This is a small
+open-source project, not a company with an SLA.
