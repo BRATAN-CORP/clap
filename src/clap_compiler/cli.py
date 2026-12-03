@@ -2839,10 +2839,17 @@ def _cmake(args, program_args=None) -> int:
         and result.success
         and not _target_matches_host(getattr(args, "target", None))
     )
+    cmake_run_prefix = None
     if cannot_run:
         target = getattr(args, "target", None)
+        cmake_run_prefix = _qemu_launcher(target)
+    if cannot_run and cmake_run_prefix is None:
+        target = getattr(args, "target", None)
+        hint = ""
+        if sys.platform.startswith("linux") and target and "linux" in target.lower():
+            hint = " — install qemu-user (Debian/Ubuntu: sudo apt install qemu-user) to run it here"
         result.success = False
-        result.error = f"Built for target {target}; it cannot run on this host"
+        result.error = f"Built for target {target}; it cannot run on this host{hint}"
         run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
     if result.success and args.action == "run":
         try:
@@ -2870,7 +2877,7 @@ def _cmake(args, program_args=None) -> int:
                 run_started = time.monotonic()
                 try:
                     completed = subprocess.run(
-                        [str(executable), *(program_args or [])],
+                        [*(cmake_run_prefix or []), str(executable), *(program_args or [])],
                         capture_output=True,
                         text=True, encoding="utf-8", errors="replace",
                         check=False,
@@ -2889,7 +2896,7 @@ def _cmake(args, program_args=None) -> int:
                 run_started = time.monotonic()
                 try:
                     completed = subprocess.run(
-                        [str(executable), *(program_args or [])], check=False
+                        [*(cmake_run_prefix or []), str(executable), *(program_args or [])], check=False
                     )
                     timing["run"] = round(time.monotonic() - run_started, 6)
                     timing["total"] = round(time.monotonic() - total_started, 6)
