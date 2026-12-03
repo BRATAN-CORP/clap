@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.66.0
+
+- **`clap install`** — build the project in release mode and copy the binary into `~/.local/bin` (or `<prefix>/bin` with `--prefix`), with a PATH hint when the directory is not on your PATH. The single-platform companion of `clap dist`: dist packages archives for distribution, install puts the binary on this machine. `--profile` selects a cross target, `--json` reports the destination.
+
 ## 0.65.0
 
 - **`clap init --ci` now generates release automation** for executable templates (c/cpp/mixed): pushing a `v*` tag cross-compiles the release matrix with `clap dist` and attaches the archives + checksums to a GitHub release, no extra configuration. Library/test templates don't get the job (there is nothing to package). Generated `.gitignore` now excludes `dist/`.
