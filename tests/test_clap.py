@@ -5534,3 +5534,46 @@ def test_single_file_payload_tampering_is_drift(tmp_path, monkeypatch):
     # sync re-downloads and restores the pinned bytes
     assert main(["sync"]) == 0
     assert (tmp_path / "vendor" / "lib" / "lib.h").read_bytes() == payload
+
+
+def test_dependency_source_paths_validation(tmp_path):
+    _write_dep_project(
+        tmp_path,
+        '[dependencies.bad]\nurl = "https://example.com/x.zip"\nsha256 = "{}"\nsources = ["../escape.c"]\n'.format("0" * 64),
+    )
+    from clap_compiler.project import ProjectError, load_project
+
+    try:
+        load_project(tmp_path)
+        assert False, "traversal in dependency sources must be rejected"
+    except ProjectError as exc:
+        assert "relative paths" in str(exc)
+
+
+def test_dependency_source_paths_resolution(tmp_path):
+    import hashlib
+
+    digest = hashlib.sha256(b"x").hexdigest()
+    _write_dep_project(
+        tmp_path,
+        f'[dependencies.lib]\nurl = "https://example.com/lib.zip"\nsha256 = "{digest}"\nsources = ["lib.c", "src/extra.c"]\n',
+    )
+    from clap_compiler.cli import _dependency_source_paths
+    from clap_compiler.project import load_project
+
+    dest = tmp_path / "vendor" / "lib"
+    (dest / "src").mkdir(parents=True)
+    (dest / "lib.c").write_text("// lib\n")
+    (dest / "src" / "extra.c").write_text("// extra\n")
+    (dest / ".clap-vendor.json").write_text(
+        json.dumps({"url": "https://example.com/lib.zip", "sha256": digest})
+    )
+    project = load_project(tmp_path)
+    paths, problems = _dependency_source_paths(project)
+    assert problems == []
+    assert paths == [(dest / "lib.c").resolve(), (dest / "src" / "extra.c").resolve()]
+
+    # a missing source file is a hard problem with the remedy
+    (dest / "lib.c").unlink()
+    paths, problems = _dependency_source_paths(project)
+    assert problems and "lib.c" in problems[0]

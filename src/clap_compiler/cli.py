@@ -3732,6 +3732,14 @@ def _build_or_run(args, program_args) -> int:
         if args.files
         else (project.sources if project else [])
     )
+    if project is not None and not args.files and project.dependencies:
+        dependency_sources, dependency_source_problems = _dependency_source_paths(project)
+        if dependency_source_problems:
+            _print_error("; ".join(dependency_source_problems), args.json)
+            return 2
+        for dependency_source in dependency_sources:
+            if dependency_source not in sources:
+                sources = sources + [dependency_source]
     discovery_base = None
     if not sources and project is None:
         discovery_base = project_start
@@ -4729,6 +4737,32 @@ def _add(args) -> int:
     if not args.json:
         print(f"pinned {name} in {config_path} (sha256 {sha256[:12]}…)")
     return _sync(args)
+
+
+def _dependency_source_paths(project):
+    """Compilable sources contributed by declared dependencies.
+
+    `sources` entries in a dependency table name files inside the vendored tree
+    that must be compiled and linked into the project — the difference between
+    header-only consumption (doctest) and compiled libraries (cJSON, SQLite).
+    """
+    paths = []
+    problems = []
+    for entry in _dependency_status(project):
+        dep = project.dependencies[entry["name"]]
+        for relative in dep.get("sources", []):
+            candidate = (project.root / "vendor" / entry["name"] / relative).resolve()
+            if entry["status"] != "synced":
+                # the missing/drifted problem is already reported by the include
+                # contract — do not double-report here
+                continue
+            if not candidate.is_file():
+                problems.append(
+                    f"dependency {entry['name']!r} source {relative!r} is not inside vendor/{entry['name']} — fix the sources entry or run `clap sync`"
+                )
+            else:
+                paths.append(candidate)
+    return paths, problems
 
 
 def _sync(args) -> int:
