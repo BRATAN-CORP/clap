@@ -20,10 +20,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
-        # oldest supported and newest available — requires-python claims >=3.9,
-        # so the floor must be tested or the claim is fiction
-        python: ["3.9", "3.14"]
+        # oldest supported and newest available — requires-python claims the floor,
+        # so it must be tested or the claim is fiction. 3.9 does not exist on
+        # ubuntu-26.04 runners and is long EOL; the honest floor is 3.10.
+        include:
+          - os: ubuntu-24.04
+            python: "3.10"
+          - os: ubuntu-latest
+            python: "3.14"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
