@@ -296,6 +296,36 @@ async function adoptProject(): Promise<boolean> {
   });
 }
 
+async function queryRegistry(
+  executable: string,
+  fallback: { label: string; description: string }[],
+): Promise<{ label: string; description: string }[]> {
+  return new Promise((resolve) => {
+    const child = cp.spawn(executable, ["add", "--json"], { timeout: 15000 });
+    let stdout = "";
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk.toString();
+    });
+    const finish = () => {
+      try {
+        const parsed = JSON.parse(stdout);
+        if (Array.isArray(parsed.curated) && parsed.curated.length > 0) {
+          resolve(
+            parsed.curated.map((item: { name: string; description: string }) => ({
+              label: item.name,
+              description: item.description,
+            })),
+          );
+          return;
+        }
+      } catch {}
+      resolve(fallback);
+    };
+    child.on("close", finish);
+    child.on("error", () => resolve(fallback));
+  });
+}
+
 async function addDependency(): Promise<boolean> {
   let root: string;
   try {
@@ -304,7 +334,7 @@ async function addDependency(): Promise<boolean> {
     void vscode.window.showErrorMessage((error as Error).message);
     return false;
   }
-  const curated = [
+  const fallbackRegistry = [
     { label: "doctest", description: "single-header C++ test framework" },
     { label: "cjson", description: "ultralightweight JSON parser in C" },
     { label: "sqlite", description: "the whole database in one .c, compiled in" },
@@ -316,7 +346,10 @@ async function addDependency(): Promise<boolean> {
     { label: "stb-vorbis", description: "ogg vorbis decoding" },
     { label: "stb-ds", description: "dynamic arrays and hash maps for C" },
     { label: "miniaudio", description: "audio playback/capture in one header" },
+    { label: "tiny-regex", description: "small portable regex engine for C" },
+    { label: "inih", description: "simple .INI file parser for C" },
   ];
+  const curated = await queryRegistry(executablePath(), fallbackRegistry);
   const urlItem = { label: "$(link) Enter an https URL…", description: "pin any archive or single file by URL" };
   const pick = await vscode.window.showQuickPick([...curated, urlItem], {
     title: "CLAP: Add Dependency",
