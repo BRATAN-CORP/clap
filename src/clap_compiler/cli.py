@@ -646,6 +646,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     sync.add_argument("directory", nargs="?", type=Path, default=Path("."))
     sync.add_argument("--json", action="store_true", help="machine-readable output")
+    remove = sub.add_parser(
+        "remove", help="unpin a dependency from clap.toml and delete its vendored tree"
+    )
+    remove.add_argument("name", help="dependency name as declared in clap.toml")
+    remove.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    remove.add_argument("--keep-files", action="store_true", help="unpin but leave the vendored files on disk")
+    remove.add_argument("--json", action="store_true", help="machine-readable output")
     deps.add_argument("directory", nargs="?", type=Path, default=Path("."))
     deps.add_argument("--json", action="store_true", help="machine-readable output")
     deps.add_argument(
@@ -4861,6 +4868,58 @@ def _remove_dependency_block(text: str, name: str) -> str:
     return result
 
 
+def _remove(args) -> int:
+    import shutil
+
+    directory = args.directory.resolve()
+    try:
+        project = load_project(directory)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    if project is None:
+        _print_error("no clap.toml found — run `clap init` first", args.json)
+        return 2
+    name = args.name
+    if name not in project.dependencies:
+        known = ", ".join(sorted(project.dependencies)) or "none declared"
+        _print_error(f"{name!r} is not declared in clap.toml — declared: {known}", args.json)
+        return 1
+    config_path = project.config_path
+    try:
+        text = config_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        _print_error(f"cannot read {config_path}: {exc}", args.json)
+        return 2
+    stripped = _remove_dependency_block(text, name)
+    try:
+        config_path.write_text(stripped, encoding="utf-8")
+    except OSError as exc:
+        _print_error(f"cannot write {config_path}: {exc}", args.json)
+        return 2
+    removed_tree = False
+    if not args.keep_files:
+        vendored = project.root / "vendor" / name
+        if vendored.is_dir():
+            shutil.rmtree(vendored)
+            removed_tree = True
+        else:
+            single = project.root / "vendor" / f"{name}.h"
+            if single.is_file():
+                single.unlink()
+                removed_tree = True
+            provenance = project.root / "vendor" / f"{name}.clap-provenance"
+            if provenance.is_file():
+                provenance.unlink()
+    if args.json:
+        import json as _json
+
+        print(_json.dumps({"removed": name, "vendored_files_deleted": removed_tree}))
+    else:
+        print(f"removed {name} from {config_path}" + (" and deleted vendor/" + name if removed_tree else ""))
+    return 0
+
+
 def _add(args) -> int:
     import hashlib
 
@@ -5323,6 +5382,8 @@ def _main(argv=None) -> int:
         return _toolchain_command(args)
     if args.action == "lock":
         return _lock(args.directory, args.package, args.json)
+    if args.action == "remove":
+        return _remove(args)
     if args.action == "add":
         return _add(args)
     if args.action == "sync":
