@@ -1,0 +1,89 @@
+# I got tired of "install MinGW first" — so C/C++ now builds with nothing but pip
+
+Editorial draft for dev.to. Prepared with AI assistance. Review the text and every example by hand before publishing under your name.
+
+---
+
+## The ritual everyone knows
+
+Ask anyone what it takes to compile a hello-world in C++ on a clean machine. Windows: install Visual Studio (gigabytes) or MinGW (pick the right build, edit PATH, pray). macOS: Xcode command line tools, license prompt, waiting. Linux is easier, but "no compiler found" is still the standard first experience.
+
+The compiler is infrastructure tax you pay before writing a single line. CLAP removes the tax entirely:
+
+```
+pip install clap-compiler
+clap init hello && cd hello
+clap run
+# → Hello from CLAP
+```
+
+On a machine with no compiler at all. No admin rights. No PATH editing.
+
+## How
+
+CLAP is not a compiler — it's an honest frontend. Underneath is real clang (via zig cc, which is clang with cross-compilation built in). The difference is delivery: CLAP downloads a pinned toolchain into your user cache, SHA-256-verified, and never touches your system. First run downloads; every run after starts instantly. After the first download, everything works offline except dependency fetching.
+
+This is not a toy wrapper: real C and C++, mixed projects, CMake projects, tests, coverage, sanitizers.
+
+## Dependencies without the pain
+
+The part I'm most happy about landed in 0.55.0. Say you have a main.c using cJSON. Before: find the release URL, download, verify the hash, extract, wire include paths, remember to compile cJSON.c itself. Now:
+
+```
+clap init --adopt .    # existing sources? adopted as-is
+clap add cjson         # one word — pinned and vendored
+clap run
+# → {"answer":42}
+```
+
+`clap add cjson` isn't network magic: the CLI ships a registry of hash-verified pins (doctest, cjson, sqlite, nlohmann-json). Every pin was verified against the real download before inclusion, and downloads are re-verified against the pin at add time — the registry is a convenience, never a trust root. For anything else, `clap add <https-url>` computes the hash itself.
+
+Compiled libraries (cjson, sqlite) link with zero flags: their `.c` files compile in the same compiler invocation as yours. All of SQLite — 260k lines in one translation unit — builds as a declarative dependency.
+
+## Cross-compile becomes cross-run
+
+zig cc cross-compiles out of the box, and CLAP hands it to you as one flag:
+
+```
+clap build main.c --profile windows-x86_64    # real PE32+ exe
+clap build main.c --profile linux-arm64-musl  # fully static ELF
+```
+
+The musl profiles produce binaries with literally zero dependencies — copy the file to any Linux of the same architecture and it runs. Validated on real Windows and macOS machines.
+
+On Linux with qemu-user installed, foreign architectures actually execute: build an aarch64 binary on x86_64 and see its output immediately. Honest caveats included: you can't run a Windows binary on Linux, and CLAP says so instead of pretending.
+
+Bonus: `--target wasm32-wasi` compiles your C to real WebAssembly that runs in Node.js WASI — no emscripten, no multi-gigabyte SDK.
+
+## What else is in there
+
+- **Real test assertions**: `#include <doctest/doctest.h>` just builds — the pinned single header bootstraps itself, hash-verified.
+- **Watch mode**: `clap run --watch` rebuilds on save and kills the hung process tree.
+- **Coverage**: compiler-instrumented, Cobertura XML for CI, HTML reports, hard thresholds.
+- **UBSan out of the box**: `--sanitize undefined` crashes UB with the exact line.
+- **CMake projects**: `clap cmake .` drives your existing CMakeLists with zero host tooling.
+- **VS Code**: published extension — one-click build/run/test, Test Explorer, debugger configs.
+- **compile_commands.json** for clangd, one flag.
+
+## Honest boundaries
+
+CLAP is not a package manager and doesn't pretend to be one. Libraries with their own build systems (curl, openssl) integrate through the honest path: pkg-config with `clap lock`/`clap deps`, or their own CMake build. Where things don't work, the docs say so plainly — e.g. cross-build is not cross-test, except Linux-on-Linux with qemu.
+
+## Try it
+
+```
+pip install clap-compiler
+```
+
+The project site has live terminal recordings of everything claimed here (real sessions, final frames verified): https://bratan-corp.github.io/clap/
+
+Repository: https://github.com/BRATAN-CORP/clap — MIT, issues and PRs open.
+
+---
+
+## Pre-publication checklist (for the human)
+
+- [ ] Run every command in the article by hand on a clean machine
+- [ ] Refresh version numbers if a newer release is out
+- [ ] Tags suggestion: c, cpp, programming, opensource
+- [ ] Cover image: screenshot of the site hero or terminal
