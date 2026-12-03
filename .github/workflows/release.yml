@@ -279,7 +279,8 @@ jobs:
               # An account-side key problem (expired/unconfirmed key, moderation
               # lockout) must not fail the whole release: the artifact itself is
               # built and validated above, and re-pushing later is idempotent.
-              Write-Host "::warning::Chocolatey push rejected with an authorization error — the package is built but not published; check the account API key. Output: $output"
+              $summary = ($output -split "`n" | Select-Object -First 3) -join " | "
+              Write-Host "::warning::Chocolatey push rejected with an authorization error - the package is built but not published; check the account API key. $summary"
               exit 0
             }
             throw "Chocolatey push failed with exit code $LASTEXITCODE."
