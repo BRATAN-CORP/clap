@@ -49,6 +49,13 @@
   .split p { color: var(--dim); }
   .split pre { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; overflow-x: auto; font-size: 14px; line-height: 1.55; }
   .split pre .k { color: var(--green); }
+  .faq { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 4px 20px; margin-bottom: 12px; }
+  .faq summary { cursor: pointer; font-weight: 600; font-size: 16px; padding: 14px 0; list-style: none; }
+  .faq summary::before { content: "+"; color: var(--accent); font-weight: 700; margin-right: 10px; display: inline-block; width: 14px; }
+  .faq[open] summary::before { content: "–"; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq p { color: var(--dim); font-size: 14.5px; margin: 0 0 16px; }
+  .faq p code { background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; font-size: 13.5px; }
   footer { border-top: 1px solid var(--border); padding: 28px 0 40px; color: var(--dim); font-size: 14px; }
   footer a { color: var(--blue); text-decoration: none; }
   section a { color: var(--blue); }
