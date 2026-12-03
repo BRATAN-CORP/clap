@@ -26,6 +26,7 @@ SEGMENTS = [
     ("demo-coverage.gif", "coverage reports", "Compiler-instrumented coverage your CI understands", 0.65),
     ("demo-ubsan.gif", "undefined behaviour sanitizer", "One flag — UB crashes with the exact line", 0.65),
     ("demo-sync.gif", "dependencies, declared once", "clap add pins it — zero flags to use it", 0.7),
+    ("demo-compiled-deps.gif", "compiled libraries, zero configuration", "sqlite, cjson — the .c compiles into your build", 1.4),
     ("demo-vendor.gif", "vendored dependencies", "Pinned, hash-verified release archives — no package manager", 0.65),
     ("demo-sqlite.gif", "real-world proof", "SQLite amalgamation compiles with zero project setup", 0.45),
     ("demo-cross.gif", "cross-compilation", "Windows, Linux, and macOS binaries from one host", 0.65),

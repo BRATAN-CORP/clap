@@ -376,6 +376,34 @@ def scenario_sync(d, work):
     d.finish(1.6)
 
 
+def scenario_compiled_deps(d, work):
+    """Compiled dependencies: cJSON compiles into the project with zero flags."""
+    (work / "clap.toml").write_text(
+        '[project]\nname = "cjsondemo"\nsources = ["main.cpp"]\n\n'
+        "[dependencies.cjson]\n"
+        'url = "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz"\n'
+        'sha256 = "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5"\n'
+        'sources = ["cJSON.c"]\n'
+    )
+    (work / "main.cpp").write_text(
+        "#include <cstdio>\n#include <cJSON.h>\n"
+        "int main() {\n"
+        "    cJSON* obj = cJSON_CreateObject();\n"
+        "    cJSON_AddNumberToObject(obj, \"answer\", 42);\n"
+        '    char* out = cJSON_PrintUnformatted(obj);\n'
+        '    std::printf("%s\\n", out);\n'
+        "    cJSON_free(out);\n    cJSON_Delete(obj);\n    return 0;\n}\n"
+    )
+    d.type_cmd("cat clap.toml", settle=0.8)
+    d.wait(2.4)
+    d.type_cmd("clap sync", settle=1.0)
+    d.wait_text("in sync", 120)
+    d.wait(0.8)
+    d.type_cmd("clap run", settle=1.0)
+    d.wait_text('{"answer":42}', 180)
+    d.finish(1.6)
+
+
 def scenario_cross(d, work):
     (work / "main.c").write_text('#include <stdio.h>\nint main(void){puts("cross");return 0;}\n')
     d.type_cmd("clap build main.c --profile windows-x86_64", settle=0.8)
@@ -435,6 +463,7 @@ def scenario_coldstart(d, work):
 
 
 SCENARIOS = {
+    "compiled-deps": scenario_compiled_deps,
     "quickstart": scenario_quickstart,
     "coldstart": scenario_coldstart,
     "doctest": scenario_doctest,
