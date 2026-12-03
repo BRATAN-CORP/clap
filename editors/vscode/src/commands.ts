@@ -18,7 +18,8 @@ export type CommandKind =
   | "watchRun"
   | "sync"
   | "dist"
-  | "install";
+  | "install"
+  | "update";
 
 export const commandKinds: CommandKind[] = [
   "bootstrap",
@@ -34,6 +35,7 @@ export const commandKinds: CommandKind[] = [
   "clean",
   "dist",
   "install",
+  "update",
 ];
 
 export function commandArguments(kind: CommandKind, workspaceRoot: string, profile?: string): string[] {
@@ -78,6 +80,8 @@ export function commandArguments(kind: CommandKind, workspaceRoot: string, profi
       return ["dist", ...profileArguments(profile)];
     case "install":
       return ["install", ...profileArguments(profile)];
+    case "update":
+      return ["update"];
   }
 }
 
