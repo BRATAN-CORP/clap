@@ -7,7 +7,7 @@ title: Library recipes
 
 Verified copy-paste recipes for consuming common C/C++ libraries with `clap vendor`. Every recipe on this page was executed end to end — downloaded, hash-verified, compiled, and run — before being documented. URLs are pinned to exact commits or release tags, and `--sha256` makes drift impossible: if upstream changes the bytes, the command fails loudly instead of silently building different code.
 
-`clap vendor --list` inventories everything vendored so far — archives with their source URL and pinned hash, single files with a live-computed one.
+`clap vendor --list` inventories everything vendored so far — archives with their source URL and pinned hash, single files with a live-computed one. Upgrading to a newer pin is `--force`: the new download is hash-verified before anything existing is touched.
 
 ## nlohmann/json — release archive
 

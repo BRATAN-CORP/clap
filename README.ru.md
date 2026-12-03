@@ -198,7 +198,7 @@ clap build main.c --profile macos-x86_64
 clap build main.c --profile macos-arm64
 ```
 
-`debug` и `release` используют те же portable optimization/debug флаги, что `--debug` и `--release`. Cross-профили выбирают Zig/Clang target triples (`windows-x86_64` = `x86_64-windows-gnu`, `linux-x86_64` = `x86_64-linux-gnu`, `windows-arm64` = `aarch64-windows-gnu`, `linux-arm64` = `aarch64-linux-gnu`, macOS-профили используют соответствующие macOS triples). Явные `--target`, `--release`, `--debug` или `--output` всё ещё важнее. Профильные сборки получают отдельные output names вроде `main-windows-x86_64.exe`, чтобы cross build не перезаписывал host binary.
+`debug` и `release` используют те же portable optimization/debug флаги, что `--debug` и `--release`. Cross-профили выбирают Zig/Clang target triples (`windows-x86_64` = `x86_64-windows-gnu`, `linux-x86_64` = `x86_64-linux-gnu`, `windows-arm64` = `aarch64-windows-gnu`, `linux-arm64` = `aarch64-linux-gnu`, macOS-профили используют соответствующие macOS triples). Профили `linux-x86_64-musl`/`linux-arm64-musl` дают полностью статические Linux-бинарники без единой runtime-зависимости. `clap targets` показывает все профили из CLI) Явные `--target`, `--release`, `--debug` или `--output` всё ещё важнее. Профильные сборки получают отдельные output names вроде `main-windows-x86_64.exe`, чтобы cross build не перезаписывал host binary.
 
 Повторите `--profile`, чтобы собрать матрицу целей одной командой — каждая цель получает свой бинарь с суффиксом профиля:
 
