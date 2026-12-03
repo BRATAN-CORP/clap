@@ -3411,6 +3411,46 @@ def test_object_cache_unchanged_clean_build_uses_cache_layout(tmp_path, monkeypa
     assert "clap_compiler.object_cache" not in ninja_file.read_text(encoding="utf-8")
 
 
+def test_object_cache_corrupted_object_entry_recovers_with_recompile(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    cache = tmp_path / "cache"
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "main.c").write_text(
+        '#include <stdio.h>\nint main(void){puts("ok");return 0;}\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("CLAP_CACHE", str(cache))
+    monkeypatch.chdir(project)
+    command = [
+        "run",
+        "main.c",
+        "--offline",
+        "--system",
+        "--compiler",
+        "gcc",
+        "--object-cache",
+        "--json",
+    ]
+    assert main(command) == 0
+    first = json.loads(capsys.readouterr().out)
+    assert first["run"]["stdout"] == "ok\n"
+
+    object_files = list((cache / "objects").glob("*/*/*/object"))
+    assert len(object_files) == 1
+    object_files[0].write_bytes(b"truncated-garbage")
+    metadata_file = object_files[0].parent / "meta.json"
+    assert "object_sha256" in json.loads(metadata_file.read_text(encoding="utf-8"))
+
+    shutil.rmtree(project / ".clap-ninja")
+    (project / "main").unlink()
+    assert main(command) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["run"]["stdout"] == "ok\n"
+    restored = list((cache / "objects").glob("*/*/*/object"))
+    assert len(restored) == 1
+    assert restored[0].read_bytes() != b"truncated-garbage"
+
+
 def test_object_cache_noop_does_not_restore_or_relink(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
