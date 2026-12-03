@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""Compile-and-link-verify every curated pin end to end.
+
+For each registry entry: fresh temp project, `clap add <pin>`, then build a
+smoke program that includes the pin's canonical header the way a user would —
+with the implementation-define the library contract requires. A pin that does
+not compile AND LINK through zig is not a pin; it is a liability.
+
+Usage: python3 scripts/verify_registry.py [pin ...]   (default: all)
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
+
+from clap_compiler.cli import CURATED_DEPENDENCIES, _include_usage_hint  # noqa: E402
+
+# per-pin contract knowledge: implementation define + language + whether the
+# smoke provides its own main
+PIN_CONTRACT = {
+    "doctest": {"define": "DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN", "cpp": True, "own_main": False},
+    "fastnoiselite": {"cpp": True},
+    "nlohmann-json": {"cpp": True},
+    "argparse": {"cpp": True},
+    "stb-image": {"define": "STB_IMAGE_IMPLEMENTATION"},
+    "stb-image-write": {"define": "STB_IMAGE_WRITE_IMPLEMENTATION"},
+    "stb-truetype": {"define": "STB_TRUETYPE_IMPLEMENTATION"},
+    "stb-ds": {"define": "STB_DS_IMPLEMENTATION"},
+    "stb-rect-pack": {"define": "STB_RECT_PACK_IMPLEMENTATION"},
+    "stb-vorbis": {"define": "STB_VORBIS_IMPLEMENTATION"},
+    "miniaudio": {"define": "MINIAUDIO_IMPLEMENTATION"},
+    "cgltf": {"define": "CGLTF_IMPLEMENTATION"},
+}
+
+
+def verify_pin(name: str, base: Path) -> tuple[bool, str]:
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(Path(__file__).parents[1] / "src")
+    contract = PIN_CONTRACT.get(name, {})
+    cpp = contract.get("cpp", False)
+    stem = "main.cpp" if cpp else "main.c"
+    project = base / name
+    project.mkdir()
+    (project / "clap.toml").write_text(f'[project]\nname = "smoke"\nsources = ["{stem}"]\n')
+    add = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "add", name, str(project)],
+        capture_output=True, text=True, timeout=300, env=env,
+    )
+    if add.returncode != 0:
+        return False, f"add failed: {(add.stdout + add.stderr).strip().splitlines()[-1][:120]}"
+    vendored = project / "vendor" / name
+    hint = ""
+    dep_entry = CURATED_DEPENDENCIES[name]
+    include_base = vendored / dep_entry["include"] if dep_entry.get("include") else vendored
+    hint = _include_usage_hint(include_base, name)
+    if not hint:
+        for root, _dirs, files in os.walk(include_base):
+            for f in sorted(files):
+                if f.endswith((".h", ".hpp")):
+                    hint = f
+                    break
+            if hint:
+                break
+    if not hint:
+        return False, "no header found in vendored tree"
+    lines = []
+    if contract.get("define"):
+        lines.append(f"#define {contract['define']}")
+    lines.append(f"#include <{hint}>")
+    if contract.get("own_main", True):
+        lines.append("int main(void) { return 0; }" if not cpp else "int main() { return 0; }")
+    (project / stem).write_text("\n".join(lines) + "\n")
+    build = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "build", str(project)],
+        capture_output=True, text=True, timeout=600, env=env,
+    )
+    if build.returncode != 0:
+        tail = (build.stdout + build.stderr).strip().splitlines()
+        detail = next((l for l in tail if "error" in l.lower()), tail[-1] if tail else "?")
+        return False, f"build failed: {detail[:140]}"
+    return True, hint
+
+
+def main() -> int:
+    names = sys.argv[1:] or sorted(CURATED_DEPENDENCIES)
+    failures = []
+    with tempfile.TemporaryDirectory(prefix="clap-registry-verify-") as tmp:
+        for name in names:
+            if name not in CURATED_DEPENDENCIES:
+                print(f"skip {name}: not in registry")
+                continue
+            try:
+                ok, detail = verify_pin(name, Path(tmp))
+            except subprocess.TimeoutExpired:
+                ok, detail = False, "timeout"
+            print(f"{'PASS' if ok else 'FAIL'} {name:<16} {detail}", flush=True)
+            if not ok:
+                failures.append(name)
+    print(f"\n{len(names) - len(failures)}/{len(names)} pins compile-verify")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
