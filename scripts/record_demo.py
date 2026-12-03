@@ -467,6 +467,30 @@ def scenario_wasm(d, work):
     d.finish(1.6)
 
 
+def scenario_cmake(d, work):
+    """CMake backend: existing CMake projects build with zero host tooling."""
+    (work / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(cmakehello C)\n"
+        "add_executable(hello main.c util.c)\n"
+        "enable_testing()\n"
+        "add_test(NAME hello COMMAND hello)\n"
+    )
+    (work / "main.c").write_text(
+        "#include <stdio.h>\nint util(void);\n"
+        'int main(void){printf("cmake hello: %d\\n", util());return 0;}\n'
+    )
+    (work / "util.c").write_text("int util(void){return 42;}\n")
+    d.type_cmd("cat CMakeLists.txt | head -4", settle=0.8)
+    d.wait(1.8)
+    d.type_cmd("clap cmake .", settle=1.0)
+    d.wait_text("Built CMake project", 240)
+    d.wait(0.8)
+    d.type_cmd("clap test", settle=0.8)
+    d.wait_text("Tests passed", 120)
+    d.finish(1.6)
+
+
 def scenario_watch(d, work):
     src = work / "main.c"
     src.write_text('#include <stdio.h>\nint main(void){puts("v1");return 0;}\n')
@@ -514,6 +538,7 @@ def scenario_coldstart(d, work):
 
 SCENARIOS = {
     "wasm": scenario_wasm,
+    "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
     "compiled-deps": scenario_compiled_deps,
     "quickstart": scenario_quickstart,

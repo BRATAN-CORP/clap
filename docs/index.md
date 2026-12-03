@@ -153,6 +153,20 @@ $ node run.js
 <section class="wrap">
 <div class="split">
 <div>
+<h3>Your CMake project, zero host tooling</h3>
+<p>Already have a CMake project? Keep it — CLAP drives it with the real CMake/Ninja backend, except the cmake, ninja <em>and compiler</em> are all pinned and provisioned by CLAP itself. A machine with no Visual Studio, no MinGW, no cmake installed builds your existing project on first contact.</p>
+<pre markdown="0">$ clap cmake .
+<span class="k">Built CMake project in …/build with zig (private)</span>
+$ clap test
+<span class="k">Tests passed in …/build</span></pre>
+</div>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-cmake-poster.jpg" aria-label="An existing CMake project building and testing through the CLAP-provisioned pinned toolchain" src="assets/demo-cmake.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
 <h3>Cross-compile becomes cross-run</h3>
 <p>On a Linux host with qemu-user, foreign-architecture binaries don&rsquo;t just build — they <em>execute</em>. The clip below is an x86_64 machine running a freshly built aarch64 static binary through plain <code>clap run</code>: transparent binfmt or qemu invocation, no extra flags, no manual emulation setup.</p>
 <pre markdown="0">$ uname -m
