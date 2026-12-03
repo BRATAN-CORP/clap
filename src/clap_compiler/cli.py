@@ -1032,6 +1032,51 @@ def _resolve_vcpkg(args, project, target=None, require_installed=False):
     }
 
 
+def _expand_source_arguments(values):
+    """Expand glob patterns and directories in positional source arguments.
+
+    Directories expand recursively to their source files, skipping hidden
+    directories and common noise trees (build output, vendored code) that
+    would otherwise be swept into the link.
+    """
+    noise_dirs = {"build", "vendor", ".git", "node_modules", "__pycache__"}
+    expanded = []
+    for value in values or []:
+        raw = str(value)
+        if any(character in raw for character in "*?["):
+            matches = sorted(
+                Path(match)
+                for match in glob.glob(raw, recursive=True)
+                if _is_source_file(Path(match))
+            )
+            expanded.extend(matches if matches else [Path(value)])
+            continue
+        path = Path(value)
+        if path.is_dir():
+            found = sorted(
+                item
+                for item in path.rglob("*")
+                if _is_source_file(item)
+                and not item.name.startswith(".")
+                and not any(
+                    part.startswith(".") or part in noise_dirs
+                    for part in item.relative_to(path).parts[:-1]
+                )
+            )
+            if found:
+                expanded.extend(found)
+                continue
+        expanded.append(path)
+    seen = set()
+    unique = []
+    for path in expanded:
+        key = str(path.resolve()) if path.exists() else str(path)
+        if key not in seen:
+            seen.add(key)
+            unique.append(path)
+    return unique
+
+
 def _sanitizer_names(values):
     names = []
     for value in values or []:
@@ -3649,6 +3694,8 @@ def _build_or_run(args, program_args) -> int:
         _print_error(str(exc), args.json)
         return 2
 
+    if args.files and args.action in {"build", "run"}:
+        args.files = _expand_source_arguments(args.files)
     sources = (
         [path.resolve() for path in args.files]
         if args.files

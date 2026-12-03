@@ -377,6 +377,50 @@ def test_vscode_refuses_to_destroy_invalid_existing_json(tmp_path, capsys):
     assert tasks_path.read_text(encoding="utf-8") == original
 
 
+def test_expand_source_arguments_directory_recursive(tmp_path):
+    from clap_compiler.cli import _expand_source_arguments
+
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "main.c").write_text("int main(void) { return 0; }")
+    sub = src / "util"
+    sub.mkdir()
+    (sub / "helper.c").write_text("int helper(void) { return 1; }")
+    noise = src / "build"
+    noise.mkdir()
+    (noise / "artifact-copy.c").write_text("int artifact(void) { return 2; }")
+    vendored = src / "vendor"
+    vendored.mkdir()
+    (vendored / "lib.c").write_text("int lib(void) { return 3; }")
+    (src / ".hidden.c").write_text("int hidden(void) { return 4; }")
+
+    expanded = _expand_source_arguments([src])
+    names = sorted(path.name for path in expanded)
+    assert names == ["helper.c", "main.c"]
+
+
+def test_expand_source_arguments_glob_and_missing(tmp_path):
+    from clap_compiler.cli import _expand_source_arguments
+
+    (tmp_path / "a.c").write_text("int a(void) { return 0; }")
+    (tmp_path / "b.c").write_text("int b(void) { return 0; }")
+    (tmp_path / "note.txt").write_text("not a source")
+
+    expanded = _expand_source_arguments([str(tmp_path / "*.c")])
+    assert sorted(path.name for path in expanded) == ["a.c", "b.c"]
+
+    missing = _expand_source_arguments([tmp_path / "missing.c"])
+    assert [path.name for path in missing] == ["missing.c"]
+
+
+def test_expand_source_arguments_dedupes(tmp_path):
+    from clap_compiler.cli import _expand_source_arguments
+
+    (tmp_path / "a.c").write_text("int a(void) { return 0; }")
+    expanded = _expand_source_arguments([tmp_path / "a.c", tmp_path])
+    assert [path.name for path in expanded].count("a.c") == 1
+
+
 def test_vendor_requires_https(tmp_path, capsys):
     import os
     old = os.getcwd()
