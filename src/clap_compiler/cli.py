@@ -4515,11 +4515,18 @@ def _vendor_list(args) -> int:
         archive_dirs = {str(marker.parent) for marker in vendor_root.rglob(".clap-vendor.json")}
         for item in sorted(vendor_root.iterdir()):
             if item.is_file() and not item.name.startswith("."):
+                url = None
+                sidecar = item.parent / f".clap-vendor-{item.name}.json"
+                if sidecar.is_file():
+                    try:
+                        url = json.loads(sidecar.read_text(encoding="utf-8")).get("url")
+                    except (OSError, json.JSONDecodeError):
+                        url = None
                 entries.append(
                     {
                         "path": str(item),
                         "kind": "file",
-                        "url": None,
+                        "url": url,
                         "sha256": hashlib.sha256(item.read_bytes()).hexdigest(),
                         "files": 1,
                     }
@@ -4534,7 +4541,8 @@ def _vendor_list(args) -> int:
             if entry["kind"] == "archive":
                 print(f"{entry['path']}  ({entry['files']} files, sha256 {hash_short}…)  from {entry['url'] or 'unknown url'}")
             else:
-                print(f"{entry['path']}  (single file, sha256 {hash_short}…)")
+                suffix = f"  from {entry['url']}" if entry["url"] else ""
+                print(f"{entry['path']}  (single file, sha256 {hash_short}…){suffix}")
     return 0
 
 
@@ -4653,6 +4661,11 @@ def _vendor(args) -> int:
         return 0
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(data)
+    sidecar = destination.parent / f".clap-vendor-{destination.name}.json"
+    sidecar.write_text(
+        json.dumps({"url": url, "sha256": digest, "file": destination.name}, indent=2) + "\n",
+        encoding="utf-8",
+    )
     include_hint = str(destination.parent).replace("\\", "/")
     if args.json:
         print(json.dumps({"success": True, "path": str(destination), "sha256": digest, "changed": True}))
