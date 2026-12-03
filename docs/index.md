@@ -111,7 +111,7 @@ ub.c:5: printf("value: %d\n", values[index]);</pre>
 <div class="split">
 <div>
 <h3>One host, every target</h3>
-<p>Cross-compilation profiles turn any machine into a build box for the others — verified end to end on real PE, ELF, and Mach-O artifacts.</p>
+<p>Cross-compilation profiles turn any machine into a build box for the others — verified end to end on real PE, ELF, and Mach-O artifacts. <code>clap targets</code> lists every preset.</p>
 <pre markdown="0">$ clap build main.c --profile windows-x86_64
 $ file main-windows-x86_64.exe
 <span class="k">PE32+ executable (console) x86-64</span></pre>
