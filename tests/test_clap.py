@@ -6161,3 +6161,75 @@ def test_update_unknown_name_errors(tmp_path, capsys):
     assert rc == 2
     assert "not declared" in capsys.readouterr().err
 
+def test_remove_dependency_block_matches_header_with_trailing_comment():
+    text = (
+        '[project]\nname = "t"\n'
+        "\n[dependencies.cjson] # pinned fork, do not touch\n"
+        'url = "https://x/y.tar.gz"\n'
+        "\n[dependencies.other]\n"
+        'url = "https://x/z.tar.gz"\n'
+    )
+    result = cli._remove_dependency_block(text, "cjson")
+    assert "cjson" not in result
+    assert "[dependencies.other]" in result
+    assert '[project]' in result
+
+
+def test_update_treats_fork_under_curated_name_as_diverged(tmp_path, capsys):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "t"\nsources = ["main.c"]\n'
+        "\n[dependencies.cjson]\n"
+        'url = "https://github.com/SomeoneElse/cJSON/archive/refs/tags/v9.9.9.tar.gz"\n'
+        'sha256 = "0000000000000000000000000000000000000000000000000000000000000000"\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["update"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "custom source" in out and "cjson" in out
+    assert "updates available" not in out
+
+
+def test_update_json_apply_emits_single_json_document(tmp_path, capsys):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "t"\nsources = ["main.c"]\n'
+        "\n[dependencies.cjson]\n"
+        'url = "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.15.tar.gz"\n'
+        'sha256 = "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5"\n'
+        'sources = "cJSON.c"\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    import json as jsonlib
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["update", "--apply", "--json"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    out = capsys.readouterr().out
+    doc = jsonlib.loads(out)  # raises unless stdout is exactly one json document
+    assert doc["applied"] is True
+    assert doc["results"]["updated"] == ["cjson"]
+    assert "v1.7.18" in (tmp_path / "clap.toml").read_text()
+
+
+def test_source_identity_distinguishes_versions_from_forks():
+    ident = cli._source_identity
+    assert ident("https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.15.tar.gz") == ident(
+        "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz"
+    )
+    assert ident("https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.15.tar.gz") != ident(
+        "https://github.com/SomeoneElse/cJSON/archive/refs/tags/v1.7.15.tar.gz"
+    )
+    assert ident("https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h") == ident(
+        "https://raw.githubusercontent.com/nothings/stb/1111111111111111111111111111111111111111/stb_image.h"
+    )
+
