@@ -297,6 +297,21 @@ $ cd myapp && clap run test_math.cpp
 <section class="wrap">
 <div class="split">
 <div>
+<h3>Your editor already knows how</h3>
+<p>The VS Code extension puts the whole workflow where your hands are: project scaffolding from the Command Palette, doctest cases discovered into the native Test Explorer — click the arrow, watch them go green. Tasks, diagnostics, IntelliSense and F5 debugging included; the extension drives the same <code>clap</code> binary, no parallel implementation.</p>
+<pre markdown="0"><span class="c"># inside the editor</span>
+CLAP: New Project from Template
+CLAP: Watch Run
+<span class="k">test_math — 3 passed, 0 failed</span></pre>
+<p class="dim"><a href="https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler">VS Code Marketplace →</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="IDE_INTEGRATION.html">other editors: clangd, neovim, CLion →</a></p>
+</div>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="assets/demo-vscode-poster.png" aria-label="VS Code extension: project creation from the palette, doctest cases in the native Test Explorer, all green" data-src="assets/demo-vscode.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
 <h3>Windows is a first-class citizen</h3>
 <p>Most "works everywhere" claims quietly mean "works everywhere except Windows, where you need Visual Studio first." CLAP needs nothing installed beyond Python — the same pinned Zig toolchain drives MSVC-compatible compilation on every host. This recording is a real PowerShell window on Windows Server 2022: install, init, run, and a live watch rebuild with zero setup.</p>
 <pre markdown="0">PS&gt; clap run
