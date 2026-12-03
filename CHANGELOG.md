@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.57.0
+
+### Added
+
+- `clap remove` — the inverse of `clap add`: unpins a dependency from clap.toml and deletes its vendored tree in one step (`--keep-files` unpin only). Refuses with a listing of what IS declared when the name is wrong.
+- Curated registry grew: `clap add argparse` (modern C++ argument parser, v3.2) and `clap add stb-image` (image loading). Both pins hash-verified against live downloads.
+- Bare `clap add` with no arguments now lists the curated registry — the names were previously undiscoverable without reading source.
+- `clap init --adopt` respects an existing CMakeLists.txt: cmake projects adopt as cmake projects (no parallel direct-sources config silently bypassing the build logic).
+
+### Docs
+
+- IDE integration guide: clangd IntelliSense from the real build flags via compile_commands.json — VS Code, neovim, CLion.
+
 ## 0.56.0
 
 ### Added
