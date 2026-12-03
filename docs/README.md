@@ -5,34 +5,38 @@ title: CLAP documentation index
 
 # CLAP documentation index
 
-User documentation:
+**Start here:**
 
-- [README](../README.md) — install, quick start, configuration, examples
+- [README](../README.md) — what CLAP is and the 60-second start
   ([Russian version](../README.ru.md))
+- [COMMANDS.md](COMMANDS.md) — the complete command reference: every flag,
+  configuration key, template, profile, dependency and toolchain feature
 - [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — common failures and fixes
-- [COMPILE_COMMANDS.md](COMPILE_COMMANDS.md) — compilation database generation
-- [REAL_WORLD_BUILDS.md](REAL_WORLD_BUILDS.md) — SQLite and Lua compiled end to end with plain `clap build`
-- [LIBRARY_RECIPES.md](LIBRARY_RECIPES.md) — verified copy-paste recipes for nlohmann/json, stb, cJSON, argparse and more
-- [CROSS_COMPILATION.md](CROSS_COMPILATION.md) — targets, verified artifact shapes, static musl binaries, honest caveats
-- [CONFIGURATION.md](CONFIGURATION.md) — every accepted clap.toml key, platform overrides, discovery rules
-- [EDITORS.md](EDITORS.md) — Neovim, Emacs, CLion, and other editors via the compilation database
-  and IDE consumption
-- [COVERAGE.md](COVERAGE.md) — coverage reports, branch coverage, thresholds
-- [clean-machine-demo.md](clean-machine-demo.md) — reproducible clean-machine
-  demonstration
 
-Engineering evidence:
+Guides:
+
+- [LIBRARY_RECIPES.md](LIBRARY_RECIPES.md) — verified copy-paste recipes for
+  nlohmann/json, stb, cJSON, argparse and more
+- [CROSS_COMPILATION.md](CROSS_COMPILATION.md) — targets, verified artifact
+  shapes, static musl binaries, honest caveats
+- [IDE_INTEGRATION.md](IDE_INTEGRATION.md) — VS Code extension, clangd, and
+  editor intelligence setup
+- [EDITORS.md](EDITORS.md) — Neovim, Emacs, CLion, and other editors via the
+  compilation database
+- [COMPILE_COMMANDS.md](COMPILE_COMMANDS.md) — compilation database generation
+- [COVERAGE.md](COVERAGE.md) — coverage reports, branch coverage, thresholds
+- [CONFIGURATION.md](CONFIGURATION.md) — every accepted clap.toml key,
+  platform overrides, discovery rules
+- [REAL_WORLD_BUILDS.md](REAL_WORLD_BUILDS.md) — SQLite and Lua compiled end
+  to end with plain `clap build`
+- [ROADMAP.md](ROADMAP.md) — where the project is heading
+
+Evidence:
 
 - [PLATFORM_VALIDATION.md](PLATFORM_VALIDATION.md) — native Windows/macOS
   validation evidence with dates and environment details
 - [PERFORMANCE.md](PERFORMANCE.md) — local benchmark methodology and results
 - [RELEASE_VERIFICATION.md](RELEASE_VERIFICATION.md) — artifact hashes and
   verification procedure for each release
-
-Maintainer documentation:
-
-- [ROADMAP.md](ROADMAP.md) — working engineering plan
-- [PUBLISHING.md](PUBLISHING.md) — release procedure and distribution channel
-  status
-- [publications/](publications/) — editorial drafts and their review status;
-  nothing there is submitted without human review
+- [clean-machine-demo.md](clean-machine-demo.md) — reproducible clean-machine
+  demonstration

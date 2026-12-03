@@ -53,6 +53,7 @@ Fair question — if gcc is already installed, one file genuinely is that simple
 ## Documentation
 
 - **[Command reference](docs/COMMANDS.md)** — every command, flag, template, and profile
+- **[Documentation index](docs/README.md)** — all guides in one place
 - **[Examples](examples/)** — runnable projects from hello-world to SQLite-as-a-dependency
 - **[Project site](https://bratan-corp.github.io/clap/)** — demo videos, measured benchmarks, honest FAQ ([русская версия](https://bratan-corp.github.io/clap/ru/))
 - Guides: [library recipes](docs/LIBRARY_RECIPES.md) · [IDE integration](docs/IDE_INTEGRATION.md) · [troubleshooting](docs/TROUBLESHOOTING.md) · [platform validation](docs/PLATFORM_VALIDATION.md)
