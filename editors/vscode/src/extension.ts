@@ -192,6 +192,7 @@ async function initProject(): Promise<boolean> {
     { label: "CMake executable", description: "cmake", template: "cmake" },
     { label: "CMake library", description: "cmake-library", template: "cmake-library" },
     { label: "Direct test project", description: "test", template: "test" },
+    { label: "doctest test project", description: "doctest", template: "doctest" },
   ];
   const choice = await vscode.window.showQuickPick(choices, {
     title: "Create a CLAP project",
