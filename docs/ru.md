@@ -38,7 +38,7 @@ permalink: /ru/
 <h3>Нулевая установка значит нулевая установка</h3>
 <p>Ни компилятора, пустой кэш, чистая машина. Одна команда скачивает закреплённый, проверенный по SHA-256 тулчейн в пользовательский кэш — без прав администратора, без Visual Studio, без охоты за MinGW — затем собирает и запускает. Каждая машина, каждый раз, один и тот же компилятор.</p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="../assets/demo-coldstart-poster.jpg" aria-label="Холодный старт: clap скачивает собственный тулчейн и запускает C-программу на пустой машине" src="../assets/demo-coldstart.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="../assets/demo-coldstart-poster.jpg" aria-label="Холодный старт: clap скачивает собственный тулчейн и запускает C-программу на пустой машине" data-src="../assets/demo-coldstart.mp4"></video>
 </div>
 </section>
 
@@ -52,7 +52,7 @@ $ clap add cjson
 $ clap run
 <span class="k">{"answer":42}</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="../assets/demo-add-poster.jpg" aria-label="clap init --adopt, затем clap add cjson, затем clap run с выводом JSON" src="../assets/demo-add.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="../assets/demo-add-poster.jpg" aria-label="clap init --adopt, затем clap add cjson, затем clap run с выводом JSON" data-src="../assets/demo-add.mp4"></video>
 </div>
 </section>
 
@@ -69,7 +69,7 @@ sources = ["cJSON.c"]
 $ clap sync && clap run
 <span class="k">{"answer":42}</span></pre>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="../assets/demo-compiled-deps-poster.jpg" aria-label="cJSON как декларативная зависимость, синхронизирована и запущена с нулём флагов" src="../assets/demo-compiled-deps.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="../assets/demo-compiled-deps-poster.jpg" aria-label="cJSON как декларативная зависимость, синхронизирована и запущена с нулём флагов" data-src="../assets/demo-compiled-deps.mp4"></video>
 </div>
 </section>
 
@@ -79,7 +79,7 @@ $ clap sync && clap run
 <h3>Кросс-компиляция становится кросс-запуском</h3>
 <p>На Linux с qemu-user чужие архитектуры реально выполняются: собрал aarch64-бинарь на x86_64 — и сразу увидел его вывод. Без qemu честный отказ называет точную команду установки вместо молчаливого обмана.</p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="../assets/demo-crossrun-poster.jpg" aria-label="Запуск aarch64-бинаря на x86_64-машине" src="../assets/demo-crossrun.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="../assets/demo-crossrun-poster.jpg" aria-label="Запуск aarch64-бинаря на x86_64-машине" data-src="../assets/demo-crossrun.mp4"></video>
 </div>
 </section>
 
@@ -89,7 +89,7 @@ $ clap sync && clap run
 <h3>C в WebAssembly — та же одна команда</h3>
 <p><code>--target wasm32-wasi</code> собирает твой C в настоящий WebAssembly, исполняемый в Node.js WASI — без emscripten и многогигабайтных SDK. Произвольные таргеты zig работают как есть.</p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="../assets/demo-wasm-poster.jpg" aria-label="C собирается в wasm и исполняется в Node.js" src="../assets/demo-wasm.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="../assets/demo-wasm-poster.jpg" aria-label="C собирается в wasm и исполняется в Node.js" data-src="../assets/demo-wasm.mp4"></video>
 </div>
 </section>
 
@@ -99,7 +99,7 @@ $ clap sync && clap run
 <h3>Твой CMake-проект без хостового тулинга</h3>
 <p><code>clap cmake .</code> гоняет существующий CMakeLists с приватным тулчейном — без установленных cmake/ninja в системе. Проверено на реальных проектах.</p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="../assets/demo-cmake-poster.jpg" aria-label="Существующий CMake-проект собирается через clap" src="../assets/demo-cmake.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="../assets/demo-cmake-poster.jpg" aria-label="Существующий CMake-проект собирается через clap" data-src="../assets/demo-cmake.mp4"></video>
 </div>
 </section>
 
@@ -109,7 +109,7 @@ $ clap sync && clap run
 <h3>Windows — первоклассный гражданин</h3>
 <p>Настоящий PowerShell на Windows Server: init, run, watch-пересборка. Без Visual Studio, без MinGW — только Python и pip.</p>
 </div>
-<video autoplay muted loop playsinline preload="metadata" poster="../assets/clap-windows-demo-poster.jpg" aria-label="Живой PowerShell на Windows Server" src="../assets/clap-windows-demo.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="../assets/clap-windows-demo-poster.jpg" aria-label="Живой PowerShell на Windows Server" data-src="../assets/clap-windows-demo.mp4"></video>
 </div>
 </section>
 
@@ -139,3 +139,27 @@ $ clap sync && clap run
 <div class="install" style="margin-top:0"><span class="p">$</span> pip install clap-compiler<br><span class="c"># Windows/macOS/Linux — нужен только Python 3.9+</span></div>
 <p style="margin-top:20px;color:var(--dim)">Полная документация — в <a href="https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md">README на русском</a> и <a href="../README.html">английской документации</a>.</p>
 </section>
+
+<script>
+// Progressive enhancement: below-fold demo videos only download when near the viewport.
+// Without JS the posters still render and the page is fully readable.
+(function () {
+  var videos = document.querySelectorAll("video[data-src]");
+  if (!videos.length || !("IntersectionObserver" in window)) {
+    videos.forEach(function (v) { v.src = v.dataset.src; v.autoplay = true; });
+    return;
+  }
+  var observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      var v = entry.target;
+      v.src = v.dataset.src;
+      v.autoplay = true;
+      v.muted = true;
+      v.play().catch(function () {});
+      observer.unobserve(v);
+    });
+  }, { rootMargin: "400px" });
+  videos.forEach(function (v) { observer.observe(v); });
+})();
+</script>
