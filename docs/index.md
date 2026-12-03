@@ -33,6 +33,16 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <section class="wrap">
 <div class="split">
 <div>
+<h3>Zero setup means zero setup</h3>
+<p>No compiler installed, empty cache, fresh machine. One command downloads the pinned, SHA-256-verified toolchain into the user cache — no admin rights, no Visual Studio, no MinGW hunting — then builds and runs. Every machine, every time, the same compiler.</p>
+</div>
+<video autoplay muted loop playsinline preload="metadata" poster="assets/demo-coldstart-poster.jpg" aria-label="Cold start: clap downloads its own toolchain and runs a C program on an empty machine" src="assets/demo-coldstart.mp4"></video>
+</div>
+</section>
+
+<section class="wrap">
+<div class="split">
+<div>
 <h3>Watch mode: save and it reloads</h3>
 <p>Edit your source and CLAP notices, rebuilds incrementally, and restarts the program — no manual loop, no stale binaries.</p>
 <pre markdown="0">$ clap run main.c --watch
