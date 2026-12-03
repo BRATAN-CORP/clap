@@ -9,7 +9,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <p>No MinGW. No Visual Studio. No Xcode. CLAP bootstraps a pinned, hash-verified private toolchain and builds your code on a completely clean machine.</p>
 <div class="install"><span class="p">$</span> pip install clap-compiler<br><span class="p">$</span> clap init hello && cd hello<br><span class="p">$</span> clap run<br><span class="c"># → Hello from CLAP</span></div>
 <div><video class="demo" src="assets/clap-demo.mp4" autoplay muted loop playsinline poster="assets/clap-demo-poster.jpg"></video></div>
-<div><a class="btn primary" href="https://github.com/BRATAN-CORP/clap#readme">Get started</a><a class="btn ghost" href="README.html">Documentation</a></div>
+<div><a class="btn primary" href="TUTORIAL.html">Get started</a><a class="btn ghost" href="README.html">Documentation</a></div>
 <p style="margin-top:22px"><a href="ru/" style="color:var(--dim);font-size:14px">Русская версия →</a></p>
 </div>
 
@@ -162,7 +162,9 @@ $ clap doctor --json   # versions, paths,
 <section class="wrap">
 <h2>Documentation</h2>
 <div class="grid">
-<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="https://github.com/BRATAN-CORP/clap#readme">README</a></h3><p>Full guide, examples, project configuration. <a href="https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md">На русском</a>.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="TUTORIAL.html">Tutorial</a></h3><p>Your first ten minutes: zero to a tested project — every command verified before it was written.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="COMMANDS.html">Command reference</a></h3><p>Every command, flag, template, profile, and dependency feature in one page.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="https://github.com/BRATAN-CORP/clap#readme">README</a></h3><p>The sixty-second introduction. <a href="https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md">На русском</a>.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="CONFIGURATION.html">Configuration</a></h3><p>Every clap.toml key in one reference — unknown keys fail fast instead of being silently ignored.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="CROSS_COMPILATION.html">Cross-compilation</a></h3><p>Every target from one install — verified artifact shapes, static musl binaries, honest caveats.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="LIBRARY_RECIPES.html">Library recipes</a></h3><p>Copy-paste vendoring recipes for nlohmann/json, stb, cJSON and more — every one executed before documenting.</p></div>
