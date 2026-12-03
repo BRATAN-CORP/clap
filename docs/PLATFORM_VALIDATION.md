@@ -16,6 +16,14 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## PyPI 0.48.0 release validation
+
+Published `clap-compiler==0.48.0` was validated on 2026-12-03 by the Windows and macOS platform agents against the live PyPI artifact.
+
+On Windows Server 2022 AMD64 all five checks passed: fresh-venv install with `clap --version` printing `clap 0.48.0`, `clap init` plus `clap run` printing `Hello from CLAP`, doctest success, atomic vendor archive extraction of the nlohmann tarball (`vendored 53 files`, sha256 verified) with a compile against the vendored include tree, and a `clap run --watch` rebuild smoke. The CI-built portable zip — the first one produced and attached automatically by the release workflow — passed on a stripped PATH without system Python: `clap.exe --version` printed `clap 0.48.0` and a fresh project ran end to end (zip 54.2 MB, layout `clap.exe` + `python\` + `ninja.exe` correct).
+
+On macOS arm64 all five checks passed with the same shape. This round also caught a real user-facing defect in the vendor success hint (the printed `-I` flag pointed at the extraction root, which cannot satisfy includes for real archive layouts) — fixed in 0.48.1 by scanning the extracted tree for conventional include roots, proving the validation loop finds bugs rather than rubber-stamping releases.
+
 ## PyPI 0.47.0 release validation
 
 Published `clap-compiler==0.47.0` was installed with `pip --no-cache-dir` in clean virtual environments on 2026-12-03. The release workflow verified exact GitHub/PyPI artifact hashes before publication.
