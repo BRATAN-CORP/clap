@@ -21,7 +21,7 @@ SEGMENTS = [
     ("demo-coldstart.gif", "zero setup, literally", "No compiler on the machine — one command fixes that", 0.35),
     ("demo-quickstart.gif", "install  ·  init  ·  run", "Zero setup on a clean machine", 0.55),
     ("clap-windows-demo.mp4", "windows too, really", "Real PowerShell on Windows Server — no Visual Studio, no MinGW", 0.55),
-    ("demo-add.gif", "libraries in one word", "clap add cjson — pinned, verified, zero flags", 0.8),
+    ("demo-lifecycle.gif", "the whole dependency lifecycle", "bare clap add lists the registry — add builds zero-flag, remove cleans up", 0.7),
     ("demo-compiled-deps.gif", "compiled libraries, zero configuration", "sqlite, cjson — the .c compiles into your build", 1.3),
     ("demo-crossrun.gif", "cross-compile becomes cross-run", "qemu-user executes foreign architectures in place", 0.9),
     ("demo-wasm.gif", "beyond native: wasm32-wasi", "C to webassembly — no emscripten, no SDK", 0.9),
