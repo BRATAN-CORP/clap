@@ -2773,9 +2773,12 @@ def test_ninja_link_flags_are_not_compile_flags(tmp_path, monkeypatch, capsys):
     )
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
-    lines = result["stdout"].splitlines()
-    assert "-lm" not in lines[0]
-    assert "-lm" in lines[1]
+    ninja_text = (tmp_path / ".clap-ninja" / "build.ninja").read_text(encoding="utf-8")
+    edges = ninja_text.split("build ")
+    compile_edge = next(edge for edge in edges if edge.startswith("obj"))
+    link_edge = next(edge for edge in edges if "main" in edge.split(":")[0] and "obj" not in edge.split(":")[0])
+    assert "-lm" not in compile_edge
+    assert "-lm" in link_edge
 
 
 def test_portable_include_define_and_library_options(tmp_path, monkeypatch, capsys):
@@ -2813,11 +2816,14 @@ def test_portable_include_define_and_library_options(tmp_path, monkeypatch, caps
     )
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is True
-    lines = result["stdout"].splitlines()
-    assert "-I" in lines[0]
-    assert "-DSCALE=2" in lines[0]
-    assert "-lm" not in lines[0]
-    assert "-lm" in lines[1]
+    ninja_text = (tmp_path / ".clap-ninja" / "build.ninja").read_text(encoding="utf-8")
+    edges = ninja_text.split("build ")
+    compile_edge = next(edge for edge in edges if edge.startswith("obj"))
+    link_edge = next(edge for edge in edges if "main" in edge.split(":")[0] and "obj" not in edge.split(":")[0])
+    assert "-I" in compile_edge
+    assert "-DSCALE=2" in compile_edge
+    assert "-lm" not in compile_edge
+    assert "-lm" in link_edge
 
 
 def test_library_flag_syntax_is_compiler_specific():
