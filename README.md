@@ -347,7 +347,7 @@ url = "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest
 sha256 = "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb"
 ```
 
-![Adopt an existing file, clap add cjson, run — real JSON output with zero flags](docs/assets/demo-add.gif)
+![The whole dependency lifecycle: bare clap add lists the registry, cjson builds zero-flag, remove cleans up](docs/assets/demo-lifecycle.gif)
 
 `clap sync` downloads, hash-verifies, and extracts every declared dependency into `vendor/<name>/` — on a fresh clone, one command reproduces the exact dependency tree. Builds then add the include roots automatically, so `#include <doctest.h>` compiles with no `-I` at all; a missing or drifted dependency fails the build with the exact remedy instead of a misleading missing-header error. `clap deps` reports the sync status of everything declared, `clap doctor` surfaces drift in the environment check, and `clap remove <name>` unpins and deletes the vendored tree in one step.
 
