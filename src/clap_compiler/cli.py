@@ -722,6 +722,14 @@ def _parser() -> argparse.ArgumentParser:
     delete.add_argument(
         "--yes", action="store_true", help="confirm deletion without prompting"
     )
+    install_cmd = sub.add_parser(
+        "install",
+        help="build the project in release mode and copy the binary into a bin directory (default ~/.local/bin)",
+    )
+    install_cmd.add_argument("paths", nargs="*", type=Path, help="project directory (default: current) or direct source files")
+    install_cmd.add_argument("--prefix", type=Path, default=None, help="installation prefix (default: ~/.local); the binary lands in <prefix>/bin")
+    install_cmd.add_argument("--profile", help="build profile; default is a host release build")
+    install_cmd.add_argument("--json", action="store_true", help="machine-readable output")
     dist = sub.add_parser(
         "dist",
         help="one-command release packaging: cross-compile for a target matrix and pack archives + checksums into dist/",
@@ -3963,6 +3971,74 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
     return destination
 
 
+def _install(args) -> int:
+    """Build in release mode and copy the binary into <prefix>/bin, with a PATH hint."""
+    files = [p for p in (args.paths or []) if p.is_file()]
+    directory = next((p for p in (args.paths or []) if p.is_dir()), Path("."))
+    if args.paths and not files and not any(p.is_dir() for p in args.paths):
+        _print_error(f"path not found: {args.paths[0]}", args.json)
+        return 2
+    project = load_project(directory)
+    if project is None and not files:
+        _print_error(
+            "no clap.toml found and no source files given — run inside a project or pass sources: clap install main.c",
+            args.json,
+        )
+        return 2
+    if project is not None and project.artifact != "exe":
+        _print_error(
+            f"clap install copies executables; this project's artifact is '{project.artifact}'",
+            args.json,
+        )
+        return 2
+    name = project.name if project is not None else files[0].stem
+    prefix = (args.prefix or (Path.home() / ".local")).expanduser().resolve()
+    bin_dir = prefix / "bin"
+    staging = bin_dir / ".clap-staging"
+    staging.mkdir(parents=True, exist_ok=True)
+    output_base = staging / name
+    argv = ["build"]
+    argv.extend(str(f) for f in files)
+    if not files:
+        argv.append(str(directory))
+    argv.extend(["--release", "--output", str(output_base)])
+    if args.profile:
+        argv.extend(["--profile", args.profile])
+    rc = main(argv)
+    produced = sorted(p for p in staging.iterdir() if p.is_file()) if staging.exists() else []
+    if rc != 0 or not produced:
+        shutil.rmtree(staging, ignore_errors=True)
+        _print_error("build failed — nothing installed", args.json)
+        return 1
+    binary = produced[0]
+    binary_name = binary.name
+    target_is_windows = bool(args.profile and "windows" in args.profile)
+    if target_is_windows and not binary_name.lower().endswith(".exe"):
+        binary_name += ".exe"
+    destination = bin_dir / binary_name
+    shutil.copy2(binary, destination)
+    binary.unlink()
+    try:
+        staging.rmdir()
+    except OSError:
+        shutil.rmtree(staging, ignore_errors=True)
+    if os.name != "nt":
+        destination.chmod(destination.stat().st_mode | 0o111)
+    path_entries = os.environ.get("PATH", "").split(os.pathsep)
+    on_path = any(Path(entry).resolve() == bin_dir for entry in path_entries if entry)
+    if args.json:
+        print(json.dumps({"installed": str(destination), "on_path": on_path}, indent=2))
+    else:
+        print(f"installed {destination}")
+        if not on_path:
+            print(
+                f"note: {bin_dir} is not on your PATH — add it to run `{binary_name}` from anywhere",
+                file=sys.stderr,
+            )
+    return 0
+
+
+
 def _dist(args) -> int:
     """Build the project for a release matrix and pack per-target archives with checksums."""
     import hashlib
@@ -5666,6 +5742,8 @@ def _main(argv=None) -> int:
             print()
             print("Any Zig/Clang target triple also works directly: clap build main.c --target aarch64-linux-gnu")
         return 0
+    if args.action == "install":
+        return _install(args)
     if args.action == "dist":
         return _dist(args)
     if args.action == "test":

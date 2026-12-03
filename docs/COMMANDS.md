@@ -147,6 +147,14 @@ checksums.txt                           # sha256 of every archive
 - Works for direct source files too: `clap dist main.c` (version falls back to `0.1.0`).
 - `--outdir` relocates the output directory; `--json` prints machine-readable artifact metadata.
 
+## `clap install` — put the binary on your machine
+
+```bash
+clap install
+```
+
+Builds the project in release mode and copies the binary into `~/.local/bin` (override with `--prefix /some/prefix` — the binary lands in `<prefix>/bin`). Prints a hint when that directory is not on your `PATH`. `--profile` selects a cross target instead of the host release build; `--json` reports the destination machine-readably. This is the single-platform companion of `clap dist`: dist packages archives for distribution, install puts the binary on this machine.
+
 ### Release automation in generated CI
 
 `clap init --ci` (executable templates) writes a workflow whose `release` job runs exactly this pipeline: a `v*` tag push builds the matrix with `clap dist` and attaches the archives to the GitHub release. To cut a release of your project: `git tag v1.0.0 && git push --tags` — nothing else to configure.

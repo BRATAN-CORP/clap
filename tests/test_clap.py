@@ -6019,3 +6019,52 @@ def test_init_ci_library_template_has_no_release_job(tmp_path):
     text = (target / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "clap dist" not in text
 
+def test_install_copies_release_binary_into_prefix_bin(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "mytool"\nsources = ["main.c"]\n'
+    )
+    (tmp_path / "main.c").write_text('#include <stdio.h>\nint main(void){puts("hi");return 0;}\n')
+    prefix = tmp_path / "prefix"
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["install", "--prefix", str(prefix)])
+    finally:
+        os.chdir(cwd)
+    assert rc == 0
+    binary = prefix / "bin" / ("mytool.exe" if os.name == "nt" else "mytool")
+    assert binary.is_file()
+    assert not (prefix / "bin" / ".clap-staging").exists()
+    import subprocess
+    out = subprocess.run([str(binary)], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0 and "hi" in out.stdout
+
+
+def test_install_refuses_library_project(tmp_path, capsys):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "lib"\nsources = ["lib.c"]\nartifact = "static"\n'
+    )
+    (tmp_path / "lib.c").write_text("int x(void){return 1;}\n")
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["install", "--prefix", str(tmp_path / "p")])
+    finally:
+        os.chdir(cwd)
+    assert rc == 2
+    assert "artifact" in capsys.readouterr().err
+
+
+def test_install_without_project_or_files_errors(tmp_path, capsys):
+    import os
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        rc = cli.main(["install"])
+    finally:
+        os.chdir(cwd)
+    assert rc == 2
+    assert "no clap.toml" in capsys.readouterr().err
+

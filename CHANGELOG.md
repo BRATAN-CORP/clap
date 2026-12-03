@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.66.1
+
+- **Hotfix: `clap install` actually exists now.** 0.66.0's release notes advertised it, but the command registration and tests were lost to a working-tree accident before the commit — installing 0.66.0 gave you an `invalid choice` error instead of the feature. This release ships the complete implementation with its regression tests, and the release process gained a guard against the class of mistake.
+
 ## 0.66.0
 
 - **`clap install`** — build the project in release mode and copy the binary into `~/.local/bin` (or `<prefix>/bin` with `--prefix`), with a PATH hint when the directory is not on your PATH. The single-platform companion of `clap dist`: dist packages archives for distribution, install puts the binary on this machine. `--profile` selects a cross target, `--json` reports the destination.
