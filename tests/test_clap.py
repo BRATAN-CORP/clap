@@ -5692,7 +5692,7 @@ def test_add_curated_unknown_name_errors(tmp_path, capsys):
 
 
 def test_add_curated_writes_canonical_pin(tmp_path, monkeypatch):
-    import argparse, io
+    import argparse
     import urllib.request
     from clap_compiler.cli import _add, CURATED_DEPENDENCIES
     entry = CURATED_DEPENDENCIES["doctest"]
