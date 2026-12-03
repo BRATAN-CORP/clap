@@ -46,6 +46,10 @@ These screenshots come from a real VS Code Extension Development Host running th
 |---|---|
 | ![Cancellable CLAP run progress](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/vscode-cancellable-run.jpg) | ![Compiler diagnostic in VS Code Problems](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/vscode-compiler-diagnostic.jpg) |
 
+| Test Explorer per doctest case | Line-accurate failure |
+|---|---|
+| ![Per-case green results in the native Test Explorer](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/vscode-test-explorer-green.png) | ![Inline failure annotation on the exact failing assertion line](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/assets/vscode-inline-failure.png) |
+
 ## Settings
 
 | Setting | Purpose |
