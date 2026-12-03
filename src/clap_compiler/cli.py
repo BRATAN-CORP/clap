@@ -4465,17 +4465,29 @@ def _vendor(args) -> int:
         if not members:
             _print_error(f"{name} is not a supported archive (.zip, .tar.gz, .tgz, .tar.xz, .tar.bz2)", args.json)
             return 1
-        destination.mkdir(parents=True, exist_ok=True)
-        written = 0
-        for member_name, payload in members:
-            target = destination / member_name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(payload)
-            written += 1
-        marker.write_text(
-            json.dumps({"url": url, "sha256": digest, "members": written}, indent=2) + "\n",
-            encoding="utf-8",
-        )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=".clap-vendor-", dir=str(destination.parent)))
+        try:
+            written = 0
+            staged_destination = staging / "content"
+            staged_destination.mkdir(parents=True, exist_ok=True)
+            for member_name, payload in members:
+                target = staged_destination / member_name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(payload)
+                written += 1
+            staged_marker = staged_destination / ".clap-vendor.json"
+            staged_marker.write_text(
+                json.dumps({"url": url, "sha256": digest, "members": written}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            os.replace(staged_destination, destination)
+        except OSError:
+            shutil.rmtree(destination, ignore_errors=True)
+            _print_error(f"failed to extract {name} into {destination}", args.json)
+            return 1
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
         if args.json:
             print(json.dumps({"success": True, "path": str(destination), "sha256": digest, "changed": True, "members": written}))
         else:
