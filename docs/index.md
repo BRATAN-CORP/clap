@@ -160,18 +160,6 @@ $ clap doctor --json   # versions, paths,
 </section>
 
 <section class="wrap">
-<h2>Questions people actually ask</h2>
-<div class="grid">
-<div class="card"><h3>Is CLAP a compiler?</h3><p>No. It is a frontend that bootstraps and drives a real production compiler — a pinned Zig/Clang toolchain, SHA-256-verified on download. Your code is compiled by Clang, not interpreted or translated.</p></div>
-<div class="card"><h3>Does it phone home or need accounts?</h3><p>No accounts, no telemetry, no activation. The only network traffic is the toolchain and library downloads you ask for, each pinned and hash-verified. <code>--offline</code> disables even that.</p></div>
-<div class="card"><h3>What if I already use CMake?</h3><p>Keep it. CLAP drives existing CMake projects with the same zero-setup toolchain — <code>clap cmake .</code> configures, builds, tests. CLAP replaces the toolchain setup pain, not your build files.</p></div>
-<div class="card"><h3>Is the toolchain safe?</h3><p>Every download is pinned to an exact version and verified against a SHA-256 that lives in the source tree. Object-cache entries are integrity-checked too — corruption self-heals by recompiling instead of failing opaquely.</p></div>
-<div class="card"><h3>Does it work offline?</h3><p>Once the toolchain is cached, yes — fully. First use needs one download per machine. Corporate mirrors: point the cache at a pre-populated directory.</p></div>
-<div class="card"><h3>Why not just install gcc?</h3><p>On Linux you can (<code>--system</code> uses it). On Windows "just install a compiler" is exactly the afternoon CLAP deletes — no MinGW mirrors, no Visual Studio gigabytes, no PATH surgery, same compiler on every machine.</p></div>
-</div>
-</section>
-
-<section class="wrap">
 <h2>Documentation</h2>
 <div class="grid">
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="https://github.com/BRATAN-CORP/clap#readme">README</a></h3><p>Full guide, examples, project configuration. <a href="https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md">На русском</a>.</p></div>
@@ -211,6 +199,8 @@ $ clap doctor --json   # versions, paths,
 <details class="faq"><summary>What is wrong with just <code>gcc main.c -o hello</code>?</summary><p>Nothing — if gcc is already on your machine, one file is genuinely that simple, and CLAP is not needed for it. Two honest buts. First: a fresh machine has no gcc — on Windows there never was one, and the usual answers (MSVC installer, MinGW mirrors, MSYS2) are afternoons, not minutes. Second: one file is where the real questions start, not where they end — the second file, the first test, the first library, the static binary for a server. CLAP exists for everything after <code>gcc main.c</code> stops being the whole story, and for the first hour before gcc exists at all.</p></details>
 <details class="faq"><summary>I refuse to install Python for a C tool.</summary><p>Understandable — use the <a href="https://github.com/BRATAN-CORP/clap/releases">portable zip</a> from releases: self-contained, Python included, nothing to install system-wide, delete the folder to uninstall. Python is CLAP's delivery vehicle and glue, not a dependency you have to care about; the compiler itself is real clang and never touches Python at runtime.</p></details>
 <details class="faq"><summary>Isn't <code>clap</code> already the Rust argument parser?</summary><p>Yes — the Rust crate came first and the collision is real. Here it is CLAP as in "C Like A Python", and the PyPI package and binary are <code>clap-compiler</code>/<code>clap</code> in a different ecosystem's namespace. If the project ever outgrows the joke, renaming is on the table — tracked in <a href="https://github.com/BRATAN-CORP/clap/issues/414">issue #414</a>.</p></details>
+<details class="faq"><summary>Does it phone home or need accounts?</summary><p>No accounts, no telemetry, no activation. The only network traffic is the toolchain and library downloads you ask for, each pinned and hash-verified. <code>--offline</code> disables even that.</p></details>
+<details class="faq"><summary>Is the toolchain safe?</summary><p>Every download is pinned to an exact version and verified against a SHA-256 that lives in the source tree. Object-cache entries are integrity-checked too — corruption self-heals by recompiling instead of failing opaquely.</p></details>
 <details class="faq"><summary>Who verifies all these claims?</summary><p>Every feature ships with its verification: real recordings on this page (inspect the final frames), native Windows/macOS/Linux validation in <a href="PLATFORM_VALIDATION.html">platform validation</a>, and a test suite that runs in CI on all three operating systems. Where something doesn't work — cross-running a Windows binary on Linux, for example — the docs say so plainly.</p></details>
 </section>
 
