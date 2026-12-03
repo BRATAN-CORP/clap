@@ -363,8 +363,42 @@ def scenario_watch(d, work):
     d.finish(1.8)
 
 
+def scenario_coldstart(d, work):
+    """Proof of the zero-setup claim: no toolchain in the user cache, one
+    command downloads the pinned Zig, verifies it, builds, and runs."""
+    cache = Path.home() / ".cache" / "clap" / "toolchains"
+    backup = Path.home() / ".cache" / "clap" / "toolchains-demo-backup"
+    moved = False
+    if cache.exists():
+        shutil.rmtree(backup, ignore_errors=True)
+        shutil.move(str(cache), str(backup))
+        moved = True
+    try:
+        main = work / "main.c"
+        main.write_text(
+            "#include <stdio.h>\n"
+            "int main(void) {\n"
+            '    printf("Hello from CLAP\\n");\n'
+            "    return 0;\n"
+            "}\n"
+        )
+        d.type_cmd("ls ~/.cache/clap/toolchains 2>&1 | head -1", settle=0.8)
+        d.wait(1.2)
+        d.type_cmd("clap run main.c", settle=1.0)
+        d.wait_text("Preparing the pinned Zig toolchain", 30)
+        d.type_cmd("# no compiler? clap downloads a pinned one itself", settle=2.0)
+        d.wait_text("Hello from CLAP", 240)
+        d.finish(1.5)
+    finally:
+        if moved and not cache.exists():
+            shutil.move(str(backup), str(cache))
+        else:
+            shutil.rmtree(backup, ignore_errors=True)
+
+
 SCENARIOS = {
     "quickstart": scenario_quickstart,
+    "coldstart": scenario_coldstart,
     "doctest": scenario_doctest,
     "cross": scenario_cross,
     "watch": scenario_watch,
