@@ -173,11 +173,26 @@ document.querySelectorAll("pre").forEach(function (pre) {
   btn.textContent = "copy";
   btn.addEventListener("click", function () {
     var clone = pre.cloneNode(true); var b = clone.querySelector(".copy-btn"); if (b) b.remove(); var text = clone.innerText;
-    navigator.clipboard.writeText(text).then(function () {
+    var done = function () {
       btn.textContent = "copied";
       btn.classList.add("copied");
       setTimeout(function () { btn.textContent = "copy"; btn.classList.remove("copied"); }, 1400);
-    });
+    };
+    var legacy = function () {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); done(); } catch (e) {}
+      ta.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, legacy);
+    } else {
+      legacy();
+    }
   });
   pre.appendChild(btn);
 });
