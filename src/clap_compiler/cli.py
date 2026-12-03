@@ -625,7 +625,7 @@ def _parser() -> argparse.ArgumentParser:
     add = sub.add_parser(
         "add", help="pin a dependency into clap.toml and vendor it — the one-command form of [dependencies] + sync"
     )
-    add.add_argument("url", help="https URL of the archive or single file to pin")
+    add.add_argument("url", help="https URL of the archive or single file to pin — or a curated name: doctest, cjson, sqlite, nlohmann-json")
     add.add_argument("--name", help="dependency name; defaults to the archive or file stem")
     add.add_argument("--include", help="include root inside the dependency tree when auto-detection is wrong")
     add.add_argument("--force", action="store_true", help="replace the pin when the name is already declared")
