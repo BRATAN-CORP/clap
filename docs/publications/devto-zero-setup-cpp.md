@@ -80,6 +80,13 @@ CLAP is not a package manager and doesn't pretend to be one. Libraries with thei
 pip install clap-compiler
 ```
 
+Or the rustup-style one-liner — Windows needs no Python at all, the installer brings its own:
+
+```powershell
+irm https://bratan-corp.github.io/clap/install.ps1 | iex   # Windows PowerShell
+curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
+```
+
 The project site has live terminal recordings of everything claimed here (real sessions, final frames verified): https://bratan-corp.github.io/clap/
 
 Repository: https://github.com/BRATAN-CORP/clap — MIT, issues and PRs open.
