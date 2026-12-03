@@ -87,6 +87,8 @@ irm https://bratan-corp.github.io/clap/install.ps1 | iex   # Windows PowerShell
 curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
 ```
 
+New here? The [ten-minute tutorial](https://bratan-corp.github.io/clap/TUTORIAL.html) walks zero-to-tested — every command in it was executed before it was printed.
+
 The project site has live terminal recordings of everything claimed here (real sessions, final frames verified): https://bratan-corp.github.io/clap/
 
 Repository: https://github.com/BRATAN-CORP/clap — MIT, issues and PRs open.
