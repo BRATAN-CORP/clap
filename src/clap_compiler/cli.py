@@ -5458,6 +5458,11 @@ def _main(argv=None) -> int:
         except (AttributeError, OSError, ValueError):
             pass
     argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        _parser().print_help()
+        print()
+        print("New here? Try:  clap init hello && cd hello && clap run")
+        return 0
     program_args = []
     if argv and argv[0] in {"run", "test"} and "--" in argv:
         separator = argv.index("--")

@@ -794,6 +794,13 @@ def test_cmake_library_template_builds_and_tests(tmp_path, monkeypatch, capsys):
     assert "100% tests passed" in result["stdout"]
 
 
+def test_bare_invocation_prints_help_and_exits_zero(capsys):
+    assert main([]) == 0
+    captured = capsys.readouterr()
+    assert "usage: clap" in captured.out
+    assert "clap init hello" in captured.out
+
+
 def test_python_module_entrypoint_reports_version():
     completed = subprocess.run(
         [sys.executable, "-m", "clap_compiler", "--version"],
