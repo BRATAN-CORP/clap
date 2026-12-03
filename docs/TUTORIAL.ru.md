@@ -1,0 +1,111 @@
+---
+layout: doc
+title: Первые десять минут с CLAP
+---
+
+# Первые десять минут с CLAP
+
+Путь от нуля до протестированного проекта. Каждая команда ниже выполнена в точности как написана перед публикацией этой страницы. Никакой установки компилятора, прав администратора и редактирования PATH — если есть Python (а на Windows и он не обязателен), ты готов.
+
+## 1. Установка
+
+```bash
+pip install clap-compiler
+```
+
+Или one-liner, которому на Windows Python не нужен вообще:
+
+```powershell
+irm https://bratan-corp.github.io/clap/install.ps1 | iex   # Windows PowerShell
+curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
+```
+
+## 2. Первая программа (одна минута)
+
+```bash
+clap init hello
+cd hello
+clap run
+```
+
+Первый запуск скачивает закреплённый, проверенный по хэшу компилятор в пользовательский кэш — около минуты, с честными сообщениями о прогрессе вместо молчания. Всё остальное — мгновенно:
+
+```
+Hello from CLAP
+```
+
+Посмотри, что создалось: `main.c` (или `.cpp`), маленький `clap.toml` и `.gitignore`, который уже исключает артефакты сборки и зависимости.
+
+## 3. Сломай — и прочитай первую ошибку (две минуты)
+
+Открой `main.c` и удали точку с запятой. Выполни `clap build`:
+
+```
+[1/2] compiling main.c
+main.c:4:5: error: expected ';' after expression
+```
+
+Собственная диагностика компилятора — с кареткой, указывающей на строку — владеет экраном. Никакой простыни шума сборочной системы вокруг. Верни точку с запятой, пересобери — проходит. (`clap build --verbose` покажет точные команды компилятора, когда они действительно нужны.)
+
+## 4. Watch-режим: цикл «правка-запуск» исчезает (одна минута)
+
+```bash
+clap run --watch
+```
+
+Теперь отредактируй приветствие в `main.c` и сохрани. CLAP пересоберёт инкрементально и перезапустит программу — команду сборки ты больше не печатаешь никогда. Ctrl-C останавливает.
+
+## 5. Первый настоящий тест (три минуты)
+
+C++-проекты получают фреймворк doctest одним словом:
+
+```bash
+clap init calc --template cpp
+cd calc
+clap add doctest
+```
+
+`clap add` скачивает заголовок, проверяет его по закреплённому хэшу, пишет пин в `clap.toml` и раскладывает по vendor — `#include <doctest.h>` теперь компилируется с нулём флагов. Напиши `test_calc.cpp`:
+
+```cpp
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+int add(int a, int b) { return a + b; }
+
+TEST_CASE("addition works") {
+    CHECK(add(2, 2) == 4);
+    CHECK(add(-1, 1) == 0);
+}
+```
+
+```bash
+clap test test_calc.cpp
+```
+
+```
+[doctest] assertions: 2 | 2 passed | 0 failed |
+[doctest] Status: SUCCESS!
+```
+
+Для plain-C тестов в учебном стиле (каждый файл — самостоятельная программа) есть готовый layout:
+
+```bash
+clap init lab --template test
+cd lab
+clap test tests
+```
+
+```
+PASS test_arithmetic in 0.001s
+PASS test_boolean in 0.001s
+2 tests: 2 passed, 0 failed
+```
+
+## 6. Куда дальше
+
+- **[COMMANDS.md](COMMANDS.md)** — полный референс: кросс-компиляция на Windows/macOS/Linux-aarch64 одним флагом `--target`, полностью статические musl-бинарники, санитайзеры, покрытие, CMake-проекты, pkg-config зависимости
+- **[LIBRARY_RECIPES.md](LIBRARY_RECIPES.md)** — проверенные copy-paste рецепты популярных библиотек
+- **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** — когда что-то пошло не так
+
+Сидишь в редакторе? [Расширение для VS Code](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler) выполняет всё это из сайдбара и Test Explorer.
