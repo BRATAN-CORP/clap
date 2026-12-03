@@ -6551,3 +6551,16 @@ def test_cmake_action_outside_cmake_project_errors_without_traceback(tmp_path, m
     assert rc != 0
     err = capsys.readouterr().err
     assert "Traceback" not in err and "AttributeError" not in err
+
+
+def test_add_in_cmake_project_explains_boundary(tmp_path, monkeypatch, capsys):
+    """A CMake-only project must get the honest boundary — FetchContent/find_package —
+    not the generic init-first error that implies the directory is not a project."""
+    (tmp_path / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\nproject(x C)\n")
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+
+    assert main(["add", "cjson"]) == 2
+    err = capsys.readouterr().err
+    assert "CMake" in err and "FetchContent" in err
+    assert "clap init" not in err
