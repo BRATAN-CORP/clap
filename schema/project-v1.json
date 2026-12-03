@@ -3,15 +3,23 @@
   "$id": "https://github.com/BRATAN-CORP/clap/blob/main/schema/project-v1.json",
   "title": "CLAP project configuration v1",
   "type": "object",
-  "required": ["project"],
+  "required": [
+    "project"
+  ],
   "additionalProperties": true,
   "definitions": {
     "stringOrList": {
       "oneOf": [
-        { "type": "string", "minLength": 1 },
+        {
+          "type": "string",
+          "minLength": 1
+        },
         {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       ]
     },
@@ -19,13 +27,27 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "flags": { "$ref": "#/definitions/stringOrList" },
-        "link_flags": { "$ref": "#/definitions/stringOrList" },
-        "includes": { "$ref": "#/definitions/stringOrList" },
-        "defines": { "$ref": "#/definitions/stringOrList" },
-        "libraries": { "$ref": "#/definitions/stringOrList" },
-        "library_paths": { "$ref": "#/definitions/stringOrList" },
-        "packages": { "$ref": "#/definitions/stringOrList" }
+        "flags": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "link_flags": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "includes": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "defines": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "libraries": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "library_paths": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "packages": {
+          "$ref": "#/definitions/stringOrList"
+        }
       }
     }
   },
@@ -34,49 +56,171 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 1 },
-        "sources": { "$ref": "#/definitions/stringOrList" },
-        "exclude_sources": { "$ref": "#/definitions/stringOrList" },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sources": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "exclude_sources": {
+          "$ref": "#/definitions/stringOrList"
+        },
         "entry": {
           "$ref": "#/definitions/stringOrList",
           "description": "Compatibility alias used when sources is absent; prefer sources."
         },
-        "output": { "type": "string", "minLength": 1 },
-        "flags": { "$ref": "#/definitions/stringOrList" },
-        "link_flags": { "$ref": "#/definitions/stringOrList" },
-        "includes": { "$ref": "#/definitions/stringOrList" },
-        "defines": { "$ref": "#/definitions/stringOrList" },
-        "libraries": { "$ref": "#/definitions/stringOrList" },
-        "library_paths": { "$ref": "#/definitions/stringOrList" },
-        "packages": { "$ref": "#/definitions/stringOrList" },
-        "vcpkg_root": { "type": "string", "minLength": 1 },
-        "vcpkg_triplet": { "type": "string", "minLength": 1 },
-        "std": { "type": "string", "minLength": 1 },
-        "c_std": { "type": "string", "minLength": 1 },
-        "cpp_std": { "type": "string", "minLength": 1 },
+        "output": {
+          "type": "string",
+          "minLength": 1
+        },
+        "flags": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "link_flags": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "includes": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "defines": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "libraries": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "library_paths": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "packages": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "vcpkg_root": {
+          "type": "string",
+          "minLength": 1
+        },
+        "vcpkg_triplet": {
+          "type": "string",
+          "minLength": 1
+        },
+        "std": {
+          "type": "string",
+          "minLength": 1
+        },
+        "c_std": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cpp_std": {
+          "type": "string",
+          "minLength": 1
+        },
         "artifact": {
           "type": "string",
-          "enum": ["exe", "object", "static", "shared", "asm", "preprocess"]
+          "enum": [
+            "exe",
+            "object",
+            "static",
+            "shared",
+            "asm",
+            "preprocess"
+          ]
         },
-        "sanitizers": { "$ref": "#/definitions/stringOrList" },
-        "warnings": { "type": "boolean" },
-        "warnings_as_errors": { "type": "boolean" },
-        "target": { "type": "string", "minLength": 1 },
-        "compiler": { "type": "string", "minLength": 1 },
-        "ninja": { "type": "boolean" },
-        "jobs": { "type": "integer", "minimum": 1 },
-        "compile_commands": { "type": "boolean" },
-        "sbom": { "type": "boolean" },
-        "object_cache": { "type": "boolean" },
-        "release": { "type": "boolean" },
-        "debug": { "type": "boolean" },
+        "sanitizers": {
+          "$ref": "#/definitions/stringOrList"
+        },
+        "warnings": {
+          "type": "boolean"
+        },
+        "warnings_as_errors": {
+          "type": "boolean"
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "compiler": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ninja": {
+          "type": "boolean"
+        },
+        "jobs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "compile_commands": {
+          "type": "boolean"
+        },
+        "sbom": {
+          "type": "boolean"
+        },
+        "object_cache": {
+          "type": "boolean"
+        },
+        "release": {
+          "type": "boolean"
+        },
+        "debug": {
+          "type": "boolean"
+        },
         "platform": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "windows": { "$ref": "#/definitions/platformOverride" },
-            "linux": { "$ref": "#/definitions/platformOverride" },
-            "macos": { "$ref": "#/definitions/platformOverride" }
+            "windows": {
+              "$ref": "#/definitions/platformOverride"
+            },
+            "linux": {
+              "$ref": "#/definitions/platformOverride"
+            },
+            "macos": {
+              "$ref": "#/definitions/platformOverride"
+            }
+          }
+        },
+        "version": {
+          "type": "string",
+          "description": "Project version used by `clap dist` for archive names (default \"0.1.0\").",
+          "default": "0.1.0"
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "description": "Pinned dependencies vendored by `clap sync` \u2014 each sub-table is one dependency.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "url",
+          "sha256"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string",
+            "pattern": "^https://",
+            "description": "https URL of the archive or single file to vendor."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of the download, lowercase hex \u2014 verified on every sync."
+          },
+          "include": {
+            "type": "string",
+            "description": "Subdirectory inside the vendored tree to add as an include root (default: the tree root)."
+          },
+          "sources": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Compiled-in source files inside the dependency tree (cjson, sqlite, tiny-regex, inih style) \u2014 built with zero extra flags."
           }
         }
       }
