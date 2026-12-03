@@ -321,6 +321,8 @@ clap add https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/docte
 
 `clap sync` скачивает, верифицирует и раскладывает все объявленные зависимости в `vendor/<name>/` — на свежем клоне одна команда воспроизводит точное дерево. Сборка сама добавляет include-roots: `#include <doctest.h>` компилится вообще без `-I`. Отсутствующая или дрифтанувшая зависимость роняет сборку с точным ремеди, а `clap deps` показывает статус синка, `clap doctor` показывает drift в проверке окружения, а `clap remove <имя>` снимает пин и удаляет vendored-дерево одной командой.
 
+![Весь жизненный цикл зависимости: голый clap add показывает реестр, cjson собирается без флагов, remove убирает за собой](docs/assets/demo-lifecycle.gif)
+
 ### Vendoring single-header библиотек
 
 Для других header-only зависимостей `clap vendor` скачивает pinned, hash-проверенную копию в проект — без submodule и пакетного менеджера:
