@@ -2,6 +2,10 @@ import * as cp from "child_process";
 import * as path from "path";
 import * as vscode from "vscode";
 import { commandArguments, commandKinds, CommandKind, displayCommand, inspectSummary } from "./commands";
+
+function configuredProfile(): string {
+  return vscode.workspace.getConfiguration("clap").get<string>("profile", "");
+}
 import { parseCompilerDiagnostics, ParsedCompilerDiagnostic } from "./diagnostics";
 import { terminateProcessTree } from "./processes";
 import { registerTestController } from "./testing";
@@ -265,7 +269,7 @@ async function runClap(kind: CommandKind, explicitRoot?: string): Promise<boolea
   }
 
   const executable = executablePath();
-  const args = commandArguments(kind, root);
+  const args = commandArguments(kind, root, configuredProfile());
   output.appendLine(`$ ${displayCommand(executable, args)}`);
 
   if (kind === "run" && runInIntegratedTerminal()) {
@@ -477,7 +481,7 @@ function taskLabel(kind: CommandKind): string {
 function createClapTask(kind: CommandKind, folder: vscode.WorkspaceFolder, disambiguate = false): vscode.Task {
   const root = folder.uri.fsPath;
   const definition: vscode.TaskDefinition = { type: "clap", command: kind, folder: root };
-  const execution = new vscode.ProcessExecution(executablePath(), commandArguments(kind, root), {
+  const execution = new vscode.ProcessExecution(executablePath(), commandArguments(kind, root, configuredProfile()), {
     cwd: root,
   });
   const compilerOutput = kind === "build" || kind === "run" || kind === "test" || kind === "coverage";
