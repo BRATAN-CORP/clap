@@ -231,20 +231,24 @@ def scenario_doctest(d, work):
 
 
 def scenario_vendor(d, work):
-    test = work / "test_math.cpp"
+    test = work / "main.cpp"
     test.write_text(
-        "#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN\n"
-        "#include <doctest.h>\n"
-        'TEST_CASE("addition") { CHECK(2 + 2 == 4); }\n'
+        "#include <nlohmann/json.hpp>\n"
+        "#include <iostream>\n"
+        "int main() {\n"
+        '    nlohmann::json j = {"answer", 42};\n'
+        '    std::cout << "json answer: " << j["answer"] << "\\n";\n'
+        "}\n"
     )
-    d.type_cmd("cat test_math.cpp", settle=0.8)
+    d.type_cmd("cat main.cpp", settle=0.8)
     d.wait(1.2)
-    d.type_cmd("clap vendor https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h --sha256 44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb", settle=1.4)
-    d.wait_text("sha256 verified", 60)
+    d.type_cmd("clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz --sha256 d6c65aca6b1ed68e7a182f4757257b107ae403032760ed6ef121c9d55e81757d", settle=1.4)
+    d.wait_text("vendored 53 files", 90)
     d.wait(0.8)
-    d.type_cmd("clap run test_math.cpp -I vendor", settle=1.0)
-    d.wait_text("Status: SUCCESS", 240)
+    d.type_cmd("clap run main.cpp -I vendor/json/single_include", settle=1.0)
+    d.wait_text("json answer: 42", 240)
     d.finish(1.6)
+
 
 def scenario_init_ci(d, work):
     d.type_cmd("clap init --template doctest --ci myapp", settle=1.0)
@@ -353,7 +357,8 @@ SCENARIOS = {
 
 def record(name, out_dir):
     work = Path.home() / "demo" / name
-    work.mkdir(parents=True)
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, exist_ok=True)
     shell, screen, stream = new_session(cwd=work)
     d = Driver(shell, screen, stream)
     try:
