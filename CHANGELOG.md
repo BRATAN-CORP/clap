@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.53.0
+
+### Added
+
+- Compiled dependency sources: a `sources` key in a dependency table names files inside the vendored tree that compile and link into the project — compiled libraries like cJSON or the SQLite amalgamation now build with zero configuration, verified end-to-end against the real cJSON v1.7.18 release. Path traversal in source entries is rejected at config load; missing files fail the build with the exact remedy.
+
+### Fixed
+
+- Single-file dependency pins are verified against the vendored payload itself rather than the provenance sidecar, and `clap sync` repairs missing or stale provenance in place. Previously, tampered or corrupted metadata made `clap deps` report drift that `clap sync` could never repair — found by macOS platform validation of 0.52.0.
+
 ## 0.52.0
 
 ### Added
