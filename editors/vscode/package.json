@@ -147,16 +147,6 @@
         "category": "CLAP"
       },
       {
-        "command": "clap.refresh",
-        "title": "Refresh Project Status",
-        "category": "CLAP"
-      },
-      {
-        "command": "clap.cancel",
-        "title": "Cancel Running Command",
-        "category": "CLAP"
-      },
-      {
         "command": "clap.dist",
         "title": "Dist Release",
         "category": "CLAP"
@@ -164,6 +154,16 @@
       {
         "command": "clap.install",
         "title": "Install",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.refresh",
+        "title": "Refresh Project Status",
+        "category": "CLAP"
+      },
+      {
+        "command": "clap.cancel",
+        "title": "Cancel Running Command",
         "category": "CLAP"
       }
     ],

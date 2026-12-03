@@ -3252,6 +3252,8 @@ def test_vscode_extension_scaffold_manifest_is_consistent():
         "toolchainInfo",
         "configure",
         "clean",
+        "dist",
+        "install",
         "refresh",
         "cancel",
     ]
