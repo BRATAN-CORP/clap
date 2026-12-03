@@ -2558,7 +2558,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
     paths = {name: directory / name for name in files}
     existing = [str(path) for path in paths.values() if path.exists()]
     if existing:
-        print("Refusing to overwrite: " + ", ".join(existing), file=sys.stderr)
+        hint = ""
+        if "clap.toml" not in existing and any(
+            name.endswith((".c", ".cpp", ".cc", ".cxx")) for name in existing
+        ):
+            hint = "\nThis looks like an existing codebase — `clap init --adopt .` writes only clap.toml around your sources."
+        print("Refusing to overwrite: " + ", ".join(existing) + hint, file=sys.stderr)
         return 1
     for name, content in files.items():
         paths[name].parent.mkdir(parents=True, exist_ok=True)
