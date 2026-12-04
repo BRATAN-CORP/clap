@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.85.0
+
+- **Fixed positional-directory builds resolving the wrong project.** `clap build <dir>` / `clap run <dir>` invoked from inside a different project silently loaded the cwd project first: dependencies, include flags and the output root came from wherever the user happened to stand while sources came from the positional tree. The positional tree now wins — it is the project the user explicitly named.
+- **`clap add zip` — zip archive reading and writing, 47th curated pin.** kuba--/zip v0.3.9 in a single .c; the pin carries upstream's documented `ZIP_HAVE_SYMLINK=1` switch whose unistd include is what declares `ftruncate` on strict toolchains — without it zip.c does not compile under zig cc. Round-trip verified end-to-end.
+
 ## 0.84.0
 
 - **`clap add mbedtls` — TLS 1.2/1.3 and the full PSA crypto library, 46th curated pin.** The framework submodule upstream warns about is only needed for its own tests: the library is 109 self-contained sources that compile standalone, proven by correct SHA-256 output through the real build. The pin links ws2_32 on Windows for the TLS socket layer automatically.
