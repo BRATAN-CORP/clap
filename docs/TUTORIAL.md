@@ -128,6 +128,26 @@ clap update --apply   # re-pin the stale ones
 Every pin is re-verified byte-for-byte on the next `clap sync`, so an update
 can never silently change what you build against.
 
+## 5c. Adopting existing code (two minutes)
+
+Already have sources? Don't scaffold over them — adopt them:
+
+```bash
+cd your-project
+clap init --adopt .
+```
+
+Adoption writes only `clap.toml` around what's there. It recurses the tree
+(skipping tests/examples/bench — not part of the artifact), resolves every
+quoted `#include` against the tree's headers and derives the include
+directories itself — the lib/programs shape that real C projects use just
+works. Several `main()` carriers in one tree (the lua/luac case)? The likely
+primary entry point is kept, the rest excluded with instructions to swap.
+
+Then it's the same loop: `clap build`, `clap run`, `clap test`. See
+[REAL_WORLD_BUILDS.md](REAL_WORLD_BUILDS.md) for verbatim proof on SQLite,
+lua and lz4 — none of them needed a single edit.
+
 ## 6. Where to go next
 
 - **[COMMANDS.md](COMMANDS.md)** — the full reference: cross-compilation to
