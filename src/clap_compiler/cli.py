@@ -465,6 +465,20 @@ CURATED_DEPENDENCIES = {
         "sources": "src/log.c",
         "description": "minimal structured logging for C — log_info/log_warn/log_error with timestamps and file:line (rxi log.c)",
     },
+    "libyaml": {
+        "url": "https://github.com/yaml/libyaml/archive/refs/tags/0.2.5.tar.gz",
+        "category": "serialization",
+        "sha256": "fa240dbf262be053f3898006d502d514936c818e422afdcf33921c63bed9bf2e",
+        "sources": "src/*.c",
+        "include": "include",
+        "defines": [
+            'YAML_VERSION_STRING="0.2.5"',
+            "YAML_VERSION_MAJOR=0",
+            "YAML_VERSION_MINOR=2",
+            "YAML_VERSION_PATCH=5",
+        ],
+        "description": "libyaml — the reference YAML parser in C, event-based; the version macros upstream generates with autotools are carried by the pin itself (0.2.5)",
+    },
     "linenoise": {
         "url": "https://github.com/antirez/linenoise/archive/a473823d74b93eab2ba83480df16ed37617493f2.tar.gz",
         "category": "cli and utilities",
@@ -3017,6 +3031,12 @@ def _vscode(directory: Path, use_json: bool) -> int:
 PROJECT_SCHEMA_HINT = (
     "#:schema https://raw.githubusercontent.com/BRATAN-CORP/clap/main/schema/project-v1.json\n"
 )
+
+
+def _toml_basic_string(value: str) -> str:
+    """Serialize a string as a TOML basic string — backslashes and quotes escaped,
+    because dependency values can legitimately carry both (string-valued defines)."""
+    return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 
 def _curated_pin_block(name: str, table: str = "dependencies") -> str:
@@ -6493,21 +6513,21 @@ def _add(args) -> int:
     sources_value = (curated or {}).get("sources")
     if sources_value and not args.include:
         source_entries = sources_value if isinstance(sources_value, list) else [sources_value]
-        quoted_sources = ", ".join(f'\"{entry}\"' for entry in source_entries)
+        quoted_sources = ", ".join(_toml_basic_string(entry) for entry in source_entries)
         block += f"sources = [{quoted_sources}]\n"
     defines_value = (curated or {}).get("defines")
     if defines_value:
-        quoted_defines = ", ".join(f'\"{entry}\"' for entry in defines_value)
+        quoted_defines = ", ".join(_toml_basic_string(entry) for entry in defines_value)
         block += f"defines = [{quoted_defines}]\n"
     links_value = (curated or {}).get("links")
     if links_value:
         link_entries = links_value if isinstance(links_value, list) else [links_value]
-        quoted_links = ", ".join(f'\"{entry}\"' for entry in link_entries)
+        quoted_links = ", ".join(_toml_basic_string(entry) for entry in link_entries)
         block += f"links = [{quoted_links}]\n"
 
     platforms_value = (curated or {}).get("platforms")
     if platforms_value:
-        quoted_platforms = ", ".join(f'"{entry}"' for entry in platforms_value)
+        quoted_platforms = ", ".join(_toml_basic_string(entry) for entry in platforms_value)
         block += f"platforms = [{quoted_platforms}]\n"
     base = text.rstrip("\n")
     payload = (base + "\n\n" + block) if base.strip() else block
