@@ -175,6 +175,13 @@ jobs:
           [IO.File]::WriteAllText($mainCsPath, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("I2luY2x1ZGUgPGNKU09OLmg+CiNpbmNsdWRlIDxzdGRpby5oPgppbnQgbWFpbih2b2lkKSB7CiAgICBjSlNPTiAqZG9jID0gY0pTT05fUGFyc2UoIntcImFuc3dlclwiOjQyfSIpOwogICAgaWYgKCFkb2MpIHJldHVybiAxOwogICAgcHJpbnRmKCJhbnN3ZXI9JWRcbiIsIChpbnQpY0pTT05fR2V0TnVtYmVyVmFsdWUoY0pTT05fR2V0T2JqZWN0SXRlbShkb2MsICJhbnN3ZXIiKSkpOwogICAgY0pTT05fRGVsZXRlKGRvYyk7CiAgICByZXR1cm4gMDsKfQo=")))
           $depout = & $clap run 2>&1 | Out-String
           if ($depout -notmatch "answer=42") { throw "portable zip dependency smoke failed: $depout" }
+          # the links feature: mongoose needs ws2_32 on Windows and the pin must carry it —
+          # if dependency links regress, this build fails with undefined socket symbols
+          & $clap add mongoose 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "clap add mongoose failed" }
+          [IO.File]::WriteAllText($mainCsPath, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("I2luY2x1ZGUgPG1vbmdvb3NlLmg+CiNpbmNsdWRlIDxzdGRpby5oPgppbnQgbWFpbih2b2lkKSB7CiAgICBzdHJ1Y3QgbWdfbWdyIG1ncjsKICAgIG1nX21ncl9pbml0KCZtZ3IpOwogICAgcHJpbnRmKCJtb25nb29zZS13aW5cbiIpOwogICAgbWdfbWdyX2ZyZWUoJm1ncik7CiAgICByZXR1cm4gMDsKfQo=")))
+          $mgout = & $clap run 2>&1 | Out-String
+          if ($mgout -notmatch "mongoose-win") { throw "portable zip mongoose links smoke failed: $mgout" }
           # the testing headline: tests must link project sources and prefer tests/ over main —
           # proven here on real Windows, since this is where the zero-setup promise matters most
           New-Item -ItemType Directory -Force tests | Out-Null
@@ -197,7 +204,7 @@ jobs:
           if ($libtestout -notmatch "1 passed") { throw "portable zip library-template test smoke failed: $libtestout" }
           & $clap build 2>&1 | Out-Null
           if (-not (Test-Path "liblibdemo.a") -and -not (Test-Path "libdemo.a") -and -not (Test-Path "libdemo.lib")) { throw "library artifact missing after clap build" }
-          Write-Output "PORTABLE ZIP SMOKE PASS: hello + cjson dependency lifecycle + project-linking tests + library template tested and built on real Windows"
+          Write-Output "PORTABLE ZIP SMOKE PASS: hello + cjson dependency lifecycle + mongoose ws2_32 linking + project-linking tests + library template tested and built on real Windows"
 
   registry-verify:
     if: startsWith(github.ref, 'refs/tags/v')
