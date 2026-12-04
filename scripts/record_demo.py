@@ -245,7 +245,8 @@ def scenario_firstfail(d, work):
     d.type_cmd("clap build main.c", settle=1.0)
     d.wait_text("error: expected ';' after expression", 120)
     d.wait(2.2)
-    d.type_cmd("sed -i 's/world\")/world\");/' main.c", settle=0.8)
+    d.type_cmd("cat >> clap.toml <<'EOF'\nsources = [\"src/map.c\"]\nEOF", settle=1.0)
+    d.type_cmd("tail -2 clap.toml", settle=0.8)
     d.wait(0.8)
     d.shell.sendline("clear")
     d.wait(0.4)
@@ -673,6 +674,36 @@ def scenario_cross(d, work):
     d.finish(1.5)
 
 
+def scenario_shorthand(d, work):
+    """GitHub shorthand: clap add owner/repo pins any repository, commit-exact."""
+    d.type_cmd("clap init", settle=0.8)
+    d.wait(1.6)
+    d.type_cmd("clap add rxi/map", settle=1.0)
+    d.wait_text("pinning that exact snapshot", 60)
+    d.wait_text("not covered by the pin", 60)
+    d.wait(1.2)
+    (work / "main.c").write_text(
+        '#include <map.h>\n'
+        '#include <stdio.h>\n'
+        'int main(void) {\n'
+        '    map_int_t m;\n'
+        '    map_init(&m);\n'
+        '    map_set(&m, "answer", 42);\n'
+        '    int *v = map_get(&m, "answer");\n'
+        '    printf("answer=%d\\n", v ? *v : -1);\n'
+        '    map_deinit(&m);\n'
+        '    return 0;\n'
+        '}\n'
+    )
+    d.type_cmd("cat > main.c <<'EOF'\n#include <map.h>\n#include <stdio.h>\nint main(void) {\n    map_int_t m;\n    map_init(&m);\n    map_set(&m, \"answer\", 42);\n    int *v = map_get(&m, \"answer\");\n    printf(\"answer=%d\\n\", v ? *v : -1);\n    map_deinit(&m);\n    return 0;\n}\nEOF", settle=1.0)
+    d.wait(1.4)
+    d.type_cmd("echo 'sources = [\"src/map.c\"]' >> clap.toml; tail -2 clap.toml", settle=1.0)
+    d.wait(1.4)
+    d.type_cmd("clap run .", settle=1.0)
+    d.wait_text("answer=42", 180)
+    d.finish(1.8)
+
+
 def scenario_crossrun(d, work):
     """Cross-execution: an ARM64 linux binary runs on an x86_64 host."""
     (work / "main.c").write_text(
@@ -809,6 +840,7 @@ SCENARIOS = {
     "matrix": scenario_matrix,
     "dist": scenario_dist,
     "update": scenario_update,
+    "shorthand": scenario_shorthand,
     "vendor": scenario_vendor,
     "init-ci": scenario_init_ci,
     "sqlite": scenario_sqlite,
