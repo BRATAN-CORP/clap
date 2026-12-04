@@ -342,6 +342,7 @@ async function addDependency(): Promise<boolean> {
     { label: "cjson", description: "ultralightweight JSON parser in C" },
     { label: "cwalk", description: "portable path manipulation for C" },
     { label: "cmp", description: "MessagePack in C" },
+    { label: "cute-c2", description: "2D collision detection in one header" },
     { label: "cpp-httplib", description: "C++11 single-header HTTP server and client" },
     { label: "doctest", description: "single-header C++ test framework" },
     { label: "dr-flac", description: "FLAC decoding, single header" },

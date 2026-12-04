@@ -697,6 +697,19 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "cute-c2": {
+        "define": "CUTE_C2_IMPLEMENTATION",
+        "body": [
+            "int main(void) {",
+            "    c2Circle a = { { 0.0f, 0.0f }, 1.0f };",
+            "    c2Circle b = { { 1.5f, 0.0f }, 1.0f };",
+            "    c2Circle far = { { 100.0f, 0.0f }, 1.0f };",
+            "    int hit = c2CircletoCircle(a, b);",
+            "    int miss = c2CircletoCircle(a, far);",
+            "    return (hit && !miss) ? 0 : 1;",
+            "}",
+        ],
+    },
     "cgltf": {
         "define": "CGLTF_IMPLEMENTATION",
         "preincludes": ["string.h"],
