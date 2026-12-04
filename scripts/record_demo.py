@@ -1034,11 +1034,47 @@ def scenario_devdeps(d, work):
     d.finish(1.8)
 
 
+def scenario_luaembed(d, work):
+    """Embedding a scripting runtime: clap add lua, then twenty lines of C
+    execute real Lua in-process and print the answer."""
+    d.type_cmd("clap init game --template c && cd game", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap add lua", settle=1.0)
+    d.wait_text("pinned lua", 90)
+    d.wait(1.0)
+    prog = "\n".join([
+        "cat > main.c <<'EOF'",
+        "#include <stdio.h>",
+        "#include <lua.h>",
+        "#include <lauxlib.h>",
+        "#include <lualib.h>",
+        "int main(void) {",
+        "    lua_State *L = luaL_newstate();",
+        "    luaL_openlibs(L);",
+        "    luaL_dostring(L, \"score = 19 + 23\");",
+        "    lua_getglobal(L, \"score\");",
+        "    int score = (int)lua_tointeger(L, -1);",
+        "    lua_close(L);",
+        "    printf(\"lua-score=%d\\n\", score);",
+        "    return score == 42 ? 0 : 1;",
+        "}",
+        "EOF",
+    ])
+    d.type_cmd(prog, settle=1.0)
+    d.wait(1.2)
+    d.type_cmd("clap sync && clap run", settle=1.0)
+    d.wait_text("lua-score=42", 600)
+    d.wait(1.5)
+    d.finish(1.8)
+
+
 SCENARIOS = {
     "quickjs": scenario_quickjs,
     "cpphttplib": scenario_cpphttplib,
     "search": scenario_search,
     "devdeps": scenario_devdeps,
+    "luaembed": scenario_luaembed,
     "wasm": scenario_wasm,
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
