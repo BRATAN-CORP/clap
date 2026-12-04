@@ -739,6 +739,44 @@ def scenario_mongoose(d, work):
     d.finish(1.8)
 
 
+def scenario_zip(d, work):
+    """Compression utility: clap add zip, then a tiny archiver round-trips a file."""
+    d.type_cmd("clap init", settle=0.8)
+    d.wait(1.6)
+    d.type_cmd("clap add zip", settle=1.0)
+    d.wait_text("use it in your code", 60)
+    d.wait(1.2)
+    prog = (
+        "#include <zip.h>\n"
+        "#include <stdio.h>\n"
+        "#include <string.h>\n"
+        "int main(void) {\n"
+        "    struct zip_t *z = zip_open(\"notes.zip\", ZIP_DEFAULT_COMPRESSION_LEVEL, 'w');\n"
+        "    zip_entry_open(z, \"note.txt\");\n"
+        "    zip_entry_write(z, \"packed by clap\", 14);\n"
+        "    zip_entry_close(z);\n"
+        "    zip_close(z);\n"
+        "    z = zip_open(\"notes.zip\", 0, 'r');\n"
+        "    zip_entry_open(z, \"note.txt\");\n"
+        "    char buf[32] = {0};\n"
+        "    zip_entry_noallocread(z, buf, 14);\n"
+        "    zip_entry_close(z);\n"
+        "    zip_close(z);\n"
+        "    printf(\"read back: %s\\n\", buf);\n"
+        "    return strcmp(buf, \"packed by clap\") == 0 ? 0 : 1;\n"
+        "}\n"
+    )
+    (work / "main.c").write_text(prog)
+    d.type_cmd("cat > main.c <<'EOF'\n" + prog + "EOF", settle=1.0)
+    d.wait(1.4)
+    d.type_cmd("clap build .", settle=1.0)
+    d.wait_text("Built", 180)
+    d.wait(1.2)
+    d.type_cmd("./zip && ls -la notes.zip", settle=1.0)
+    d.wait_text("read back: packed by clap", 60)
+    d.finish(1.8)
+
+
 def scenario_crossrun(d, work):
     """Cross-execution: an ARM64 linux binary runs on an x86_64 host."""
     (work / "main.c").write_text(
@@ -877,6 +915,7 @@ SCENARIOS = {
     "update": scenario_update,
     "shorthand": scenario_shorthand,
     "mongoose": scenario_mongoose,
+    "zip": scenario_zip,
     "vendor": scenario_vendor,
     "init-ci": scenario_init_ci,
     "sqlite": scenario_sqlite,
