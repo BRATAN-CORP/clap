@@ -7434,6 +7434,7 @@ def test_zig_compile_commands_default_to_wrapping_signed_overflow():
     for cpp in (False, True):
         cmd = _base_command(tc, cpp, None)
         assert "-fwrapv" in cmd
+        assert "-fno-sanitize=pointer-overflow" in cmd
     cmd_target = _base_command(tc, False, "aarch64-linux-musl")
     assert cmd_target.index("-fwrapv") < cmd_target.index("-target")
 
@@ -7775,6 +7776,7 @@ def test_site_pin_count_matches_registry():
         50: "fifty",
         51: "fifty-one",
         52: "fifty-two",
+        53: "fifty-three",
     }
     words_ru = {
         10: "десять", 11: "одиннадцать", 12: "двенадцать", 13: "тринадцать",
@@ -7795,6 +7797,7 @@ def test_site_pin_count_matches_registry():
         50: "пятьдесят",
         51: "пятьдесят один",
         52: "пятьдесят два",
+        53: "пятьдесят три",
     }
     count = len(CURATED_DEPENDENCIES)
     en = (Path(__file__).parent.parent / "docs" / "index.md").read_text(encoding="utf-8")

@@ -270,6 +270,15 @@ CURATED_DEPENDENCIES = {
         "sha256": "f44a39aa8727657a7f97e37cdb890afdf33a36970f160c115cca0a060eb0ab37",
         "description": "UTF-8 string handling in one header — utf8len/utf8cpy/utf8cat/utf8cmp, codepoint-aware (sheredom utf8.h)",
     },
+    "utf8proc": {
+        "url": "https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.10.0.tar.gz",
+        "sha256": "6f4f1b639daa6dca9f80bc5db1233e9cbaa31a67790887106160b33ef743f136",
+        "sources": ["utf8proc.c"],
+        "include": ".",
+        "defines": ["UTF8PROC_STATIC=1"],
+        "category": "cli and utilities",
+        "description": "Unicode normalization and case mapping (utf8proc_NFC family), verified by composed-output byte equality",
+    },
     "uthash": {
         "url": "https://github.com/troydhanson/uthash/archive/refs/tags/v2.3.0.tar.gz",
         "category": "data structures",
