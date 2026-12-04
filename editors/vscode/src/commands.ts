@@ -106,3 +106,13 @@ export function inspectSummary(metadata: InspectMetadata): { count: number; outp
     output: typeof project.output === "string" ? project.output : undefined,
   };
 }
+
+export function parseAddIncludeHint(stdout: string): string | undefined {
+  try {
+    const parsed = JSON.parse(stdout);
+    if (typeof parsed.include_hint === "string" && parsed.include_hint.length > 0) {
+      return parsed.include_hint;
+    }
+  } catch {}
+  return undefined;
+}
