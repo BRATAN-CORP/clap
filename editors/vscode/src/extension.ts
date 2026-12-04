@@ -350,6 +350,7 @@ async function addDependency(): Promise<boolean> {
     { label: "khash", description: "type-generic hash tables for C" },
     { label: "linenoise", description: "minimal readline-style line editing for REPLs and CLIs" },
     { label: "logc", description: "minimal structured logging for C" },
+    { label: "lz4", description: "LZ4 extremely fast compression — block format with high-compression variant" },
     { label: "mbedtls", description: "TLS 1.2/1.3 and the full PSA crypto library" },
     { label: "miniaudio", description: "audio playback/capture in one header" },
     { label: "mongoose", description: "embedded HTTP/WebSocket server and client in two files" },
@@ -385,6 +386,7 @@ async function addDependency(): Promise<boolean> {
     { label: "xxhash", description: "xxHash extremely fast hash — XXH64/XXH3 in one translation unit" },
     { label: "zip", description: "zip archive reading and writing in one .c" },
     { label: "zlib", description: "the compression library" },
+    { label: "zstd", description: "Zstandard compression — the one-shot API, portable across every target" },
   ];
   const curated = await queryRegistry(executablePath(), fallbackRegistry);
   const urlItem = { label: "$(link) Enter a URL or owner/repo…", description: "pin any archive, or a GitHub repository by shorthand" };

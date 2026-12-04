@@ -199,7 +199,15 @@ CURATED_DEPENDENCIES = {
         "sha256": "5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b",
         "description": "image writing (png/jpg/bmp) — define STB_IMAGE_WRITE_IMPLEMENTATION in one .c file",
     },
-    "mbedtls": {
+        "lz4": {
+        "url": "https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz",
+        "sha256": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
+        "sources": ["lib/lz4.c", "lib/lz4hc.c"],
+        "include": "lib",
+        "category": "serialization",
+        "description": "LZ4 extremely fast compression — block format with the high-compression variant, verified by round-trip",
+    },
+"mbedtls": {
         "url": "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/v3.6.8.tar.gz",
         "category": "cryptography",
         "sha256": "c598679966bb634caa89714fb1b67dc355e99514457f989e0770fd79d2939474",
@@ -327,6 +335,15 @@ CURATED_DEPENDENCIES = {
         "sources": ["adler32.c", "compress.c", "crc32.c", "deflate.c", "gzclose.c", "gzlib.c", "gzread.c", "gzwrite.c", "infback.c", "inffast.c", "inflate.c", "inftrees.c", "trees.c", "uncompr.c", "zutil.c"],
         "defines": ["Z_HAVE_UNISTD_H"],
         "description": "the compression library — full deflate/inflate + gz io compiled in (v1.3.1)",
+    },
+    "zstd": {
+        "url": "https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz",
+        "sha256": "37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3",
+        "sources": ["lib/common/*.c", "lib/compress/*.c", "lib/decompress/*.c"],
+        "include": "lib",
+        "defines": ["ZSTD_DISABLE_ASM=1"],
+        "category": "serialization",
+        "description": "Zstandard compression — the simple one-shot API, globbed library tree; asm disabled with the documented switch so the pin stays portable across every target",
     },
     "logc": {
         "url": "https://github.com/rxi/log.c/archive/f9ea34994bd58ed342d2245cd4110bb5c6790153.tar.gz",
