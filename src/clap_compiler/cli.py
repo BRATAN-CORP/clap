@@ -257,6 +257,16 @@ CURATED_DEPENDENCIES = {
         "sha256": "6dffe969cd7508ce00a29decb404d43e5122d66b14159484c97cc7f0e18238cc",
         "description": "improved Perlin noise 1D/2D/3D + fractal — define STB_PERLIN_IMPLEMENTATION in one .c file",
     },
+    "stb-easy-font": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_easy_font.h",
+        "sha256": "f26a20fbbf1aee3e270a83d1e69ecc2a66eb9415aee718f2b7f58da5d6704848",
+        "description": "tiny bitmap-font text renderer producing quads — define STB_EASY_FONT_IMPLEMENTATION in one .c file",
+    },
+    "stb-dxt": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_dxt.h",
+        "sha256": "8f1a6cc3af7057679a36d32915aff15894521170bcdf95f47c101fdbb1f90500",
+        "description": "DXT1/DXT5 texture compression — define STB_DXT_IMPLEMENTATION in one .c file",
+    },
     "stb-hexwave": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_hexwave.h",
         "sha256": "827aa80b14236b002c47a53c3e1eddd79403186176d17ca1af7bf927e1775b68",

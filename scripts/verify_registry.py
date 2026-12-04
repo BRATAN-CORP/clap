@@ -33,6 +33,8 @@ PIN_CONTRACT = {
     "stb-rect-pack": {"define": "STB_RECT_PACK_IMPLEMENTATION"},
     "stb-perlin": {"define": "STB_PERLIN_IMPLEMENTATION"},
     "stb-c-lexer": {"define": "STB_C_LEXER_IMPLEMENTATION"},
+    "stb-easy-font": {"define": "STB_EASY_FONT_IMPLEMENTATION"},
+    "stb-dxt": {"define": "STB_DXT_IMPLEMENTATION"},
     "stb-hexwave": {"define": "STB_HEXWAVE_IMPLEMENTATION"},
     "dr-mp3": {"define": "DR_MP3_IMPLEMENTATION"},
     "dr-flac": {"define": "DR_FLAC_IMPLEMENTATION"},
