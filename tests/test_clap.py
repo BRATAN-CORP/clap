@@ -625,6 +625,59 @@ def _pin_github_dep(tmp_path, sha):
     )
 
 
+def _write_linked_dep(tmp_path, links):
+    quoted = ", ".join(chr(34) + entry + chr(34) for entry in links)
+    (tmp_path / "clap.toml").write_text(
+        "name = " + chr(34) + "demo" + chr(34) + "\n"
+        + "sources = [" + chr(34) + "main.c" + chr(34) + "]\n"
+        + "\n"
+        + "[dependencies.fake]\n"
+        + "url = " + chr(34) + "https://example.com/fake.tar.gz" + chr(34) + "\n"
+        + "sha256 = " + chr(34) + "ab" * 32 + chr(34) + "\n"
+        + "links = [" + quoted + "]\n",
+        encoding="utf-8",
+    )
+
+
+def _synced_project(monkeypatch, tmp_path, links):
+    _write_linked_dep(tmp_path, links)
+    project = load_project(tmp_path)
+    assert project is not None
+    monkeypatch.setattr(
+        "clap_compiler.cli._dependency_status",
+        lambda proj: [{"name": "fake", "status": "synced"}],
+    )
+    return project
+
+
+def test_dependency_links_filter_by_target_platform(monkeypatch, tmp_path):
+    project = _synced_project(monkeypatch, tmp_path, ["windows:ws2_32", "linux:pthread", "m"])
+    from clap_compiler.cli import _dependency_link_libraries
+
+    assert _dependency_link_libraries(project, "x86_64-windows-gnu") == ["ws2_32", "m"]
+    assert _dependency_link_libraries(project, "x86_64-linux-gnu") == ["pthread", "m"]
+    assert _dependency_link_libraries(project, "aarch64-macos-none") == ["m"]
+
+
+def test_dependency_links_unsynced_dependency_contributes_nothing(monkeypatch, tmp_path):
+    _write_linked_dep(tmp_path, ["m"])
+    project = load_project(tmp_path)
+    monkeypatch.setattr(
+        "clap_compiler.cli._dependency_status",
+        lambda proj: [{"name": "fake", "status": "missing"}],
+    )
+    from clap_compiler.cli import _dependency_link_libraries
+
+    assert _dependency_link_libraries(project, "x86_64-linux-gnu") == []
+
+
+def test_dependency_links_unknown_platform_prefix_refused(tmp_path):
+    _write_linked_dep(tmp_path, ["solaris:socket"])
+    with pytest.raises(ProjectError, match="solaris"):
+        load_project(tmp_path)
+
+
+
 def test_update_detects_github_pin_drift(tmp_path, monkeypatch, capsys):
     """GitHub-shorthand pins are tracked: a moved HEAD is an update, not untracked."""
     old_sha = "0" * 40
