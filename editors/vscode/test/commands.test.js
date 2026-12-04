@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const test = require("node:test");
 
-const { commandArguments, commandKinds, displayCommand, inspectSummary } = require("../out/commands.js");
+const { commandArguments, commandKinds, displayCommand, inspectSummary, parseAddIncludeHint } = require("../out/commands.js");
 
 test("every public command kind has arguments", () => {
   assert.deepEqual(commandKinds, [
@@ -93,4 +93,16 @@ test("profile argument is forwarded to build/run/test when set", () => {
   assert.deepEqual(run, ["run", "--profile", "linux-x86_64-musl"]);
   const plain = commandArguments("run", "/workspace");
   assert.deepEqual(plain, ["run"]);
+});
+
+test("parseAddIncludeHint extracts the hint from clap add --json output", () => {
+  assert.equal(parseAddIncludeHint(JSON.stringify({ include_hint: "cJSON.h", pinned: true })), "cJSON.h");
+  assert.equal(parseAddIncludeHint(JSON.stringify({ include_hint: "nlohmann/json.hpp" })), "nlohmann/json.hpp");
+});
+
+test("parseAddIncludeHint returns undefined when no hint exists", () => {
+  assert.equal(parseAddIncludeHint(JSON.stringify({ pinned: true })), undefined);
+  assert.equal(parseAddIncludeHint(JSON.stringify({ include_hint: "" })), undefined);
+  assert.equal(parseAddIncludeHint("not json at all"), undefined);
+  assert.equal(parseAddIncludeHint(""), undefined);
 });
