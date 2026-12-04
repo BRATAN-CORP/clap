@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.74.0
+
+- **Tests link project code now.** A test in `tests/` can call into real project sources — every project source except the `main()` carriers links into each test executable. The testing model is no longer toy-scale: write library code, write tests that exercise it, run `clap test`.
+- Bare `clap test` in a project with a `tests/` directory runs the tests (0.73.1 refined the discovery; this release completes the story).
+- New project template: `clap init app --template greatest` scaffolds C unit testing with real assertions — scaffold, `clap sync`, `clap test`, zero arguments to green.
+- New example: `examples/synth` — stb-hexwave and dr-wav composing into a tiny synthesizer that renders an A-major triad to a valid WAV, verified end-to-end in CI.
+
 ## 0.73.1
 
 - **Hotfix**: the tinycthread pin is removed — the release-time registry gate caught it failing on systems with current glibc development headers (a typedef collision the development machine could not reproduce). A pin that breaks on the most common Linux platform contradicts what the registry promises; modern systems have native C11 threads regardless.
