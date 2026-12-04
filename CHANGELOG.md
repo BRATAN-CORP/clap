@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.90.0
+
+- **The registry reaches sixty curated pins.** New since 0.89.0:
+  - `cpp-httplib` — the most-used C++ HTTP library: server and client in one header, verified by a real in-process round-trip, cross-compiled for Windows with the `ws2_32` link handled by the pin
+  - `optparse` — getopt-style option parsing with long options in one header
+  - `whereami` — portable discovery of the running executable's path
+  - `tinydir` — portable directory reading, dirent and Win32 behind one API
+- **Release sdists are now reproducible** — the pipeline normalizes tar member metadata after build, so a rerun or rebuild produces byte-identical artifacts and the GitHub/PyPI consistency gate can never again fail on a false positive. Root-caused on 0.89.0, fixed for every release after it.
+- **The library recipes document the evaluated-and-rejected candidates** — ubench, tinycthread, miniz 3.x and the deprecated stb entries, each with the upstream root cause and the condition under which the pin becomes possible.
+
 ## 0.89.0
 
 - **The documentation site is rebuilt on VitePress** — [bratan-corp.github.io/clap](https://bratan-corp.github.io/clap/) now has real navigation (grouped sidebar, full-text search, syntax highlighting, page outlines) instead of bare Jekyll pages, in both languages. Dead links now fail the deploy instead of shipping: the checker immediately caught six repo-relative links that never resolved and one demo poster that never existed.
