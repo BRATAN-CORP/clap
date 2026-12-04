@@ -35,6 +35,7 @@ PIN_CONTRACT = {
     "stb-c-lexer": {"define": "STB_C_LEXER_IMPLEMENTATION"},
     "stb-vorbis": {"header": "stb_vorbis.c"},
     "miniaudio": {"define": "MINIAUDIO_IMPLEMENTATION"},
+    "nuklear": {"define": "NK_IMPLEMENTATION"},
     "khash": {
         "body": [
             "KHASH_MAP_INIT_INT(32, char)",
