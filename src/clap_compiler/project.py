@@ -49,6 +49,7 @@ class Project:
     debug: bool = False
     platform_overrides: Dict[str, Dict[str, List[str]]] = field(default_factory=dict)
     dependencies: Dict[str, Dict[str, str]] = field(default_factory=dict)
+    dev_dependencies: Dict[str, Dict[str, str]] = field(default_factory=dict)
     version: str = "0.1.0"
 
 
@@ -93,6 +94,106 @@ def _positive_int(value, key: str) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or value < 1:
         raise ProjectError(f"{key} must be a positive integer")
     return value
+
+
+def _parse_dependency_table(data: dict, table_key: str, config_path: Path) -> Dict[str, Dict[str, str]]:
+    dependencies_table = data.get(table_key, {})
+    if not isinstance(dependencies_table, dict):
+        raise ProjectError(f"{config_path}: [{table_key}] must be a table of tables")
+    parsed: Dict[str, Dict[str, str]] = {}
+    for dep_name, dep in dependencies_table.items():
+        if not dep_name or any(sep in dep_name for sep in ("/", "\\", "..")):
+            raise ProjectError(
+                f"{config_path}: dependency name {dep_name!r} is invalid; use a plain directory-safe name"
+            )
+        if not isinstance(dep, dict):
+            raise ProjectError(f"{config_path}: {table_key}.{dep_name} must be a table")
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines", "links", "github", "platforms"})
+        if unknown_dep_keys:
+            raise ProjectError(
+                f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
+            )
+        dep_github = dep.get("github")
+        dep_url = _string(dep.get("url", ""), f"{table_key}.{dep_name}.url")
+        if not dep_url.startswith("https://"):
+            raise ProjectError(
+                f"{config_path}: {table_key}.{dep_name}.url must use https so downloads are authenticated"
+            )
+        dep_sha = _string(dep.get("sha256", ""), f"{table_key}.{dep_name}.sha256").lower()
+        if len(dep_sha) != 64 or any(ch not in "0123456789abcdef" for ch in dep_sha):
+            raise ProjectError(
+                f"{config_path}: {table_key}.{dep_name}.sha256 must be a 64-character lowercase hex digest"
+            )
+        dep_include = dep.get("include")
+        if dep_include is not None:
+            dep_include = _string(dep_include, f"{table_key}.{dep_name}.include")
+        entry = {"url": dep_url, "sha256": dep_sha}
+        if dep_github is not None:
+            entry["github"] = _string(dep_github, f"{table_key}.{dep_name}.github")
+        if dep_include:
+            entry["include"] = dep_include
+        dep_file_path = dep.get("file_path")
+        if dep_file_path is not None:
+            dep_file_path = _string(dep_file_path, f"{table_key}.{dep_name}.file_path")
+            fparts = dep_file_path.replace("\\", "/").split("/")
+            if dep_file_path.startswith(("/", "\\")) or any(part in ("..", "") for part in fparts):
+                raise ProjectError(
+                    f"{config_path}: {table_key}.{dep_name}.file_path must be a relative path inside the dependency tree"
+                )
+            entry["file_path"] = dep_file_path
+        dep_sources = dep.get("sources")
+        if dep_sources is not None:
+            source_list = _string_list(dep_sources, f"{table_key}.{dep_name}.sources")
+            for source_entry in source_list:
+                if source_entry.startswith(("/", "\\")) or ".." in source_entry.split("/"):
+                    raise ProjectError(
+                        f"{config_path}: {table_key}.{dep_name}.sources entries must be relative paths inside the dependency tree"
+                    )
+            entry["sources"] = source_list
+        dep_defines = dep.get("defines")
+        if dep_defines is not None:
+            define_list = _string_list(dep_defines, f"{table_key}.{dep_name}.defines")
+            for define_entry in define_list:
+                define_name = define_entry.split(":", 1)[-1].split("=", 1)[0]
+                if not define_name or any(ch.isspace() for ch in define_name):
+                    raise ProjectError(
+                        f"{config_path}: {table_key}.{dep_name}.defines entries must name a macro, optionally platform-prefixed as windows:NAME, linux:NAME, or macos:NAME"
+                    )
+                if ":" in define_entry:
+                    prefix = define_entry.split(":", 1)[0]
+                    if prefix not in {"windows", "linux", "macos"}:
+                        raise ProjectError(
+                            f"{config_path}: {table_key}.{dep_name}.defines platform prefix {prefix!r} is unsupported; use windows, linux, or macos"
+                        )
+            entry["defines"] = define_list
+        dep_links = dep.get("links")
+        if dep_links is not None:
+            link_list = _string_list(dep_links, f"{table_key}.{dep_name}.links")
+            for link_entry in link_list:
+                library_name = link_entry.split(":", 1)[-1]
+                if not library_name or any(ch.isspace() for ch in library_name):
+                    raise ProjectError(
+                        f"{config_path}: {table_key}.{dep_name}.links entries must name a library, optionally platform-prefixed as windows:name, linux:name, or macos:name"
+                    )
+                if ":" in link_entry:
+                    prefix = link_entry.split(":", 1)[0]
+                    if prefix not in {"windows", "linux", "macos"}:
+                        raise ProjectError(
+                            f"{config_path}: {table_key}.{dep_name}.links platform prefix {prefix!r} is unsupported; use windows, linux, or macos"
+                        )
+            entry["links"] = link_list
+        dep_platforms = dep.get("platforms")
+        if dep_platforms is not None:
+            platform_list = _string_list(dep_platforms, f"{table_key}.{dep_name}.platforms")
+            for platform_entry in platform_list:
+                if platform_entry not in {"windows", "linux", "macos"}:
+                    raise ProjectError(
+                        f"{config_path}: {table_key}.{dep_name}.platforms entry {platform_entry!r} is unsupported; use windows, linux, or macos"
+                    )
+            entry["platforms"] = platform_list
+        parsed[dep_name] = entry
+
+    return parsed
 
 
 def load_project(start: Path) -> Optional[Project]:
@@ -193,102 +294,15 @@ def load_project(start: Path) -> Optional[Project]:
         section.get("library_paths", []), "project.library_paths"
     )
     packages = _string_list(section.get("packages", []), "project.packages")
-    dependencies_table = data.get("dependencies", {})
-    if not isinstance(dependencies_table, dict):
-        raise ProjectError(f"{config_path}: [dependencies] must be a table of tables")
-    dependencies: Dict[str, Dict[str, str]] = {}
-    for dep_name, dep in dependencies_table.items():
-        if not dep_name or any(sep in dep_name for sep in ("/", "\\", "..")):
-            raise ProjectError(
-                f"{config_path}: dependency name {dep_name!r} is invalid; use a plain directory-safe name"
-            )
-        if not isinstance(dep, dict):
-            raise ProjectError(f"{config_path}: dependencies.{dep_name} must be a table")
-        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines", "links", "github", "platforms"})
-        if unknown_dep_keys:
-            raise ProjectError(
-                f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
-            )
-        dep_github = dep.get("github")
-        dep_url = _string(dep.get("url", ""), f"dependencies.{dep_name}.url")
-        if not dep_url.startswith("https://"):
-            raise ProjectError(
-                f"{config_path}: dependencies.{dep_name}.url must use https so downloads are authenticated"
-            )
-        dep_sha = _string(dep.get("sha256", ""), f"dependencies.{dep_name}.sha256").lower()
-        if len(dep_sha) != 64 or any(ch not in "0123456789abcdef" for ch in dep_sha):
-            raise ProjectError(
-                f"{config_path}: dependencies.{dep_name}.sha256 must be a 64-character lowercase hex digest"
-            )
-        dep_include = dep.get("include")
-        if dep_include is not None:
-            dep_include = _string(dep_include, f"dependencies.{dep_name}.include")
-        entry = {"url": dep_url, "sha256": dep_sha}
-        if dep_github is not None:
-            entry["github"] = _string(dep_github, f"dependencies.{dep_name}.github")
-        if dep_include:
-            entry["include"] = dep_include
-        dep_file_path = dep.get("file_path")
-        if dep_file_path is not None:
-            dep_file_path = _string(dep_file_path, f"dependencies.{dep_name}.file_path")
-            fparts = dep_file_path.replace("\\", "/").split("/")
-            if dep_file_path.startswith(("/", "\\")) or any(part in ("..", "") for part in fparts):
-                raise ProjectError(
-                    f"{config_path}: dependencies.{dep_name}.file_path must be a relative path inside the dependency tree"
-                )
-            entry["file_path"] = dep_file_path
-        dep_sources = dep.get("sources")
-        if dep_sources is not None:
-            source_list = _string_list(dep_sources, f"dependencies.{dep_name}.sources")
-            for source_entry in source_list:
-                if source_entry.startswith(("/", "\\")) or ".." in source_entry.split("/"):
-                    raise ProjectError(
-                        f"{config_path}: dependencies.{dep_name}.sources entries must be relative paths inside the dependency tree"
-                    )
-            entry["sources"] = source_list
-        dep_defines = dep.get("defines")
-        if dep_defines is not None:
-            define_list = _string_list(dep_defines, f"dependencies.{dep_name}.defines")
-            for define_entry in define_list:
-                define_name = define_entry.split(":", 1)[-1].split("=", 1)[0]
-                if not define_name or any(ch.isspace() for ch in define_name):
-                    raise ProjectError(
-                        f"{config_path}: dependencies.{dep_name}.defines entries must name a macro, optionally platform-prefixed as windows:NAME, linux:NAME, or macos:NAME"
-                    )
-                if ":" in define_entry:
-                    prefix = define_entry.split(":", 1)[0]
-                    if prefix not in {"windows", "linux", "macos"}:
-                        raise ProjectError(
-                            f"{config_path}: dependencies.{dep_name}.defines platform prefix {prefix!r} is unsupported; use windows, linux, or macos"
-                        )
-            entry["defines"] = define_list
-        dep_links = dep.get("links")
-        if dep_links is not None:
-            link_list = _string_list(dep_links, f"dependencies.{dep_name}.links")
-            for link_entry in link_list:
-                library_name = link_entry.split(":", 1)[-1]
-                if not library_name or any(ch.isspace() for ch in library_name):
-                    raise ProjectError(
-                        f"{config_path}: dependencies.{dep_name}.links entries must name a library, optionally platform-prefixed as windows:name, linux:name, or macos:name"
-                    )
-                if ":" in link_entry:
-                    prefix = link_entry.split(":", 1)[0]
-                    if prefix not in {"windows", "linux", "macos"}:
-                        raise ProjectError(
-                            f"{config_path}: dependencies.{dep_name}.links platform prefix {prefix!r} is unsupported; use windows, linux, or macos"
-                        )
-            entry["links"] = link_list
-        dep_platforms = dep.get("platforms")
-        if dep_platforms is not None:
-            platform_list = _string_list(dep_platforms, f"dependencies.{dep_name}.platforms")
-            for platform_entry in platform_list:
-                if platform_entry not in {"windows", "linux", "macos"}:
-                    raise ProjectError(
-                        f"{config_path}: dependencies.{dep_name}.platforms entry {platform_entry!r} is unsupported; use windows, linux, or macos"
-                    )
-            entry["platforms"] = platform_list
-        dependencies[dep_name] = entry
-
+    dependencies = _parse_dependency_table(data, "dependencies", config_path)
+    dev_dependencies = _parse_dependency_table(data, "dev-dependencies", config_path)
+    overlap = sorted(set(dependencies) & set(dev_dependencies))
+    if overlap:
+        raise ProjectError(
+            f"{config_path}: dependency names declared in both [dependencies] and [dev-dependencies]: "
+            + ", ".join(overlap)
+            + " — a name means one thing; pick the table that matches its use"
+        )
     platform_table = section.get("platform", {})
     if not isinstance(platform_table, dict):
         raise ProjectError(f"{config_path}: project.platform must be a table")
@@ -404,7 +418,8 @@ def load_project(start: Path) -> Optional[Project]:
         debug,
         platform_overrides,
         dependencies,
-        version,
+        dev_dependencies=dev_dependencies,
+        version=version,
     )
 
 

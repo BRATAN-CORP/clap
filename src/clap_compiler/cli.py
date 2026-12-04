@@ -1111,6 +1111,7 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--name", help="dependency name; defaults to the archive or file stem")
     add.add_argument("--include", help="include root inside the dependency tree when auto-detection is wrong")
     add.add_argument("--force", action="store_true", help="replace the pin when the name is already declared")
+    add.add_argument("--dev", action="store_true", help="pin into [dev-dependencies] — available to test builds only, never compiled into production artifacts")
     add.add_argument("--json", action="store_true", help="machine-readable output")
     add.add_argument("directory", nargs="?", type=Path, default=Path("."))
     sync = sub.add_parser(
@@ -2440,7 +2441,11 @@ def _dependency_report(directory: Path, args) -> dict:
                 **_vcpkg_prerequisite_status(resolved["triplet"]),
             }
 
-    vendored = _dependency_status(project) if project.dependencies else []
+    vendored = (
+        _dependency_status(project, include_dev=True)
+        if project.dependencies or project.dev_dependencies
+        else []
+    )
     success = (
         lock_error is None
         and not lock_stale
@@ -4708,7 +4713,10 @@ def _update(args) -> int:
     if project is None:
         _print_error("no clap.toml found — run inside a project", args.json)
         return 2
-    deps = project.dependencies or {}
+    deps = dict(project.dependencies or {})
+    dev_names = set(project.dev_dependencies)
+    for dev_name, dev_entry in project.dev_dependencies.items():
+        deps.setdefault(dev_name, dev_entry)
     if not deps:
         if args.json:
             print(json.dumps({"updates": [], "note": "no dependencies declared"}, indent=2))
@@ -4804,6 +4812,8 @@ def _update(args) -> int:
             if item.get("github")
             else ["add", item["name"], str(directory), "--force"]
         )
+        if item["name"] in dev_names:
+            add_args.append("--dev")
         if args.json:
             sink = io.StringIO()
             with contextlib.redirect_stdout(sink):
@@ -5063,8 +5073,8 @@ def _build_or_run(args, program_args) -> int:
         if positional_files
         else (project.sources if project else [])
     )
-    if project is not None and (not positional_files or files_are_all_directories) and project.dependencies:
-        dependency_sources, dependency_source_problems = _dependency_source_paths(project)
+    if project is not None and (not positional_files or files_are_all_directories) and (project.dependencies or project.dev_dependencies):
+        dependency_sources, dependency_source_problems = _dependency_source_paths(project, include_dev=args.action == "test")
         if dependency_source_problems:
             _print_error("; ".join(dependency_source_problems), args.json)
             return 2
@@ -5112,9 +5122,10 @@ def _build_or_run(args, program_args) -> int:
     profile_name = getattr(args, "profile", None)
     profile = BUILD_PROFILES.get(profile_name or "", {})
     target = args.target or profile.get("target") or (project.target if project else None)
-    if project is not None and project.dependencies:
+    scoped_dependencies = _active_dependencies(project, include_dev=args.action == "test") if project is not None else {}
+    if project is not None and scoped_dependencies:
         platform_problems = []
-        for dep_name, dep_entry in sorted(project.dependencies.items()):
+        for dep_name, dep_entry in sorted(scoped_dependencies.items()):
             supported = dep_entry.get("platforms")
             if supported and _target_platform(target) not in supported:
                 platform_problems.append(
@@ -5278,8 +5289,8 @@ def _build_or_run(args, program_args) -> int:
                 else str((project.root / include).resolve())
             )
             flags.append(include_flag(toolchain, include_path))
-        if project.dependencies:
-            dependency_includes, dependency_problems = _dependency_include_paths(project)
+        if project.dependencies or project.dev_dependencies:
+            dependency_includes, dependency_problems = _dependency_include_paths(project, include_dev=args.action == "test")
             if dependency_problems:
                 _print_error("; ".join(dependency_problems), args.json)
                 return 2
@@ -5287,7 +5298,7 @@ def _build_or_run(args, program_args) -> int:
                 flags.append(include_flag(toolchain, dependency_include))
         for definition in project.defines:
             flags.append(define_flag(toolchain, definition))
-        for definition in _dependency_defines(project, target):
+        for definition in _dependency_defines(project, target, include_dev=args.action == "test"):
             flag = define_flag(toolchain, definition)
             if flag not in flags:
                 flags.append(flag)
@@ -5300,7 +5311,7 @@ def _build_or_run(args, program_args) -> int:
             link_flags.append(library_path_flag(toolchain, library_path_value))
         for library in project.libraries:
             link_flags.append(library_flag(toolchain, library))
-        for dependency_library in _dependency_link_libraries(project, target):
+        for dependency_library in _dependency_link_libraries(project, target, include_dev=args.action == "test"):
             link_flags.append(library_flag(toolchain, dependency_library))
 
     doctest_units = [path for path in sources if uses_doctest(path)]
@@ -6072,11 +6083,23 @@ def _vendor_download(url: str, sha256: str):
     return data
 
 
-def _dependency_status(project):
-    """Per-dependency sync status for the declared [dependencies] tables."""
+def _active_dependencies(project, include_dev=False):
+    """The dependency table in scope: production builds see [dependencies]
+    only; test builds see both — dev-dependencies exist exactly so test-only
+    libraries (doctest, greatest) never leak into shipped binaries."""
+    if include_dev and project.dev_dependencies:
+        merged = dict(project.dev_dependencies)
+        merged.update(project.dependencies)
+        return merged
+    return project.dependencies
+
+
+def _dependency_status(project, include_dev=False):
+    """Per-dependency sync status for the declared dependency tables in scope."""
     entries = []
-    for name in sorted(project.dependencies):
-        dep = project.dependencies[name]
+    active = _active_dependencies(project, include_dev)
+    for name in sorted(active):
+        dep = active[name]
         destination = project.root / "vendor" / name
         entry = {
             "name": name,
@@ -6085,6 +6108,7 @@ def _dependency_status(project):
             "path": str(destination),
             "include_root": None,
             "status": "missing",
+            "scope": "dev" if name in project.dev_dependencies else "production",
         }
         if destination.is_dir():
             if _vendor_is_archive_url(dep["url"]):
@@ -6126,7 +6150,7 @@ def _dependency_status(project):
     return entries
 
 
-def _dependency_include_paths(project):
+def _dependency_include_paths(project, include_dev=False):
     """Resolve declared dependencies to include directories.
 
     Returns (include_dirs, problems). A dependency that is missing from vendor/
@@ -6135,7 +6159,7 @@ def _dependency_include_paths(project):
     """
     includes: list = []
     problems: list = []
-    for entry in _dependency_status(project):
+    for entry in _dependency_status(project, include_dev):
         if entry["status"] == "missing":
             problems.append(
                 f"dependency {entry['name']!r} is declared in clap.toml but not vendored — run `clap sync`"
@@ -6165,7 +6189,7 @@ def _remove_dependency_block(text: str, name: str) -> str:
     """Drop an existing [dependencies.<name>] table; such tables hold scalar
     keys only, so the block ends at the next table header or EOF."""
     lines = text.splitlines(keepends=True)
-    header_re = re.compile(r"^\[dependencies\." + re.escape(name) + r"\]\s*(#.*)?$")
+    header_re = re.compile(r"^\[(?:dev-)?dependencies\." + re.escape(name) + r"\]\s*(#.*)?$")
     out = []
     skipping = False
     for line in lines:
@@ -6206,8 +6230,9 @@ def _remove(args) -> int:
         _print_error("no clap.toml found — run `clap init` first", args.json)
         return 2
     name = args.name
-    if name not in project.dependencies:
-        known = ", ".join(sorted(project.dependencies)) or "none declared"
+    if name not in project.dependencies and name not in project.dev_dependencies:
+        known_names = sorted(project.dependencies) + sorted(project.dev_dependencies)
+        known = ", ".join(known_names) or "none declared"
         _print_error(f"{name!r} is not declared in clap.toml — declared: {known}", args.json)
         return 1
     config_path = project.config_path
@@ -6388,6 +6413,8 @@ def _add(args) -> int:
         _print_error(f"dependency name {name!r} is invalid; pass --name with a plain directory-safe name", args.json)
         return 2
     existing = project.dependencies.get(name)
+    if existing is None:
+        existing = project.dev_dependencies.get(name)
     if existing and not args.force:
         if existing.get("url") == url:
             _print_error(
@@ -6427,7 +6454,8 @@ def _add(args) -> int:
         except ValueError as exc:
             _print_error(str(exc), args.json)
             return 2
-    block = f"\n[dependencies.{name}]\nurl = \"{url}\"\nsha256 = \"{sha256}\"\n"
+    table_key = "dev-dependencies" if getattr(args, "dev", False) else "dependencies"
+    block = f"\n[{table_key}.{name}]\nurl = \"{url}\"\nsha256 = \"{sha256}\"\n"
     if github_spec:
         block += f"github = \"{github_spec}\"\n"
     include_value = args.include or (curated or {}).get("include")
@@ -6521,7 +6549,7 @@ def _add(args) -> int:
     return result
 
 
-def _dependency_defines(project, target=None):
+def _dependency_defines(project, target=None, include_dev=False):
     """Preprocessor defines dependencies ask for, filtered to the target platform.
 
     Entries are plain defines (`FOO=1` — applies everywhere) or platform-prefixed
@@ -6531,8 +6559,8 @@ def _dependency_defines(project, target=None):
     """
     platform_name = _target_platform(target)
     defines = []
-    for entry in _dependency_status(project):
-        dep = project.dependencies[entry["name"]]
+    for entry in _dependency_status(project, include_dev):
+        dep = _active_dependencies(project, include_dev)[entry["name"]]
         if entry["status"] != "synced":
             continue
         for define in dep.get("defines", []):
@@ -6547,7 +6575,7 @@ def _dependency_defines(project, target=None):
     return defines
 
 
-def _dependency_link_libraries(project, target=None):
+def _dependency_link_libraries(project, target=None, include_dev=False):
     """System libraries dependencies ask the linker for, filtered to the target platform.
 
     Entries are plain library names (`ws2_32` — applies everywhere) or
@@ -6557,8 +6585,8 @@ def _dependency_link_libraries(project, target=None):
     """
     platform_name = _target_platform(target)
     libraries = []
-    for entry in _dependency_status(project):
-        dep = project.dependencies[entry["name"]]
+    for entry in _dependency_status(project, include_dev):
+        dep = _active_dependencies(project, include_dev)[entry["name"]]
         if entry["status"] != "synced":
             continue
         for link in dep.get("links", []):
@@ -6573,7 +6601,7 @@ def _dependency_link_libraries(project, target=None):
     return libraries
 
 
-def _dependency_source_paths(project):
+def _dependency_source_paths(project, include_dev=False):
     """Compilable sources contributed by declared dependencies.
 
     `sources` entries in a dependency table name files inside the vendored tree
@@ -6582,8 +6610,8 @@ def _dependency_source_paths(project):
     """
     paths = []
     problems = []
-    for entry in _dependency_status(project):
-        dep = project.dependencies[entry["name"]]
+    for entry in _dependency_status(project, include_dev):
+        dep = _active_dependencies(project, include_dev)[entry["name"]]
         vendor_root = (project.root / "vendor" / entry["name"]).resolve()
         for relative in dep.get("sources", []):
             if entry["status"] != "synced":
@@ -6630,7 +6658,10 @@ def _sync(args) -> int:
     if project is None:
         _print_error("no clap.toml found — declared dependencies live in the project configuration", args.json)
         return 2
-    if not project.dependencies:
+    all_dependencies = dict(project.dependencies)
+    for dev_name, dev_entry in project.dev_dependencies.items():
+        all_dependencies.setdefault(dev_name, dev_entry)
+    if not all_dependencies:
         message = "no [dependencies] declared in clap.toml"
         if args.json:
             print(json.dumps({"success": True, "synced": [], "message": message}))
@@ -6639,8 +6670,8 @@ def _sync(args) -> int:
         return 0
     results = []
     failures = []
-    for name in sorted(project.dependencies):
-        dep = project.dependencies[name]
+    for name in sorted(all_dependencies):
+        dep = all_dependencies[name]
         url = dep["url"]
         sha256 = dep["sha256"]
         file_name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "vendored.h"
