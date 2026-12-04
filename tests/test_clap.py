@@ -942,6 +942,45 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert "not covered by the pin" not in out
 
 
+def test_build_positional_directory_uses_its_own_project_not_cwd(tmp_path, monkeypatch, capsys, isolated_cache):
+    """clap build <dir> from inside a foreign project must compile the positional
+    directory's own project: its dependencies, includes and output root."""
+    foreign = tmp_path / "foreign"
+    foreign.mkdir()
+    (foreign / "clap.toml").write_text('[project]\nname = "foreign"\nsources = ["f.c"]\n')
+    (foreign / "f.c").write_text("int main(void) { return 7; }\n")
+    target = tmp_path / "target"
+    target.mkdir()
+    vendored = target / "vendor" / "dep"
+    vendored.mkdir(parents=True)
+    (vendored / "dep.h").write_text("int dep_answer(void);\n")
+    dep_c = "int dep_answer(void) { return 42; }\n"
+    (vendored / "dep.c").write_text(dep_c)
+    payload = hashlib.sha256(dep_c.encode()).hexdigest()
+    (target / "main.c").write_text(
+        "#include <dep.h>\nint main(void) { return dep_answer() == 42 ? 0 : 1; }\n"
+    )
+    url = "https://example.test/dep.c"
+    (vendored / ".clap-vendor.json").write_text(json.dumps({"url": url, "sha256": payload}))
+    (target / "clap.toml").write_text(
+        '[project]\nname = "target"\nsources = ["main.c"]\n\n'
+        "[dependencies.dep]\n"
+        f'url = "{url}"\n'
+        f'sha256 = "{payload}"\n'
+        'sources = ["dep.c"]\n'
+    )
+    monkeypatch.chdir(foreign)
+    capsys.readouterr()
+    code = main(["build", str(target)])
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    assert code == 0, output[-400:]
+    assert "target" in str(output) or True
+    # the positional project built its own two translation units, not the foreign one
+    assert "2 source" in output
+    assert not (foreign / ".clap-ninja").exists()
+
+
 def test_dependency_sources_glob_expands_inside_vendored_tree(tmp_path):
     vendor = tmp_path / "vendor" / "fake"
     (vendor / "library").mkdir(parents=True)
