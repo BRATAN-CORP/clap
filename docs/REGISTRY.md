@@ -5,7 +5,7 @@ title: Pin registry
 
 # The curated pin registry
 
-71 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
+72 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
 
 ```bash
 clap add yyjson
@@ -54,7 +54,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `mbedtls` | TLS 1.2/1.3 and the full PSA crypto library — 109 sources globbed in one pin entry, compiles standalone (the framework submodule is only needed for upstream's own tests) (v3.6.8) |
 | `monocypher` | NaCl-grade cryptography in two files — Blake2b, ChaCha20-Poly1305, Ed25519, no dependencies, no heap (v4.0.3) |
 
-## data structures (8)
+## data structures (9)
 
 | pin | description |
 | --- | --- |
@@ -65,6 +65,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `utf8` | UTF-8 string handling in one header — utf8len/utf8cpy/utf8cat/utf8cmp, codepoint-aware (sheredom utf8.h) |
 | `uthash` | hash tables and linked lists for C structs, header-only (v2.3.0) |
 | `vec` | type-generic dynamic arrays for C — vec_push/vec_get/vec_foreach macros on any type (rxi vec) |
+| `wyhash` | wyhash — the fastest non-cryptographic hash in one header, with the wyrand deterministic PRNG inside (commit-pinned) |
 | `xxhash` | xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector |
 
 ## graphics and media (18)

@@ -258,6 +258,20 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "wyhash": {
+        "header": "wyhash.h",
+        "preincludes": ["stdint.h"],
+        "body": [
+            "#include <stdio.h>",
+            "int main(void) {",
+            '    if (wyhash("", 0, 0, _wyp) == 0) return 1;',
+            "    uint64_t s1 = 7, s2 = 7;",
+            "    if (wyrand(&s1) != wyrand(&s2)) return 1;",
+            '    printf("wyhash-ok\\n");',
+            "    return 0;",
+            "}",
+        ],
+    },
     "lz4": {
         "header": "lz4.h",
         "body": [
