@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-74 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+75 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -24,7 +24,7 @@ clap add yyjson
 | `stb-hexwave` | bandlimited anti-aliased audio oscillator — define STB_HEXWAVE_IMPLEMENTATION in one .c file |
 | `stb-vorbis` | ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists) |
 
-## cli and utilities (19)
+## cli and utilities (20)
 
 | pin | description |
 | --- | --- |
@@ -37,6 +37,7 @@ clap add yyjson
 | `optparse` | optparse — getopt-style option parsing with long options in one header (commit-pinned) |
 | `quickjs` | QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units, verified by evaluating arithmetic through the real runtime |
 | `sokol-time` | cross-platform monotonic timing in one header — stm_setup/stm_now measure real elapsed time; define SOKOL_IMPL in exactly one translation unit |
+| `spdlog` | fast C++ logging — header-only by default, zero flags; logc for C, spdlog for C++ (v1.17.0) |
 | `stb-c-lexer` | a fast single-file C lexer/tokenizer — define STB_C_LEXER_IMPLEMENTATION in one .c file |
 | `stb-divide` | integer division with explicit rounding modes (floor/trunc/euclid) — define STB_DIVIDE_IMPLEMENTATION in one .c file |
 | `stb-leakcheck` | malloc/free leak reporter with file+line — define STB_LEAKCHECK_IMPLEMENTATION in one .c file |

@@ -374,6 +374,7 @@ async function addDependency(): Promise<boolean> {
     { label: "quickjs", description: "QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units" },
     { label: "sds", description: "dynamic strings for C" },
     { label: "sokol-time", description: "cross-platform monotonic timing in one header" },
+    { label: "spdlog", description: "fast C++ logging — header-only by default, zero flags" },
     { label: "sqlite", description: "SQLite amalgamation, the whole database in one .c (3.51.1)" },
     { label: "stb-c-lexer", description: "a fast single-file C lexer/tokenizer" },
     { label: "stb-connected-components", description: "incremental grid connectivity for pathfinding" },

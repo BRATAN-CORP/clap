@@ -196,6 +196,14 @@ CURATED_DEPENDENCIES = {
         "sha256": "0eeb8c1bc9ac2ec4438090f68e2ab0eb85d1daf10643158dec11383a8e8b1872",
         "description": "cross-platform monotonic timing in one header — stm_setup/stm_now measure real elapsed time; define SOKOL_IMPL in exactly one translation unit",
     },
+    "spdlog": {
+        "url": "https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz",
+        "category": "cli and utilities",
+        "sha256": "d8862955c6d74e5846b3f580b1605d2428b11d97a410d86e2fb13e857cd3a744",
+        "include": "include",
+        "hint": "spdlog/spdlog.h",
+        "description": "fast C++ logging — header-only by default, zero flags; logc for C, spdlog for C++ (v1.17.0)",
+    },
     "sqlite": {
         "url": "https://www.sqlite.org/2025/sqlite-amalgamation-3510100.zip",
         "category": "serialization",

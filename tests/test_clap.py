@@ -950,7 +950,7 @@ def test_clap_search_lists_every_pin_and_filters(capsys):
     category, or description; a miss exits non-zero with guidance."""
     assert main(["search"]) == 0
     out = capsys.readouterr().out
-    assert "74 curated pins" in out
+    assert "75 curated pins" in out
     assert "fmt" in out and "sqlite" in out
 
     assert main(["search", "json"]) == 0
@@ -967,7 +967,7 @@ def test_clap_search_lists_every_pin_and_filters(capsys):
 def test_clap_search_json_is_machine_readable(capsys):
     assert main(["search", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["count"] == len(payload["pins"]) == 74
+    assert payload["count"] == len(payload["pins"]) == 75
     linenoise = next(pin for pin in payload["pins"] if pin["name"] == "linenoise")
     assert linenoise["platforms"] == ["linux", "macos"]
 
@@ -8038,6 +8038,7 @@ def test_site_pin_count_matches_registry():
         72: "seventy-two",
         73: "seventy-three",
         74: "seventy-four",
+        75: "seventy-five",
     }
     words_ru = {
         10: "десять", 11: "одиннадцать", 12: "двенадцать", 13: "тринадцать",
@@ -8080,6 +8081,7 @@ def test_site_pin_count_matches_registry():
         72: "семьдесят два",
         73: "семьдесят три",
         74: "семьдесят четыре",
+        75: "семьдесят пять",
     }
     count = len(CURATED_DEPENDENCIES)
     en = (Path(__file__).parent.parent / "docs" / "index.md").read_text(encoding="utf-8")
