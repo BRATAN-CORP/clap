@@ -905,6 +905,43 @@ def test_update_github_key_beats_curated_name_match(monkeypatch, tmp_path, capsy
     assert "custom source" not in out
 
 
+def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch, capsys):
+    """Curated pins that declare sources made a deliberate coverage decision —
+    warning about the rest is noise (mongoose's MCU drivers are the example)."""
+    import io as _io
+    import tarfile
+
+    buffer = _io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for member, content in [
+            ("mongoose-7.9/mongoose.c", b"// lib\n"),
+            ("mongoose-7.9/mongoose.h", b"// hdr\n"),
+            ("mongoose-7.9/mip/driver_stm32.c", b"// optional driver\n"),
+        ]:
+            info = tarfile.TarInfo(member)
+            payload = content
+            info.size = len(payload)
+            archive.addfile(info, _io.BytesIO(payload))
+    payload = buffer.getvalue()
+
+    import hashlib
+    real_sha = hashlib.sha256(payload).hexdigest()
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+
+    real_registry = dict(CURATED_DEPENDENCIES["mongoose"])
+    real_registry["url"] = "https://example.com/mongoose.tar.gz"
+    real_registry["sha256"] = real_sha
+    monkeypatch.setitem(CURATED_DEPENDENCIES, "mongoose", real_registry)
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["add", "mongoose"]) == 0
+    out = capsys.readouterr().out
+    assert "not covered by the pin" not in out
+
+
 def test_dependency_sources_glob_expands_inside_vendored_tree(tmp_path):
     vendor = tmp_path / "vendor" / "fake"
     (vendor / "library").mkdir(parents=True)
