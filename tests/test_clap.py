@@ -6513,17 +6513,32 @@ def test_init_greatest_ci_workflow_syncs_and_tests(tmp_path):
 def test_init_doctest_template_scaffolds_and_runs(tmp_path):
     target = tmp_path / "dtproj"
     assert main(["init", str(target), "--template", "doctest"]) == 0
-    assert (target / "test_math.cpp").is_file()
-    assert (target / "clap.toml").is_file()
+    assert (target / "tests" / "test_math.cpp").is_file()
+    text = (target / "clap.toml").read_text()
+    assert "[dev-dependencies.doctest]" in text
+    assert "[dependencies.doctest]" not in text
+    import clap_compiler.cli as cli
+
+    pin = cli.CURATED_DEPENDENCIES["doctest"]
+    assert pin["url"] in text
+    assert pin["sha256"] in text
+    sync = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "sync"],
+        cwd=target,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert sync.returncode == 0, sync.stdout + sync.stderr
     result = subprocess.run(
-        [sys.executable, "-m", "clap_compiler", "run", "test_math.cpp"],
+        [sys.executable, "-m", "clap_compiler", "test"],
         cwd=target,
         capture_output=True,
         text=True,
         timeout=300,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "Status: SUCCESS" in result.stdout
+    assert "passed" in result.stdout
 
 
 def _write_dep_project(tmp_path, dep_block):

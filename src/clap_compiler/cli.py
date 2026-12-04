@@ -3190,9 +3190,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         }
     elif template == "doctest":
         files = {
-            "test_math.cpp": '#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN\n#include <doctest/doctest.h>\n\nTEST_CASE("addition") {\n    CHECK(2 + 2 == 4);\n}\n\nTEST_CASE("subtraction") {\n    REQUIRE(5 - 3 == 2);\n}\n',
-            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["test_math.cpp"]\n{warning_flags}\n',
-            "README.md": "# doctest project\n\nThe pinned doctest header bootstraps itself automatically on first use — no submodule or system package needed:\n\n```bash\nclap run test_math.cpp\n```\n",
+            "main.cpp": '#include <iostream>\n\nint main() {\n    std::cout << "Hello from CLAP\\n";\n    return 0;\n}\n',
+            "tests/test_math.cpp": '#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN\n#include <doctest.h>\n\nTEST_CASE("addition") {\n    CHECK(2 + 2 == 4);\n}\n\nTEST_CASE("subtraction") {\n    REQUIRE(5 - 3 == 2);\n}\n',
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.cpp"]\n{warning_flags}\n' + _curated_pin_block("doctest", "dev-dependencies"),
+            "README.md": "# doctest project\n\nUnit testing for C++ through the curated doctest pin, dev-scoped so it never reaches production builds. Fetch the pin once, then bare `clap test` runs the tests in tests/:\n\n```bash\nclap sync\nclap test\n```\n",
         }
     elif template == "cmake":
         cmake_name = (
