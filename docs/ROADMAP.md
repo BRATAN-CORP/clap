@@ -58,6 +58,18 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Automated portable-zip release pipeline, docs-only CI gating, community-health files (SECURITY.md, issue forms), russian landing page, and the montage/demo evidence pipeline with frame-level verification.
 - GitHub Pages project site published from `docs/` with a landing page and documentation index.
 - Zero-setup doctest support with pinned SHA-256-verified single-header bootstrap, plus `clap init --template doctest`.
+- Bare `clap test` autodiscovery: a scaffolded `--template test` project runs its whole tests/ tree with zero arguments; test binaries execute as independent programs (0.62).
+- `clap dist` release engineering: cross-compiled target matrix (Linux musl x86_64/aarch64 + Windows) with per-target archives and SHA-256 checksums in one command, verified against real foreign-architecture artifacts (0.64).
+- `clap init --ci` release automation: generated workflows build the dist matrix on tag push and attach archives to the GitHub release — validated end to end in a real repository after catching and fixing a structural dead trigger (0.65, fixed 0.69.1).
+- `clap install` for user-local release installs (0.66).
+- `clap update`: stale curated pins surface and refresh in one command, with verify-before-write and fork protection (0.69).
+- zig debug-mode signed-overflow traps neutralized with `-fwrapv` by default — correct hash/noise library code (FastNoiseLite class) no longer aborts in debug builds, matching every other toolchain's semantics (0.69).
+- Curated registry grown to 22 pins spanning JSON, SQLite, testing, noise, math, hashing, lexing, audio, images, fonts, compression-adjacent utilities — every pin compile-and-link verified end to end by `scripts/verify_registry.py` (0.67–0.72).
+- `clap add` include hints: the exact `#include` line derived from the real vendored layout, in human output and as `include_hint` in `--json` for agent consumption; namespaced pins (nlohmann/json.hpp, argparse/argparse.hpp) preserve their idiomatic layout via `file_path` (0.71).
+- Fuzzy curated-name suggestions (`clap add json` points at cjson/nlohmann-json) (0.69.2).
+- Directory-positional dependency-sources fix: `clap run .` and `clap build .` now compile dependency library sources exactly like the bare form — the documented invocation was silently dropping them (0.71.1).
+- Release-gated registry verification: every release must compile-and-link all curated pins on real zig before it can pass (release workflow).
+- Honest comparison documentation (`docs/COMPARISON.md`) with verified claims about where gcc/CMake/Meson/xmake/MSVC each win.
 - Zero-setup `--sanitize undefined` through the pinned Zig toolchain's native undefined-behaviour runtime.
 - VS Code Test Explorer integration in extension 0.2.7 with discovery by layout/naming and per-test execution.
 - Recorded terminal demos: real pexpect/ANSI capture pipeline producing quickstart, watch, doctest, coverage, UBSan, and cross-compilation GIFs plus a montaged narrated-structure mp4 embedded in the site hero.
