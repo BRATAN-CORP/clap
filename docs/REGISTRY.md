@@ -5,7 +5,7 @@ title: Pin registry
 
 # The curated pin registry
 
-76 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
+77 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
 
 ```bash
 clap add yyjson
@@ -24,7 +24,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `stb-hexwave` | bandlimited anti-aliased audio oscillator — define STB_HEXWAVE_IMPLEMENTATION in one .c file |
 | `stb-vorbis` | ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists) |
 
-## cli and utilities (20)
+## cli and utilities (21)
 
 | pin | description |
 | --- | --- |
@@ -41,6 +41,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `stb-c-lexer` | a fast single-file C lexer/tokenizer — define STB_C_LEXER_IMPLEMENTATION in one .c file |
 | `stb-divide` | integer division with explicit rounding modes (floor/trunc/euclid) — define STB_DIVIDE_IMPLEMENTATION in one .c file |
 | `stb-leakcheck` | malloc/free leak reporter with file+line — define STB_LEAKCHECK_IMPLEMENTATION in one .c file |
+| `termbox2` | terminal UI in one header — full-screen TUI, colors, input events; POSIX-only by design (unconditional termios), verified driving a real rendering pipeline headlessly; define TB_IMPL in exactly one translation unit |
 | `tiny-regex` | small portable regex engine for C, ~500 lines |
 | `tinydir` | tinydir — portable directory reading in one header, dirent and Win32 behind one API (commit-pinned) |
 | `tinyexpr` | tiny math expression parser/evaluator for C — te_interp parses and evaluates strings at runtime (calculators, config scripting) |

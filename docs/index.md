@@ -31,7 +31,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <h2>What you get</h2>
 <div class="grid">
 <div class="card"><h3>A compiler that just appears</h3><p>No admin rights needed, nothing system-wide. First run downloads and verifies the toolchain once; after that everything works offline.</p></div>
-<div class="card"><h3>Libraries in one word</h3><p><code>clap add sqlite</code> — and it's yours, hash-verified, no flags to learn. Seventy-six curated pins ship inside the tool: JSON, compression, audio, scripting languages, testing.</p></div>
+<div class="card"><h3>Libraries in one word</h3><p><code>clap add sqlite</code> — and it's yours, hash-verified, no flags to learn. Seventy-seven curated pins ship inside the tool: JSON, compression, audio, scripting languages, testing.</p></div>
 <div class="card"><h3>Tests that run themselves</h3><p>Put a test file in <code>tests/</code> and <code>clap test</code> finds it. Real frameworks like doctest pin as dev-dependencies that never leak into production builds.</p></div>
 <div class="card"><h3>Errors you can actually read</h3><p>When a build fails, the compiler error owns the screen — the line, the caret, the fix hint. No digging through logs on your first day.</p></div>
 <div class="card"><h3>Windows exe from Linux, and back</h3><p>Cross-compilation is a flag, not a project. Static binaries for servers, WebAssembly, per-platform release archives in one command.</p></div>
@@ -86,7 +86,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="TUTORIAL.html">Tutorial</a></h3><p>Your first ten minutes: zero to a tested project.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="DEMOS.html">Proof page</a></h3><p>Every feature as an unedited recording of a real run — inspect the final frames.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="COMMANDS.html">Command reference</a></h3><p>Every command, flag, template, profile, and dependency feature.</p></div>
-<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="REGISTRY.html">Library registry</a></h3><p>All seventy-six curated pins by category, with honest platform notes.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="REGISTRY.html">Library registry</a></h3><p>All seventy-seven curated pins by category, with honest platform notes.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="CONFIGURATION.html">Configuration</a></h3><p>Every clap.toml key — unknown keys fail fast instead of being ignored.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="CROSS_COMPILATION.html">Cross-compilation</a></h3><p>Every target from one install — verified artifact shapes, honest caveats.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="TROUBLESHOOTING.html">Troubleshooting</a></h3><p>Real problems with real fixes — every entry reproduced first.</p></div>
