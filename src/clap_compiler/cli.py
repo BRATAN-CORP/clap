@@ -2704,13 +2704,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         if toml_path.exists():
             print(f"Refusing to overwrite: {toml_path}", file=sys.stderr)
             return 1
-        skip_dirs = {"build", "vendor", ".git", "out", ".clap-ninja", "__pycache__", "node_modules"}
+        skip_dirs = {
+            "build", "vendor", ".git", "out", ".clap-ninja", "__pycache__", "node_modules",
+            "test", "tests", "testing", "example", "examples", "contrib", "bench", "benchmarks",
+            "ossfuzz", "fuzz", "doc", "docs", ".github", "cmake", "scripts", "tools",
+        }
         discovered = []
         for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx"):
-            discovered.extend(sorted(directory.glob(pattern)))
-            src_dir = directory / "src"
-            if src_dir.is_dir():
-                discovered.extend(sorted(src_dir.rglob(pattern)))
+            discovered.extend(sorted(directory.rglob(pattern)))
         discovered = [
             path
             for path in discovered
@@ -2760,9 +2761,42 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             if str(path.relative_to(directory)) not in excluded_set
         )
         quoted = ", ".join(f'"{name}"' for name in sources)
-        includes = ""
+        include_dirs = []
         if (directory / "include").is_dir():
-            includes = 'includes = ["include"]\n'
+            include_dirs.append("include")
+        # Multi-directory trees (lib/ + programs/ is the canonical shape)
+        # include each other's headers quoted but without the directory
+        # prefix — the makefile passes -Ilib. Resolve each quoted include
+        # against the tree; directories holding otherwise-unresolvable
+        # headers become the project's includes so the adoption builds
+        # without a flag hunt.
+        header_index = {}
+        for pattern in ("*.h", "*.hpp", "*.hh", "*.hxx"):
+            for header in directory.rglob(pattern):
+                if any(part in skip_dirs for part in header.parts):
+                    continue
+                header_index.setdefault(header.name, str(header.parent.relative_to(directory)))
+        include_pattern = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+        needed = set()
+        for rel in sources:
+            source_path = directory / rel
+            try:
+                text = source_path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            for name in include_pattern.findall(text):
+                base = Path(name).name
+                if (source_path.parent / name).is_file() or (directory / name).is_file():
+                    continue
+                host_dir = header_index.get(base)
+                if host_dir and host_dir != ".":
+                    needed.add(host_dir)
+        for extra in sorted(needed):
+            if extra not in include_dirs:
+                include_dirs.append(extra)
+        includes = ""
+        if include_dirs:
+            includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
         toml_path.write_text(
             f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = [{quoted}]\n{includes}warnings = true\n',
             encoding="utf-8",
