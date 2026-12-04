@@ -81,7 +81,19 @@ PIN_CONTRACT = {
         "    return out[0] == 0xba ? 0 : 1;",
         "}",
     ], "header": "mbedtls/sha256.h"},
-    "zip": {"body": [
+        "xxhash": {
+        "header": "xxhash.h",
+        "body": [
+            "#include <stdio.h>",
+            "int main(void) {",
+            '    XXH64_hash_t h = XXH64("abc", 3, 0);',
+            "    if (h != 0x44bc2cf5ad770999ULL) return 1;",
+            '    printf("xxh64-ok\\n");',
+            "    return 0;",
+            "}",
+        ],
+    },
+"zip": {"body": [
         "int main(void) {",
         "    struct zip_t *z = zip_open(\"verify.zip\", ZIP_DEFAULT_COMPRESSION_LEVEL, 'w');",
         "    if (!z) return 1;",
