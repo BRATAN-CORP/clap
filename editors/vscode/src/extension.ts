@@ -335,38 +335,55 @@ async function addDependency(): Promise<boolean> {
     return false;
   }
   const fallbackRegistry = [
-    { label: "doctest", description: "single-header C++ test framework" },
+    { label: "argparse", description: "modern C++ argument parser, single header" },
+    { label: "cglm", description: "optimized math library for graphics, header-only" },
+    { label: "cgltf", description: "glTF 2.0 loader, single-header" },
     { label: "cjson", description: "ultralightweight JSON parser in C" },
-    { label: "sqlite", description: "the whole database in one .c, compiled in" },
-    { label: "nlohmann-json", description: "JSON for Modern C++" },
-    { label: "argparse", description: "modern C++ argument parser" },
-    { label: "stb-image", description: "image loading (jpeg/png/…)" },
+    { label: "cmp", description: "MessagePack in C" },
+    { label: "doctest", description: "single-header C++ test framework" },
+    { label: "dr-flac", description: "FLAC decoding, single header" },
+    { label: "dr-mp3", description: "mp3 decoding, single header" },
+    { label: "dr-wav", description: "wav loading and writing, single header" },
+    { label: "fastnoiselite", description: "procedural noise generation for C++, header-only" },
+    { label: "greatest", description: "unit testing for C in a single header" },
+    { label: "inih", description: "simple .INI file parser for C (r63)" },
+    { label: "khash", description: "type-generic hash tables for C" },
+    { label: "linenoise", description: "minimal readline-style line editing for REPLs and CLIs" },
+    { label: "logc", description: "minimal structured logging for C" },
+    { label: "mbedtls", description: "TLS 1.2/1.3 and the full PSA crypto library" },
+    { label: "miniaudio", description: "audio playback/capture in one header" },
+    { label: "mongoose", description: "embedded HTTP/WebSocket server and client in two files" },
+    { label: "monocypher", description: "NaCl-grade cryptography in two files" },
+    { label: "nlohmann-json", description: "JSON for Modern C++, single header" },
+    { label: "nuklear", description: "immediate-mode GUI in one header, backend-agnostic" },
+    { label: "parson", description: "lightweight JSON parser in C with a mutation API (kgabis/parson)" },
+    { label: "qoi", description: "the Quite OK Image format" },
+    { label: "sds", description: "dynamic strings for C" },
+    { label: "sqlite", description: "SQLite amalgamation, the whole database in one .c (3.51.1)" },
+    { label: "stb-c-lexer", description: "a fast single-file C lexer/tokenizer" },
+    { label: "stb-connected-components", description: "incremental grid connectivity for pathfinding" },
+    { label: "stb-divide", description: "integer division with explicit rounding modes (floor/trunc/euclid)" },
+    { label: "stb-ds", description: "dynamic arrays and hash maps for C" },
+    { label: "stb-dxt", description: "DXT1/DXT5 texture compression" },
+    { label: "stb-easy-font", description: "tiny bitmap-font text renderer producing quads" },
+    { label: "stb-hexwave", description: "bandlimited anti-aliased audio oscillator" },
+    { label: "stb-image", description: "image loading (jpeg/png/...)" },
     { label: "stb-image-write", description: "image writing (png/jpg/bmp)" },
+    { label: "stb-leakcheck", description: "malloc/free leak reporter with file+line" },
+    { label: "stb-perlin", description: "improved Perlin noise 1D/2D/3D + fractal" },
+    { label: "stb-rect-pack", description: "rectangle packer for font atlases and sprite sheets" },
     { label: "stb-truetype", description: "font rasterization" },
     { label: "stb-vorbis", description: "ogg vorbis decoding" },
-    { label: "stb-ds", description: "dynamic arrays and hash maps for C" },
-    { label: "miniaudio", description: "audio playback/capture in one header" },
-    { label: "tiny-regex", description: "small portable regex engine for C" },
-    { label: "inih", description: "simple .INI file parser for C" },
-    { label: "uthash", description: "hash tables and linked-list macros for C" },
-    { label: "fastnoiselite", description: "noise generation library for C++" },
-    { label: "cglm", description: "graphics math library for C" },
-    { label: "cgltf", description: "glTF 2.0 loader in one header" },
-    { label: "stb-rect-pack", description: "rectangle packer for atlases" },
-    { label: "stb-perlin", description: "improved Perlin noise" },
-    { label: "stb-c-lexer", description: "fast single-file tokenizer" },
-    { label: "parson", description: "lightweight JSON parser with mutation API" },
-    { label: "stb-hexwave", description: "bandlimited anti-aliased audio oscillator" },
-    { label: "dr-wav", description: "wav loading and writing, single header" },
-    { label: "dr-mp3", description: "mp3 decoding, single header" },
-    { label: "dr-flac", description: "FLAC decoding, single header" },
-    { label: "greatest", description: "unit testing for C in a single header" },
-    { label: "linenoise", description: "minimal readline-style line editing for REPLs" },
-    { label: "sds", description: "dynamic strings for C — binary-safe, length-prefixed" },
-    { label: "khash", description: "type-generic hash tables for C" },
+    { label: "tiny-regex", description: "small portable regex engine for C, ~500 lines" },
+    { label: "tinyexpr", description: "tiny math expression parser/evaluator for C" },
+    { label: "utest", description: "googletest-style unit testing in one header" },
+    { label: "utf8", description: "UTF-8 string handling in one header" },
+    { label: "uthash", description: "hash tables and linked lists for C structs, header-only" },
+    { label: "vec", description: "type-generic dynamic arrays for C" },
+    { label: "zlib", description: "the compression library" },
   ];
   const curated = await queryRegistry(executablePath(), fallbackRegistry);
-  const urlItem = { label: "$(link) Enter an https URL…", description: "pin any archive or single file by URL" };
+  const urlItem = { label: "$(link) Enter a URL or owner/repo…", description: "pin any archive, or a GitHub repository by shorthand" };
   const pick = await vscode.window.showQuickPick([...curated, urlItem], {
     title: "CLAP: Add Dependency",
     placeHolder: "curated libraries are pinned with a verified hash — or pin anything by URL",
@@ -378,10 +395,17 @@ async function addDependency(): Promise<boolean> {
   if (pick === urlItem) {
     url = await vscode.window.showInputBox({
       title: "CLAP: Add Dependency",
-      prompt: "https URL of the archive or single file to pin",
-      placeHolder: "https://example.com/lib.tar.gz",
-      validateInput: (value) =>
-        value.startsWith("https://") ? undefined : "dependency URLs must use https",
+      prompt: "https URL of the archive to pin — or a GitHub shorthand: owner/repo, optionally @tag",
+      placeHolder: "cesanta/mongoose@7.9 or https://example.com/lib.tar.gz",
+      validateInput: (value) => {
+        if (value.startsWith("https://")) {
+          return undefined;
+        }
+        if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(@[A-Za-z0-9_.-]+)?$/.test(value)) {
+          return undefined;
+        }
+        return "use an https URL or a GitHub shorthand like owner/repo or owner/repo@v1.2";
+      },
     });
   } else {
     url = pick.label;
