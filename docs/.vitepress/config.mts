@@ -17,6 +17,7 @@ const enSidebar = [
       { text: 'Cross-compilation', link: '/CROSS_COMPILATION' },
       { text: 'Coverage', link: '/COVERAGE' },
       { text: 'Library recipes', link: '/LIBRARY_RECIPES' },
+      { text: 'Pin registry', link: '/REGISTRY' },
       { text: 'IDE integration', link: '/IDE_INTEGRATION' },
       { text: 'Real-world builds', link: '/REAL_WORLD_BUILDS' },
     ],
@@ -81,6 +82,7 @@ export default defineConfig({
             text: 'Руководства (EN)',
             items: [
               { text: 'Commands', link: '/COMMANDS' },
+              { text: 'Реестр пинов', link: '/ru/REGISTRY' },
               { text: 'Configuration', link: '/CONFIGURATION' },
               { text: 'Cross-compilation', link: '/CROSS_COMPILATION' },
             ],

@@ -7836,6 +7836,14 @@ def test_site_pin_count_matches_registry():
     assert not stale, f"docs/index.md still says {stale}"
 
 
+def test_registry_catalog_pages_match_generated():
+    import scripts.generate_registry_doc as gen  # noqa: PLC0415
+
+    root = Path(__file__).parents[1]
+    assert (root / "docs" / "REGISTRY.md").read_text() == gen.render("en")
+    assert (root / "docs" / "ru" / "REGISTRY.md").read_text() == gen.render("ru")
+
+
 def test_readme_portable_pin_count_matches_registry():
     from clap_compiler.cli import CURATED_DEPENDENCIES
 
