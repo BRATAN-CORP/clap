@@ -22,6 +22,8 @@ curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
 
 ## 2. Первая программа (одна минута)
 
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-quickstart-poster.jpg" aria-label="Установка, init, сборка, запуск — вся первая минута одним дублем" data-src="/assets/demo-quickstart.mp4" style="width:100%;border-radius:8px"></video>
+
 ```bash
 clap init hello
 cd hello
@@ -38,6 +40,8 @@ Hello from CLAP
 
 ## 3. Сломай — и прочитай первую ошибку (две минуты)
 
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-firstfail-poster.jpg" aria-label="Первая ошибка сборки: ошибка владеет экраном, затем исправлено и запущено" data-src="/assets/demo-firstfail.mp4" style="width:100%;border-radius:8px"></video>
+
 Открой `main.c` и удали точку с запятой. Выполни `clap build`:
 
 ```
@@ -49,6 +53,8 @@ main.c:4:5: error: expected ';' after expression
 
 ## 4. Watch-режим: цикл «правка-запуск» исчезает (одна минута)
 
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-watch-poster.jpg" aria-label="Watch-режим пересобирает и перезапускает при сохранении" data-src="/assets/demo-watch.mp4" style="width:100%;border-radius:8px"></video>
+
 ```bash
 clap run --watch
 ```
@@ -56,6 +62,8 @@ clap run --watch
 Теперь отредактируй приветствие в `main.c` и сохрани. CLAP пересоберёт инкрементально и перезапустит программу — команду сборки ты больше не печатаешь никогда. Ctrl-C останавливает.
 
 ## 5. Первый настоящий тест (три минуты)
+
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-doctest-poster.jpg" aria-label="Тесты doctest находятся и зеленеют" data-src="/assets/demo-doctest.mp4" style="width:100%;border-radius:8px"></video>
 
 C++-проекты получают фреймворк doctest одним словом:
 
@@ -104,6 +112,8 @@ PASS test_boolean in 0.001s
 
 ## 5b. Свежие пины за десять секунд
 
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-update-poster.jpg" aria-label="clap update обновляет протухшие пины явно" data-src="/assets/demo-update.mp4" style="width:100%;border-radius:8px"></video>
+
 Кураторские пины движутся по мере того, как реестр проверяет новые апстрим-релизы. Посмотри что устарело — и обнови одним шагом:
 
 ```bash
@@ -114,6 +124,8 @@ clap update --apply   # перепиновывает устаревшие
 Каждый пин перепроверяется побайтово при следующем `clap sync`, так что обновление не может молча изменить то, против чего ты собираешь.
 
 ## 5c. Принятие существующего кода (две минуты)
+
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-lz4-adopt-poster.jpg" aria-label="clap init --adopt пишет clap.toml вокруг дерева LZ4" data-src="/assets/demo-lz4-adopt.mp4" style="width:100%;border-radius:8px"></video>
 
 Уже есть исходники? Не надо застраивать поверх них — примите их:
 
