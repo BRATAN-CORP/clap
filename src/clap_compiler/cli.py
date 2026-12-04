@@ -161,6 +161,14 @@ CURATED_DEPENDENCIES = {
         "sources": "cJSON.c",
         "description": "ultralightweight JSON parser in C (v1.7.18)",
     },
+    "cwalk": {
+        "url": "https://github.com/likle/cwalk/archive/refs/tags/v1.2.9.tar.gz",
+        "category": "cli and utilities",
+        "sha256": "54f160031687ec90a414e0656cf6266445207cb91b720dacf7a7c415d6bc7108",
+        "sources": ["src/cwalk.c"],
+        "include": "include",
+        "description": "cwalk — portable path manipulation (join, normalize, basename) for C, verified by collapsing a real .. segment and splitting a basename (v1.2.9)",
+    },
     "cmp": {
         "url": "https://github.com/camgunz/cmp/archive/e564b7a06bd39e7ab2f19f9a616a3d268638a88d.tar.gz",
         "category": "serialization",
