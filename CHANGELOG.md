@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.97.0
+
+- **The registry reaches seventy-four pins — with two embeddable language runtimes.** `lua` joins `quickjs`: the classic embeddable scripting runtime with the full standard library, verified executing real Lua in-process on all three targets. The pin enumerates the 32 runtime sources explicitly because globbing would link the interpreter's own mains into every user binary.
+- **`libyaml` — the reference YAML parser.** YAML was the largest uncovered format in the registry. The pin carries the version macros upstream generates with autotools, so users write zero flags; verified parsing a real document natively, on musl, and cross-compiled for Windows.
+- **Fixed: dependency values with quotes or backslashes wrote invalid TOML.** String-valued defines (like libyaml's `YAML_VERSION_STRING`) exposed that the clap.toml writer never escaped embedded quotes — the written config was unparseable. The writer now serializes through a proper TOML basic-string escaper. Caught by the registry verifier before it ever shipped — the gate working as designed.
+
 ## 0.96.2
 
 - **Dependency scope is visible without `--json`.** `clap deps` printed identical lines for production and dev dependencies — you could not tell whether doctest would reach your production binary in the default output. Dev-scoped entries now carry a `[dev]` annotation.
