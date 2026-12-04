@@ -358,6 +358,8 @@ async function addDependency(): Promise<boolean> {
     { label: "parson", description: "lightweight JSON parser with mutation API" },
     { label: "stb-hexwave", description: "bandlimited anti-aliased audio oscillator" },
     { label: "dr-wav", description: "wav loading and writing, single header" },
+    { label: "dr-mp3", description: "mp3 decoding, single header" },
+    { label: "dr-flac", description: "FLAC decoding, single header" },
     { label: "greatest", description: "unit testing for C in a single header" },
     { label: "linenoise", description: "minimal readline-style line editing for REPLs" },
     { label: "sds", description: "dynamic strings for C — binary-safe, length-prefixed" },
