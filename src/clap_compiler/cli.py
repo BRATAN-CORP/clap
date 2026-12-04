@@ -7105,7 +7105,7 @@ def _main(argv=None) -> int:
         return _vendor(args)
     if args.action == "completion":
         pin_names = sorted(CURATED_DEPENDENCIES)
-        print(generate_completion(args.shell, _parser(), positional_extra={"add": pin_names, "search": pin_names}), end="")
+        print(generate_completion(args.shell, _parser(), positional_extra={"add": pin_names, "search": pin_names, "remove": pin_names, "update": pin_names}), end="")
         return 0
     if args.action == "search":
         rows = _curated_pin_rows(args.query or "")
