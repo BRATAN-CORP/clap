@@ -204,7 +204,7 @@ def load_project(start: Path) -> Optional[Project]:
             )
         if not isinstance(dep, dict):
             raise ProjectError(f"{config_path}: dependencies.{dep_name} must be a table")
-        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines"})
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines", "links"})
         if unknown_dep_keys:
             raise ProjectError(
                 f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
@@ -246,6 +246,22 @@ def load_project(start: Path) -> Optional[Project]:
         dep_defines = dep.get("defines")
         if dep_defines is not None:
             entry["defines"] = _string_list(dep_defines, f"dependencies.{dep_name}.defines")
+        dep_links = dep.get("links")
+        if dep_links is not None:
+            link_list = _string_list(dep_links, f"dependencies.{dep_name}.links")
+            for link_entry in link_list:
+                library_name = link_entry.split(":", 1)[-1]
+                if not library_name or any(ch.isspace() for ch in library_name):
+                    raise ProjectError(
+                        f"{config_path}: dependencies.{dep_name}.links entries must name a library, optionally platform-prefixed as windows:name, linux:name, or macos:name"
+                    )
+                if ":" in link_entry:
+                    prefix = link_entry.split(":", 1)[0]
+                    if prefix not in {"windows", "linux", "macos"}:
+                        raise ProjectError(
+                            f"{config_path}: dependencies.{dep_name}.links platform prefix {prefix!r} is unsupported; use windows, linux, or macos"
+                        )
+            entry["links"] = link_list
         dependencies[dep_name] = entry
 
     platform_table = section.get("platform", {})

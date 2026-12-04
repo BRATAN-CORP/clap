@@ -49,7 +49,7 @@ from .processes import (
     terminate_process_tree,
     windows_executable_image,
 )
-from .project import ProjectError, apply_platform_overrides, load_project
+from .project import ProjectError, _target_platform, apply_platform_overrides, load_project
 from .sbom import (
     SbomError,
     _load_cmake_targets,
@@ -198,7 +198,8 @@ CURATED_DEPENDENCIES = {
         "category": "networking",
         "sha256": "09d456350cca0895e52ea269a3b3c25dae2ff4cc374a9ed90867594042af2277",
         "sources": "mongoose.c",
-        "description": "embedded HTTP/WebSocket server and client in two files — mg_http_listen serves requests with zero config (v7.9)",
+        "links": ["windows:ws2_32"],
+        "description": "embedded HTTP/WebSocket server and client in two files — mg_http_listen serves requests with zero config; the pin links ws2_32 on Windows automatically (v7.9)",
     },
     "monocypher": {
         "url": "https://github.com/LoupVaillant/Monocypher/archive/refs/tags/4.0.3.tar.gz",
@@ -5031,6 +5032,8 @@ def _build_or_run(args, program_args) -> int:
             link_flags.append(library_path_flag(toolchain, library_path_value))
         for library in project.libraries:
             link_flags.append(library_flag(toolchain, library))
+        for dependency_library in _dependency_link_libraries(project, target):
+            link_flags.append(library_flag(toolchain, dependency_library))
 
     doctest_units = [path for path in sources if uses_doctest(path)]
     if doctest_units:
@@ -6117,6 +6120,11 @@ def _add(args) -> int:
     if defines_value:
         quoted_defines = ", ".join(f'\"{entry}\"' for entry in defines_value)
         block += f"defines = [{quoted_defines}]\n"
+    links_value = (curated or {}).get("links")
+    if links_value:
+        link_entries = links_value if isinstance(links_value, list) else [links_value]
+        quoted_links = ", ".join(f'\"{entry}\"' for entry in link_entries)
+        block += f"links = [{quoted_links}]\n"
     base = text.rstrip("\n")
     payload = (base + "\n\n" + block) if base.strip() else block
     try:
@@ -6175,6 +6183,32 @@ def _add(args) -> int:
     if args.json:
         print(json.dumps(document, indent=2))
     return result
+
+
+def _dependency_link_libraries(project, target=None):
+    """System libraries dependencies ask the linker for, filtered to the target platform.
+
+    Entries are plain library names (`ws2_32` — applies everywhere) or
+    platform-prefixed (`windows:ws2_32` — only when the target is Windows).
+    This is how a pin like mongoose expresses that its sockets need ws2_32 on
+    Windows and nothing elsewhere, without forcing users to learn link flags.
+    """
+    platform_name = _target_platform(target)
+    libraries = []
+    for entry in _dependency_status(project):
+        dep = project.dependencies[entry["name"]]
+        if entry["status"] != "synced":
+            continue
+        for link in dep.get("links", []):
+            if ":" in link:
+                prefix, library = link.split(":", 1)
+                if prefix != platform_name:
+                    continue
+            else:
+                library = link
+            if library not in libraries:
+                libraries.append(library)
+    return libraries
 
 
 def _dependency_source_paths(project):
