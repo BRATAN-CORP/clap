@@ -225,6 +225,13 @@
           "file_path": {
             "type": "string",
             "description": "Where a single-file dependency's payload lives inside vendor/<name>/ — preserves namespaced layouts (nlohmann/json.hpp) so idiomatic includes compile."
+          },
+          "defines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Preprocessor defines the dependency needs at compile time (for example Z_HAVE_UNISTD_H for zlib). They apply to the whole build — configuration macros by nature."
           }
         }
       }
