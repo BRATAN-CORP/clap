@@ -348,8 +348,6 @@ def scenario_lua_adopt(d, work):
     d.type_cmd("clap init --adopt .", settle=1.0)
     d.wait_text("Review the list", 30)
     d.wait(1.8)
-    d.type_cmd("sed -i 's|, \"src/luac.c\"||' clap.toml", settle=1.0)
-    d.wait(1.0)
     d.shell.sendline("clear")
     d.wait(0.4)
     d.type_cmd("clap build", settle=1.2)

@@ -2685,7 +2685,34 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 file=sys.stderr,
             )
             return 2
-        sources = sorted(str(path.relative_to(directory)) for path in discovered)
+        main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
+        main_carriers = []
+        for path in discovered:
+            try:
+                if main_pattern.search(path.read_text(encoding="utf-8", errors="ignore")):
+                    main_carriers.append(str(path.relative_to(directory)))
+            except OSError:
+                continue
+        excluded_mains = []
+        if len(main_carriers) > 1:
+            # One clap project builds one artifact, so exactly one entry point
+            # can link. A configuration that cannot possibly build is a worse
+            # default than dropping the extra entry points: keep the one most
+            # likely meant (a stem matching the project name, then the shortest
+            # name — the primary tool in multi-utility trees like lua/luac) and
+            # say precisely how to swap.
+            def _entry_rank(name):
+                stem = Path(name).stem
+                return (stem != project_name, len(stem), name)
+
+            main_carriers.sort(key=_entry_rank)
+            excluded_mains = main_carriers[1:]
+        excluded_set = set(excluded_mains)
+        sources = sorted(
+            str(path.relative_to(directory))
+            for path in discovered
+            if str(path.relative_to(directory)) not in excluded_set
+        )
         quoted = ", ".join(f'"{name}"' for name in sources)
         includes = ""
         if (directory / "include").is_dir():
@@ -2699,24 +2726,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             print(f"  {name}")
         if len(sources) > 12:
             print(f"  … and {len(sources) - 12} more")
-        main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
-        main_carriers = []
-        for path in discovered:
-            try:
-                if main_pattern.search(path.read_text(encoding="utf-8", errors="ignore")):
-                    main_carriers.append(str(path.relative_to(directory)))
-            except OSError:
-                continue
-        if len(main_carriers) > 1:
+        if excluded_mains:
             print(
-                "warning: multiple sources define main() — the link will fail with a duplicate symbol:",
+                "multiple sources define main() — kept only the likely entry point, excluded:",
                 file=sys.stderr,
             )
-            for name in main_carriers:
+            for name in excluded_mains:
                 print(f"  {name}", file=sys.stderr)
             print(
-                "remove the entry points you do not want from sources in clap.toml "
-                "(or keep exactly one per executable target)",
+                "one clap project links one executable; to build another tool, swap its source in for the kept one in clap.toml",
                 file=sys.stderr,
             )
         print("Review the list, then: clap build .")
