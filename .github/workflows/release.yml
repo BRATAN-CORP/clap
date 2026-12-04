@@ -175,7 +175,21 @@ jobs:
           [IO.File]::WriteAllText($mainCsPath, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("I2luY2x1ZGUgPGNKU09OLmg+CiNpbmNsdWRlIDxzdGRpby5oPgppbnQgbWFpbih2b2lkKSB7CiAgICBjSlNPTiAqZG9jID0gY0pTT05fUGFyc2UoIntcImFuc3dlclwiOjQyfSIpOwogICAgaWYgKCFkb2MpIHJldHVybiAxOwogICAgcHJpbnRmKCJhbnN3ZXI9JWRcbiIsIChpbnQpY0pTT05fR2V0TnVtYmVyVmFsdWUoY0pTT05fR2V0T2JqZWN0SXRlbShkb2MsICJhbnN3ZXIiKSkpOwogICAgY0pTT05fRGVsZXRlKGRvYyk7CiAgICByZXR1cm4gMDsKfQo=")))
           $depout = & $clap run 2>&1 | Out-String
           if ($depout -notmatch "answer=42") { throw "portable zip dependency smoke failed: $depout" }
-          Write-Output "PORTABLE ZIP SMOKE PASS: hello + cjson dependency lifecycle on real Windows"
+          # the testing headline: tests must link project sources and prefer tests/ over main —
+          # proven here on real Windows, since this is where the zero-setup promise matters most
+          New-Item -ItemType Directory -Force tests | Out-Null
+          $utilPath = Join-Path $pwd "util.c"
+          [IO.File]::WriteAllText($utilPath, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("aW50IGFkZChpbnQgYSwgaW50IGIpIHsgcmV0dXJuIGEgKyBiOyB9Cg==")))
+          $testPath = Join-Path $pwd "tests/test_util.c"
+          [IO.File]::WriteAllText($testPath, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("aW50IGFkZChpbnQgYSwgaW50IGIpOwppbnQgbWFpbih2b2lkKSB7IHJldHVybiBhZGQoMjAsIDIyKSA9PSA0MiA/IDAgOiAxOyB9Cg==")))
+          $tomlPath = Join-Path $pwd "clap.toml"
+          $tomlText = [IO.File]::ReadAllText($tomlPath)
+          $tomlText = $tomlText.Replace('sources = ["main.c"]', 'sources = ["main.c", "util.c"]')
+          if (-not $tomlText.Contains('"util.c"')) { throw "clap.toml sources rewrite failed" }
+          [IO.File]::WriteAllText($tomlPath, $tomlText)
+          $testout = & $clap test 2>&1 | Out-String
+          if ($testout -notmatch "1 passed") { throw "portable zip project-linking test smoke failed: $testout" }
+          Write-Output "PORTABLE ZIP SMOKE PASS: hello + cjson dependency lifecycle + project-linking tests on real Windows"
 
   registry-verify:
     if: startsWith(github.ref, 'refs/tags/v')
