@@ -905,6 +905,64 @@ def test_update_github_key_beats_curated_name_match(monkeypatch, tmp_path, capsy
     assert "custom source" not in out
 
 
+def test_dependency_sources_glob_expands_inside_vendored_tree(tmp_path):
+    vendor = tmp_path / "vendor" / "fake"
+    (vendor / "library").mkdir(parents=True)
+    (vendor / "library" / "a.c").write_text("int a(void) { return 1; }", encoding="utf-8")
+    (vendor / "library" / "b.c").write_text("int b(void) { return 2; }", encoding="utf-8")
+    (vendor / "library" / "skip.h").write_text("// header", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        "name = \"demo\"\n"
+        "sources = [\"main.c\"]\n"
+        "\n"
+        "[dependencies.fake]\n"
+        "url = \"https://example.com/fake.tar.gz\"\n"
+        "sha256 = \"" + "ab" * 32 + "\"\n"
+        "sources = [\"library/*.c\"]\n",
+        encoding="utf-8",
+    )
+    project = load_project(tmp_path)
+    assert project is not None
+    import clap_compiler.cli as cli
+
+    original = cli._dependency_status
+    cli._dependency_status = lambda proj: [{"name": "fake", "status": "synced"}]
+    try:
+        paths, problems = cli._dependency_source_paths(project)
+    finally:
+        cli._dependency_status = original
+    assert problems == []
+    assert sorted(path.name for path in paths) == ["a.c", "b.c"]
+
+
+def test_dependency_sources_glob_matching_nothing_is_an_honest_error(tmp_path):
+    vendor = tmp_path / "vendor" / "fake"
+    vendor.mkdir(parents=True)
+    (tmp_path / "clap.toml").write_text(
+        "name = \"demo\"\n"
+        "sources = [\"main.c\"]\n"
+        "\n"
+        "[dependencies.fake]\n"
+        "url = \"https://example.com/fake.tar.gz\"\n"
+        "sha256 = \"" + "ab" * 32 + "\"\n"
+        "sources = [\"library/*.c\"]\n",
+        encoding="utf-8",
+    )
+    project = load_project(tmp_path)
+    assert project is not None
+    import clap_compiler.cli as cli
+
+    original = cli._dependency_status
+    cli._dependency_status = lambda proj: [{"name": "fake", "status": "synced"}]
+    try:
+        paths, problems = cli._dependency_source_paths(project)
+    finally:
+        cli._dependency_status = original
+    assert paths == []
+    assert len(problems) == 1
+    assert "matched no files" in problems[0]
+
+
 def test_dependency_links_filter_by_target_platform(monkeypatch, tmp_path):
     project = _synced_project(monkeypatch, tmp_path, ["windows:ws2_32", "linux:pthread", "m"])
     from clap_compiler.cli import _dependency_link_libraries
@@ -7496,6 +7554,7 @@ def test_site_pin_count_matches_registry():
         35: "thirty-five", 36: "thirty-six",
         37: "thirty-seven", 38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four",
         45: "forty-five",
+        46: "forty-six",
     }
     words_ru = {
         10: "десять", 11: "одиннадцать", 12: "двенадцать", 13: "тринадцать",
@@ -7509,6 +7568,7 @@ def test_site_pin_count_matches_registry():
         35: "тридцать пять", 36: "тридцать шесть",
         37: "тридцать семь", 38: "тридцать восемь", 39: "тридцать девять", 40: "сорок", 41: "сорок один", 42: "сорок два", 43: "сорок три", 44: "сорок четыре",
         45: "сорок пять",
+        46: "сорок шесть",
     }
     count = len(CURATED_DEPENDENCIES)
     en = (Path(__file__).parent.parent / "docs" / "index.md").read_text(encoding="utf-8")

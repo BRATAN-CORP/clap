@@ -193,6 +193,15 @@ CURATED_DEPENDENCIES = {
         "sha256": "5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b",
         "description": "image writing (png/jpg/bmp) — define STB_IMAGE_WRITE_IMPLEMENTATION in one .c file",
     },
+    "mbedtls": {
+        "url": "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/v3.6.8.tar.gz",
+        "category": "cryptography",
+        "sha256": "c598679966bb634caa89714fb1b67dc355e99514457f989e0770fd79d2939474",
+        "sources": "library/*.c",
+        "include": "include",
+        "links": ["windows:ws2_32"],
+        "description": "TLS 1.2/1.3 and the full PSA crypto library — 109 sources globbed in one pin entry, compiles standalone (the framework submodule is only needed for upstream's own tests) (v3.6.8)",
+    },
     "mongoose": {
         "url": "https://github.com/cesanta/mongoose/archive/refs/tags/7.9.tar.gz",
         "category": "networking",
@@ -6295,12 +6304,31 @@ def _dependency_source_paths(project):
     problems = []
     for entry in _dependency_status(project):
         dep = project.dependencies[entry["name"]]
+        vendor_root = (project.root / "vendor" / entry["name"]).resolve()
         for relative in dep.get("sources", []):
-            candidate = (project.root / "vendor" / entry["name"] / relative).resolve()
             if entry["status"] != "synced":
                 # the missing/drifted problem is already reported by the include
                 # contract — do not double-report here
                 continue
+            if glob.has_magic(relative):
+                matches = sorted(
+                    Path(path).resolve()
+                    for path in glob.glob(str(vendor_root / relative), recursive=True)
+                    if Path(path).is_file()
+                )
+                # containment: a glob like ../*.c must not escape the vendored tree
+                matches = [
+                    candidate for candidate in matches
+                    if vendor_root in candidate.parents or candidate.parent == vendor_root
+                ]
+                if not matches:
+                    problems.append(
+                        f"dependency {entry['name']!r} source pattern {relative!r} matched no files inside vendor/{entry['name']} — fix the sources entry or run `clap sync`"
+                    )
+                else:
+                    paths.extend(matches)
+                continue
+            candidate = (vendor_root / relative).resolve()
             if not candidate.is_file():
                 problems.append(
                     f"dependency {entry['name']!r} source {relative!r} is not inside vendor/{entry['name']} — fix the sources entry or run `clap sync`"

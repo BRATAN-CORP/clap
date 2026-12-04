@@ -69,6 +69,18 @@ PIN_CONTRACT = {
     "dr-mp3": {"define": "DR_MP3_IMPLEMENTATION"},
     "dr-flac": {"define": "DR_FLAC_IMPLEMENTATION"},
     "dr-wav": {"define": "DR_WAV_IMPLEMENTATION"},
+    "mbedtls": {"body": [
+        "int main(void) {",
+        "    unsigned char out[32];",
+        "    mbedtls_sha256_context ctx;",
+        "    mbedtls_sha256_init(&ctx);",
+        "    mbedtls_sha256_starts(&ctx, 0);",
+        "    mbedtls_sha256_update(&ctx, (const unsigned char *)\"abc\", 3);",
+        "    mbedtls_sha256_finish(&ctx, out);",
+        "    mbedtls_sha256_free(&ctx);",
+        "    return out[0] == 0xba ? 0 : 1;",
+        "}",
+    ], "header": "mbedtls/sha256.h"},
     "mongoose": {"body": [
         "int main(void) {",
         "    struct mg_mgr mgr;",
