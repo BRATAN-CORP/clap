@@ -276,11 +276,20 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
 def main() -> int:
     names = sys.argv[1:] or sorted(CURATED_DEPENDENCIES)
     failures = []
+    skipped = []
     with tempfile.TemporaryDirectory(prefix="clap-registry-verify-") as tmp:
         for name in names:
             if name not in CURATED_DEPENDENCIES:
                 print(f"skip {name}: not in registry")
                 continue
+            target = os.environ.get("CLAP_REGISTRY_TARGET", "")
+            supported = CURATED_DEPENDENCIES[name].get("platforms")
+            if target and supported:
+                target_platform = "windows" if "windows" in target else ("macos" if "apple" in target or "darwin" in target or "macos" in target else "linux")
+                if target_platform not in supported:
+                    print(f"SKIP {name:<16} pin supports only {', '.join(supported)}", flush=True)
+                    skipped.append(name)
+                    continue
             try:
                 ok, detail = verify_pin(name, Path(tmp))
             except subprocess.TimeoutExpired:
@@ -289,7 +298,8 @@ def main() -> int:
             if not ok:
                 failures.append(name)
     target_note = f" (target {os.environ['CLAP_REGISTRY_TARGET']})" if os.environ.get("CLAP_REGISTRY_TARGET") else ""
-    print(f"\n{len(names) - len(failures)}/{len(names)} pins compile-verify{target_note}")
+    total = len(names) - len(skipped)
+    print(f"\n{total - len(failures)}/{total} pins compile-verify{target_note}" + (f" ({len(skipped)} skipped)" if skipped else ""))
     return 1 if failures else 0
 
 
