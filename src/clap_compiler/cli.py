@@ -278,6 +278,11 @@ CURATED_DEPENDENCIES = {
         "sha256": "bc59d2ef3916dc95efd922ef87ccb6f2f1a186b92e1032dbdcc7f481ee624972",
         "description": "malloc/free leak reporter with file+line — define STB_LEAKCHECK_IMPLEMENTATION in one .c file",
     },
+    "stb-divide": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_divide.h",
+        "sha256": "360215aa247252faa3886defc593a7c2564f40963e5b01e5792c4d8a1af04e37",
+        "description": "integer division with explicit rounding modes (floor/trunc/euclid) — define STB_DIVIDE_IMPLEMENTATION in one .c file",
+    },
     "stb-hexwave": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_hexwave.h",
         "sha256": "827aa80b14236b002c47a53c3e1eddd79403186176d17ca1af7bf927e1775b68",
