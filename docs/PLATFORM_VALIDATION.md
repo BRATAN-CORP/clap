@@ -208,3 +208,7 @@ The same day, aarch64-linux runtime execution was proven end-to-end (not just co
 ## 2026-12-04 — full-registry sweep at 61 pins
 
 Every portable pin compile-verified for `x86_64-windows` from this Linux host after the cpp-httplib/tinyxml2 wave: **60/60 pass**, one honest skip (linenoise is POSIX-only and says so itself through the `platforms` key). Native: **61/61 pass**. The cpp-httplib entry in the verifier is a real in-process HTTP round-trip, not a compile check — networking pins are proven by traffic, not by linking alone.
+
+## 2026-12-05 — semantic contracts verified cross-platform
+
+The six pins that gained real verifier contracts (sqlite, cjson, parson, tiny-regex, cglm, uthash) were re-run against `x86_64-windows` from this Linux host: **6/6 pass** — the in-memory SQL round-trip, both JSON parses, the regex match, the vector math, and the hash round-trip all compile and link for Windows, not just natively.
