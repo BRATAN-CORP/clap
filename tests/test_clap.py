@@ -227,6 +227,16 @@ def test_package_version_matches_project_metadata():
     assert __version__ == expected
 
 
+def test_init_in_directory_with_sources_suggests_adopt(tmp_path, capsys, monkeypatch):
+    """Scaffolding over a directory that already has sources must point at --adopt."""
+    (tmp_path / "legacy.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    err = capsys.readouterr().err
+    assert "legacy.c" in err
+    assert "--adopt" in err
+
+
 def test_init_creates_project_named_after_directory(tmp_path, capsys):
     target = tmp_path / "sample-app"
     assert main(["init", str(target)]) == 0

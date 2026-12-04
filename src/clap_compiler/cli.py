@@ -3071,10 +3071,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "dist/\n"
         )
         paths[".gitignore"] = gitignore_path
+    preexisting = []
+    for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx", "*.s", "*.S"):
+        preexisting.extend(sorted(directory.glob(pattern)))
     for name, content in files.items():
         paths[name].parent.mkdir(parents=True, exist_ok=True)
         paths[name].write_text(content, encoding="utf-8")
     print("Created " + ", ".join(str(paths[name]) for name in files))
+    stray = sorted({p.name for p in preexisting if p.name not in files})
+    if stray:
+        print(
+            "note: this directory already had sources not covered by the scaffold ("
+            + ", ".join(stray[:4]) + ("…" if len(stray) > 4 else "")
+            + ") — if you meant to build existing code rather than start a sample, re-run with `clap init --adopt`: it writes only clap.toml around your sources",
+            file=sys.stderr,
+        )
     return 0
 
 
