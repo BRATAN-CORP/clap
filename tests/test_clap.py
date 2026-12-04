@@ -5229,6 +5229,25 @@ def test_doctest_end_to_end_run(tmp_path):
     assert "Status: SUCCESS" in result.stdout
 
 
+def test_bare_test_prefers_tests_dir_over_running_main(tmp_path, monkeypatch, capsys):
+    """Bare `clap test` in a project that has both main sources and a tests/
+    directory runs the tests — running the main binary is `clap run`'s job,
+    and treating it as a test was indistinguishable noise."""
+    from clap_compiler.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nsources = ["main.c"]\n')
+    (tmp_path / "main.c").write_text('#include <stdio.h>\nint main(void) { printf("MAIN-RAN\\n"); return 0; }\n')
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_pass.c").write_text("int main(void) { return 0; }\n")
+    result = main(["test"])
+    captured = capsys.readouterr()
+    assert result == 0
+    assert "MAIN-RAN" not in captured.out
+    assert "independent executables" in captured.err
+
+
 def test_greatest_end_to_end_through_clap_test(tmp_path):
     """Framework-agnosticism evidence: a greatest-based test (C single-header
     framework added through the registry) compiles and runs green under
