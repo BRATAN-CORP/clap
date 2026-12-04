@@ -54,6 +54,24 @@ $ ./lua -e 'print("lua says: "..(2+3))'
 lua says: 5
 ```
 
+The adoption path works too — point `clap init --adopt` at an unpacked release
+tree and it writes only clap.toml around the discovered sources. One edit is
+needed for Lua specifically because the tree ships two entry points (lua.c for
+the interpreter, luac.c for the compiler); adopt warns about exactly that since
+0.72. Verified against lua-5.4.7 end to end: 33 sources, zero flags, and the
+result runs real Lua:
+
+```console
+$ clap init --adopt .   # then remove src/luac.c from sources
+$ clap build
+Checking and building 33 source file(s) with zig...
+Built ./lua-5.4.7 with zig (private)
+$ ./lua-5.4.7 -e "print('hello from lua', 2^10, string.format('%.3f', math.pi))"
+hello from lua	1024.0	3.142
+$ ./lua-5.4.7 -v
+Lua 5.4.7  Copyright (C) 1994-2024 Lua.org, PUC-Rio
+```
+
 ## What this demonstrates
 
 - **No per-project setup** — if it is C or C++, `clap build` compiles it.
