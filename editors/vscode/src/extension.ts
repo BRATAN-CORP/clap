@@ -348,6 +348,7 @@ async function addDependency(): Promise<boolean> {
     { label: "dr-flac", description: "FLAC decoding, single header" },
     { label: "dr-mp3", description: "mp3 decoding, single header" },
     { label: "dr-wav", description: "wav loading and writing, single header" },
+    { label: "flecs", description: "fast entity component system for C/C++" },
     { label: "fmt", description: "the standard modern C++ formatting library" },
     { label: "fastnoiselite", description: "procedural noise generation for C++, header-only" },
     { label: "greatest", description: "unit testing for C in a single header" },

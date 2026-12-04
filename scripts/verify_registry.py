@@ -23,6 +23,22 @@ from clap_compiler.cli import CURATED_DEPENDENCIES, _include_usage_hint  # noqa:
 # smoke provides its own main
 PIN_CONTRACT = {
     "doctest": {"define": "DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN", "cpp": True, "own_main": False},
+    "flecs": {
+        "header": "flecs.h",
+        "body": [
+            "typedef struct { float v; } Answer;",
+            "int main(void) {",
+            "    ecs_world_t *world = ecs_init();",
+            "    ECS_COMPONENT(world, Answer);",
+            "    ecs_entity_t e = ecs_new(world);",
+            "    ecs_set(world, e, Answer, { 42.0f });",
+            "    const Answer *a = ecs_get(world, e, Answer);",
+            "    int ok = a && a->v == 42.0f;",
+            "    ecs_fini(world);",
+            "    return ok ? 0 : 1;",
+            "}",
+        ],
+    },
     "fmt": {
         "cpp": True,
         "header": "fmt/format.h",

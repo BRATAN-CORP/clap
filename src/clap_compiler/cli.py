@@ -280,6 +280,15 @@ CURATED_DEPENDENCIES = {
         "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
         "description": "ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists)",
     },
+    "flecs": {
+        "url": "https://github.com/SanderMertens/flecs/archive/refs/tags/v4.2.0.tar.gz",
+        "category": "data structures",
+        "sha256": "4107b0a36aa25f80ddcd6f939451ccfe1bacafcccdd2695840a4a8c413d05b40",
+        "sources": ["distr/flecs.c"],
+        "include": "distr",
+        "links": ["windows:dbghelp", "windows:ws2_32"],
+        "description": "flecs — the fast entity component system for C/C++, verified by storing a component on a real entity and reading it back (v4.2.0)",
+    },
     "fmt": {
         "url": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz",
         "category": "cli and utilities",
