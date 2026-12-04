@@ -404,6 +404,7 @@ async function addDependency(): Promise<boolean> {
     { label: "xxhash", description: "xxHash extremely fast hash — XXH64/XXH3 in one translation unit" },
     { label: "wyhash", description: "wyhash — fastest non-cryptographic hash in one header, wyrand PRNG inside" },
     { label: "libyaml", description: "libyaml — the reference YAML parser in C, event-based" },
+    { label: "lua", description: "lua 5.4.7 — the classic embeddable scripting runtime, full standard library" },
     { label: "yyjson", description: "the fastest JSON library for C" },
     { label: "zip", description: "zip archive reading and writing in one .c" },
     { label: "zlib", description: "the compression library" },
