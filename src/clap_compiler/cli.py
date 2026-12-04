@@ -223,6 +223,18 @@ CURATED_DEPENDENCIES = {
         "include": "include",
         "description": "optimized math library for graphics, header-only (v0.9.6)",
     },
+    "nuklear": {
+        "url": "https://raw.githubusercontent.com/Immediate-Mode-UI/Nuklear/4a6686d7460b1d2d5c4aae0c1e5d5e4c80c82f87/nuklear.h",
+        "sha256": "6c3324b001c13910a46d9b651bc44781cf515c39a4c92b70f587d965060d8eac",
+        "description": "immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file",
+    },
+    "tinycthread": {
+        "url": "https://github.com/tinycthread/tinycthread/archive/6957fc8383d6c7db25b60b8c849b29caab1caaee.tar.gz",
+        "sha256": "7068d21ddffaab68eea6d41a39ea8b6597984ef2436eee3d4bcf664ec67528f9",
+        "sources": "source/tinycthread.c",
+        "include": "source",
+        "description": "portable C11-style threads (thrd_create/mtx/cnd) for platforms without them — compiles in zero-config",
+    },
     "khash": {
         "url": "https://raw.githubusercontent.com/attractivechaos/klib/97a0fcb790b43b9e5da8994f4671021fec036f19/khash.h",
         "sha256": "4582c7fd4b98f61339ce677bb1daa7a45a53075b112a494a335525c4bda72074",
