@@ -6292,7 +6292,10 @@ def _add(args) -> int:
     if url is None:
         rows = _curated_pin_rows()
         if getattr(args, "json", False):
-            print(json.dumps({"count": len(rows), "pins": rows}, indent=2))
+            # additive-stable: the original "curated" key keeps its meaning
+            # for existing consumers; "pins"/"count" are the newer spelling
+            # shared with `clap search --json`
+            print(json.dumps({"count": len(rows), "pins": rows, "curated": rows}, indent=2))
             return 0
         _print_curated_listing(rows)
         return 0
