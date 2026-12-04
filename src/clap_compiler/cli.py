@@ -4459,6 +4459,47 @@ def _github_head_sha(owner, repo):
     return sha if len(sha) == 40 else None
 
 
+def _github_resolve_ref(owner, repo, ref):
+    """Resolve a tag or branch to its commit sha via the git protocol.
+
+    Annotated tags are dereferenced through the peeled `refs/tags/<ref>^{}`
+    entry so the pin lands on the tagged commit itself, never on the tag
+    object — the tarball archive URL needs the commit. Branches resolve to
+    their tip; moving or not, the sha we pin is immutable either way.
+    """
+    lsremote = shutil.which("git")
+    if not lsremote:
+        return None
+    try:
+        proc = subprocess.run(
+            [
+                lsremote, "ls-remote", f"https://github.com/{owner}/{repo}",
+                f"refs/tags/{ref}", f"refs/tags/{ref}^{{}}", f"refs/heads/{ref}",
+            ],
+            capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return None
+    peeled = None
+    direct = None
+    branch = None
+    for line in proc.stdout.splitlines():
+        parts = line.split()
+        if len(parts) != 2:
+            continue
+        sha, name = parts
+        if name == f"refs/tags/{ref}^{{}}":
+            peeled = sha
+        elif name == f"refs/tags/{ref}":
+            direct = sha
+        elif name == f"refs/heads/{ref}":
+            branch = sha
+    sha = peeled or direct or branch
+    return sha if sha and len(sha) == 40 else None
+
+
 def _update(args) -> int:
     """Report/refresh curated dependency pins that drifted behind the registry."""
     directory = args.directory.resolve()
@@ -4489,11 +4530,24 @@ def _update(args) -> int:
         if wanted and name.lower() not in wanted:
             continue
         curated = CURATED_DEPENDENCIES.get(name.lower())
-        if curated is None:
+        # an explicit github key records the user's pinning intent — it beats the
+        # curated registry even when the dependency shares a name with a curated pin,
+        # because `clap add owner/repo@tag` means "track that ref", not the registry
+        if dep.get("github") or curated is None:
             gh = _github_archive_source(dep.get("url") or "")
             if gh is not None:
                 owner, repo, pinned_sha = gh
-                head = _github_head_sha(owner, repo)
+                spec = dep.get("github") or ""
+                ref = None
+                if spec.count("/") == 1 and "@" in spec:
+                    spec_owner_repo, spec_ref = spec.rsplit("@", 1)
+                    if "/" in spec_owner_repo:
+                        owner, repo = spec_owner_repo.split("/", 1)
+                        ref = spec_ref
+                if ref:
+                    head = _github_resolve_ref(owner, repo, ref)
+                else:
+                    head = _github_head_sha(owner, repo)
                 if head is None:
                     non_curated.append(name)
                 elif head != pinned_sha:
@@ -4501,7 +4555,8 @@ def _update(args) -> int:
                         "name": name,
                         "pinned": dep.get("url"),
                         "available": f"https://github.com/{owner}/{repo}/archive/{head}.tar.gz",
-                        "github": f"{owner}/{repo}",
+                        "github": (f"{owner}/{repo}@{ref}" if ref else f"{owner}/{repo}"),
+                        "ref": ref,
                     })
                 else:
                     current.append(name)
@@ -4519,7 +4574,9 @@ def _update(args) -> int:
         if updates:
             print("updates available:")
             for item in updates:
-                if item.get("github"):
+                if item.get("github") and item.get("ref"):
+                    print(f"  {item['name']}: {item['github']} now resolves elsewhere — the ref was republished or retargeted upstream")
+                elif item.get("github"):
                     print(f"  {item['name']}: {item['github']} moved ahead — upstream has newer commits")
                 else:
                     print(f"  {item['name']}: registry has a different pin")
@@ -6004,23 +6061,37 @@ def _add(args) -> int:
         print("Or pass any https URL: clap add https://example.com/lib.tar.gz")
         print("Already have pins? `clap update` refreshes the stale ones.")
         return 0
-    shorthand = re.fullmatch(r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", url or "")
+    github_spec = None
+    shorthand = re.fullmatch(r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:@([A-Za-z0-9_.-]+))?", url or "")
     if shorthand and "://" not in url and curated is None:
-        owner, repo = shorthand.groups()
+        owner, repo, ref = shorthand.groups()
         if repo.endswith(".git"):
             repo = repo[:-4]
-        sha = _github_head_sha(owner, repo)
-        if not sha or len(sha) != 40:
-            _print_error(
-                f"could not resolve {owner}/{repo} to a commit — check the repository exists and is public, or pass a full https tarball URL instead",
-                args.json,
-            )
-            return 2
+        if ref:
+            sha = _github_resolve_ref(owner, repo, ref)
+            if not sha or len(sha) != 40:
+                _print_error(
+                    f"could not resolve {owner}/{repo}@{ref} — no such tag or branch; check the ref exists, or omit @{ref} to pin the default branch HEAD",
+                    args.json,
+                )
+                return 2
+        else:
+            sha = _github_head_sha(owner, repo)
+            if not sha or len(sha) != 40:
+                _print_error(
+                    f"could not resolve {owner}/{repo} to a commit — check the repository exists and is public, or pass a full https tarball URL instead",
+                    args.json,
+                )
+                return 2
         url = f"https://github.com/{owner}/{repo}/archive/{sha}.tar.gz"
         if not args.name:
             args.name = repo.lower()
         if not args.json:
-            print(f"resolved {owner}/{repo} to commit {sha[:12]} — pinning that exact snapshot")
+            if ref:
+                print(f"resolved {owner}/{repo}@{ref} to commit {sha[:12]} — pinning that exact snapshot")
+            else:
+                print(f"resolved {owner}/{repo} to commit {sha[:12]} — pinning that exact snapshot")
+        github_spec = f"{owner}/{repo}" + (f"@{ref}" if ref else "")
 
     if not url.startswith("https://") and "://" not in url:
         key = url.lower()
@@ -6105,6 +6176,8 @@ def _add(args) -> int:
             _print_error(str(exc), args.json)
             return 2
     block = f"\n[dependencies.{name}]\nurl = \"{url}\"\nsha256 = \"{sha256}\"\n"
+    if github_spec:
+        block += f"github = \"{github_spec}\"\n"
     include_value = args.include or (curated or {}).get("include")
     if include_value:
         block += f"include = \"{include_value}\"\n"

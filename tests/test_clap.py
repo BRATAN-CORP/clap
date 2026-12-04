@@ -650,6 +650,261 @@ def _synced_project(monkeypatch, tmp_path, links):
     return project
 
 
+def _fake_lsremote_ref(monkeypatch, lines):
+    class FakeProc:
+        returncode = 0
+        stdout = lines
+        stderr = ""
+
+    def fake_run(cmd, **kwargs):
+        return FakeProc()
+
+    monkeypatch.setattr("clap_compiler.cli.subprocess.run", fake_run)
+
+
+def test_github_resolve_ref_prefers_peeled_annotated_tag(monkeypatch):
+    _fake_lsremote_ref(
+        monkeypatch,
+        "aaa111aaa111aaa111aaa111aaa111aaa111aaa1\trefs/tags/v1.0\n"
+        "bbb222bbb222bbb222bbb222bbb222bbb222bbb2\trefs/tags/v1.0^{}\n",
+    )
+    from clap_compiler.cli import _github_resolve_ref
+
+    assert _github_resolve_ref("o", "r", "v1.0") == "bbb222bbb222bbb222bbb222bbb222bbb222bbb2"
+
+
+def test_github_resolve_ref_lightweight_tag_uses_direct_commit(monkeypatch):
+    _fake_lsremote_ref(
+        monkeypatch,
+        "ccc333ccc333ccc333ccc333ccc333ccc333ccc3\trefs/tags/v2.0\n",
+    )
+    from clap_compiler.cli import _github_resolve_ref
+
+    assert _github_resolve_ref("o", "r", "v2.0") == "ccc333ccc333ccc333ccc333ccc333ccc333ccc3"
+
+
+def test_github_resolve_ref_branch_falls_back_to_tip(monkeypatch):
+    _fake_lsremote_ref(
+        monkeypatch,
+        "ddd444ddd444ddd444ddd444ddd444ddd444ddd4\trefs/heads/main\n",
+    )
+    from clap_compiler.cli import _github_resolve_ref
+
+    assert _github_resolve_ref("o", "r", "main") == "ddd444ddd444ddd444ddd444ddd444ddd444ddd4"
+
+
+def test_github_resolve_ref_unknown_returns_none(monkeypatch):
+    _fake_lsremote_ref(monkeypatch, "")
+    from clap_compiler.cli import _github_resolve_ref
+
+    assert _github_resolve_ref("o", "r", "nope") is None
+
+
+def test_add_shorthand_ref_pins_tag_commit(monkeypatch, tmp_path, capsys):
+    """`clap add owner/repo@tag` resolves the tag — annotated tags peel to the commit."""
+    import io as _io
+    import tarfile
+
+    buffer = _io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        payload_bytes = b"// header\n"
+        info = tarfile.TarInfo("repo-abc123/lib.h")
+        info.size = len(payload_bytes)
+        archive.addfile(info, _io.BytesIO(payload_bytes))
+    payload = buffer.getvalue()
+
+    tag_object = "a" * 40
+    peeled = "e" * 40
+
+    class FakeProc:
+        returncode = 0
+        stdout = (
+            tag_object + "\trefs/tags/v1.0\n"
+            + peeled + "\trefs/tags/v1.0^{}\n"
+        )
+        stderr = ""
+
+    real_run = subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "ls-remote" in cmd:
+            return FakeProc()
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["add", "owner/repo@v1.0"]) == 0
+    out = capsys.readouterr().out
+    assert "owner/repo@v1.0" in out
+    assert "eeeeeeeeeeee" in out
+    text = (tmp_path / "clap.toml").read_text()
+    assert f"archive/{peeled}.tar.gz" in text
+    assert "[dependencies.repo]" in text
+
+
+def test_add_shorthand_ref_unresolvable_errors_honestly(monkeypatch, tmp_path, capsys):
+    class FakeProc:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    real_run = subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "ls-remote" in cmd:
+            return FakeProc()
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["add", "owner/repo@v9.9"]) == 2
+    err = capsys.readouterr().err
+    assert "no such tag or branch" in err
+    assert "omit @v9.9" in err
+
+
+def test_update_tag_pin_stays_current_when_head_moves(monkeypatch, tmp_path, capsys):
+    """A dependency pinned at @tag tracks the tag, not HEAD — the whole point of version pinning."""
+    import io as _io
+    import tarfile
+
+    buffer = _io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        payload_bytes = b"// header\n"
+        info = tarfile.TarInfo("repo-abc123/lib.h")
+        info.size = len(payload_bytes)
+        archive.addfile(info, _io.BytesIO(payload_bytes))
+    payload = buffer.getvalue()
+
+    peeled = "e" * 40
+    head = "f" * 40
+
+    class FakeProc:
+        returncode = 0
+        stderr = ""
+
+        def __init__(self, stdout):
+            self.stdout = stdout
+
+    real_run = subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "ls-remote" in cmd:
+            if any("refs/tags" in str(part) for part in cmd):
+                return FakeProc(peeled + "\trefs/tags/v1.0^{}\n")
+            return FakeProc(head + "\tHEAD\n")
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["add", "owner/repo@v1.0"]) == 0
+    capsys.readouterr()
+    text = (tmp_path / "clap.toml").read_text()
+    assert 'github = "owner/repo@v1.0"' in text
+    assert main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert "up to date: repo" in out
+    assert "moved ahead" not in out
+
+
+def test_update_head_pin_still_tracks_movement(monkeypatch, tmp_path, capsys):
+    """Without a ref, the pin tracks HEAD — drift is reported when upstream commits."""
+    import io as _io
+    import tarfile
+
+    buffer = _io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        payload_bytes = b"// header\n"
+        info = tarfile.TarInfo("repo-abc123/lib.h")
+        info.size = len(payload_bytes)
+        archive.addfile(info, _io.BytesIO(payload_bytes))
+    payload = buffer.getvalue()
+
+    old_head = "a" * 40
+    new_head = "b" * 40
+    state = {"head": old_head}
+
+    class FakeProc:
+        returncode = 0
+        stderr = ""
+
+        def __init__(self, stdout):
+            self.stdout = stdout
+
+    real_run = subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "ls-remote" in cmd:
+            return FakeProc(state["head"] + "\tHEAD\n")
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["add", "owner/repo"]) == 0
+    capsys.readouterr()
+    state["head"] = new_head
+    assert main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert "moved ahead" in out
+
+
+def test_update_github_key_beats_curated_name_match(monkeypatch, tmp_path, capsys):
+    """mongoose is curated, but `clap add cesanta/mongoose@7.9` means track the ref, not the registry."""
+    import io as _io
+    import tarfile
+
+    buffer = _io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        payload_bytes = b"// header\n"
+        info = tarfile.TarInfo("repo-abc123/lib.h")
+        info.size = len(payload_bytes)
+        archive.addfile(info, _io.BytesIO(payload_bytes))
+    payload = buffer.getvalue()
+
+    peeled = "e" * 40
+
+    class FakeProc:
+        returncode = 0
+        stderr = ""
+
+        def __init__(self, stdout):
+            self.stdout = stdout
+
+    real_run = subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "ls-remote" in cmd:
+            return FakeProc(peeled + "\trefs/tags/7.9^{}\n")
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["add", "cesanta/mongoose@7.9"]) == 0
+    capsys.readouterr()
+    assert main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert "up to date: mongoose" in out
+    assert "custom source" not in out
+
+
 def test_dependency_links_filter_by_target_platform(monkeypatch, tmp_path):
     project = _synced_project(monkeypatch, tmp_path, ["windows:ws2_32", "linux:pthread", "m"])
     from clap_compiler.cli import _dependency_link_libraries
