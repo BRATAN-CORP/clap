@@ -384,6 +384,38 @@ def scenario_sqlite_adopt(d, work):
     d.finish(1.8)
 
 
+def scenario_zstd_adopt(d, work):
+    """Assembly-bearing tree: zstd adopts, builds, compresses."""
+    import tarfile
+    import urllib.request
+
+    archive = work / "zstd.tar.gz"
+    urllib.request.urlretrieve(
+        "https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz", archive
+    )
+    with tarfile.open(archive) as tf:
+        tf.extractall(work)
+    archive.unlink()
+    d.type_cmd("cd zstd-1.5.7 && clap init --adopt .", settle=1.0)
+    d.wait_text("Review the list", 30)
+    d.wait(1.6)
+    d.type_cmd("echo 'exclude_sources = [\"zlibWrapper/*.c\"]' >> clap.toml", settle=0.8)
+    d.wait(1.2)
+    d.type_cmd("clap build", settle=1.2)
+    d.wait_text("Built", 600)
+    d.wait(1.2)
+    d.type_cmd("cat lib/common/*.c lib/compress/*.c > big.bin && ./zstd-1.5.7 big.bin 2>&1 | tr '\\r' '\\n' | tail -1", settle=1.0)
+    d.wait_text("KiB", 30)
+    d.wait(1.0)
+    d.type_cmd("./zstd-1.5.7 -q -d -f big.bin.zst -o out.bin 2>/dev/null; cmp big.bin out.bin && echo identical", settle=1.0)
+    d.wait_text("identical", 20)
+    d.wait(1.4)
+    d.type_cmd("./zstd-1.5.7 --version | head -1", settle=0.8)
+    d.wait_text("Zstandard", 15)
+    d.wait(2.0)
+    d.finish(1.8)
+
+
 def scenario_lz4_adopt(d, work):
     """Multi-directory adoption: lz4 lib/ + programs/, includes derived."""
     import tarfile
@@ -781,6 +813,7 @@ SCENARIOS = {
     "init-ci": scenario_init_ci,
     "sqlite": scenario_sqlite,
     "lua-adopt": scenario_lua_adopt,
+    "zstd-adopt": scenario_zstd_adopt,
     "lz4-adopt": scenario_lz4_adopt,
     "tdd": scenario_tdd,
     "sqlite-adopt": scenario_sqlite_adopt,
