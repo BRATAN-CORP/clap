@@ -5248,6 +5248,44 @@ def test_bare_test_prefers_tests_dir_over_running_main(tmp_path, monkeypatch, ca
     assert "independent executables" in captured.err
 
 
+def test_bare_test_links_project_support_sources(tmp_path, monkeypatch, capsys):
+    """Tests inside a project link the project's non-main sources: a test
+    calling into project code compiles and passes — previously it failed the
+    link with undefined symbols, forcing tests to be self-contained."""
+    from clap_compiler.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nsources = ["main.c", "util.c"]\n')
+    (tmp_path / "main.c").write_text("int add(int a, int b);\nint main(void) { return add(2, 2) == 4 ? 0 : 1; }\n")
+    (tmp_path / "util.c").write_text("int add(int a, int b) { return a + b; }\n")
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_util.c").write_text(
+        "int add(int a, int b);\nint main(void) { return add(20, 22) == 42 ? 0 : 1; }\n"
+    )
+    result = main(["test"])
+    assert result == 0, capsys.readouterr().err
+
+
+def test_bare_test_project_support_excludes_main_carrier(tmp_path, monkeypatch, capsys):
+    """The project's main.c must NOT be linked into test executables — if it
+    were, the link would fail with a duplicate main symbol and the test in
+    the companion test could never pass."""
+    from clap_compiler.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nsources = ["main.c", "util.c"]\n')
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "util.c").write_text("int forty_two(void) { return 42; }\n")
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_answer.c").write_text(
+        "int forty_two(void);\nint main(void) { return forty_two() == 42 ? 0 : 1; }\n"
+    )
+    result = main(["test"])
+    assert result == 0, capsys.readouterr().err
+
+
 def test_greatest_end_to_end_through_clap_test(tmp_path):
     """Framework-agnosticism evidence: a greatest-based test (C single-header
     framework added through the registry) compiles and runs green under
