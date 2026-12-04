@@ -1,0 +1,11 @@
+#:schema https://raw.githubusercontent.com/BRATAN-CORP/clap/main/schema/project-v1.json
+[project]
+name = "zcat"
+sources = ["main.c"]
+
+
+[dependencies.zlib]
+url = "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz"
+sha256 = "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23"
+sources = ["adler32.c", "compress.c", "crc32.c", "deflate.c", "gzclose.c", "gzlib.c", "gzread.c", "gzwrite.c", "infback.c", "inffast.c", "inflate.c", "inftrees.c", "trees.c", "uncompr.c", "zutil.c"]
+defines = ["Z_HAVE_UNISTD_H"]

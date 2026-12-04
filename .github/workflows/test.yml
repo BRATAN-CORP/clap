@@ -95,6 +95,7 @@ jobs:
       - run: clap run examples/hello
       - run: clap run examples/mixed
       - run: clap sync examples/synth && clap run examples/synth
+      - run: clap sync examples/zcat && clap build examples/zcat && examples/zcat/zcat examples/zcat/sample.txt.gz | diff examples/zcat/expected.txt -
       - run: clap test examples/tests
       - run: clap build examples/library
       - run: clap cmake examples/cmake
