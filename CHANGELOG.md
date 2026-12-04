@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.81.0
+
+- **`clap add owner/repo` — GitHub shorthand beyond the curated registry.** Resolves HEAD through `git ls-remote` (no API rate limits) and pins that exact commit's tarball: the pin stays reproducible because the commit hash is baked into the URL and SHA-256 verified on every sync. When the vendored tree ships compilable `.c` files the pin does not cover, add prints the exact `sources = [...]` line for the dependency block. Unresolvable repos fail honestly with the full-URL fallback.
+- **Canonical includes for src-nested tarballs.** The include-root heuristic no longer treats `src/` as a namespace — `clap add rxi/vec` now advises `<vec.h>` instead of `<src/vec.h>`. Namespaced layouts (`nlohmann/json.hpp`) are unaffected.
+- **Registry: `clap add monocypher`** — NaCl-grade cryptography in two files (Blake2b, ChaCha20-Poly1305, Ed25519; no dependencies, no heap). New category: cryptography. **`clap add utest`** — googletest-style unit testing in one header. **`clap add utf8`** — codepoint-aware UTF-8 string handling. **`clap add vec`** — type-generic dynamic arrays. Forty-two curated pins.
+
 ## 0.80.0
 
 - **The curated registry is categorized.** Every pin now carries a category, and bare `clap add` groups the thirty-eight pins under them (testing, serialization, data structures, audio, graphics and media, cli and utilities) so the growing registry stays scannable; `--json` output gains a `category` field per entry.
