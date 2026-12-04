@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.91.0
+
+- **Version reporting is fixed and test-locked.** The `__version__` constant drifted from the package metadata in the 0.89.0/0.90.0 bumps, so those wheels report `clap 0.88.0` — cosmetic, but wrong. Both files now move in one commit and the consistency test gates it.
+- **`tinyxml2` joins the registry (61 pins)** — the standard small XML parser for C++, filling the XML gap in serialization. Verified natively, cross-compiled for Windows, and against musl.
+- **README images repaired** — the VitePress migration moved the demo media; the repository front page renders again.
+
 ## 0.90.0
 
 - **The registry reaches sixty curated pins.** New since 0.89.0:
