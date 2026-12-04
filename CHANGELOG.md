@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.0
+
+- **The registry reaches seventy-seven pins — markdown and terminal UI arrive.** `md4c` is the first markdown library in the registry: the fast CommonMark-compliant parser behind editors and static-site tooling, verified parsing a real document through its callback API on all three targets, zero defines. `termbox2` closes the terminal-UI gap — full-screen TUI in one header — with the strongest verification contract in the registry: instead of the compile-only ceiling interactive libraries usually get, the test allocates a real pseudo-terminal in-process, initializes the library on it, renders a probe string, and reads the emitted byte stream back — the entire rendering pipeline exercised headlessly. termbox2 is POSIX-only by design and says so through its platforms key, joining linenoise as the registry's second honest exclusion.
+- **The landing page was rebuilt for humans.** It had grown into a wall of thirteen terminal videos and registry-internal jargon; a first-time visitor could not tell what the project is. The rewritten landing answers three questions in plain language — what problem it solves, what you get, how to try it in sixty seconds — with exactly one video (the cold-start). All thirty-seven feature recordings moved to a dedicated proof page organized into seven themed groups, most of them surfaced for the first time. The Russian landing, which had drifted to half the content, is a full mirror again.
+
 ## 0.98.0
 
 - **The registry reaches seventy-five pins.** `spdlog` — the standard fast C++ logging library — joins `logc` (its C counterpart): header-only by default in modern releases, so the pin carries zero defines and users write zero flags. Verified through the real API on native, musl, and Windows cross-compile; the registry contract exercises level filtering semantically (after `set_level(warn)`, info is filtered while err passes) rather than compile-only linkage.
