@@ -5369,6 +5369,15 @@ def test_init_greatest_template_scaffolds_and_tests_green(tmp_path):
     assert "test_arithmetic" in result.stdout + result.stderr
 
 
+def test_init_greatest_ci_workflow_syncs_and_tests(tmp_path):
+    """The generated CI for a greatest project must sync the pin and run the
+    tests — the default build-only verify would never exercise either."""
+    target = tmp_path / "gciproj"
+    assert main(["init", str(target), "--template", "greatest", "--ci"]) == 0
+    workflow = (target / ".github" / "workflows" / "ci.yml").read_text()
+    assert "clap sync && clap test" in workflow
+
+
 def test_init_doctest_template_scaffolds_and_runs(tmp_path):
     target = tmp_path / "dtproj"
     assert main(["init", str(target), "--template", "doctest"]) == 0
