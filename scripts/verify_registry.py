@@ -34,6 +34,8 @@ PIN_CONTRACT = {
     "stb-perlin": {"define": "STB_PERLIN_IMPLEMENTATION"},
     "stb-c-lexer": {"define": "STB_C_LEXER_IMPLEMENTATION"},
     "stb-hexwave": {"define": "STB_HEXWAVE_IMPLEMENTATION"},
+    "dr-mp3": {"define": "DR_MP3_IMPLEMENTATION"},
+    "dr-flac": {"define": "DR_FLAC_IMPLEMENTATION"},
     "dr-wav": {"define": "DR_WAV_IMPLEMENTATION"},
     "greatest": {
         "body": [
