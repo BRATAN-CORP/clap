@@ -17,6 +17,7 @@ clap run
 # clap init app --template library
 # clap init app --template cmake
 # clap init app --template cmake-library
+# clap init app --template greatest  # C unit-testing project with real assertions
 # clap init app --ci   # also generate a GitHub Actions CI workflow
 # clap init --adopt .  # existing code? write only clap.toml adopting your sources
 ```
