@@ -362,6 +362,7 @@ async function addDependency(): Promise<boolean> {
     { label: "logc", description: "minimal structured logging for C" },
     { label: "lz4", description: "LZ4 extremely fast compression — block format with high-compression variant" },
     { label: "mbedtls", description: "TLS 1.2/1.3 and the full PSA crypto library" },
+    { label: "md4c", description: "fast CommonMark-compliant markdown parser" },
     { label: "miniaudio", description: "audio playback/capture in one header" },
     { label: "mongoose", description: "embedded HTTP/WebSocket server and client in two files" },
     { label: "monocypher", description: "NaCl-grade cryptography in two files" },
