@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.89.0
+
+- **The documentation site is rebuilt on VitePress** — [bratan-corp.github.io/clap](https://bratan-corp.github.io/clap/) now has real navigation (grouped sidebar, full-text search, syntax highlighting, page outlines) instead of bare Jekyll pages, in both languages. Dead links now fail the deploy instead of shipping: the checker immediately caught six repo-relative links that never resolved and one demo poster that never existed.
+- **Two new curated pins, the registry reaches 56:**
+  - `tomlc99` — TOML parsing in C, the format clap itself is configured in
+  - `tinyobjloader` — Wavefront OBJ loading in C++
+- **Include hints prefer exact stem matches** — `clap add quickjs` no longer suggests `<quickjs-atom.h>` over `<quickjs.h>`; substring matches used to win purely by alphabetical order.
+- Sweep evidence stands at 53/53 portable pins compile-verified for `x86_64-windows`, with aarch64-linux runtime-proven through qemu.
+
 ## 0.88.0
 
 - **zig no longer traps pointer-overflow in C debug builds.** Real-world libraries do sizing passes with NULL+offset arithmetic that is never dereferenced — utf8proc's two-pass normalization is the canonical example — and no other toolchain traps it. `-fno-sanitize=pointer-overflow` joins `-fwrapv` in the zig base command, same reasoning: a zero-setup build aborting inside correct-in-practice library code the user did not write is not a feature.
