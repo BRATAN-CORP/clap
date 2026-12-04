@@ -6159,7 +6159,7 @@ def _dependency_include_paths(project, include_dev=False):
     """
     includes: list = []
     problems: list = []
-    for entry in _dependency_status(project, include_dev):
+    for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
         if entry["status"] == "missing":
             problems.append(
                 f"dependency {entry['name']!r} is declared in clap.toml but not vendored — run `clap sync`"
@@ -6559,7 +6559,7 @@ def _dependency_defines(project, target=None, include_dev=False):
     """
     platform_name = _target_platform(target)
     defines = []
-    for entry in _dependency_status(project, include_dev):
+    for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
         dep = _active_dependencies(project, include_dev)[entry["name"]]
         if entry["status"] != "synced":
             continue
@@ -6585,7 +6585,7 @@ def _dependency_link_libraries(project, target=None, include_dev=False):
     """
     platform_name = _target_platform(target)
     libraries = []
-    for entry in _dependency_status(project, include_dev):
+    for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
         dep = _active_dependencies(project, include_dev)[entry["name"]]
         if entry["status"] != "synced":
             continue
@@ -6610,7 +6610,7 @@ def _dependency_source_paths(project, include_dev=False):
     """
     paths = []
     problems = []
-    for entry in _dependency_status(project, include_dev):
+    for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
         dep = _active_dependencies(project, include_dev)[entry["name"]]
         vendor_root = (project.root / "vendor" / entry["name"]).resolve()
         for relative in dep.get("sources", []):
