@@ -2539,7 +2539,8 @@ def _print_deps(data) -> None:
     if vendored:
         print("vendored dependencies:")
         for entry in vendored:
-            print(f"  {entry['name']}: {entry['status']} ({entry['url']})")
+            scope = f" [{entry['scope']}]" if entry.get("scope") == "dev" else ""
+            print(f"  {entry['name']}: {entry['status']}{scope} ({entry['url']})")
             if entry["status"] != "synced":
                 print("    action: run `clap sync`")
     vcpkg = data["vcpkg"]

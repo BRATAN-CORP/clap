@@ -1082,6 +1082,36 @@ def test_greatest_template_dev_scopes_and_matches_curated_pin(tmp_path, monkeypa
     assert "category" not in text  # registry metadata is not a project-file key
 
 
+def test_deps_human_output_annotates_dev_scope(tmp_path, capsys):
+    """clap deps human output marks dev-scoped entries [dev]; production entries
+    carry no annotation — scope must be visible without --json."""
+    import hashlib
+
+    payload = b"int x;\n"
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "d"\nsources = ["main.c"]\n'
+        "[dev-dependencies.fake]\n"
+        'url = "https://example.com/fake.h"\n'
+        f'sha256 = "{hashlib.sha256(payload).hexdigest()}"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    vendored = tmp_path / "vendor" / "fake"
+    vendored.mkdir(parents=True)
+    (vendored / "fake.h").write_bytes(payload)
+
+    import clap_compiler.cli as cli
+
+    class _Args:
+        json = False
+        directory = tmp_path
+
+    rc = cli._deps(tmp_path, _Args())
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "fake: synced [dev]" in out
+
+
 def test_dev_nudge_keys_off_testing_category():
     """The --dev nudge is a pure function of the pin's category: every curated
     pin in the testing category triggers it, everything else does not."""
