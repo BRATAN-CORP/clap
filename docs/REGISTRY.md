@@ -5,7 +5,7 @@ title: Pin registry
 
 # The curated pin registry
 
-75 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
+76 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
 
 ```bash
 clap add yyjson
@@ -101,7 +101,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `mongoose` | embedded HTTP/WebSocket server and client in two files — mg_http_listen serves requests with zero config; the pin links ws2_32 on Windows automatically (v7.9) |
 | `picohttpparser` | the HTTP parser behind h2o — phr_parse_request breaks a real request into method/path/headers in two files |
 
-## serialization (14)
+## serialization (15)
 
 | pin | description |
 | --- | --- |
@@ -111,6 +111,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `inih` | simple .INI file parser for C (r63) |
 | `libyaml` | libyaml — the reference YAML parser in C, event-based; the version macros upstream generates with autotools are carried by the pin itself (0.2.5) |
 | `lz4` | LZ4 extremely fast compression — block format with the high-compression variant, verified by round-trip |
+| `md4c` | fast markdown parser (CommonMark-compliant) — the first markdown library in the registry (0.5.2) |
 | `nlohmann-json` | JSON for Modern C++, single header (v3.11.3) |
 | `parson` | lightweight JSON parser in C with a mutation API (kgabis/parson) |
 | `sqlite` | SQLite amalgamation, the whole database in one .c (3.51.1) |

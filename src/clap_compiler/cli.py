@@ -270,6 +270,15 @@ CURATED_DEPENDENCIES = {
         "sources": "src/monocypher.c",
         "description": "NaCl-grade cryptography in two files — Blake2b, ChaCha20-Poly1305, Ed25519, no dependencies, no heap (v4.0.3)",
     },
+    "md4c": {
+        "url": "https://github.com/mity/md4c/archive/refs/tags/release-0.5.2.tar.gz",
+        "category": "serialization",
+        "sha256": "55d0111d48fb11883aaee91465e642b8b640775a4d6993c2d0e7a8092758ef21",
+        "include": "src",
+        "sources": ["src/md4c.c", "src/entity.c"],
+        "hint": "md4c.h",
+        "description": "fast markdown parser (CommonMark-compliant) — the first markdown library in the registry (0.5.2)",
+    },
     "miniaudio": {
         "url": "https://raw.githubusercontent.com/mackron/miniaudio/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6/miniaudio.h",
         "category": "audio",
