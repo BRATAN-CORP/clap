@@ -606,6 +606,95 @@ def _fake_urlopen(payload):
     return lambda *a, **k: FakeResponse(payload)
 
 
+def test_add_github_shorthand_resolves_commit_and_pins(tmp_path, monkeypatch, capsys):
+    """`clap add owner/repo` resolves HEAD via git ls-remote and pins that commit's tarball."""
+    import io as _io
+    import tarfile
+
+    buffer = _io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        payload_bytes = b"// header\n"
+        info = tarfile.TarInfo("repo-abc123/lib.h")
+        info.size = len(payload_bytes)
+        archive.addfile(info, _io.BytesIO(payload_bytes))
+    payload = buffer.getvalue()
+
+    sha = "a" * 40
+
+    class FakeProc:
+        returncode = 0
+        stdout = sha + "\tHEAD\n"
+        stderr = ""
+
+    real_run = subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "ls-remote" in cmd:
+            return FakeProc()
+        return real_run(cmd, *a, **k)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen(payload), raising=False)
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["add", "owner/repo"]) == 0
+    out = capsys.readouterr().out
+    assert "resolved owner/repo to commit" in out
+    text = (tmp_path / "clap.toml").read_text()
+    assert f"archive/{sha}.tar.gz" in text
+    assert "[dependencies.repo]" in text
+
+
+def test_add_github_shorthand_unresolvable_errors_cleanly(tmp_path, monkeypatch, capsys):
+    class FakeProc:
+        returncode = 128
+        stdout = ""
+        stderr = "not found"
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: FakeProc())
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["add", "owner/nonexistent"]) == 2
+    captured = capsys.readouterr()
+    assert "could not resolve" in captured.err
+    assert "full https tarball URL" in captured.err
+
+
+def test_add_warns_about_uncovered_vendored_sources(tmp_path, monkeypatch, capsys):
+    import io as _io
+    import tarfile
+
+    buffer = _io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name, content in (("repo-x/src/lib.h", "// h\n"), ("repo-x/src/lib.c", "// c\n")):
+            data = content.encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, _io.BytesIO(data))
+    payload = buffer.getvalue()
+
+    class FakeProc:
+        returncode = 0
+        stdout = "b" * 40 + "\tHEAD\n"
+        stderr = ""
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: FakeProc())
+    monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen(payload), raising=False)
+    import urllib.request
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(payload))
+    monkeypatch.chdir(tmp_path)
+    assert main(["init"]) == 0
+    capsys.readouterr()
+    assert main(["add", "owner/repo"]) == 0
+    out = capsys.readouterr().out
+    assert "not covered by the pin" in out
+    assert "src/lib.c" in out
+
+
 def test_vendor_extracts_zip_safely(tmp_path, capsys, monkeypatch):
     import hashlib
     import io

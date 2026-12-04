@@ -5899,6 +5899,35 @@ def _add(args) -> int:
         print("Or pass any https URL: clap add https://example.com/lib.tar.gz")
         print("Already have pins? `clap update` refreshes the stale ones.")
         return 0
+    shorthand = re.fullmatch(r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", url or "")
+    if shorthand and "://" not in url and curated is None:
+        owner, repo = shorthand.groups()
+        if repo.endswith(".git"):
+            repo = repo[:-4]
+        sha = None
+        lsremote = shutil.which("git")
+        if lsremote:
+            try:
+                proc = subprocess.run(
+                    [lsremote, "ls-remote", f"https://github.com/{owner}/{repo}", "HEAD"],
+                    capture_output=True, text=True, timeout=30,
+                )
+                if proc.returncode == 0 and proc.stdout.strip():
+                    sha = proc.stdout.split()[0]
+            except (OSError, subprocess.TimeoutExpired):
+                sha = None
+        if not sha or len(sha) != 40:
+            _print_error(
+                f"could not resolve {owner}/{repo} to a commit — check the repository exists and is public, or pass a full https tarball URL instead",
+                args.json,
+            )
+            return 2
+        url = f"https://github.com/{owner}/{repo}/archive/{sha}.tar.gz"
+        if not args.name:
+            args.name = repo.lower()
+        if not args.json:
+            print(f"resolved {owner}/{repo} to commit {sha[:12]} — pinning that exact snapshot")
+
     if not url.startswith("https://") and "://" not in url:
         key = url.lower()
         curated = CURATED_DEPENDENCIES.get(key)
@@ -6034,6 +6063,24 @@ def _add(args) -> int:
                         else:
                             print(f'use it in your code: #include <{hint}>')
                     break
+    if not args.json and result == 0:
+        for entry in _dependency_status(refreshed) if refreshed is not None else []:
+            if entry["name"] != name or entry["status"] != "synced":
+                continue
+            vendored = project.root / "vendor" / entry["name"]
+            dep_entry = project.dependencies.get(entry["name"], {})
+            if dep_entry.get("sources") or not vendored.is_dir():
+                continue
+            junk = {"test", "tests", "testing", "example", "examples", "bench", "benchmarks"}
+            orphan_c = sorted(
+                p for p in vendored.rglob("*.c")
+                if not any(part in junk for part in p.relative_to(vendored).parts[:-1])
+            )
+            if orphan_c:
+                shown = ", ".join(str(p.relative_to(vendored)) for p in orphan_c[:4])
+                more = f" and {len(orphan_c) - 4} more" if len(orphan_c) > 4 else ""
+                print(f"note: vendor/{entry['name']} ships compilable sources not covered by the pin ({shown}{more}) — add them as sources = [...] in the [dependencies.{entry['name']}] block of clap.toml to compile and link them")
+            break
     if args.json:
         print(json.dumps(document, indent=2))
     return result
