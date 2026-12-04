@@ -90,5 +90,5 @@ def main(assets, out_path):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "docs/assets",
-         sys.argv[2] if len(sys.argv) > 2 else "docs/assets/clap-demo.mp4")
+    main(sys.argv[1] if len(sys.argv) > 1 else "docs/public/assets",
+         sys.argv[2] if len(sys.argv) > 2 else "docs/public/assets/clap-demo.mp4")
