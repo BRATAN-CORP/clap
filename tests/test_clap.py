@@ -8104,6 +8104,26 @@ def test_registry_catalog_pages_match_generated():
     assert (root / "docs" / "ru" / "REGISTRY.md").read_text() == gen.render("ru")
 
 
+def test_diagnostics_colorize_renders_terminal_colors():
+    """Compiler diagnostics gain ANSI colors only at presentation time."""
+    from clap_compiler.diagnostics import colorize
+
+    raw = (
+        "/tmp/proj/main.c:3:20: error: expected ';' after expression\n"
+        "    3 |     printf(\"hello\")\n"
+        "      |                ^\n"
+        "1 error generated."
+    )
+    colored = colorize(raw)
+    assert "\x1b[1;31merror:\x1b[0m" in colored
+    assert "\x1b[1m/tmp/proj/main.c:3:20:\x1b[0m" in colored
+    assert "\x1b[32m" in colored  # caret line
+    # non-diagnostic lines pass through untouched
+    assert "1 error generated." in colored
+    # empty input stays empty
+    assert colorize("") == ""
+
+
 def test_completion_scripts_include_curated_pin_names():
     """clap add <TAB> should offer registry pins in every supported shell."""
     import subprocess as sp
