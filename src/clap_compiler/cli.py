@@ -465,7 +465,15 @@ CURATED_DEPENDENCIES = {
         "sha256": "b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969",
         "description": "wav loading and writing, single header — define DR_WAV_IMPLEMENTATION in one .c file",
     },
-        "tomlc99": {
+            "tinyobjloader": {
+        "url": "https://github.com/tinyobjloader/tinyobjloader/archive/refs/tags/v1.0.7.tar.gz",
+        "sha256": "b9d08b675ba54b9cb00ffc99eaba7616d0f7e6f6b8947a7e118474e97d942129",
+        "sources": ["tiny_obj_loader.cc"],
+        "include": ".",
+        "category": "graphics and media",
+        "description": "Wavefront OBJ loading in one .cc — verified by parsing real geometry and counting vertices",
+    },
+"tomlc99": {
         "url": "https://github.com/cktan/tomlc99/archive/62ce93ceb713dc49909d0fef1411f9d37bef83f2.tar.gz",
         "sha256": "158dbe2b3a98923277db182ec6151ef39fbd3a70f6cc4a6b0460bbcd02ad9a50",
         "sources": ["toml.c"],
