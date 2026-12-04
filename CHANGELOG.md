@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.80.0
+
+- **The curated registry is categorized.** Every pin now carries a category, and bare `clap add` groups the thirty-eight pins under them (testing, serialization, data structures, audio, graphics and media, cli and utilities) so the growing registry stays scannable; `--json` output gains a `category` field per entry.
+- **Registry: `clap add logc`** — minimal structured logging for C (rxi log.c): `log_info`/`log_warn`/`log_error` with timestamps and file:line. Verified end-to-end through the real callback API. Thirty-eight curated pins.
+
 ## 0.79.0
 
 - **Assembly sources are first-class.** `.s`/`.S` files compile and link like any other unit — the language-standard flag is skipped, everything else is transparent. Adoption discovers them. This unblocks the zstd class of projects (hand-written asm for hot paths): zstd 1.5.7 now adopts with a single honest exclude line for the optional zlib-wrapper shim, builds with zig, and compresses with a byte-identical roundtrip — verbatim transcript in REAL_WORLD_BUILDS.md.
