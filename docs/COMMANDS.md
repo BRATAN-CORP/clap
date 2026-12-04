@@ -290,6 +290,7 @@ clap add https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/docte
 # pinned doctest in clap.toml + vendored — done
 ```
 
+Dependency `defines` accept the same platform prefixes — `linux:ZIP_HAVE_SYMLINK=1` applies only when targeting Linux. The zip pin uses this because strict POSIX toolchains need the macro for its unistd include while Windows must never see it: symlink does not exist there.
 ```toml
 [dependencies.doctest]
 url = "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h"

@@ -248,7 +248,20 @@ def load_project(start: Path) -> Optional[Project]:
             entry["sources"] = source_list
         dep_defines = dep.get("defines")
         if dep_defines is not None:
-            entry["defines"] = _string_list(dep_defines, f"dependencies.{dep_name}.defines")
+            define_list = _string_list(dep_defines, f"dependencies.{dep_name}.defines")
+            for define_entry in define_list:
+                define_name = define_entry.split(":", 1)[-1].split("=", 1)[0]
+                if not define_name or any(ch.isspace() for ch in define_name):
+                    raise ProjectError(
+                        f"{config_path}: dependencies.{dep_name}.defines entries must name a macro, optionally platform-prefixed as windows:NAME, linux:NAME, or macos:NAME"
+                    )
+                if ":" in define_entry:
+                    prefix = define_entry.split(":", 1)[0]
+                    if prefix not in {"windows", "linux", "macos"}:
+                        raise ProjectError(
+                            f"{config_path}: dependencies.{dep_name}.defines platform prefix {prefix!r} is unsupported; use windows, linux, or macos"
+                        )
+            entry["defines"] = define_list
         dep_links = dep.get("links")
         if dep_links is not None:
             link_list = _string_list(dep_links, f"dependencies.{dep_name}.links")
