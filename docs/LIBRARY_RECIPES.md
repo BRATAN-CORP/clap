@@ -160,3 +160,13 @@ For one-off command-line builds of the amalgamation see [Real-world builds](REAL
 
 - Libraries shipped as release archives (nlohmann/json, SQLite) vendor directly from `.zip`/`.tar.gz`/`.tar.xz` URLs.
 - Libraries with real build systems (curl, openssl) are out of scope for vendoring — use the [pkg-config dependency workflow](https://github.com/BRATAN-CORP/clap#reproducible-dependencies) with `clap lock`/`clap deps` instead, or drive their own CMake build. CLAP is honest about this boundary rather than pretending to be a package manager.
+
+## Evaluated and intentionally not pinned
+
+These libraries come up often. Each was actually downloaded, compiled and exercised before deciding — the reason for exclusion is upstream reality, not lack of effort. If upstream fixes the root cause, the pin becomes possible.
+
+- **ubench** (sheredom's microbenchmark harness) — the Windows path assumes MSVC (`_MSC_VER` only, so clang/mingw toolchains cannot compile it), and the Linux clock path includes `time.h` only under `__GLIBC__`, so musl targets have no `struct timespec`. clap's cross-compilation story is exactly mingw + musl, where this library cannot work by design.
+- **tinycthread** — threads glue that is glibc-shaped; the same musl/mingw coverage problem.
+- **miniz** 3.x — requires a cmake-generated header (`miniz_export.h`) that does not exist in the source archive; generated-build-system artifacts are outside the zero-setup model.
+- **stb_image_resize / stb_image_resize2, stb_textedit, stb_sprintf** — upstream itself marks these deprecated. Pinning deprecated code would be a lie about the registry's quality bar. (`stb_textedit` additionally cannot demonstrate anything alone — it needs font metrics supplied by a host application.)
+- **mbedtls as a *small* pin** — it is pinned and works, but note it needs its full source tree (~110 files); the trimmed-down variants floating around missing the entropy sources do not link on Windows, where the entropy backend is `BCryptGenRandom` (the pin carries `windows:bcrypt` for exactly this reason).
