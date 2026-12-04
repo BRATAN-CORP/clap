@@ -5051,6 +5051,13 @@ def _build_or_run(args, program_args) -> int:
                         "time": timing["run"],
                     }
                 else:
+                    if args.action == "test":
+                        verdict = "PASS" if completed.returncode == 0 else "FAIL"
+                        test_name = sources[0].stem if sources else result.output.stem
+                        print(
+                            f"{verdict} {test_name} — exit code {completed.returncode}",
+                            file=sys.stderr,
+                        )
                     if getattr(args, "timing", False):
                         _print_timing(timing, timing_steps)
                     return completed.returncode
