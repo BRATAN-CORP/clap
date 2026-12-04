@@ -5815,6 +5815,12 @@ def _include_usage_hint(include_root: Path, dep_name: str) -> str:
         stem = path.stem.lower().replace("-", "").replace("_", "")
         return stem == normalized or stem == normalized + "lite" or normalized in stem
 
+    # exact stem matches win before loose substring ones — otherwise
+    # quickjs-atom.h shadows quickjs.h purely by sort order
+    for header in direct:
+        stem = header.stem.lower().replace("-", "").replace("_", "")
+        if stem == normalized or stem == normalized + "lite":
+            return header.name
     for header in direct:
         if stem_matches(header):
             return header.name

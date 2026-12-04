@@ -893,7 +893,42 @@ def scenario_coldstart(d, work):
             shutil.rmtree(backup, ignore_errors=True)
 
 
+
+def scenario_quickjs(d, work):
+    d.type_cmd("clap init js && cd js", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap add quickjs", settle=1.0)
+    d.wait_text("pinned quickjs", 60)
+    d.wait(1.0)
+    prog = "\n".join([
+        "cat > main.c <<'EOF'",
+        "#include <stdio.h>",
+        "#include <quickjs.h>",
+        "int main(void) {",
+        "    JSRuntime *rt = JS_NewRuntime();",
+        "    JSContext *ctx = JS_NewContext(rt);",
+        '    JSValue v = JS_Eval(ctx, "40+2", 4, "t.js", 0);',
+        "    int32_t r = -1;",
+        "    JS_ToInt32(ctx, &r, v);",
+        '    printf("js-answer=%d\\n", r);',
+        "    JS_FreeValue(ctx, v);",
+        "    JS_FreeContext(ctx);",
+        "    JS_FreeRuntime(rt);",
+        "    return r == 42 ? 0 : 1;",
+        "}",
+        "EOF",
+    ])
+    d.type_cmd(prog, settle=1.0)
+    d.wait(1.2)
+    d.type_cmd("clap run", settle=1.0)
+    d.wait_text("js-answer=42", 600)
+    d.wait(1.5)
+    d.finish(1.6)
+
+
 SCENARIOS = {
+    "quickjs": scenario_quickjs,
     "wasm": scenario_wasm,
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,

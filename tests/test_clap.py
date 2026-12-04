@@ -944,6 +944,14 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert "not covered by the pin" not in out
 
 
+def test_include_hint_prefers_exact_stem_over_substring(tmp_path):
+    from clap_compiler.cli import _include_usage_hint
+
+    (tmp_path / "quickjs-atom.h").write_text("/* x */\n")
+    (tmp_path / "quickjs.h").write_text("/* x */\n")
+    assert _include_usage_hint(tmp_path, "quickjs") == "quickjs.h"
+
+
 def test_dependency_platforms_refuse_unsupported_target(tmp_path):
     import clap_compiler.cli as cli
 
