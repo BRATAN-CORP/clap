@@ -347,6 +347,12 @@ CURATED_DEPENDENCIES = {
         "sha256": "b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969",
         "description": "wav loading and writing, single header — define DR_WAV_IMPLEMENTATION in one .c file",
     },
+    "utest": {
+        "url": "https://raw.githubusercontent.com/sheredom/utest.h/fc4715da3b3e3bfa936cf69850f2cfe969ed85b7/utest.h",
+        "category": "testing",
+        "sha256": "406ff019fe24672fdafd79062399c17bd98cdefbf52ef8d17b34b7a436fd49ac",
+        "description": "googletest-style unit testing in one header — UTEST(suite, name) cases, ASSERT macros, UTEST_MAIN entry point (sheredom utest.h)",
+    },
     "greatest": {
         "url": "https://raw.githubusercontent.com/silentbicycle/greatest/11a6af1919049df502405913da64fb385c219361/greatest.h",
         "category": "testing",
