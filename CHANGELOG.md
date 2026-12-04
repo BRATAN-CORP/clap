@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.87.0
+
+- **Dependencies can declare the platforms they build for.** `platforms = ["linux", "macos"]` makes a build targeting anything else fail before compiling — `dependency 'linenoise' supports only linux, macos — it cannot build for windows` — instead of dying deep inside system headers. The linenoise pin is the first user: POSIX terminals only, and now it says so. `clap add` writes the key through; the schema validates entries.
+- **Full-registry Windows cross-compile sweep: 48/48.** `verify_registry.py` learned `CLAP_REGISTRY_TARGET` — every pin's contract now cross-compiles for a named target in one command. The sweep caught two real defects, both fixed in this release: mbedtls needs `bcrypt` on Windows (its entropy comes from `BCryptGenRandom`, the pin now links it alongside ws2_32), and linenoise needed the platforms declaration above. The final sweep is clean: 48 of 48 portable pins compile-verify for `x86_64-windows`, linenoise skips honestly, and the numbers are recorded in PLATFORM_VALIDATION.md. The registry verifier skips platform-excluded pins instead of reporting fake failures.
+- **aarch64-linux is runtime-proven.** `clap run --target aarch64-linux` executes the cross-built binary transparently through qemu-user — program output actually printed on the host, not just compile/link validation.
+- **`clap add sokol-time` — cross-platform monotonic timing, 49th curated pin.** Single header, `SOKOL_IMPL` contract verified end-to-end.
+
 ## 0.86.0
 
 - **Platform-prefixed dependency defines** — `defines = ["linux:FOO=1"]` applies only when the target platform matches, cross-builds included, mirroring what `links` already did. The zip pin is the proof: `ZIP_HAVE_SYMLINK` must reach strict POSIX toolchains (its unistd include declares `ftruncate`) but Windows must never see it — symlink does not exist there. Verified in both directions: native Linux roundtrip correct, `--target x86_64-windows` produces the exe, and the release pipeline's real-Windows smoke now gates it.
