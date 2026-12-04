@@ -142,100 +142,118 @@ BUILD_PROFILES = {
 CURATED_DEPENDENCIES = {
     "doctest": {
         "url": "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h",
+        "category": "testing",
         "sha256": "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb",
         "description": "single-header C++ test framework (v2.4.11)",
     },
     "cjson": {
         "url": "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz",
+        "category": "serialization",
         "sha256": "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5",
         "sources": "cJSON.c",
         "description": "ultralightweight JSON parser in C (v1.7.18)",
     },
     "cmp": {
         "url": "https://github.com/camgunz/cmp/archive/e564b7a06bd39e7ab2f19f9a616a3d268638a88d.tar.gz",
+        "category": "serialization",
         "sha256": "bb7a9ac104ea1b74d8d6a653670a47016aa4152e2a4c4b662de431d58a6568e2",
         "sources": "cmp.c",
         "description": "MessagePack in C — user-supplied read/write callbacks, no allocation policy forced on you",
     },
     "sqlite": {
         "url": "https://www.sqlite.org/2025/sqlite-amalgamation-3510100.zip",
+        "category": "serialization",
         "sha256": "84a85d6a1b920234349f01720912c12391a4f0cb5cb998087e641dee3ef8ef2e",
         "sources": "sqlite3.c",
         "description": "SQLite amalgamation, the whole database in one .c (3.51.1)",
     },
     "nlohmann-json": {
         "url": "https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp",
+        "category": "serialization",
         "sha256": "9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6",
         "file_path": "nlohmann/json.hpp",
         "description": "JSON for Modern C++, single header (v3.11.3)",
     },
     "argparse": {
         "url": "https://raw.githubusercontent.com/p-ranav/argparse/v3.2/include/argparse/argparse.hpp",
+        "category": "cli and utilities",
         "sha256": "1aed230e73c21fd8adda36b84199b4e2f7ba434bdc5492a5d3052bcc1bd5aee7",
         "file_path": "argparse/argparse.hpp",
         "description": "modern C++ argument parser, single header (v3.2)",
     },
     "stb-image": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h",
+        "category": "graphics and media",
         "sha256": "dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020",
         "description": "image loading (jpeg/png/...) — define STB_IMAGE_IMPLEMENTATION in one .c file",
     },
     "stb-image-write": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image_write.h",
+        "category": "graphics and media",
         "sha256": "5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b",
         "description": "image writing (png/jpg/bmp) — define STB_IMAGE_WRITE_IMPLEMENTATION in one .c file",
     },
     "miniaudio": {
         "url": "https://raw.githubusercontent.com/mackron/miniaudio/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6/miniaudio.h",
+        "category": "audio",
         "sha256": "6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e",
         "description": "audio playback/capture in one header — define MINIAUDIO_IMPLEMENTATION in one .c file",
     },
     "stb-truetype": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_truetype.h",
+        "category": "graphics and media",
         "sha256": "428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f",
         "description": "font rasterization — define STB_TRUETYPE_IMPLEMENTATION in one .c file",
     },
     "stb-vorbis": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_vorbis.c",
+        "category": "audio",
         "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
         "description": "ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists)",
     },
     "fastnoiselite": {
         "url": "https://raw.githubusercontent.com/Auburn/FastNoiseLite/785f37a9ad76e283586a379675085f2063ae03f7/Cpp/FastNoiseLite.h",
+        "category": "graphics and media",
         "sha256": "47a29750dfe13d15651febd235f3c26b1cc57af7c6e26583b838fd7ab5215dc2",
         "description": "procedural noise generation for C++, header-only",
     },
     "uthash": {
         "url": "https://github.com/troydhanson/uthash/archive/refs/tags/v2.3.0.tar.gz",
+        "category": "data structures",
         "sha256": "e10382ab75518bad8319eb922ad04f907cb20cccb451a3aa980c9d005e661acc",
         "include": "src",
         "description": "hash tables and linked lists for C structs, header-only (v2.3.0)",
     },
     "inih": {
         "url": "https://github.com/benhoyt/inih/archive/refs/tags/r63.tar.gz",
+        "category": "serialization",
         "sha256": "5d7967de62c5bfdc4f9f5ab06ce44c9e498bae021c7dac5792c0696e76aa9963",
         "sources": "ini.c",
         "description": "simple .INI file parser for C (r63)",
     },
     "tiny-regex": {
         "url": "https://github.com/kokke/tiny-regex-c/archive/f2632c6d9ed25272987471cdb8b70395c2460bdb.tar.gz",
+        "category": "cli and utilities",
         "sha256": "a79fe8748a56023c800a8e7356d30fee503f3e1ba4a69aca9d892b4a8bb18fa3",
         "sources": "re.c",
         "description": "small portable regex engine for C, ~500 lines",
     },
     "cglm": {
         "url": "https://github.com/recp/cglm/archive/refs/tags/v0.9.6.tar.gz",
+        "category": "graphics and media",
         "sha256": "be5e7d384561eb0fca59724a92b7fb44bf03e588a7eae5123a7d796002928184",
         "include": "include",
         "description": "optimized math library for graphics, header-only (v0.9.6)",
     },
     "nuklear": {
         "url": "https://raw.githubusercontent.com/Immediate-Mode-UI/Nuklear/4a6686d7460b1d2d5c4aae0c1e5d5e4c80c82f87/nuklear.h",
+        "category": "graphics and media",
         "sha256": "6c3324b001c13910a46d9b651bc44781cf515c39a4c92b70f587d965060d8eac",
         "description": "immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file",
     },
     "zlib": {
         "url": "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
+        "category": "cli and utilities",
         "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
         "sources": ["adler32.c", "compress.c", "crc32.c", "deflate.c", "gzclose.c", "gzlib.c", "gzread.c", "gzwrite.c", "infback.c", "inffast.c", "inflate.c", "inftrees.c", "trees.c", "uncompr.c", "zutil.c"],
         "defines": ["Z_HAVE_UNISTD_H"],
@@ -243,100 +261,119 @@ CURATED_DEPENDENCIES = {
     },
     "linenoise": {
         "url": "https://github.com/antirez/linenoise/archive/a473823d74b93eab2ba83480df16ed37617493f2.tar.gz",
+        "category": "cli and utilities",
         "sha256": "3db03aba739bc96f3da3133b9615ccc43246ba2c3628b403b00a470abd3b6a8d",
         "sources": "linenoise.c",
         "description": "minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use",
     },
     "sds": {
         "url": "https://github.com/antirez/sds/archive/5347739b1581fcba74fd5cab1fc21d2aef317d71.tar.gz",
+        "category": "data structures",
         "sha256": "37a4afd7d2b766609dfb0c2e3da84eaec74d00302165c0d04a0f42b204dfb295",
         "sources": "sds.c",
         "description": "dynamic strings for C — length-prefixed, binary-safe, the library redis is built on",
     },
     "khash": {
         "url": "https://raw.githubusercontent.com/attractivechaos/klib/97a0fcb790b43b9e5da8994f4671021fec036f19/khash.h",
+        "category": "data structures",
         "sha256": "4582c7fd4b98f61339ce677bb1daa7a45a53075b112a494a335525c4bda72074",
         "description": "type-generic hash tables for C — instantiate with KHASH_MAP_INIT_INT/KHASH_MAP_INIT_STR after including (klib)",
     },
     "stb-perlin": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_perlin.h",
+        "category": "graphics and media",
         "sha256": "6dffe969cd7508ce00a29decb404d43e5122d66b14159484c97cc7f0e18238cc",
         "description": "improved Perlin noise 1D/2D/3D + fractal — define STB_PERLIN_IMPLEMENTATION in one .c file",
     },
     "stb-easy-font": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_easy_font.h",
+        "category": "graphics and media",
         "sha256": "f26a20fbbf1aee3e270a83d1e69ecc2a66eb9415aee718f2b7f58da5d6704848",
         "description": "tiny bitmap-font text renderer producing quads — define STB_EASY_FONT_IMPLEMENTATION in one .c file",
     },
     "stb-dxt": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_dxt.h",
+        "category": "graphics and media",
         "sha256": "8f1a6cc3af7057679a36d32915aff15894521170bcdf95f47c101fdbb1f90500",
         "description": "DXT1/DXT5 texture compression — define STB_DXT_IMPLEMENTATION in one .c file",
     },
     "stb-connected-components": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_connected_components.h",
+        "category": "graphics and media",
         "sha256": "5bd62634ab7f29e6c87e763f1c7a6f50fde91c0060cd8b9748298f4f0d80d852",
         "defines": ["STBCC_GRID_COUNT_X_LOG2=10", "STBCC_GRID_COUNT_Y_LOG2=10"],
         "description": "incremental grid connectivity for pathfinding — define STB_CONNECTED_COMPONENTS_IMPLEMENTATION in one .c file (pin configures a 1024x1024 max grid)",
     },
     "stb-leakcheck": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_leakcheck.h",
+        "category": "cli and utilities",
         "sha256": "bc59d2ef3916dc95efd922ef87ccb6f2f1a186b92e1032dbdcc7f481ee624972",
         "description": "malloc/free leak reporter with file+line — define STB_LEAKCHECK_IMPLEMENTATION in one .c file",
     },
     "stb-divide": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_divide.h",
+        "category": "cli and utilities",
         "sha256": "360215aa247252faa3886defc593a7c2564f40963e5b01e5792c4d8a1af04e37",
         "description": "integer division with explicit rounding modes (floor/trunc/euclid) — define STB_DIVIDE_IMPLEMENTATION in one .c file",
     },
     "stb-hexwave": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_hexwave.h",
+        "category": "audio",
         "sha256": "827aa80b14236b002c47a53c3e1eddd79403186176d17ca1af7bf927e1775b68",
         "description": "bandlimited anti-aliased audio oscillator — define STB_HEXWAVE_IMPLEMENTATION in one .c file",
     },
     "dr-mp3": {
         "url": "https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_mp3.h",
+        "category": "audio",
         "sha256": "bd539c0cafee96a73b6075607aa3caae375ca1eda7eeb8479b87b33b16212570",
         "description": "mp3 decoding, single header — define DR_MP3_IMPLEMENTATION in one .c file",
     },
     "dr-flac": {
         "url": "https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_flac.h",
+        "category": "audio",
         "sha256": "bd569c910a7c465e481fd50af84e2871e81e2154e30ac510d98f953cc0d5a546",
         "description": "FLAC decoding, single header — define DR_FLAC_IMPLEMENTATION in one .c file",
     },
     "dr-wav": {
         "url": "https://raw.githubusercontent.com/mackron/dr_libs/dfbebc36e7a17a0f9511798c1bd77d96f0e74413/dr_wav.h",
+        "category": "audio",
         "sha256": "b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969",
         "description": "wav loading and writing, single header — define DR_WAV_IMPLEMENTATION in one .c file",
     },
     "greatest": {
         "url": "https://raw.githubusercontent.com/silentbicycle/greatest/11a6af1919049df502405913da64fb385c219361/greatest.h",
+        "category": "testing",
         "sha256": "1292593d95c35eeccc89ffa1c91d6fe53b49f81cbf2c2b7758842b7f3186fcc2",
         "description": "unit testing for C in a single header — the C counterpart to doctest, no implementation define needed",
     },
     "stb-c-lexer": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_c_lexer.h",
+        "category": "cli and utilities",
         "sha256": "37f6a3cf79377f35f455f6ae61a7e28d32c3f3812a91c0958a38d965c50641b7",
         "description": "a fast single-file C lexer/tokenizer — define STB_C_LEXER_IMPLEMENTATION in one .c file",
     },
     "parson": {
         "url": "https://github.com/kgabis/parson/archive/ec53fb6528b45811df9db0db22cab96a94a96a11.tar.gz",
+        "category": "serialization",
         "sha256": "9ca55b19539a019dd86234543a965be4533be600a8d2539d0046322888df4a41",
         "sources": "parson.c",
         "description": "lightweight JSON parser in C with a mutation API (kgabis/parson)",
     },
     "stb-rect-pack": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_rect_pack.h",
+        "category": "graphics and media",
         "sha256": "cc13ffb3eee8b07b82274a16481007ee1f8c852203a89ab41a3ab8a4a9e32db9",
         "description": "rectangle packer for font atlases and sprite sheets — define STB_RECT_PACK_IMPLEMENTATION in one .c file",
     },
     "cgltf": {
         "url": "https://raw.githubusercontent.com/jkuhlmann/cgltf/v1.15/cgltf.h",
+        "category": "graphics and media",
         "sha256": "e378a21c084bf1f288bb799de827bb26906efb024255f1ecf1705ea13f11c6ec",
         "description": "glTF 2.0 loader, single-header — define CGLTF_IMPLEMENTATION in one .c file (v1.15)",
     },
     "stb-ds": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_ds.h",
+        "category": "data structures",
         "sha256": "102409387db22bd11d1137f85642e3c851d9dc5be9fc33a2aa4e8ceca78353f1",
         "description": "dynamic arrays and hash maps for C — define STB_DS_IMPLEMENTATION in one .c file",
     },
@@ -5812,16 +5849,26 @@ def _add(args) -> int:
         if getattr(args, "json", False):
             print(json.dumps({
                 "curated": [
-                    {"name": key, "description": CURATED_DEPENDENCIES[key]["description"]}
+                    {
+                        "name": key,
+                        "description": CURATED_DEPENDENCIES[key]["description"],
+                        "category": CURATED_DEPENDENCIES[key].get("category", "other"),
+                    }
                     for key in sorted(CURATED_DEPENDENCIES)
                 ]
             }, indent=2))
             return 0
         print("Curated libraries — `clap add <name>` pins one with a verified hash:\n")
+        by_category = {}
         for key in sorted(CURATED_DEPENDENCIES):
             entry = CURATED_DEPENDENCIES[key]
-            print(f"  {key:<14} {entry['description']}")
-        print("\nOr pass any https URL: clap add https://example.com/lib.tar.gz")
+            by_category.setdefault(entry.get("category", "other"), []).append((key, entry))
+        for category in sorted(by_category):
+            print(f"  {category}:")
+            for key, entry in by_category[category]:
+                print(f"    {key:<14} {entry['description']}")
+            print()
+        print("Or pass any https URL: clap add https://example.com/lib.tar.gz")
         print("Already have pins? `clap update` refreshes the stale ones.")
         return 0
     if not url.startswith("https://") and "://" not in url:

@@ -5268,6 +5268,34 @@ def _write_library_project(tmp_path):
     )
 
 
+def test_curated_registry_is_fully_categorized():
+    """Every pin carries a category — bare `clap add` groups by it."""
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+    missing = [name for name, entry in CURATED_DEPENDENCIES.items() if not entry.get("category")]
+    assert not missing, f"pins without a category: {missing}"
+    categories = {entry["category"] for entry in CURATED_DEPENDENCIES.values()}
+    assert len(categories) <= 8
+
+
+def test_add_json_includes_category(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nsources = ["main.c"]\n')
+    assert main(["add", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    entries = data["curated"]
+    assert all("category" in entry for entry in entries)
+    assert any(entry["category"] == "testing" for entry in entries)
+
+
+def test_bare_add_groups_by_category(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nsources = ["main.c"]\n')
+    assert main(["add"]) == 0
+    out = capsys.readouterr().out
+    assert "testing:" in out
+    assert "serialization:" in out
+
+
 def test_assembly_source_compiles_and_links(tmp_path, capsys, monkeypatch):
     """Assembly units are first-class sources: .S compiles without a C std flag."""
     (tmp_path / "add.S").write_text(
