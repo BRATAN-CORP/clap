@@ -69,6 +69,10 @@ PIN_CONTRACT = {
     "dr-mp3": {"define": "DR_MP3_IMPLEMENTATION"},
     "dr-flac": {"define": "DR_FLAC_IMPLEMENTATION"},
     "dr-wav": {"define": "DR_WAV_IMPLEMENTATION"},
+    "utest": {"body": [
+        "UTEST(arith, addition) { ASSERT_EQ(42, 19 + 23); }",
+        "UTEST_MAIN()",
+    ]},
     "greatest": {
         "body": [
             "TEST trivial(void) { ASSERT_EQ(42, 21 * 2); PASS(); }",
