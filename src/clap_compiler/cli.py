@@ -6529,6 +6529,16 @@ def _add(args) -> int:
                         else:
                             print(f'use it in your code: #include <{hint}>')
                     break
+    if (
+        not args.json
+        and result == 0
+        and not getattr(args, "dev", False)
+        and (curated or {}).get("category") == "testing"
+    ):
+        print(
+            f"note: {name} is a test framework — `clap add --dev {name}` keeps it out of production builds "
+            "(dev-dependencies are visible to test builds only)"
+        )
     if not args.json and result == 0:
         for entry in _dependency_status(refreshed) if refreshed is not None else []:
             if entry["name"] != name or entry["status"] != "synced":

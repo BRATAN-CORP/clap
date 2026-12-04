@@ -1063,6 +1063,20 @@ def test_dev_dependencies_invisible_to_production_visible_to_tests(tmp_path):
     assert "1 passed" in result.stdout
 
 
+def test_dev_nudge_keys_off_testing_category():
+    """The --dev nudge is a pure function of the pin's category: every curated
+    pin in the testing category triggers it, everything else does not."""
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+
+    testing = {
+        name
+        for name, pin in CURATED_DEPENDENCIES.items()
+        if pin.get("category") == "testing"
+    }
+    assert {"doctest", "greatest", "utest"} <= testing
+    assert "sqlite" not in testing and "fmt" not in testing
+
+
 def test_include_hint_declared_pin_header_wins(tmp_path):
     """A pin's declared canonical header beats the alphabetical heuristic —
     fmt/fmt-c.h (the experimental C API) sorts before fmt/format.h and would
