@@ -140,4 +140,4 @@ Lua 5.4.7  Copyright (C) 1994-2024 Lua.org, PUC-Rio
 
 Projects with their own generated build systems (autotools, CMake) can still
 be driven through `clap build --backend cmake` where a project ships a
-`CMakeLists.txt` — see [the CMake examples](../examples/cmake/).
+`CMakeLists.txt` — see [the CMake examples](https://github.com/BRATAN-CORP/clap/tree/main/examples/cmake).

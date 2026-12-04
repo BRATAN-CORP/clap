@@ -1,27 +1,16 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ page.title }}</title>
-<meta name="description" content="{{ page.description }}">
-<link rel="icon" type="image/png" href="{{ '/assets/clap-icon-512.png' | relative_url }}">
-{% seo %}
-<style>
+/* landing styles ported from the jekyll layout */
+
   :root {
     --bg: #0d1117; --panel: #161b22; --border: #2b3138;
     --text: #e6e9ee; --dim: #9aa4b0; --accent: #e5c07b; --green: #98c379;
     --blue: #61afef;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { background: var(--bg); color: var(--text); font: 16px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif; }
   .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
-  nav { border-bottom: 1px solid var(--border); padding: 16px 0; display: flex; }
-  nav .wrap { display: flex; justify-content: space-between; width: 100%; }
-  nav .brand { font-weight: 700; font-size: 18px; }
-  nav .brand span { color: var(--accent); }
-  nav a { color: var(--dim); text-decoration: none; margin-left: 20px; font-size: 15px; }
-  nav a:hover { color: var(--text); }
+
+
+
+
+
   .hero { text-align: center; padding: 72px 0 48px; }
   .hero h1 { font-size: 44px; line-height: 1.15; letter-spacing: -0.5px; }
   .hero h1 em { font-style: normal; color: var(--accent); }
@@ -67,13 +56,11 @@
     .hero h1 { font-size: 30px; }
     .hero p { font-size: 16.5px; }
     section { padding: 36px 0; }
-    nav a { margin-left: 12px; font-size: 14px; }
     .install { max-width: 100%; overflow-x: auto; font-size: 13.5px; }
     .btn { padding: 10px 18px; }
     .btn.ghost { margin-left: 8px; }
   }
   @media (max-width: 520px) {
-    nav .wrap { flex-wrap: wrap; row-gap: 6px; }
     .hero h1 { font-size: 26px; }
     h2 { font-size: 22px; }
     .wrap { padding: 0 16px; }
@@ -92,33 +79,32 @@
   .proof-card h4 { margin: 0 0 6px; font-size: 0.98em; }
   .proof-card p { font-size: 0.85em; opacity: 0.8; margin: 0 0 10px; }
   .proof-card .proof-video { width: 100%; border-radius: 8px; margin-top: auto; }
-</style>
-</head>
-<body>
-<nav><div class="wrap"><div class="brand">CLAP<span> Compiler</span></div><div>
-<a href="https://github.com/BRATAN-CORP/clap">GitHub</a>
-<a href="README.html">Docs</a>
-<a href="https://github.com/BRATAN-CORP/clap/releases">Releases</a>
-<a href="https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler">VS Code</a>
-</div></div></nav>
-{{ content }}
-<footer><div class="wrap">MIT licensed · <a href="https://github.com/BRATAN-CORP/clap">BRATAN-CORP/clap</a> · <a href="https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md">Changelog</a></div></footer>
-<script>
-document.addEventListener('DOMContentLoaded', () => {
-  document.querySelectorAll('.install, .split pre').forEach((el) => {
-    el.style.position = 'relative';
-    el.style.cursor = 'copy';
-    el.title = 'click to copy';
-    el.addEventListener('click', async () => {
-      const text = el.innerText.replace(/^\$\s*/gm, '').trim();
-      try {
-        await navigator.clipboard.writeText(text);
-        el.style.outline = '2px solid var(--green)';
-        setTimeout(() => { el.style.outline = 'none'; }, 700);
-      } catch (e) {}
-    });
-  });
-});
-</script>
-</body>
-</html>
+
+/* vitepress integration: let the landing breathe full-width */
+.vp-doc .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+.vp-doc section { padding: 40px 0; }
+.vp-doc .hero h1 { border: none; font-size: 40px; }
+.vp-doc .split pre { background: var(--panel); color: var(--text); }
+.vp-doc .split pre .k { color: var(--green); }
+.vp-doc h1, .vp-doc h2, .vp-doc h3 { border-top: none; padding-top: 0; margin-top: 0; letter-spacing: inherit; }
+.vp-doc table { display: table; }
+.vp-doc .faq p { margin: 0 0 16px; }
+.vp-doc video { max-width: 100%; }
+.vp-doc .proof-grid, .vp-doc .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.vp-doc .proof-card, .vp-doc .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+.vp-doc .proof-card video, .vp-doc .card video { width: 100%; border-radius: 8px; display: block; }
+.vp-doc .proof-card p, .vp-doc .card p { color: var(--dim); font-size: 14.5px; margin-top: 10px; }
+.vp-doc .hero .demo { margin: 40px auto 0; width: 100%; max-width: 880px; height: auto; border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 18px 50px rgba(0,0,0,.5); display: block; }
+.vp-doc .install { margin: 30px auto 0; display: inline-block; text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 20px; font-family: "SFMono-Regular", Consolas, monospace; font-size: 15px; }
+.vp-doc .install .c { color: var(--dim); }
+.vp-doc .install .p { color: var(--green); }
+.vp-doc .btn { display: inline-block; margin-top: 28px; padding: 11px 26px; border-radius: 8px; font-weight: 600; text-decoration: none; }
+.vp-doc .btn.primary { background: var(--accent); color: #161b22; }
+.vp-doc .btn.ghost { border: 1px solid var(--border); color: var(--text); margin-left: 12px; }
+.vp-doc .split { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 32px; align-items: center; margin: 24px 0; }
+.vp-doc .split video, .vp-doc .split img { width: 100%; border-radius: 10px; border: 1px solid var(--border); display: block; }
+.vp-doc .faq { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 4px 20px; margin-bottom: 12px; }
+@media (max-width: 860px) {
+  .vp-doc .split { grid-template-columns: minmax(0,1fr); gap: 20px; }
+  .vp-doc .hero h1 { font-size: 28px; }
+}
