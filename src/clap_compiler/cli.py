@@ -160,6 +160,14 @@ CURATED_DEPENDENCIES = {
         "sources": "cmp.c",
         "description": "MessagePack in C — user-supplied read/write callbacks, no allocation policy forced on you",
     },
+    "cpp-httplib": {
+        "url": "https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.69.0.tar.gz",
+        "category": "networking",
+        "sha256": "b3c60c5bc4c86dfa5b84281229d31c5ac975bc1b99707104fa912f9982e342f1",
+        "include": "",
+        "links": ["windows:ws2_32"],
+        "description": "cpp-httplib — C++11 single-header HTTP/HTTPS server and client, verified by a real in-process round-trip (v0.69.0)",
+    },
     "sokol-time": {
         "url": "https://raw.githubusercontent.com/floooh/sokol/53d67d8a17025a75110f77acc805bfbba05e8e80/sokol_time.h",
         "category": "cli and utilities",
