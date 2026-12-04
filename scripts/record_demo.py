@@ -704,6 +704,41 @@ def scenario_shorthand(d, work):
     d.finish(1.8)
 
 
+def scenario_mongoose(d, work):
+    """Networking: clap add mongoose, then a real HTTP server answers curl."""
+    d.type_cmd("clap init", settle=0.8)
+    d.wait(1.6)
+    d.type_cmd("clap add mongoose", settle=1.0)
+    d.wait_text("use it in your code", 60)
+    d.wait(1.2)
+    server_lines = (
+        "#include <mongoose.h>\n"
+        "#include <stdio.h>\n"
+        "static void fn(struct mg_connection *c, int ev, void *ev_data, void *fn_data) {\n"
+        "    if (ev == MG_EV_HTTP_MSG) {\n"
+        "        mg_http_reply(c, 200, \"\", \"served by clap\\n\");\n"
+        "    }\n"
+        "}\n"
+        "int main(void) {\n"
+        "    struct mg_mgr mgr;\n"
+        "    mg_mgr_init(&mgr);\n"
+        "    mg_http_listen(&mgr, \"http://127.0.0.1:8080\", fn, NULL);\n"
+        "    printf(\"listening on :8080\\n\");\n"
+        "    for (;;) mg_mgr_poll(&mgr, 1000);\n"
+        "    return 0;\n"
+        "}\n"
+    )
+    (work / "main.c").write_text(server_lines)
+    d.type_cmd("cat > main.c <<'EOF'\n" + server_lines + "EOF", settle=1.0)
+    d.wait(1.4)
+    d.type_cmd("clap build .", settle=1.0)
+    d.wait_text("Built", 180)
+    d.wait(1.2)
+    d.type_cmd("./mongoose & sleep 2; curl -s http://127.0.0.1:8080/; kill %1", settle=1.0)
+    d.wait_text("served by clap", 60)
+    d.finish(1.8)
+
+
 def scenario_crossrun(d, work):
     """Cross-execution: an ARM64 linux binary runs on an x86_64 host."""
     (work / "main.c").write_text(
@@ -841,6 +876,7 @@ SCENARIOS = {
     "dist": scenario_dist,
     "update": scenario_update,
     "shorthand": scenario_shorthand,
+    "mongoose": scenario_mongoose,
     "vendor": scenario_vendor,
     "init-ci": scenario_init_ci,
     "sqlite": scenario_sqlite,
