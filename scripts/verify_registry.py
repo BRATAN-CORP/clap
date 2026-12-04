@@ -23,6 +23,17 @@ from clap_compiler.cli import CURATED_DEPENDENCIES, _include_usage_hint  # noqa:
 # smoke provides its own main
 PIN_CONTRACT = {
     "doctest": {"define": "DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN", "cpp": True, "own_main": False},
+    "fmt": {
+        "cpp": True,
+        "header": "fmt/format.h",
+        "preincludes": ["string.h"],
+        "body": [
+            "int main() {",
+            '    std::string s = fmt::format("answer-{}", 42);',
+            '    return s == "answer-42" ? 0 : 1;',
+            "}",
+        ],
+    },
     "fastnoiselite": {"cpp": True},
     "nlohmann-json": {"cpp": True},
     "argparse": {"cpp": True},
