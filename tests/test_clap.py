@@ -6463,6 +6463,34 @@ def test_include_usage_hint_flat_single_header(tmp_path):
     assert _include_usage_hint(root, "doctest") == "doctest.h"
 
 
+def test_init_adopt_warns_on_multiple_mains(tmp_path, capsys):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "app.c").write_text("int main(void) { return 0; }\n")
+    (src / "tool.c").write_text("int main(void) { return 1; }\n")
+    (src / "helper.c").write_text("int helper(void) { return 3; }\n")
+    from clap_compiler.cli import main
+
+    result = main(["init", "--adopt", str(tmp_path)])
+    assert result == 0
+    err = capsys.readouterr().err
+    assert "multiple sources define main()" in err
+    assert "src/app.c" in err and "src/tool.c" in err
+    assert "helper" not in err
+
+
+def test_init_adopt_silent_for_single_main(tmp_path, capsys):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "app.c").write_text("int main(void) { return 0; }\n")
+    (src / "helper.c").write_text("int helper(void) { return 3; }\n")
+    from clap_compiler.cli import main
+
+    result = main(["init", "--adopt", str(tmp_path)])
+    assert result == 0
+    assert "multiple sources define main()" not in capsys.readouterr().err
+
+
 def test_include_usage_hint_single_c_file_library(tmp_path):
     from clap_compiler.cli import _include_usage_hint
 
