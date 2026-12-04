@@ -300,6 +300,24 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "lua": {
+        "header": "lua.h",
+        "body": [
+            "#include <stdio.h>",
+            "#include <lauxlib.h>",
+            "#include <lualib.h>",
+            "int main(void) {",
+            "    lua_State *L = luaL_newstate();",
+            "    if (!L) return 1;",
+            "    luaL_openlibs(L);",
+            "    if (luaL_dostring(L, \"return 19 + 23\") != LUA_OK) return 2;",
+            "    int answer = (int)lua_tointeger(L, -1);",
+            "    lua_close(L);",
+            "    printf(\"lua-ok-%d\\n\", answer);",
+            "    return answer == 42 ? 0 : 3;",
+            "}",
+        ],
+    },
     "lz4": {
         "header": "lz4.h",
         "body": [

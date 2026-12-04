@@ -465,6 +465,14 @@ CURATED_DEPENDENCIES = {
         "sources": "src/log.c",
         "description": "minimal structured logging for C — log_info/log_warn/log_error with timestamps and file:line (rxi log.c)",
     },
+    "lua": {
+        "url": "https://www.lua.org/ftp/lua-5.4.7.tar.gz",
+        "category": "cli and utilities",
+        "sha256": "9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30",
+        "sources": ["src/lapi.c", "src/lauxlib.c", "src/lbaselib.c", "src/lcode.c", "src/lcorolib.c", "src/lctype.c", "src/ldblib.c", "src/ldebug.c", "src/ldo.c", "src/ldump.c", "src/lfunc.c", "src/lgc.c", "src/linit.c", "src/liolib.c", "src/llex.c", "src/lmathlib.c", "src/lmem.c", "src/loadlib.c", "src/lobject.c", "src/lopcodes.c", "src/loslib.c", "src/lparser.c", "src/lstate.c", "src/lstring.c", "src/lstrlib.c", "src/ltable.c", "src/ltablib.c", "src/ltm.c", "src/lundump.c", "src/lutf8lib.c", "src/lvm.c", "src/lzio.c"],
+        "include": "src",
+        "description": "lua 5.4.7 — the classic embeddable scripting runtime with the full standard library; sources enumerate everything except lua.c/luac.c (the interpreter mains), verified executing real Lua in-process (5.4.7)",
+    },
     "libyaml": {
         "url": "https://github.com/yaml/libyaml/archive/refs/tags/0.2.5.tar.gz",
         "category": "serialization",
