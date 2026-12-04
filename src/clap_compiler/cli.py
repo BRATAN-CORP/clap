@@ -6249,7 +6249,10 @@ def _add(args) -> int:
             if entry["name"] != name or entry["status"] != "synced":
                 continue
             vendored = project.root / "vendor" / entry["name"]
-            dep_entry = project.dependencies.get(entry["name"], {})
+            # refreshed carries the just-written pin — the pre-add project does not
+            # know the dependency exists, so curated pins that already declare sources
+            # would noise-warn about files the curator deliberately left out
+            dep_entry = (refreshed.dependencies if refreshed is not None else project.dependencies).get(entry["name"], {})
             if dep_entry.get("sources") or not vendored.is_dir():
                 continue
             junk = {"test", "tests", "testing", "example", "examples", "bench", "benchmarks"}
