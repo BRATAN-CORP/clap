@@ -2640,6 +2640,26 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             print(f"  {name}")
         if len(sources) > 12:
             print(f"  … and {len(sources) - 12} more")
+        main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
+        main_carriers = []
+        for path in discovered:
+            try:
+                if main_pattern.search(path.read_text(encoding="utf-8", errors="ignore")):
+                    main_carriers.append(str(path.relative_to(directory)))
+            except OSError:
+                continue
+        if len(main_carriers) > 1:
+            print(
+                "warning: multiple sources define main() — the link will fail with a duplicate symbol:",
+                file=sys.stderr,
+            )
+            for name in main_carriers:
+                print(f"  {name}", file=sys.stderr)
+            print(
+                "remove the entry points you do not want from sources in clap.toml "
+                "(or keep exactly one per executable target)",
+                file=sys.stderr,
+            )
         print("Review the list, then: clap build .")
         return 0
     warning_flags = "warnings = true"
