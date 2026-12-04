@@ -5311,6 +5311,26 @@ def test_greatest_failing_test_fails_clap_test(tmp_path):
     assert result.returncode != 0, result.stdout + result.stderr
 
 
+def test_init_greatest_template_scaffolds_and_tests_green(tmp_path):
+    """The greatest template composes with bare `clap test` semantics: scaffold,
+    sync the pin, zero-argument test run is green."""
+    target = tmp_path / "gproj"
+    assert main(["init", str(target), "--template", "greatest"]) == 0
+    assert (target / "tests" / "test_arithmetic.c").is_file()
+    assert "[dependencies.greatest]" in (target / "clap.toml").read_text()
+    sync = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "sync"],
+        cwd=target, capture_output=True, text=True, timeout=180,
+    )
+    assert sync.returncode == 0, sync.stdout + sync.stderr
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "test"],
+        cwd=target, capture_output=True, text=True, timeout=300,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "test_arithmetic" in result.stdout + result.stderr
+
+
 def test_init_doctest_template_scaffolds_and_runs(tmp_path):
     target = tmp_path / "dtproj"
     assert main(["init", str(target), "--template", "doctest"]) == 0
