@@ -363,6 +363,29 @@ def scenario_lua_adopt(d, work):
     d.finish(1.8)
 
 
+def scenario_sqlite_adopt(d, work):
+    import urllib.request
+    import zipfile
+
+    archive = work / "sqlite.zip"
+    urllib.request.urlretrieve("https://www.sqlite.org/2025/sqlite-amalgamation-3510100.zip", archive)
+    with zipfile.ZipFile(archive) as zf:
+        zf.extractall(work)
+    archive.unlink()
+    d.type_cmd("cd sqlite-amalgamation-3510100 && wc -l sqlite3.c | awk '{print $1}'", settle=1.2)
+    d.wait(1.4)
+    d.type_cmd("clap init --adopt .", settle=1.0)
+    d.wait_text("Review the list", 30)
+    d.wait(1.8)
+    d.type_cmd("clap build", settle=1.2)
+    d.wait_text("Built", 600)
+    d.wait(1.2)
+    d.type_cmd("echo \"SELECT sqlite_version(); CREATE TABLE t(x); INSERT INTO t VALUES (42); SELECT x*2 FROM t;\" | ./sqlite-amalgamation-3510100", settle=1.0)
+    d.wait_text("84", 30)
+    d.wait(2.0)
+    d.finish(1.8)
+
+
 def scenario_tdd(d, work):
     proj = work / "calc"
     d.type_cmd("clap init calc --template greatest && cd calc", settle=1.2)
@@ -730,6 +753,7 @@ SCENARIOS = {
     "sqlite": scenario_sqlite,
     "lua-adopt": scenario_lua_adopt,
     "tdd": scenario_tdd,
+    "sqlite-adopt": scenario_sqlite_adopt,
 }
 
 
