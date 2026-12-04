@@ -52,6 +52,7 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "stb-leakcheck": {"define": "STB_LEAKCHECK_IMPLEMENTATION"},
     "stb-hexwave": {"define": "STB_HEXWAVE_IMPLEMENTATION"},
     "dr-mp3": {"define": "DR_MP3_IMPLEMENTATION"},
     "dr-flac": {"define": "DR_FLAC_IMPLEMENTATION"},

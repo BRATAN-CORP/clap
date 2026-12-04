@@ -273,6 +273,11 @@ CURATED_DEPENDENCIES = {
         "defines": ["STBCC_GRID_COUNT_X_LOG2=10", "STBCC_GRID_COUNT_Y_LOG2=10"],
         "description": "incremental grid connectivity for pathfinding — define STB_CONNECTED_COMPONENTS_IMPLEMENTATION in one .c file (pin configures a 1024x1024 max grid)",
     },
+    "stb-leakcheck": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_leakcheck.h",
+        "sha256": "bc59d2ef3916dc95efd922ef87ccb6f2f1a186b92e1032dbdcc7f481ee624972",
+        "description": "malloc/free leak reporter with file+line — define STB_LEAKCHECK_IMPLEMENTATION in one .c file",
+    },
     "stb-hexwave": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_hexwave.h",
         "sha256": "827aa80b14236b002c47a53c3e1eddd79403186176d17ca1af7bf927e1775b68",
