@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.88.0
+
+- **zig no longer traps pointer-overflow in C debug builds.** Real-world libraries do sizing passes with NULL+offset arithmetic that is never dereferenced — utf8proc's two-pass normalization is the canonical example — and no other toolchain traps it. `-fno-sanitize=pointer-overflow` joins `-fwrapv` in the zig base command, same reasoning: a zero-setup build aborting inside correct-in-practice library code the user did not write is not a feature.
+- **Five new curated pins, the registry reaches 54:**
+  - `xxhash` — extremely fast hashing, verified against the published test vector
+  - `lz4` — block compression plus the high-compression variant
+  - `zstd` — one-shot Zstandard over the globbed library tree, asm disabled with the documented switch so the pin stays portable to every target
+  - `utf8proc` — Unicode normalization and case mapping, NFC output verified byte-exact
+  - `quickjs` — the crown jewel: a full embeddable JavaScript engine (ES2023) in five translation units, verified by evaluating arithmetic through a real runtime — natively and cross-compiled for Windows
+- **zip-smoke harness fix** — the smoke invoked `smoke.exe` but the scaffolded binary is `hello.exe`; everything before that line passed on real Windows. The gate is accurate from this release on.
+
 ## 0.87.0
 
 - **Dependencies can declare the platforms they build for.** `platforms = ["linux", "macos"]` makes a build targeting anything else fail before compiling — `dependency 'linenoise' supports only linux, macos — it cannot build for windows` — instead of dying deep inside system headers. The linenoise pin is the first user: POSIX terminals only, and now it says so. `clap add` writes the key through; the schema validates entries.
