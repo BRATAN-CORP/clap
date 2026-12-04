@@ -100,6 +100,14 @@ PIN_CONTRACT = {
         "    return phr_parse_request(req, 19, &method, &ml, &path, &pl, &mv, h, &nh, 0) > 0 ? 0 : 1;",
         "}",
     ], "header": "picohttpparser.h"},
+    "sokol-time": {"define": "SOKOL_IMPL", "body": [
+        "int main(void) {",
+        "    stm_setup();",
+        "    unsigned long long t0 = stm_now();",
+        "    unsigned long long t1 = stm_now();",
+        "    return stm_diff(t1, t0) >= 0 ? 0 : 1;",
+        "}",
+    ], "header": "sokol_time.h"},
     "mongoose": {"body": [
         "int main(void) {",
         "    struct mg_mgr mgr;",
