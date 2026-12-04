@@ -5,7 +5,7 @@ title: Pin registry
 
 # The curated pin registry
 
-74 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
+75 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
 
 ```bash
 clap add yyjson
@@ -24,7 +24,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `stb-hexwave` | bandlimited anti-aliased audio oscillator — define STB_HEXWAVE_IMPLEMENTATION in one .c file |
 | `stb-vorbis` | ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists) |
 
-## cli and utilities (19)
+## cli and utilities (20)
 
 | pin | description |
 | --- | --- |
@@ -37,6 +37,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `optparse` | optparse — getopt-style option parsing with long options in one header (commit-pinned) |
 | `quickjs` | QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units, verified by evaluating arithmetic through the real runtime |
 | `sokol-time` | cross-platform monotonic timing in one header — stm_setup/stm_now measure real elapsed time; define SOKOL_IMPL in exactly one translation unit |
+| `spdlog` | fast C++ logging — header-only by default, zero flags; logc for C, spdlog for C++ (v1.17.0) |
 | `stb-c-lexer` | a fast single-file C lexer/tokenizer — define STB_C_LEXER_IMPLEMENTATION in one .c file |
 | `stb-divide` | integer division with explicit rounding modes (floor/trunc/euclid) — define STB_DIVIDE_IMPLEMENTATION in one .c file |
 | `stb-leakcheck` | malloc/free leak reporter with file+line — define STB_LEAKCHECK_IMPLEMENTATION in one .c file |

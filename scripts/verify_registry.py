@@ -785,6 +785,19 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "spdlog": {
+        "cpp": True,
+        "header": "spdlog/spdlog.h",
+        "body": [
+            "int main() {",
+            "    spdlog::set_level(spdlog::level::warn);",
+            "    bool info_filtered = !spdlog::should_log(spdlog::level::info);",
+            "    bool error_passes = spdlog::should_log(spdlog::level::err);",
+            "    spdlog::info(\"filtered-away-{}\", 42);",
+            "    return (info_filtered && error_passes) ? 0 : 1;",
+            "}",
+        ],
+    },
     "sqlite": {
         "header": "sqlite3.h",
         "body": [
