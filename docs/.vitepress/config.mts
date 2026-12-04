@@ -5,6 +5,7 @@ const enSidebar = [
     text: 'Getting started',
     items: [
       { text: 'Tutorial', link: '/TUTORIAL' },
+      { text: 'Proof page', link: '/DEMOS' },
       { text: 'Overview', link: '/README' },
       { text: 'Comparison', link: '/COMPARISON' },
     ],
@@ -74,6 +75,7 @@ export default defineConfig({
             text: 'Начало работы',
             items: [
               { text: 'Туториал', link: '/ru/TUTORIAL' },
+              { text: 'Доказательства', link: '/ru/DEMOS' },
               { text: 'Обзор (EN)', link: '/README' },
               { text: 'Сравнение (EN)', link: '/COMPARISON' },
             ],
