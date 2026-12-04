@@ -5229,6 +5229,69 @@ def test_doctest_end_to_end_run(tmp_path):
     assert "Status: SUCCESS" in result.stdout
 
 
+def test_greatest_end_to_end_through_clap_test(tmp_path):
+    """Framework-agnosticism evidence: a greatest-based test (C single-header
+    framework added through the registry) compiles and runs green under
+    `clap test tests`, and its assertions actually execute — greatest exits nonzero on
+    failure, so a green run proves the harness executed."""
+    (tmp_path / "clap.toml").write_text('[project]\nname = "g"\nsources = ["main.c"]\n')
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_arith.c").write_text(
+        "#include <greatest.h>\n"
+        "TEST mul(void) { ASSERT_EQ(42, 21 * 2); PASS(); }\n"
+        "SUITE(arith) { RUN_TEST(mul); }\n"
+        "GREATEST_MAIN_DEFS();\n"
+        "int main(int argc, char **argv) {\n"
+        "    GREATEST_MAIN_BEGIN();\n"
+        "    RUN_SUITE(arith);\n"
+        "    GREATEST_MAIN_END();\n"
+        "}\n"
+    )
+    add = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "add", "greatest"],
+        cwd=tmp_path, capture_output=True, text=True, timeout=120,
+    )
+    assert add.returncode == 0, add.stdout + add.stderr
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "test", "tests"],
+        cwd=tmp_path, capture_output=True, text=True, timeout=300,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Suite arith" in result.stdout and "1 passed" in result.stdout
+
+
+def test_greatest_failing_test_fails_clap_test(tmp_path):
+    """The other half of the contract: a failing greatest assertion must fail
+    `clap test` — otherwise the green path proves nothing."""
+    (tmp_path / "clap.toml").write_text('[project]\nname = "g"\nsources = ["main.c"]\n')
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_broken.c").write_text(
+        "#include <greatest.h>\n"
+        "TEST bad(void) { ASSERT_EQ(1, 2); PASS(); }\n"
+        "SUITE(broken) { RUN_TEST(bad); }\n"
+        "GREATEST_MAIN_DEFS();\n"
+        "int main(int argc, char **argv) {\n"
+        "    GREATEST_MAIN_BEGIN();\n"
+        "    RUN_SUITE(broken);\n"
+        "    GREATEST_MAIN_END();\n"
+        "}\n"
+    )
+    add = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "add", "greatest"],
+        cwd=tmp_path, capture_output=True, text=True, timeout=120,
+    )
+    assert add.returncode == 0, add.stdout + add.stderr
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "test", "tests"],
+        cwd=tmp_path, capture_output=True, text=True, timeout=300,
+    )
+    assert result.returncode != 0, result.stdout + result.stderr
+
+
 def test_init_doctest_template_scaffolds_and_runs(tmp_path):
     target = tmp_path / "dtproj"
     assert main(["init", str(target), "--template", "doctest"]) == 0
