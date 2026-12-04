@@ -753,7 +753,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest"],
+        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -2735,6 +2735,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "tests/test_arithmetic.c": "int main(void) {\n    return 2 + 2 == 4 ? 0 : 1;\n}\n",
             "tests/test_boolean.c": "int main(void) {\n    return 1 ? 0 : 1;\n}\n",
             "tests/README.md": "# Direct tests\n\nBare `clap test` discovers this layout automatically — no arguments needed:\n\n```bash\nclap test\n```\n\nUse `clap test -j 2` for opt-in parallel execution or `clap test --fail-fast` for sequential early exit.\n",
+        }
+    elif template == "greatest":
+        files = {
+            "main.c": c_source,
+            "tests/test_arithmetic.c": '#include <greatest.h>\n\nTEST multiplication(void) {\n    ASSERT_EQ(42, 21 * 2);\n    PASS();\n}\n\nTEST division(void) {\n    ASSERT_EQ(5, 10 / 2);\n    PASS();\n}\n\nSUITE(arithmetic) {\n    RUN_TEST(multiplication);\n    RUN_TEST(division);\n}\n\nGREATEST_MAIN_DEFS();\n\nint main(int argc, char **argv) {\n    GREATEST_MAIN_BEGIN();\n    RUN_SUITE(arithmetic);\n    GREATEST_MAIN_END();\n}\n',
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n[dependencies.greatest]\nurl = "https://raw.githubusercontent.com/silentbicycle/greatest/11a6af1919049df502405913da64fb385c219361/greatest.h"\nsha256 = "1292593d95c35eeccc89ffa1c91d6fe53b49f81cbf2c2b7758842b7f3186fcc2"\n',
+            "README.md": "# greatest project\n\nUnit testing for C through the curated greatest pin — real assertions, suites, and a proper runner. Fetch the pin once, then bare `clap test` runs the tests in tests/:\n\n```bash\nclap sync\nclap test\n```\n",
         }
     elif template == "doctest":
         files = {
