@@ -465,7 +465,15 @@ CURATED_DEPENDENCIES = {
         "sha256": "b5e762adf507b1d7ed02bc479475b5520a80522f32fa8e25701c4279e50f5969",
         "description": "wav loading and writing, single header — define DR_WAV_IMPLEMENTATION in one .c file",
     },
-    "utest": {
+        "tomlc99": {
+        "url": "https://github.com/cktan/tomlc99/archive/62ce93ceb713dc49909d0fef1411f9d37bef83f2.tar.gz",
+        "sha256": "158dbe2b3a98923277db182ec6151ef39fbd3a70f6cc4a6b0460bbcd02ad9a50",
+        "sources": ["toml.c"],
+        "include": ".",
+        "category": "serialization",
+        "description": "TOML parsing in C — the format clap itself is configured in, verified by reading a real key",
+    },
+"utest": {
         "url": "https://raw.githubusercontent.com/sheredom/utest.h/fc4715da3b3e3bfa936cf69850f2cfe969ed85b7/utest.h",
         "category": "testing",
         "sha256": "406ff019fe24672fdafd79062399c17bd98cdefbf52ef8d17b34b7a436fd49ac",
