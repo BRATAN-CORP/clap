@@ -18,7 +18,14 @@ from .toolchains import toolchain_for_language
 
 C_SUFFIXES = {".c"}
 CPP_SUFFIXES = {".cc", ".cpp", ".cxx", ".c++"}
-SOURCE_SUFFIXES = C_SUFFIXES | CPP_SUFFIXES
+# .s is pure assembler, .S is assembler with C preprocessing — every
+# driver clap wraps (zig cc, gcc, clang) compiles both transparently.
+ASM_SUFFIXES = {".s"}
+SOURCE_SUFFIXES = C_SUFFIXES | CPP_SUFFIXES | ASM_SUFFIXES
+
+
+def is_asm_file(path: Path) -> bool:
+    return path.suffix.lower() in ASM_SUFFIXES
 
 
 def is_cpp_file(path: Path) -> bool:
@@ -289,7 +296,7 @@ def _compile_command(
         ]
     return [
         *command,
-        *_std_flag(toolchain, std),
+        *([] if is_asm_file(source) else _std_flag(toolchain, std)),
         str(source),
         "-c",
         "-o",
