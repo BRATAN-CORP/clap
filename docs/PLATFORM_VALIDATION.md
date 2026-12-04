@@ -216,3 +216,7 @@ The six pins that gained real verifier contracts (sqlite, cjson, parson, tiny-re
 ## 2026-12-05 — full-registry sweep at 65 pins, semantic contracts included
 
 First sweep after the semantic-contract wave: every contract — the sqlite SQL round-trip, the qoi lossless round-trip, the hand-crafted WAV parse, the embedded-PNG decode, the collision tests — runs as part of the verification, not just compilation. Native: **65/65 pass**. Windows cross-compile from this Linux host: **64/64 pass**, one honest skip (linenoise, POSIX-only by its own `platforms` key).
+
+## 2026-12-04 — full-registry sweep at 71 pins, semantic contracts included
+
+Sweep after the 0.96.0 wave (fast-obj, par-shapes, tomlplusplus, handmademath). Native on this Linux x86_64 host: **71/71 pass** — every contract executes real library semantics (the fast-obj OBJ round-trip, the par_shapes sphere tessellation, the toml++ document parse, the HandmadeMath vector math) rather than compiling an empty main. Windows cross-compile from the same host: **70/70 pass**, one honest skip (linenoise declares `platforms = ["linux", "macos"]` because termios.h does not exist on Windows).
