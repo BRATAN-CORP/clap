@@ -293,6 +293,13 @@ CURATED_DEPENDENCIES = {
         "sources": "ini.c",
         "description": "simple .INI file parser for C (r63)",
     },
+    "tinydir": {
+        "url": "https://github.com/cxong/tinydir/archive/a4a2db51af5fd5146eb1d7bcc72610c7bfa28ebb.tar.gz",
+        "sha256": "b93ef0ec4a5f431a02b41f06643fcb2dff37926fa6669022fb1e51417bcd389c",
+        "include": "",
+        "category": "cli and utilities",
+        "description": "tinydir — portable directory reading in one header, dirent and Win32 behind one API (commit-pinned)",
+    },
     "tinyexpr": {
         "url": "https://github.com/codeplea/tinyexpr/archive/ba2e32bbcc2d1e644a7e132d24c2f542821cabe0.tar.gz",
         "category": "cli and utilities",
