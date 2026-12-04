@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.84.0
+
+- **`clap add mbedtls` — TLS 1.2/1.3 and the full PSA crypto library, 46th curated pin.** The framework submodule upstream warns about is only needed for its own tests: the library is 109 self-contained sources that compile standalone, proven by correct SHA-256 output through the real build. The pin links ws2_32 on Windows for the TLS socket layer automatically.
+- **Dependency sources accept glob patterns** — `sources = ["library/*.c"]` compiles whole trees in one entry: deterministically sorted, containment-checked so patterns cannot escape the vendored tree, and empty matches fail honestly instead of silently linking nothing.
+- **Curated pins with declared sources no longer noise-warn** about files the curator deliberately left out (mongoose's MCU drivers); shorthand adds still teach the sources line, exactly as designed.
+- **Schema consistency**: `links`/`github` dependency keys are in the project schema, and the anti-drift test now extracts the parser allowlist mechanically — a hardcoded expectation is itself a drift vector.
+
 ## 0.83.0
 
 - **`clap add owner/repo@ref` — version pinning through tags and branches.** Annotated tags peel to the tagged commit (the tag object itself has no tarball), and the pin records its intent as `github = "owner/repo@ref"` so `clap update` tracks the ref rather than HEAD: version-pinned dependencies stay put while upstream moves on. The github key outranks curated-name matching because explicit pinning intent beats the registry.
