@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-63 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+64 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -24,11 +24,12 @@ clap add yyjson
 | `stb-hexwave` | bandlimited anti-aliased audio oscillator — define STB_HEXWAVE_IMPLEMENTATION in one .c file |
 | `stb-vorbis` | ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists) |
 
-## cli and utilities (16)
+## cli and utilities (17)
 
 | pin | description |
 | --- | --- |
 | `argparse` | modern C++ argument parser, single header (v3.2) |
+| `cwalk` | cwalk — portable path manipulation (join, normalize, basename) for C, verified by collapsing a real .. segment and splitting a basename (v1.2.9) |
 | `linenoise` | minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use; POSIX terminals only, the pin refuses Windows targets honestly |
 | `logc` | minimal structured logging for C — log_info/log_warn/log_error with timestamps and file:line (rxi log.c) |
 | `optparse` | optparse — getopt-style option parsing with long options in one header (commit-pinned) |

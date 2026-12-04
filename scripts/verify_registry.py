@@ -449,6 +449,21 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "cwalk": {
+        "header": "cwalk.h",
+        "preincludes": ["string.h"],
+        "body": [
+            "int main(void) {",
+            "    char out[64];",
+            '    size_t n = cwk_path_join("var/log", "app/../answer.txt", out, sizeof(out));',
+            '    int ok = n > 0 && strcmp(out, "var/log/answer.txt") == 0;',
+            "    const char *base = 0;",
+            '    cwk_path_get_basename("/var/log/answer.txt", &base, &n);',
+            '    ok = ok && base && strcmp(base, "answer.txt") == 0;',
+            "    return ok ? 0 : 1;",
+            "}",
+        ],
+    },
     "cgltf": {"define": "CGLTF_IMPLEMENTATION"},
 }
 
