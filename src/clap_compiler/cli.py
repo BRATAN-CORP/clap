@@ -5809,7 +5809,12 @@ def _build_or_run(args, program_args) -> int:
             if coverage_report_path:
                 print(f"Coverage report written to {coverage_report_path}")
         else:
-            print(_failure_output(result), file=sys.stderr)
+            failure_text = _failure_output(result)
+            if sys.stderr.isatty() and not os.environ.get("NO_COLOR"):
+                from .diagnostics import colorize
+
+                failure_text = colorize(failure_text)
+            print(failure_text, file=sys.stderr)
         if getattr(args, "timing", False):
             _print_timing(timing, timing_steps)
     return 0 if result.success else 1
