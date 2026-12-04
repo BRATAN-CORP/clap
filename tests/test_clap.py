@@ -5,6 +5,9 @@ import os
 import shutil
 import signal
 import stat
+from pathlib import Path as _RepoPath
+
+_REPO_ROOT = _RepoPath(__file__).resolve().parent.parent
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -940,6 +943,18 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert main(["add", "mongoose"]) == 0
     out = capsys.readouterr().out
     assert "not covered by the pin" not in out
+
+
+def test_vscode_fallback_registry_covers_every_curated_pin():
+    """The extension's offline fallback registry must not drift behind the
+    curated pins — it is what users see before the CLI answers."""
+    import re as _re
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+
+    source = (_REPO_ROOT / "editors" / "vscode" / "src" / "extension.ts").read_text(encoding="utf-8")
+    labels = set(_re.findall(r'\{ label: "([^"]+)"', source))
+    missing = set(CURATED_DEPENDENCIES) - labels
+    assert not missing, f"fallback registry missing pins: {sorted(missing)}"
 
 
 def test_build_positional_directory_uses_its_own_project_not_cwd(tmp_path, monkeypatch, capsys, isolated_cache):
