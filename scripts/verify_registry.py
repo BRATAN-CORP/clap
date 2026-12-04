@@ -111,8 +111,31 @@ PIN_CONTRACT = {
             "}",
         ],
     },
-    "stb-easy-font": {"define": "STB_EASY_FONT_IMPLEMENTATION"},
-    "stb-dxt": {"define": "STB_DXT_IMPLEMENTATION"},
+    "stb-easy-font": {
+        "define": "STB_EASY_FONT_IMPLEMENTATION",
+        "body": [
+            "int main(void) {",
+            "    char buf[4096];",
+            '    int quads = stb_easy_font_print(0, 0, "42", 0, buf, sizeof(buf));',
+            "    return quads > 0 ? 0 : 1;",
+            "}",
+        ],
+    },
+    "stb-dxt": {
+        "define": "STB_DXT_IMPLEMENTATION",
+        "preincludes": ["string.h"],
+        "body": [
+            "int main(void) {",
+            "    unsigned char block[64];",
+            "    memset(block, 128, sizeof(block));",
+            "    unsigned char out[16] = { 0 };",
+            "    stb_compress_dxt_block(out, block, 0, STB_DXT_HIGHQUAL);",
+            "    int nonzero = 0;",
+            "    for (int i = 0; i < 8; i++) nonzero |= out[i];",
+            "    return nonzero ? 0 : 1;",
+            "}",
+        ],
+    },
     "stb-connected-components": {
         "define": "STB_CONNECTED_COMPONENTS_IMPLEMENTATION",
         "body": [
