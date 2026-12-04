@@ -944,6 +944,30 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert "not covered by the pin" not in out
 
 
+def test_include_hint_declared_pin_header_wins(tmp_path):
+    """A pin's declared canonical header beats the alphabetical heuristic —
+    fmt/fmt-c.h (the experimental C API) sorts before fmt/format.h and would
+    otherwise be suggested to every fmt user."""
+    from clap_compiler.cli import _include_usage_hint
+
+    root = tmp_path / "inc"
+    (root / "fmt").mkdir(parents=True)
+    (root / "fmt" / "fmt-c.h").write_text("// c api")
+    (root / "fmt" / "format.h").write_text("// canonical")
+    assert _include_usage_hint(root, "fmt", declared="fmt/format.h") == "fmt/format.h"
+    # a declared header that does not exist in the vendored tree falls back
+    # to the heuristic instead of lying
+    assert _include_usage_hint(root, "fmt", declared="fmt/nope.h") == "fmt/fmt-c.h"
+
+
+def test_fmt_pin_declares_canonical_header():
+    """fmt has no umbrella fmt.h — without the declaration the heuristic
+    suggests fmt-c.h, the experimental C API, purely by sort order."""
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+
+    assert CURATED_DEPENDENCIES["fmt"]["hint"] == "fmt/format.h"
+
+
 def test_include_hint_prefers_exact_stem_over_substring(tmp_path):
     from clap_compiler.cli import _include_usage_hint
 
