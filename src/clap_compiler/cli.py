@@ -417,6 +417,12 @@ CURATED_DEPENDENCIES = {
         "category": "data structures",
         "description": "xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector",
     },
+    "wyhash": {
+        "url": "https://raw.githubusercontent.com/wangyi-fudan/wyhash/e4764a0b637d34d3421a7760affada9288b625a8/wyhash.h",
+        "category": "data structures",
+        "sha256": "fdd18581ee11b60f9c8749c120214862a09af39de44bbad90883faeb732946cb",
+        "description": "wyhash — the fastest non-cryptographic hash in one header, with the wyrand deterministic PRNG inside (commit-pinned)",
+    },
     "yyjson": {
         "url": "https://github.com/ibireme/yyjson/archive/refs/tags/0.13.0.tar.gz",
         "category": "serialization",
