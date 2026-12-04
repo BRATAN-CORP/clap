@@ -320,7 +320,15 @@ CURATED_DEPENDENCIES = {
         "sha256": "6c3324b001c13910a46d9b651bc44781cf515c39a4c92b70f587d965060d8eac",
         "description": "immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file",
     },
-        "xxhash": {
+        "whereami": {
+        "url": "https://github.com/gpakosz/whereami/archive/dcb52a058dc14530ba9ae05e4339bd3ddfae0e0e.tar.gz",
+        "sha256": "9eb20753b8994a51693373120a5deea502288954fa975704ba609b2c7a849615",
+        "sources": ["src/whereami.c"],
+        "include": "src",
+        "category": "cli and utilities",
+        "description": "whereami — locate the running executable and module paths portably in two files (commit-pinned)",
+    },
+    "xxhash": {
         "url": "https://github.com/Cyan4973/xxHash/archive/refs/tags/v0.8.3.tar.gz",
         "sha256": "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80",
         "sources": ["xxhash.c"],
@@ -374,6 +382,7 @@ CURATED_DEPENDENCIES = {
         "url": "https://github.com/skeeto/optparse/archive/a86877ed301d89a4eb64feb08f23af395aede2ed.tar.gz",
         "sha256": "42617dda9502b1e54106bc52ee066c60154d8cb77ccbb25ee68ec209d2230f62",
         "include": "",
+        "category": "cli and utilities",
         "description": "optparse — getopt-style option parsing with long options in one header (commit-pinned)",
     },
     "picohttpparser": {

@@ -388,6 +388,7 @@ async function addDependency(): Promise<boolean> {
     { label: "uthash", description: "hash tables and linked lists for C structs, header-only" },
     { label: "utf8proc", description: "Unicode normalization and case mapping (utf8proc_NFC family)" },
     { label: "vec", description: "type-generic dynamic arrays for C" },
+    { label: "whereami", description: "locate the running executable path portably in two files" },
     { label: "xxhash", description: "xxHash extremely fast hash — XXH64/XXH3 in one translation unit" },
     { label: "zip", description: "zip archive reading and writing in one .c" },
     { label: "zlib", description: "the compression library" },
