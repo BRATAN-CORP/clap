@@ -394,6 +394,7 @@ async function addDependency(): Promise<boolean> {
     { label: "vec", description: "type-generic dynamic arrays for C" },
     { label: "whereami", description: "locate the running executable path portably in two files" },
     { label: "xxhash", description: "xxHash extremely fast hash — XXH64/XXH3 in one translation unit" },
+    { label: "yyjson", description: "the fastest JSON library for C" },
     { label: "zip", description: "zip archive reading and writing in one .c" },
     { label: "zlib", description: "the compression library" },
     { label: "zstd", description: "Zstandard compression — the one-shot API, portable across every target" },
