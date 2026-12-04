@@ -203,6 +203,23 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "inih": {
+        "header": "ini.h",
+        "body": [
+            "#include <stdlib.h>",
+            "#include <string.h>",
+            "static int handler(void *user, const char *section, const char *name, const char *value) {",
+            "    int *out = (int *)user;",
+            '    if (strcmp(section, "answer") == 0 && strcmp(name, "value") == 0) *out = atoi(value);',
+            "    return 1;",
+            "}",
+            "int main(void) {",
+            "    int got = -1;",
+            '    ini_parse_string("[answer]\\nvalue = 42\\n", handler, &got);',
+            "    return got == 42 ? 0 : 1;",
+            "}",
+        ],
+    },
     "tinyobjloader": {
         "cpp": True,
         "header": "tiny_obj_loader.h",
