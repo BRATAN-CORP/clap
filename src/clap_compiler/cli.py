@@ -259,6 +259,13 @@ CURATED_DEPENDENCIES = {
         "defines": ["Z_HAVE_UNISTD_H"],
         "description": "the compression library — full deflate/inflate + gz io compiled in (v1.3.1)",
     },
+    "logc": {
+        "url": "https://github.com/rxi/log.c/archive/f9ea34994bd58ed342d2245cd4110bb5c6790153.tar.gz",
+        "category": "cli and utilities",
+        "sha256": "0e1b70940986c16a8cb7ca322680b3c7614f769bc477c5b90e68a42aecc77ff6",
+        "sources": "src/log.c",
+        "description": "minimal structured logging for C — log_info/log_warn/log_error with timestamps and file:line (rxi log.c)",
+    },
     "linenoise": {
         "url": "https://github.com/antirez/linenoise/archive/a473823d74b93eab2ba83480df16ed37617493f2.tar.gz",
         "category": "cli and utilities",
