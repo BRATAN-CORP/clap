@@ -6642,3 +6642,32 @@ def test_add_in_cmake_project_explains_boundary(tmp_path, monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "CMake" in err and "FetchContent" in err
     assert "clap init" not in err
+
+
+def test_site_pin_count_matches_registry():
+    import re
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+
+    words_en = {
+        10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen",
+        15: "fifteen", 16: "sixteen", 17: "seventeen", 18: "eighteen",
+        19: "nineteen", 20: "twenty", 21: "twenty-one", 22: "twenty-two",
+        23: "twenty-three", 24: "twenty-four", 25: "twenty-five",
+        26: "twenty-six", 27: "twenty-seven", 28: "twenty-eight",
+        29: "twenty-nine", 30: "thirty",
+    }
+    words_ru = {
+        10: "десять", 11: "одиннадцать", 12: "двенадцать", 13: "тринадцать",
+        14: "четырнадцать", 15: "пятнадцать", 16: "шестнадцать", 17: "семнадцать",
+        18: "восемнадцать", 19: "девятнадцать", 20: "двадцать", 21: "двадцать один",
+        22: "двадцать два", 23: "двадцать три", 24: "двадцать четыре",
+        25: "двадцать пять", 26: "двадцать шесть", 27: "двадцать семь",
+        28: "двадцать восемь", 29: "двадцать девять", 30: "тридцать",
+    }
+    count = len(CURATED_DEPENDENCIES)
+    en = (Path(__file__).parent.parent / "docs" / "index.md").read_text(encoding="utf-8")
+    ru = (Path(__file__).parent.parent / "docs" / "ru.md").read_text(encoding="utf-8")
+    assert words_en[count] in en, f"docs/index.md missing '{words_en[count]} curated pins' — registry has {count}"
+    assert words_ru[count] in ru, f"docs/ru.md missing '{words_ru[count]}' — registry has {count}"
+    stale = [w for n, w in words_en.items() if n != count and f"{w} curated pins" in en]
+    assert not stale, f"docs/index.md still says {stale}"
