@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.73.1
+
+- **Hotfix**: the tinycthread pin is removed — the release-time registry gate caught it failing on systems with current glibc development headers (a typedef collision the development machine could not reproduce). A pin that breaks on the most common Linux platform contradicts what the registry promises; modern systems have native C11 threads regardless.
+- Bare `clap test` in a project with a `tests/` directory now runs the tests instead of building and running the main binary — `clap run` remains the way to execute the program itself. Projects without tests keep the previous smoke behavior.
+- Release wheels are now bit-reproducible (SOURCE_DATE_EPOCH pinned to the tag commit), and the release verify job checks the invariant that matters — GitHub and PyPI serving byte-identical artifacts — instead of failing cosmetically when duplicate tag events race.
+- New curated pins: dr-wav, dr-mp3, dr-flac (the dr_libs audio family), stb-hexwave (bandlimited oscillator), greatest (unit testing for C), linenoise and sds (the redis ecosystem classics). Registry at 31 pins, all gate-verified.
+- New end-to-end coverage: greatest tests compile and run through `clap test tests` in both directions — green passes, red fails.
+
 ## 0.73.0
 
 - Dependencies can now carry configuration macros: curated pins (and hand-written entries) may declare `defines = [...]`, applied to the whole build. The new zlib pin uses it to compile gz io correctly under zig.
