@@ -25,6 +25,8 @@ curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
 
 ## 2. Your first program (one minute)
 
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-quickstart-poster.jpg" aria-label="Install, init, build, run — the whole first minute in one take" data-src="/assets/demo-quickstart.mp4" style="width:100%;border-radius:8px"></video>
+
 ```bash
 clap init hello
 cd hello
@@ -44,6 +46,8 @@ Look at what was created: `main.c` (or `.cpp`), a small `clap.toml`, and a
 
 ## 3. Break it — and read your first error (two minutes)
 
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-firstfail-poster.jpg" aria-label="The first build failure: the compiler error owns the screen, then fixed, then running" data-src="/assets/demo-firstfail.mp4" style="width:100%;border-radius:8px"></video>
+
 Open `main.c` and delete a semicolon. Run `clap build`:
 
 ```
@@ -58,6 +62,8 @@ actually want them.)
 
 ## 4. Watch mode: the edit-run loop disappears (one minute)
 
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-watch-poster.jpg" aria-label="Watch mode rebuilding and restarting on save" data-src="/assets/demo-watch.mp4" style="width:100%;border-radius:8px"></video>
+
 ```bash
 clap run --watch
 ```
@@ -66,6 +72,8 @@ Now edit the greeting in `main.c` and save. CLAP rebuilds incrementally and
 restarts the program — you never type the build command again. Ctrl-C stops it.
 
 ## 5. Your first real test (three minutes)
+
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-doctest-poster.jpg" aria-label="doctest cases discovered and run green" data-src="/assets/demo-doctest.mp4" style="width:100%;border-radius:8px"></video>
 
 C++ projects get the doctest framework in one word:
 
@@ -120,6 +128,8 @@ PASS test_boolean in 0.001s
 
 ## 5b. Keeping pins fresh (ten seconds)
 
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-update-poster.jpg" aria-label="clap update refreshing stale pins deliberately" data-src="/assets/demo-update.mp4" style="width:100%;border-radius:8px"></video>
+
 Curated pins move as the registry verifies newer upstream releases. See what
 aged, and refresh in one step:
 
@@ -132,6 +142,8 @@ Every pin is re-verified byte-for-byte on the next `clap sync`, so an update
 can never silently change what you build against.
 
 ## 5c. Adopting existing code (two minutes)
+
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-lz4-adopt-poster.jpg" aria-label="clap init --adopt writing clap.toml around the LZ4 tree" data-src="/assets/demo-lz4-adopt.mp4" style="width:100%;border-radius:8px"></video>
 
 Already have sources? Don't scaffold over them — adopt them:
 

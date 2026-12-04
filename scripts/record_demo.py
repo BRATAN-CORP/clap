@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pexpect
 import pyte
+import subprocess
 from PIL import Image, ImageDraw, ImageFont
 
 COLS = 96
@@ -160,16 +161,17 @@ def render_gif(frames, out_path, cursor=True):
             x = PAD
             for col in range(COLS):
                 char = line.get(col)
-                if char is not None and char.data != " ":
-                    fg = char.fg if char.fg != "default" else "white"
-                    bold = char.bold
-                    palette = BRIGHT if bold else ANSI_COLORS
-                    color = palette.get(fg, ANSI_COLORS["white"])
-                    use_font = font_bold if bold and font_bold else font
+                if char is not None:
                     bg = char.bg if char.bg != "default" else None
                     if bg and bg in ANSI_COLORS:
                         draw.rectangle([x, y, x + CELL_W, y + CELL_H], fill=ANSI_COLORS[bg])
-                    draw.text((x, y), char.data, font=use_font, fill=color)
+                    if char.data != " ":
+                        fg = char.fg if char.fg != "default" else "white"
+                        bold = char.bold
+                        palette = BRIGHT if bold else ANSI_COLORS
+                        color = palette.get(fg, ANSI_COLORS["white"])
+                        use_font = font_bold if bold and font_bold else font
+                        draw.text((x, y), char.data, font=use_font, fill=color)
                 x += CELL_W
             y += CELL_H
         if cursor:
@@ -196,6 +198,26 @@ def render_gif(frames, out_path, cursor=True):
         out_path, save_all=True, append_images=deduped[1:],
         duration=dd, loop=0, optimize=True,
     )
+    mp4_path = Path(out_path).with_suffix(".mp4")
+    # GIF quantization collapses saturated ANSI colors out of long recordings
+    # (the adaptive palette is dominated by grayscale terminal text); the mp4
+    # is rendered straight from the RGB frames and keeps every color exact.
+    fps = 12
+    proc = subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error",
+         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{img_w}x{img_h}", "-r", str(fps),
+         "-i", "pipe:0",
+         "-movflags", "faststart", "-pix_fmt", "yuv420p",
+         "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", str(mp4_path)],
+        stdin=subprocess.PIPE,
+    )
+    for img, dur in zip(deduped, dd):
+        repeats = max(1, round(dur / (1000 / fps)))
+        blob = img.tobytes()
+        for _ in range(repeats):
+            proc.stdin.write(blob)
+    proc.stdin.close()
+    proc.wait()
     return len(deduped)
 
 
@@ -1085,7 +1107,11 @@ def scenario_termui(d, work):
         "#include <stdio.h>",
         "#include <unistd.h>",
         "int main(void) {",
-        "    tb_init();",
+        "    int rc = tb_init();",
+        "    if (rc != 0) {",
+        "        printf(\"tb-init-fail=%d\\n\", rc);",
+        "        return 1;",
+        "    }",
         "    for (int frame = 0; frame < 20; frame++) {",
         "        tb_clear();",
         "        tb_print(2, 1, TB_GREEN | TB_BOLD, TB_DEFAULT, \"clap + termbox2\");",
