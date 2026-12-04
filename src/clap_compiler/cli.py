@@ -242,6 +242,18 @@ CURATED_DEPENDENCIES = {
         "include": "source",
         "description": "portable C11-style threads (thrd_create/mtx/cnd) for platforms without them — compiles in zero-config",
     },
+    "linenoise": {
+        "url": "https://github.com/antirez/linenoise/archive/a473823d74b93eab2ba83480df16ed37617493f2.tar.gz",
+        "sha256": "3db03aba739bc96f3da3133b9615ccc43246ba2c3628b403b00a470abd3b6a8d",
+        "sources": "linenoise.c",
+        "description": "minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use",
+    },
+    "sds": {
+        "url": "https://github.com/antirez/sds/archive/5347739b1581fcba74fd5cab1fc21d2aef317d71.tar.gz",
+        "sha256": "37a4afd7d2b766609dfb0c2e3da84eaec74d00302165c0d04a0f42b204dfb295",
+        "sources": "sds.c",
+        "description": "dynamic strings for C — length-prefixed, binary-safe, the library redis is built on",
+    },
     "khash": {
         "url": "https://raw.githubusercontent.com/attractivechaos/klib/97a0fcb790b43b9e5da8994f4671021fec036f19/khash.h",
         "sha256": "4582c7fd4b98f61339ce677bb1daa7a45a53075b112a494a335525c4bda72074",
