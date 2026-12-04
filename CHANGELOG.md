@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.83.0
+
+- **`clap add owner/repo@ref` — version pinning through tags and branches.** Annotated tags peel to the tagged commit (the tag object itself has no tarball), and the pin records its intent as `github = "owner/repo@ref"` so `clap update` tracks the ref rather than HEAD: version-pinned dependencies stay put while upstream moves on. The github key outranks curated-name matching because explicit pinning intent beats the registry.
+- **Dependencies can express system link libraries.** Dependency blocks accept `links = [...]` with plain names applied everywhere or `windows:`/`linux:`/`macos:` prefixes filtered by the target platform — cross-builds included. The mongoose pin carries `links = ["windows:ws2_32"]`: Windows builds link the socket library automatically, Linux builds link nothing extra, zero flags either way. Proven both directions: without the key the Windows cross-build fails with undefined socket symbols.
+- **The release smoke on real Windows now gates dependency links** — `clap add mongoose` must build and run or the release stops.
+- **Mongoose demo on the site** — a real HTTP server answering curl in one dependency, both languages.
+
 ## 0.82.0
 
 - **`clap update` tracks GitHub-shorthand pins.** Dependencies added via `clap add owner/repo` re-resolve HEAD on update: drift is reported with the moved-ahead notice, `--apply` repins to the new commit, and pins already current say so. Non-GitHub URLs report honestly as untracked.
