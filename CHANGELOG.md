@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.100.0
+
+- **Compiler errors are colorized at presentation time.** ninja always pipes compiler output, so clang/gcc never detect a terminal — and zig cc strips color even when forced — which meant diagnostics arrived monochrome as a structural accident rather than a choice. clap now colorizes at print time: bold file:line:column locations, red errors, yellow warnings, cyan notes, green caret lines. Active only on a real terminal with NO_COLOR unset; piped output and JSON mode remain byte-exact. This is the piece the "errors you can actually read" claim was missing.
+- **Shell completions now offer registry pin names** for `add`, `search`, `remove`, and `update` — in generated bash, zsh, and fish scripts alike, covered by the first test the completion surface ever had.
+- **Fixed: the doctest example pinned the test framework into production dependencies** — the exact mistake dev-dependencies exist to prevent. Templates and tutorial were corrected in the dev-scope wave but examples/ was missed; the example now pins dev-scoped and its README explains why.
+- **The demo pipeline renders true color.** Recordings are now rendered to mp4 directly from RGB frames instead of converting quantized GIFs — saturated ANSI colors survive instead of collapsing to gray — and the renderer no longer drops the background of space-only cells, so bar-style terminal UI actually appears. The termui demo (a full-screen termbox2 UI animating itself in true color) joins the proof page, and every tutorial section embeds its matching recording.
+- **Fixed: not a single video ever played on the deployed documentation site.** The lazy-video loader copied root-absolute data-src paths verbatim, but data-src is a custom attribute the site generator never rewrites with the project base path — every recording 404'd since the site exists; only posters rendered. The theme now resolves video sources against the deployment base. All thirty-eight recordings play.
+
+
 ## 0.99.0
 
 - **The registry reaches seventy-seven pins — markdown and terminal UI arrive.** `md4c` is the first markdown library in the registry: the fast CommonMark-compliant parser behind editors and static-site tooling, verified parsing a real document through its callback API on all three targets, zero defines. `termbox2` closes the terminal-UI gap — full-screen TUI in one header — with the strongest verification contract in the registry: instead of the compile-only ceiling interactive libraries usually get, the test allocates a real pseudo-terminal in-process, initializes the library on it, renders a probe string, and reads the emitted byte stream back — the entire rendering pipeline exercised headlessly. termbox2 is POSIX-only by design and says so through its platforms key, joining linenoise as the registry's second honest exclusion.
