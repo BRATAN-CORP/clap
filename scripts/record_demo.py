@@ -926,8 +926,46 @@ def scenario_quickjs(d, work):
     d.finish(1.6)
 
 
+def scenario_cpphttplib(d, work):
+    """C++ networking: clap add cpp-httplib, server and client round-trip in one binary."""
+    d.type_cmd("clap init http && cd http", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap add cpp-httplib", settle=1.0)
+    d.wait_text("pinned cpp-httplib", 60)
+    d.wait(1.0)
+    prog = "\n".join([
+        "cat > main.cpp <<'EOF'",
+        "#include <httplib.h>",
+        "#include <cstdio>",
+        "#include <thread>",
+        "int main() {",
+        "    httplib::Server svr;",
+        "    svr.Get(\"/\", [](const httplib::Request &, httplib::Response &res) {",
+        "        res.set_content(\"cpp-answer=\" \"42\", \"text/plain\");",
+        "    });",
+        "    int port = svr.bind_to_any_port(\"127.0.0.1\");",
+        "    std::thread t([&] { svr.listen_after_bind(); });",
+        "    httplib::Client cli(\"127.0.0.1\", port);",
+        "    auto res = cli.Get(\"/\");",
+        "    printf(\"%s\\n\", res ? res->body.c_str() : \"no-response\");",
+        "    svr.stop();",
+        "    t.join();",
+        "    return res && res->body.size() == 13 ? 0 : 1;",
+        "}",
+        "EOF",
+    ])
+    d.type_cmd(prog, settle=1.0)
+    d.wait(1.2)
+    d.type_cmd("rm main.c && sed -i 's/main\\.c/main.cpp/' clap.toml && clap run", settle=1.0)
+    d.wait_text("cpp-answer=42", 600)
+    d.wait(1.5)
+    d.finish(1.6)
+
+
 SCENARIOS = {
     "quickjs": scenario_quickjs,
+    "cpphttplib": scenario_cpphttplib,
     "wasm": scenario_wasm,
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
