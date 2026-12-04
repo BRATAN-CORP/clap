@@ -356,6 +356,9 @@ async function addDependency(): Promise<boolean> {
     { label: "stb-perlin", description: "improved Perlin noise" },
     { label: "stb-c-lexer", description: "fast single-file tokenizer" },
     { label: "parson", description: "lightweight JSON parser with mutation API" },
+    { label: "stb-hexwave", description: "bandlimited anti-aliased audio oscillator" },
+    { label: "dr-wav", description: "wav loading and writing, single header" },
+    { label: "greatest", description: "unit testing for C in a single header" },
     { label: "khash", description: "type-generic hash tables for C" },
   ];
   const curated = await queryRegistry(executablePath(), fallbackRegistry);
