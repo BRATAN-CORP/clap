@@ -217,6 +217,12 @@ CURATED_DEPENDENCIES = {
         "sha256": "47a29750dfe13d15651febd235f3c26b1cc57af7c6e26583b838fd7ab5215dc2",
         "description": "procedural noise generation for C++, header-only",
     },
+    "utf8": {
+        "url": "https://raw.githubusercontent.com/sheredom/utf8.h/85d200e67b0d2c09e6ef2549ebf72e9ba6c6d73a/utf8.h",
+        "category": "data structures",
+        "sha256": "f44a39aa8727657a7f97e37cdb890afdf33a36970f160c115cca0a060eb0ab37",
+        "description": "UTF-8 string handling in one header — utf8len/utf8cpy/utf8cat/utf8cmp, codepoint-aware (sheredom utf8.h)",
+    },
     "uthash": {
         "url": "https://github.com/troydhanson/uthash/archive/refs/tags/v2.3.0.tar.gz",
         "category": "data structures",
