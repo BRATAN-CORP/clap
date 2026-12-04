@@ -204,11 +204,12 @@ def load_project(start: Path) -> Optional[Project]:
             )
         if not isinstance(dep, dict):
             raise ProjectError(f"{config_path}: dependencies.{dep_name} must be a table")
-        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines", "links"})
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines", "links", "github"})
         if unknown_dep_keys:
             raise ProjectError(
                 f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
             )
+        dep_github = dep.get("github")
         dep_url = _string(dep.get("url", ""), f"dependencies.{dep_name}.url")
         if not dep_url.startswith("https://"):
             raise ProjectError(
@@ -223,6 +224,8 @@ def load_project(start: Path) -> Optional[Project]:
         if dep_include is not None:
             dep_include = _string(dep_include, f"dependencies.{dep_name}.include")
         entry = {"url": dep_url, "sha256": dep_sha}
+        if dep_github is not None:
+            entry["github"] = _string(dep_github, f"dependencies.{dep_name}.github")
         if dep_include:
             entry["include"] = dep_include
         dep_file_path = dep.get("file_path")
