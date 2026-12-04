@@ -40,7 +40,7 @@ What I think is actually interesting beyond the zero-setup part:
   foreign binaries actually execute in place.
 - Dependencies pin by URL+sha256 in clap.toml; compiled libraries
   (sqlite3.c, cJSON.c) build into your project with zero flags. There's a
-  one-word dependencies: clap add sqlite vendors it hash-pinned from a 71-library curated registry, and clap add owner/repo pins any GitHub repository at its exact HEAD commit — reproducible forever.
+  one-word dependencies: clap add sqlite vendors it hash-pinned from a 74-library curated registry, and clap add owner/repo pins any GitHub repository at its exact HEAD commit — reproducible forever.
 - It's honest about what it isn't: not a package manager, and libraries
   with real build systems go through pkg-config or their own cmake.
 
