@@ -944,6 +944,42 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert "not covered by the pin" not in out
 
 
+def test_clap_search_lists_every_pin_and_filters(capsys):
+    """clap search is the discoverability surface for the registry: with no
+    query it prints all pins grouped by category; a query filters by name,
+    category, or description; a miss exits non-zero with guidance."""
+    assert main(["search"]) == 0
+    out = capsys.readouterr().out
+    assert "68 curated pins" in out
+    assert "fmt" in out and "sqlite" in out
+
+    assert main(["search", "json"]) == 0
+    filtered = capsys.readouterr().out
+    assert "4 curated pins matching" in filtered
+    assert "cjson" in filtered and "yyjson" in filtered
+    assert "sqlite" not in filtered
+
+    assert main(["search", "zzz-no-such-pin"]) == 1
+    err = capsys.readouterr().err
+    assert "owner/repo" in err
+
+
+def test_clap_search_json_is_machine_readable(capsys):
+    assert main(["search", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["count"] == len(payload["pins"]) == 68
+    linenoise = next(pin for pin in payload["pins"] if pin["name"] == "linenoise")
+    assert linenoise["platforms"] == ["linux", "macos"]
+
+
+def test_clap_add_bare_listing_shows_platform_exclusions(capsys):
+    """Bare `clap add` shares the renderer with search — the linenoise
+    platform exclusion must be visible in both."""
+    assert main(["add"]) == 0
+    out = capsys.readouterr().out
+    assert "(linux, macos only)" in out
+
+
 def test_include_hint_declared_pin_header_wins(tmp_path):
     """A pin's declared canonical header beats the alphabetical heuristic —
     fmt/fmt-c.h (the experimental C API) sorts before fmt/format.h and would

@@ -1181,6 +1181,11 @@ def _parser() -> argparse.ArgumentParser:
         "targets", help="list documented cross-compilation targets and build profiles"
     )
     targets.add_argument("--json", action="store_true", help="machine-readable output")
+    search_cmd = sub.add_parser(
+        "search", help="search the curated dependency registry (the pins behind `clap add <name>`)"
+    )
+    search_cmd.add_argument("query", nargs="?", help="filter pins by name, description, or category")
+    search_cmd.add_argument("--json", action="store_true", help="machine-readable output")
     completion = sub.add_parser(
         "completion", help="print a shell completion script"
     )
@@ -6230,6 +6235,53 @@ def _remove(args) -> int:
     return 0
 
 
+def _curated_pin_rows(query: str = "") -> list[dict]:
+    """The curated registry as display rows, optionally filtered by a substring
+    matched against name, category, and description."""
+    needle = query.strip().lower()
+    rows = []
+    for name in sorted(CURATED_DEPENDENCIES):
+        pin = CURATED_DEPENDENCIES[name]
+        if needle:
+            haystack = " ".join(
+                [name, pin.get("category", ""), pin.get("description", "")]
+            ).lower()
+            if needle not in haystack:
+                continue
+        rows.append(
+            {
+                "name": name,
+                "category": pin.get("category", ""),
+                "description": pin.get("description", ""),
+                "platforms": pin.get("platforms"),
+            }
+        )
+    return rows
+
+
+def _print_curated_listing(rows: list[dict], query: str = "") -> None:
+    total = len(rows)
+    header = f"{total} curated pin{'s' if total != 1 else ''}"
+    if query:
+        header += f" matching '{query}'"
+    print(header + " — add one with `clap add <name>`:")
+    print()
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        groups.setdefault(row["category"] or "other", []).append(row)
+    for category in sorted(groups):
+        print(f"{category}:")
+        for row in groups[category]:
+            description = row["description"].split(". ")[0]
+            if len(description) > 88:
+                description = description[:85].rstrip() + "..."
+            platforms = row.get("platforms")
+            note = f"  ({', '.join(platforms)} only)" if platforms else ""
+            print(f"  {row['name']:<18} {description}{note}")
+        print()
+    print("Anything else on GitHub pins just as easily: clap add owner/repo")
+
+
 def _add(args) -> int:
     import hashlib
 
@@ -6238,30 +6290,11 @@ def _add(args) -> int:
     url = args.url
     curated = None
     if url is None:
+        rows = _curated_pin_rows()
         if getattr(args, "json", False):
-            print(json.dumps({
-                "curated": [
-                    {
-                        "name": key,
-                        "description": CURATED_DEPENDENCIES[key]["description"],
-                        "category": CURATED_DEPENDENCIES[key].get("category", "other"),
-                    }
-                    for key in sorted(CURATED_DEPENDENCIES)
-                ]
-            }, indent=2))
+            print(json.dumps({"count": len(rows), "pins": rows}, indent=2))
             return 0
-        print("Curated libraries — `clap add <name>` pins one with a verified hash:\n")
-        by_category = {}
-        for key in sorted(CURATED_DEPENDENCIES):
-            entry = CURATED_DEPENDENCIES[key]
-            by_category.setdefault(entry.get("category", "other"), []).append((key, entry))
-        for category in sorted(by_category):
-            print(f"  {category}:")
-            for key, entry in by_category[category]:
-                print(f"    {key:<14} {entry['description']}")
-            print()
-        print("Or pass any https URL: clap add https://example.com/lib.tar.gz")
-        print("Already have pins? `clap update` refreshes the stale ones.")
+        _print_curated_listing(rows)
         return 0
     github_spec = None
     shorthand = re.fullmatch(r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:@([A-Za-z0-9_.-]+))?", url or "")
@@ -6935,6 +6968,19 @@ def _main(argv=None) -> int:
         return _vendor(args)
     if args.action == "completion":
         print(generate_completion(args.shell, _parser()), end="")
+        return 0
+    if args.action == "search":
+        rows = _curated_pin_rows(args.query or "")
+        if args.json:
+            print(json.dumps({"count": len(rows), "pins": rows}, indent=2))
+            return 0
+        if not rows:
+            print(
+                f"no curated pins match '{args.query}' — `clap add owner/repo` pins anything on GitHub",
+                file=sys.stderr,
+            )
+            return 1
+        _print_curated_listing(rows, args.query or "")
         return 0
     if args.action == "targets":
         rows = []
