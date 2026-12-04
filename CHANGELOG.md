@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.98.0
+
+- **The registry reaches seventy-five pins.** `spdlog` — the standard fast C++ logging library — joins `logc` (its C counterpart): header-only by default in modern releases, so the pin carries zero defines and users write zero flags. Verified through the real API on native, musl, and Windows cross-compile; the registry contract exercises level filtering semantically (after `set_level(warn)`, info is filtered while err passes) rather than compile-only linkage.
+- **Fixed: README images rendered broken on the PyPI project page.** PyPI renders the long description verbatim, and every embedded image — the icon plus both demo GIFs — used a repository-relative path, so the most-visited project page after the GitHub landing showed broken media. All image references are now absolute URLs, and a regression test rejects relative image references in either README so it cannot silently return.
+
 ## 0.97.0
 
 - **The registry reaches seventy-four pins — with two embeddable language runtimes.** `lua` joins `quickjs`: the classic embeddable scripting runtime with the full standard library, verified executing real Lua in-process on all three targets. The pin enumerates the 32 runtime sources explicitly because globbing would link the interpreter's own mains into every user binary.
