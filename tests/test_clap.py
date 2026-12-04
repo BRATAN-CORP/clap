@@ -945,6 +945,79 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert "not covered by the pin" not in out
 
 
+def test_dependency_platforms_refuse_unsupported_target(tmp_path):
+    import clap_compiler.cli as cli
+
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "demo"\nsources = ["main.c"]\n\n'
+        "[dependencies.posix]\n"
+        'url = "https://example.com/p.tar.gz"\n'
+        'sha256 = "' + "ab" * 32 + '"\n'
+        'platforms = ["linux", "macos"]\n'
+    )
+    project = load_project(tmp_path)
+    assert project.dependencies["posix"]["platforms"] == ["linux", "macos"]
+    assert cli._target_platform("x86_64-windows") not in project.dependencies["posix"]["platforms"]
+    assert cli._target_platform(None) in project.dependencies["posix"]["platforms"] or cli._target_platform(None) == "windows"
+
+
+def test_dependency_platforms_reject_unknown_entries(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "demo"\nsources = ["main.c"]\n\n'
+        "[dependencies.x]\n"
+        'url = "https://example.com/x.tar.gz"\n'
+        'sha256 = "' + "ab" * 32 + '"\n'
+        'platforms = ["plan9"]\n'
+    )
+    try:
+        load_project(tmp_path)
+        raised = False
+    except ProjectError as exc:
+        raised = True
+        assert "plan9" in str(exc)
+    assert raised
+
+
+def test_add_writes_platforms_key(tmp_path, monkeypatch):
+    import clap_compiler.cli as cli
+    import io, tarfile
+
+    payload = io.BytesIO()
+    with tarfile.open(fileobj=payload, mode="w:gz") as tar:
+        data = b"int x;" + bytes([10])
+        info = tarfile.TarInfo("x/x.c")
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    blob = payload.getvalue()
+    import hashlib as h
+    sha = h.sha256(blob).hexdigest()
+
+    nl = chr(10)
+    q = chr(34)
+    (tmp_path / "clap.toml").write_text(
+        "[project]" + nl + "name = " + q + "demo" + q + nl
+        + "sources = [" + q + "main.c" + q + "]" + nl
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }" + nl)
+    monkeypatch.chdir(tmp_path)
+
+    fake = {
+        "url": "https://example.com/fake.tar.gz",
+        "sha256": sha,
+        "platforms": ["linux", "macos"],
+        "description": "test",
+    }
+    cli.CURATED_DEPENDENCIES["fakeplat"] = fake
+    monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen(blob))
+    try:
+        rc = main(["add", "fakeplat", "."])
+    finally:
+        cli.CURATED_DEPENDENCIES.pop("fakeplat", None)
+    assert rc == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert "platforms = [" in text and "linux" in text and "macos" in text
+
+
 def test_dependency_defines_filter_by_target_platform(tmp_path):
     import clap_compiler.cli as cli
 

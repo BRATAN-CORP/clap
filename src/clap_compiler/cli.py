@@ -205,7 +205,7 @@ CURATED_DEPENDENCIES = {
         "sha256": "c598679966bb634caa89714fb1b67dc355e99514457f989e0770fd79d2939474",
         "sources": "library/*.c",
         "include": "include",
-        "links": ["windows:ws2_32"],
+        "links": ["windows:ws2_32", "windows:bcrypt"],
         "description": "TLS 1.2/1.3 and the full PSA crypto library — 109 sources globbed in one pin entry, compiles standalone (the framework submodule is only needed for upstream's own tests) (v3.6.8)",
     },
     "mongoose": {
@@ -332,8 +332,9 @@ CURATED_DEPENDENCIES = {
         "url": "https://github.com/antirez/linenoise/archive/a473823d74b93eab2ba83480df16ed37617493f2.tar.gz",
         "category": "cli and utilities",
         "sha256": "3db03aba739bc96f3da3133b9615ccc43246ba2c3628b403b00a470abd3b6a8d",
+        "platforms": ["linux", "macos"],
         "sources": "linenoise.c",
-        "description": "minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use",
+        "description": "minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use; POSIX terminals only, the pin refuses Windows targets honestly",
     },
     "picohttpparser": {
         "url": "https://github.com/h2o/picohttpparser/archive/dd573d8fa9264c646a400e96ce9f07dea6f156e4.tar.gz",
@@ -4942,6 +4943,17 @@ def _build_or_run(args, program_args) -> int:
     profile_name = getattr(args, "profile", None)
     profile = BUILD_PROFILES.get(profile_name or "", {})
     target = args.target or profile.get("target") or (project.target if project else None)
+    if project is not None and project.dependencies:
+        platform_problems = []
+        for dep_name, dep_entry in sorted(project.dependencies.items()):
+            supported = dep_entry.get("platforms")
+            if supported and _target_platform(target) not in supported:
+                platform_problems.append(
+                    f"dependency {dep_name!r} supports only {', '.join(supported)} — it cannot build for {_target_platform(target)}"
+                )
+        if platform_problems:
+            _print_error("; ".join(platform_problems), args.json)
+            return 2
     if project:
         project = apply_platform_overrides(project, target)
     artifact = getattr(args, "artifact", None) or (
@@ -6228,6 +6240,11 @@ def _add(args) -> int:
         link_entries = links_value if isinstance(links_value, list) else [links_value]
         quoted_links = ", ".join(f'\"{entry}\"' for entry in link_entries)
         block += f"links = [{quoted_links}]\n"
+
+    platforms_value = (curated or {}).get("platforms")
+    if platforms_value:
+        quoted_platforms = ", ".join(f'"{entry}"' for entry in platforms_value)
+        block += f"platforms = [{quoted_platforms}]\n"
     base = text.rstrip("\n")
     payload = (base + "\n\n" + block) if base.strip() else block
     try:
