@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.95.0
+
+- **The registry reaches seventy curated pins.** New since 0.94.0:
+  - `par-shapes` — procedural mesh generation in one header; the contract proves a subdivided sphere carries exactly 642 points, 1280 triangles, and unit-length normals
+  - `tomlplusplus` — the standard TOML parser for C++17, header-only, verified through a real document parse on all three targets (tomlc99 covers C; this is the C++ answer)
+- **New demo on the site** — `clap search` discovering the registry, one word adding what it found, and the parse answering `search-found=42`, recorded against the released 0.94.0.
+- **The microui rejection is documented with its root cause** — the command arena is misaligned by construction, so zig's debug build traps it correctly; a pin whose hello-world crashes in the default profile is no pin at all.
+
 ## 0.94.0
 
 - **`clap search` — discover the registry without leaving the terminal.** Sixty-eight curated pins existed behind `clap add <name>`, but nothing surfaced them in the CLI. `clap search` lists the registry grouped by category with one-line descriptions, filters by name/description/category substring, honestly annotates platform-restricted pins, exits non-zero on a miss with the owner/repo fallback pointed out, and speaks `--json` like everything else. Bare `clap add` now shares the same renderer instead of its own wall-of-text duplicate.
