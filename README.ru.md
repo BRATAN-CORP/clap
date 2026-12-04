@@ -61,4 +61,4 @@ curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
 
 ## Статус
 
-Тестируется в CI на Windows, Linux и macOS (285+ тестов) плюс нативная валидация на живых машинах. Лицензия MIT. Контрибуции приветствуются — см. [development](docs/COMMANDS.md#development) в референсе.
+Тестируется в CI на Windows, Linux и macOS (400+ тестов) плюс нативная валидация на живых машинах. Лицензия MIT. Контрибуции приветствуются — см. [development](docs/COMMANDS.md#development) в референсе.

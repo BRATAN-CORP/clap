@@ -62,4 +62,4 @@ Fair question — if gcc is already installed, one file genuinely is that simple
 
 ## Status
 
-Tested in CI on Windows, Linux, and macOS (285+ tests), plus native validation on real machines. MIT licensed. Contributions welcome — see [development](docs/COMMANDS.md#development) in the reference.
+Tested in CI on Windows, Linux, and macOS (400+ tests), plus native validation on real machines. MIT licensed. Contributions welcome — see [development](docs/COMMANDS.md#development) in the reference.
