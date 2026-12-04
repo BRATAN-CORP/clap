@@ -182,6 +182,17 @@ jobs:
           [IO.File]::WriteAllText($mainCsPath, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("I2luY2x1ZGUgPG1vbmdvb3NlLmg+CiNpbmNsdWRlIDxzdGRpby5oPgppbnQgbWFpbih2b2lkKSB7CiAgICBzdHJ1Y3QgbWdfbWdyIG1ncjsKICAgIG1nX21ncl9pbml0KCZtZ3IpOwogICAgcHJpbnRmKCJtb25nb29zZS13aW5cbiIpOwogICAgbWdfbWdyX2ZyZWUoJm1ncik7CiAgICByZXR1cm4gMDsKfQo=")))
           $mgout = & $clap run 2>&1 | Out-String
           if ($mgout -notmatch "mongoose-win") { throw "portable zip mongoose links smoke failed: $mgout" }
+          # platform-prefixed dependency defines: zip must build on Windows WITHOUT ZIP_HAVE_SYMLINK
+          # (symlink does not exist there) while POSIX targets carry it — a regression either way
+          # breaks exactly the users the zero-setup promise is for
+          & $clap add zip 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "clap add zip failed" }
+          $zipmain = Join-Path $pwd "main.c"
+          [IO.File]::WriteAllText($zipmain, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("I2luY2x1ZGUgPHppcC5oPgojaW5jbHVkZSA8c3RkaW8uaD4KaW50IG1haW4odm9pZCkgewogICAgc3RydWN0IHppcF90ICp6ID0gemlwX29wZW4oIndpbi56aXAiLCAwLCAweDc3KTsKICAgIHppcF9jbG9zZSh6KTsKICAgIHByaW50ZigiemlwLXdpbiIpOwogICAgcmV0dXJuIDA7Cn0K"))))
+          & $clap build . 2>&1 | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "portable zip zip-pin windows build failed" }
+          $zout = & (Join-Path $pwd "smoke.exe") 2>&1 | Out-String
+          if ($zout -notmatch "zip-win") { throw "portable zip zip-pin smoke failed: $zout" }
           # the testing headline: tests must link project sources and prefer tests/ over main —
           # proven here on real Windows, since this is where the zero-setup promise matters most
           New-Item -ItemType Directory -Force tests | Out-Null

@@ -303,8 +303,8 @@ CURATED_DEPENDENCIES = {
         "sha256": "53d9183adde1f9afbda6e6584b75207f1d32b495ca866a2377ad9454a7baf933",
         "sources": "src/zip.c",
         "include": "src",
-        "defines": ["ZIP_HAVE_SYMLINK=1"],
-        "description": "zip archive reading and writing in one .c — zip_open/zip_entry_write round-trips verified; ZIP_HAVE_SYMLINK is upstream's documented switch and its unistd include is what declares ftruncate on strict toolchains (v0.3.9)",
+        "defines": ["linux:ZIP_HAVE_SYMLINK=1", "macos:ZIP_HAVE_SYMLINK=1"],
+        "description": "zip archive reading and writing in one .c — zip_open/zip_entry_write round-trips verified; ZIP_HAVE_SYMLINK is upstream's documented switch and its unistd include is what declares ftruncate on strict POSIX toolchains — platform-prefixed because Windows has no symlink (v0.3.9)",
     },
     "zlib": {
         "url": "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
@@ -5100,11 +5100,10 @@ def _build_or_run(args, program_args) -> int:
                 flags.append(include_flag(toolchain, dependency_include))
         for definition in project.defines:
             flags.append(define_flag(toolchain, definition))
-        for dependency in project.dependencies.values():
-            for definition in dependency.get("defines", []):
-                flag = define_flag(toolchain, definition)
-                if flag not in flags:
-                    flags.append(flag)
+        for definition in _dependency_defines(project, target):
+            flag = define_flag(toolchain, definition)
+            if flag not in flags:
+                flags.append(flag)
         for library_path in project.library_paths:
             library_path_value = (
                 library_path
@@ -6284,6 +6283,32 @@ def _add(args) -> int:
     if args.json:
         print(json.dumps(document, indent=2))
     return result
+
+
+def _dependency_defines(project, target=None):
+    """Preprocessor defines dependencies ask for, filtered to the target platform.
+
+    Entries are plain defines (`FOO=1` — applies everywhere) or platform-prefixed
+    (`linux:FOO=1` — only when the target is Linux). This is how a pin like zip
+    expresses that strict POSIX toolchains need ZIP_HAVE_SYMLINK for the unistd
+    include while Windows must not see it — symlink does not exist there.
+    """
+    platform_name = _target_platform(target)
+    defines = []
+    for entry in _dependency_status(project):
+        dep = project.dependencies[entry["name"]]
+        if entry["status"] != "synced":
+            continue
+        for define in dep.get("defines", []):
+            if ":" in define:
+                prefix, value = define.split(":", 1)
+                if prefix != platform_name:
+                    continue
+            else:
+                value = define
+            if value not in defines:
+                defines.append(value)
+    return defines
 
 
 def _dependency_link_libraries(project, target=None):

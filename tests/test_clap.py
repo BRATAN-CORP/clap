@@ -945,6 +945,49 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert "not covered by the pin" not in out
 
 
+def test_dependency_defines_filter_by_target_platform(tmp_path):
+    import clap_compiler.cli as cli
+
+    vendored = tmp_path / "vendor" / "fake"
+    vendored.mkdir(parents=True)
+    (vendored / "f.c").write_text("int f(void) { return 1; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "demo"\nsources = ["main.c"]\n\n'
+        "[dependencies.fake]\n"
+        'url = "https://example.com/fake.tar.gz"\n'
+        'sha256 = "' + "ab" * 32 + '"\n'
+        'defines = ["linux:USE_POSIX=1", "windows:USE_WIN32=1", "ALWAYS=1"]\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    project = load_project(tmp_path)
+    original = cli._dependency_status
+    cli._dependency_status = lambda proj: [{"name": "fake", "status": "synced"}]
+    try:
+        linux = cli._dependency_defines(project, "x86_64-linux")
+        windows = cli._dependency_defines(project, "x86_64-windows")
+    finally:
+        cli._dependency_status = original
+    assert sorted(linux) == ["ALWAYS=1", "USE_POSIX=1"]
+    assert sorted(windows) == ["ALWAYS=1", "USE_WIN32=1"]
+
+
+def test_dependency_defines_reject_unknown_platform_prefix(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "demo"\nsources = ["main.c"]\n\n'
+        "[dependencies.fake]\n"
+        'url = "https://example.com/fake.tar.gz"\n'
+        'sha256 = "' + "ab" * 32 + '"\n'
+        'defines = ["plan9:X=1"]\n'
+    )
+    try:
+        load_project(tmp_path)
+        raised = False
+    except ProjectError as exc:
+        raised = True
+        assert "plan9" in str(exc)
+    assert raised
+
+
 def test_vscode_fallback_registry_covers_every_curated_pin():
     """The extension's offline fallback registry must not drift behind the
     curated pins — it is what users see before the CLI answers."""
