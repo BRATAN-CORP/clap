@@ -333,6 +333,12 @@ CURATED_DEPENDENCIES = {
         "include": "src",
         "description": "hash tables and linked lists for C structs, header-only (v2.3.0)",
     },
+    "handmademath": {
+        "url": "https://raw.githubusercontent.com/HandmadeMath/HandmadeMath/661fef0893bccfe30342049e848b8d54e7430234/HandmadeMath.h",
+        "category": "graphics and media",
+        "sha256": "21a425ad8d55a25b17c949243226219c0eccf6ed8edf67915ea0804c75b1eb79",
+        "description": "HandmadeMath — the standard game-math library for C++ (vectors, matrices, quaternions) in one header — verified by dot product and matrix translation (commit-pinned)",
+    },
     "inih": {
         "url": "https://github.com/benhoyt/inih/archive/refs/tags/r63.tar.gz",
         "category": "serialization",
