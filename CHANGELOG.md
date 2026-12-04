@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.72.0
+
+- **Registry grows to 22 curated pins**: parson (lightweight JSON with a mutation API), stb-perlin (improved Perlin noise), stb-c-lexer (fast single-file tokenizer), and khash (the klib type-generic hash tables). Every pin's semantics verified live before pinning — noise nonzero, JSON parsed, hash table reads back what it wrote.
+- **`scripts/verify_registry.py`** — one command compile-and-link-verifies every curated pin end to end (fresh project, `clap add`, canonical include, real zig build), with per-pin contract knowledge: implementation defines, language, macro-template instantiation for libraries like khash where a bare include proves nothing.
+- **Releases are now gated on registry verification** — all 22 pins must compile and link on real zig before a release can pass. A broken pin can never ship unnoticed again.
+- Honesty fix the verifier caught on its first full sweep: stb_vorbis has no `STB_VORBIS_IMPLEMENTATION` macro (unlike the rest of the stb family — its implementation compiles unconditionally). The registry description sent users hunting for a macro that does not exist; it now states the real contract.
+- Include hints now cover single-.c libraries: `clap add stb-vorbis` prints `#include <stb_vorbis.c>` — the stb-family oddball whose implementation file is itself the canonical include.
+- **VS Code extension 0.7.0**: Add Dependency now inserts `#include <hint>` at the cursor when the active editor is a C/C++ file — using the `include_hint` the CLI emits since 0.71. From picking a library to compiling code in one gesture.
+
 ## 0.71.3
 
 - CI-only release: fixes the extended Windows zip-smoke test harness itself (a .NET/PowerShell path-resolution gotcha in the test script — the product was never affected). Content identical to 0.71.2; exists so the full release gate runs green end to end.
