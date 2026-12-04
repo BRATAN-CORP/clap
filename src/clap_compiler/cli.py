@@ -1398,7 +1398,7 @@ def _default_output(
     else:
         base = Path.cwd()
     stem = project.name if project else sources[0].stem
-    if artifact in {"static", "shared"} and not windows:
+    if artifact in {"static", "shared"} and not windows and not stem.startswith("lib"):
         stem = "lib" + stem
     if artifact == "object":
         if len(sources) > 1:
@@ -2728,6 +2728,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         files = {
             "include/clap_greeting.h": "#ifndef CLAP_GREETING_H\n#define CLAP_GREETING_H\n\nconst char *clap_greeting(void);\n\n#endif\n",
             "src/clap_greeting.c": '#include "clap_greeting.h"\n\nconst char *clap_greeting(void) {\n    return "Hello from a CLAP library";\n}\n',
+            "tests/test_greeting.c": '#include <assert.h>\n#include <string.h>\n#include "clap_greeting.h"\n\nint main(void) {\n    const char *greeting = clap_greeting();\n    assert(greeting != 0);\n    assert(strstr(greeting, "Hello") != 0);\n    return 0;\n}\n',
             "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["src/clap_greeting.c"]\nincludes = ["include"]\nartifact = "static"\n{warning_flags}\n',
         }
     elif template == "test":
@@ -4557,8 +4558,17 @@ def _build_or_run(args, program_args) -> int:
     artifact = getattr(args, "artifact", None) or (
         project.artifact if project else "exe"
     )
+    if args.files and args.action in {"run", "test"}:
+        # Direct file compilation always produces an executable — running or
+        # testing explicit files is meaningful in library projects too, and
+        # the project's own artifact type (static/shared) only describes what
+        # `clap build` produces, never an ad-hoc test or run binary.
+        artifact = "exe"
     if args.action == "test" and artifact != "exe":
-        _print_error("Direct tests require an executable artifact.", args.json)
+        _print_error(
+            f"nothing to test — this project builds a {artifact} library, which has no main() to run. Write tests in tests/ and run `clap test`.",
+            args.json,
+        )
         return 2
     if args.action == "run" and artifact != "exe":
         _print_error(
@@ -6270,6 +6280,14 @@ def _main(argv=None) -> int:
                 setattr(args, name, default)
         if len(args.paths) > 1:
             return _run_multiple_direct_tests(args, program_args, args.paths)
+        if len(args.paths) == 1 and args.files:
+            # A single explicit test file takes the single-file path, which
+            # keeps its JSON contract and output streaming — but it still must
+            # link the project's support sources (everything except main()
+            # carriers), exactly like the multi-test runner does.
+            support = _project_support_sources(Path.cwd(), {args.files[0].resolve()})
+            if support:
+                args.files = list(args.files) + support
     return _build_or_run(args, program_args)
 
 

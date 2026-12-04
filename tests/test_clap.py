@@ -3116,7 +3116,8 @@ def test_direct_test_rejects_non_executable_project_artifact(
     assert main(["test", ".", "--offline", "--system", "--json"]) == 2
     result = json.loads(capsys.readouterr().out)
     assert result["success"] is False
-    assert "executable artifact" in result["error"]
+    assert "nothing to test" in result["error"]
+    assert "tests/" in result["error"]
 
 
 def test_project_sources_support_exclusion_globs(tmp_path):
@@ -5248,6 +5249,75 @@ def test_bare_test_prefers_tests_dir_over_running_main(tmp_path, monkeypatch, ca
     assert "independent executables" in captured.err
 
 
+def _write_library_project(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "mylib"\nsources = ["src/greeting.c"]\nincludes = ["include"]\nartifact = "static"\n'
+    )
+    (tmp_path / "include").mkdir()
+    (tmp_path / "include" / "greeting.h").write_text(
+        "#ifndef GREETING_H\n#define GREETING_H\nconst char *greeting(void);\n#endif\n"
+    )
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "src" / "greeting.c").write_text(
+        '#include "greeting.h"\n\nconst char *greeting(void) {\n    return "hello";\n}\n'
+    )
+    (tmp_path / "tests").mkdir(exist_ok=True)
+    (tmp_path / "tests" / "test_greeting.c").write_text(
+        '#include <assert.h>\n#include <string.h>\n#include "greeting.h"\n\n'
+        "int main(void) {\n    assert(strstr(greeting(), \"hello\") != 0);\n    return 0;\n}\n"
+    )
+
+
+def test_bare_test_works_in_static_library_project(tmp_path, capsys, monkeypatch):
+    _write_library_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["test"]) == 0
+    captured = capsys.readouterr()
+    assert "1 passed" in captured.out
+
+
+def test_explicit_test_dir_links_support_in_static_library_project(
+    tmp_path, capsys, monkeypatch
+):
+    _write_library_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    # The single-file path reports through exit codes, not the multi-runner
+    # summary: rc 0 proves compile + support-source link + run all green —
+    # the test references greeting(), so it cannot even link without support.
+    assert main(["test", "tests"]) == 0
+
+
+def test_explicit_single_test_file_links_support_in_static_library_project(
+    tmp_path, capsys, monkeypatch
+):
+    _write_library_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "tests/test_greeting.c"]) == 0
+
+
+def test_library_project_without_tests_errors_with_guidance(tmp_path, capsys, monkeypatch):
+    _write_library_project(tmp_path)
+    for path in (tmp_path / "tests").iterdir():
+        path.unlink()
+    (tmp_path / "tests").rmdir()
+    monkeypatch.chdir(tmp_path)
+    assert main(["test"]) == 2
+    captured = capsys.readouterr()
+    assert "nothing to test" in captured.err
+    assert "tests/" in captured.err
+
+
+def test_static_library_output_does_not_double_lib_prefix(tmp_path, monkeypatch):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "libtest"\nsources = ["main.c"]\nartifact = "static"\n'
+    )
+    (tmp_path / "main.c").write_text("int answer(void) {\n    return 42;\n}\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    assert (tmp_path / "libtest.a").is_file()
+    assert not (tmp_path / "liblibtest.a").exists()
+
+
 def test_bare_test_links_project_support_sources(tmp_path, monkeypatch, capsys):
     """Tests inside a project link the project's non-main sources: a test
     calling into project code compiles and passes — previously it failed the
@@ -6794,7 +6864,6 @@ def test_add_in_cmake_project_explains_boundary(tmp_path, monkeypatch, capsys):
 
 
 def test_site_pin_count_matches_registry():
-    import re
     from clap_compiler.cli import CURATED_DEPENDENCIES
 
     words_en = {
