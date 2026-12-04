@@ -189,7 +189,15 @@ jobs:
           [IO.File]::WriteAllText($tomlPath, $tomlText)
           $testout = & $clap test 2>&1 | Out-String
           if ($testout -notmatch "1 passed") { throw "portable zip project-linking test smoke failed: $testout" }
-          Write-Output "PORTABLE ZIP SMOKE PASS: hello + cjson dependency lifecycle + project-linking tests on real Windows"
+          New-Item -ItemType Directory -Force -Path "$env:TEMP\libsmoke" | Out-Null
+          Set-Location "$env:TEMP\libsmoke"
+          & $clap init libdemo --template library | Out-Null
+          Set-Location (Join-Path $pwd "libdemo")
+          $libtestout = & $clap test 2>&1 | Out-String
+          if ($libtestout -notmatch "1 passed") { throw "portable zip library-template test smoke failed: $libtestout" }
+          & $clap build 2>&1 | Out-Null
+          if (-not (Test-Path "liblibdemo.a") -and -not (Test-Path "libdemo.a") -and -not (Test-Path "libdemo.lib")) { throw "library artifact missing after clap build" }
+          Write-Output "PORTABLE ZIP SMOKE PASS: hello + cjson dependency lifecycle + project-linking tests + library template tested and built on real Windows"
 
   registry-verify:
     if: startsWith(github.ref, 'refs/tags/v')
