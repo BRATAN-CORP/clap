@@ -223,6 +223,22 @@ CURATED_DEPENDENCIES = {
         "include": "include",
         "description": "optimized math library for graphics, header-only (v0.9.6)",
     },
+    "stb-perlin": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_perlin.h",
+        "sha256": "6dffe969cd7508ce00a29decb404d43e5122d66b14159484c97cc7f0e18238cc",
+        "description": "improved Perlin noise 1D/2D/3D + fractal — define STB_PERLIN_IMPLEMENTATION in one .c file",
+    },
+    "stb-c-lexer": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_c_lexer.h",
+        "sha256": "37f6a3cf79377f35f455f6ae61a7e28d32c3f3812a91c0958a38d965c50641b7",
+        "description": "a fast single-file C lexer/tokenizer — define STB_C_LEXER_IMPLEMENTATION in one .c file",
+    },
+    "parson": {
+        "url": "https://github.com/kgabis/parson/archive/ec53fb6528b45811df9db0db22cab96a94a96a11.tar.gz",
+        "sha256": "9ca55b19539a019dd86234543a965be4533be600a8d2539d0046322888df4a41",
+        "sources": "parson.c",
+        "description": "lightweight JSON parser in C with a mutation API (kgabis/parson)",
+    },
     "stb-rect-pack": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_rect_pack.h",
         "sha256": "cc13ffb3eee8b07b82274a16481007ee1f8c852203a89ab41a3ab8a4a9e32db9",
