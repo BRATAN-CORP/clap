@@ -359,6 +359,14 @@ CURATED_DEPENDENCIES = {
         "category": "data structures",
         "description": "xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector",
     },
+    "yyjson": {
+        "url": "https://github.com/ibireme/yyjson/archive/refs/tags/0.13.0.tar.gz",
+        "category": "serialization",
+        "sha256": "34e0f62a2bc11ab20d601e8ca1cc2b2079503aa45119a19133d89d19b94a0fae",
+        "sources": ["src/yyjson.c"],
+        "include": "src",
+        "description": "yyjson — the fastest JSON library for C, verified by reading a real key and writing the document back (0.13.0)",
+    },
     "zip": {
         "url": "https://github.com/kuba--/zip/archive/refs/tags/v0.3.9.tar.gz",
         "category": "cli and utilities",

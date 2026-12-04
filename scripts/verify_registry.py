@@ -434,6 +434,21 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "yyjson": {
+        "header": "yyjson.h",
+        "preincludes": ["stdlib.h", "string.h"],
+        "body": [
+            "int main(void) {",
+            '    const char *text = "{\\"answer\\": 42}";',
+            "    yyjson_doc *doc = yyjson_read(text, strlen(text), 0);",
+            "    if (!doc) return 2;",
+            "    yyjson_val *root = yyjson_doc_get_root(doc);",
+            '    int got = (int)yyjson_get_int(yyjson_obj_get(root, "answer"));',
+            "    yyjson_doc_free(doc);",
+            "    return got == 42 ? 0 : 1;",
+            "}",
+        ],
+    },
     "cgltf": {"define": "CGLTF_IMPLEMENTATION"},
 }
 
