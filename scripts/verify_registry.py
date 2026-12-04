@@ -373,6 +373,22 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "par-shapes": {
+        "define": "PAR_SHAPES_IMPLEMENTATION",
+        "header": "par_shapes.h",
+        "body": [
+            "int main(void) {",
+            "    par_shapes_mesh* sphere = par_shapes_create_subdivided_sphere(3);",
+            "    if (!sphere) return 1;",
+            "    int ok = sphere->npoints == 642 && sphere->ntriangles == 1280;",
+            "    float nx = sphere->normals[0], ny = sphere->normals[1], nz = sphere->normals[2];",
+            "    float len = nx * nx + ny * ny + nz * nz;",
+            "    ok = ok && len > 0.99f && len < 1.01f;",
+            "    par_shapes_free_mesh(sphere);",
+            "    return ok ? 0 : 1;",
+            "}",
+        ],
+    },
     "inih": {
         "header": "ini.h",
         "body": [

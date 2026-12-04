@@ -353,6 +353,7 @@ async function addDependency(): Promise<boolean> {
     { label: "fastnoiselite", description: "procedural noise generation for C++, header-only" },
     { label: "greatest", description: "unit testing for C in a single header" },
     { label: "handmademath", description: "game-math for C++ in one header" },
+    { label: "par-shapes", description: "procedural mesh generation in one header" },
     { label: "inih", description: "simple .INI file parser for C (r63)" },
     { label: "khash", description: "type-generic hash tables for C" },
     { label: "linenoise", description: "minimal readline-style line editing for REPLs and CLIs" },
