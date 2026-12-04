@@ -190,6 +190,19 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "tinyxml2": {
+        "cpp": True,
+        "header": "tinyxml2.h",
+        "body": [
+            "int main() {",
+            "    tinyxml2::XMLDocument doc;",
+            "    if (doc.Parse(\"<r><a value='42'/>\") != tinyxml2::XML_SUCCESS) return 1;",
+            "    int v = -1;",
+            "    doc.FirstChildElement(\"r\")->FirstChildElement(\"a\")->QueryIntAttribute(\"value\", &v);",
+            "    return v == 42 ? 0 : 2;",
+            "}",
+        ],
+    },
     "tinyobjloader": {
         "cpp": True,
         "header": "tiny_obj_loader.h",

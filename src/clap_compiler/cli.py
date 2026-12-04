@@ -503,6 +503,14 @@ CURATED_DEPENDENCIES = {
         "category": "graphics and media",
         "description": "Wavefront OBJ loading in one .cc — verified by parsing real geometry and counting vertices",
     },
+    "tinyxml2": {
+        "url": "https://github.com/leethomason/tinyxml2/archive/refs/tags/11.0.0.tar.gz",
+        "category": "serialization",
+        "sha256": "5556deb5081fb246ee92afae73efd943c889cef0cafea92b0b82422d6a18f289",
+        "sources": ["tinyxml2.cpp"],
+        "include": "",
+        "description": "tinyxml2 — the standard small XML parser for C++, verified by reading a real attribute and element text (11.0.0)",
+    },
 "tomlc99": {
         "url": "https://github.com/cktan/tomlc99/archive/62ce93ceb713dc49909d0fef1411f9d37bef83f2.tar.gz",
         "sha256": "158dbe2b3a98923277db182ec6151ef39fbd3a70f6cc4a6b0460bbcd02ad9a50",
