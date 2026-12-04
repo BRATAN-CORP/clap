@@ -340,6 +340,7 @@ async function addDependency(): Promise<boolean> {
     { label: "cgltf", description: "glTF 2.0 loader, single-header" },
     { label: "cjson", description: "ultralightweight JSON parser in C" },
     { label: "cmp", description: "MessagePack in C" },
+    { label: "cpp-httplib", description: "C++11 single-header HTTP server and client" },
     { label: "doctest", description: "single-header C++ test framework" },
     { label: "dr-flac", description: "FLAC decoding, single header" },
     { label: "dr-mp3", description: "mp3 decoding, single header" },
