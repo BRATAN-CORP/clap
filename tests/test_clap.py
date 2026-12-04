@@ -5268,6 +5268,53 @@ def _write_library_project(tmp_path):
     )
 
 
+def test_init_adopt_recurses_into_subdirectories(tmp_path):
+    """Real trees keep sources in subdirectories — adoption must reach them."""
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "core.c").write_text("int core(void) { return 1; }\n")
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    from clap_compiler.cli import main
+    assert main(["init", "--adopt", str(tmp_path)]) == 0
+    toml = (tmp_path / "clap.toml").read_text()
+    assert "lib/core.c" in toml
+
+
+def test_init_adopt_skips_junk_directories(tmp_path):
+    """tests/, examples/, vendor/ and friends are not part of the artifact."""
+    for junk in ("tests", "examples", "contrib", "vendor", "build"):
+        (tmp_path / junk).mkdir()
+        (tmp_path / junk / "noise.c").write_text("int noise(void) { return 0; }\n")
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    from clap_compiler.cli import main
+    assert main(["init", "--adopt", str(tmp_path)]) == 0
+    toml = (tmp_path / "clap.toml").read_text()
+    assert "noise.c" not in toml
+
+
+def test_init_adopt_resolves_cross_directory_includes(tmp_path):
+    """lib/programs-shaped trees need -Ilib; adoption must derive it."""
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "core.h").write_text("int core(void);\n")
+    (tmp_path / "lib" / "core.c").write_text('#include "core.h"\nint core(void) { return 1; }\n')
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "main.c").write_text('#include "core.h"\nint main(void) { return core(); }\n')
+    from clap_compiler.cli import main
+    assert main(["init", "--adopt", str(tmp_path)]) == 0
+    toml = (tmp_path / "clap.toml").read_text()
+    assert 'includes = ["lib"]' in toml
+
+
+def test_init_adopt_no_includes_when_self_contained(tmp_path):
+    """Flat trees with relative includes need no include flags."""
+    (tmp_path / "util.h").write_text("int util(void);\n")
+    (tmp_path / "util.c").write_text('#include "util.h"\nint util(void) { return 1; }\n')
+    (tmp_path / "main.c").write_text('#include "util.h"\nint main(void) { return util(); }\n')
+    from clap_compiler.cli import main
+    assert main(["init", "--adopt", str(tmp_path)]) == 0
+    toml = (tmp_path / "clap.toml").read_text()
+    assert "includes = [" not in toml
+
+
 def test_foreign_glibc_run_warns_about_missing_loader(tmp_path, monkeypatch):
     """A foreign-arch glibc binary cannot start without its loader — the run must say so."""
     monkeypatch.chdir(tmp_path)
