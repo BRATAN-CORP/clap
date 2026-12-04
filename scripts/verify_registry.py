@@ -54,6 +54,12 @@ PIN_CONTRACT = {
     },
     "stb-leakcheck": {"define": "STB_LEAKCHECK_IMPLEMENTATION"},
     "stb-divide": {"define": "STB_DIVIDE_IMPLEMENTATION"},
+    "logc": {"body": [
+        "int main(void) {",
+        "    log_info(\"verification\");",
+        "    return 0;",
+        "}",
+    ]},
     "cmp": {"body": [
         "int main(void) {",
         "    return cmp_version() == 0 ? 1 : 0;",
