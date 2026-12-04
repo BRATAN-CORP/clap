@@ -5,6 +5,8 @@
 - **`clap init --adopt` no longer leaves broken projects in multi-tool trees.** A codebase shipping several `main()` carriers (lua/luac is the canonical case) could never link as adopted — the warning was accurate but the default was broken. Adopt now keeps the likely primary entry point (stem matching the project name, then shortest stem) and excludes the rest from `sources` with exact swap instructions. Lua 5.4.7 adopts and builds with zero manual edits.
 - **Registry grows to 34 curated pins** — stb-connected-components, incremental grid connectivity for pathfinding. The first pin that cannot compile without configuration: it carries its required grid-size defines through the dependency-defines machinery, so user code needs zero configuration.
 
+- **Failing tests in multi-file runs now show their output** — `clap test a.c b.c` surfaces the failing test's stdout/stderr (first 40 lines each) instead of only the verdict.
+
 ## 0.76.0
 
 - **Registry grows to 33 curated pins** — stb-easy-font (bitmap-font text renderer) and stb-dxt (DXT texture compression), both compile-verified in the release gate alongside every other pin.
