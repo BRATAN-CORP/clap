@@ -1069,7 +1069,50 @@ def scenario_luaembed(d, work):
     d.finish(1.8)
 
 
+def scenario_termui(d, work):
+    """Full-screen terminal UI with zero setup: clap add termbox2, then thirty
+    lines of C render a colored animated TUI that exits by itself."""
+    d.type_cmd("clap init tui --template c && cd tui", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap add termbox2", settle=1.0)
+    d.wait_text("pinned termbox2", 90)
+    d.wait(1.0)
+    prog = "\n".join([
+        "cat > main.c <<'EOF'",
+        "#define TB_IMPL",
+        "#include \"termbox2.h\"",
+        "#include <stdio.h>",
+        "#include <unistd.h>",
+        "int main(void) {",
+        "    tb_init();",
+        "    for (int frame = 0; frame < 20; frame++) {",
+        "        tb_clear();",
+        "        tb_print(2, 1, TB_GREEN | TB_BOLD, TB_DEFAULT, \"clap + termbox2\");",
+        "        tb_print(2, 2, TB_CYAN, TB_DEFAULT, \"full-screen TUI — zero setup\");",
+        "        int fill = (frame + 1) * 30 / 20;",
+        "        for (int i = 0; i < 30; i++) {",
+        "            tb_set_cell(2 + i, 4, (uint32_t)' ', TB_DEFAULT, i < fill ? TB_GREEN : TB_BLACK);",
+        "        }",
+        "        tb_present();",
+        "        usleep(120000);",
+        "    }",
+        "    tb_shutdown();",
+        "    printf(\"tui-done=%d\\n\", 42);",
+        "    return 0;",
+        "}",
+        "EOF",
+    ])
+    d.type_cmd(prog, settle=1.0)
+    d.wait(1.2)
+    d.type_cmd("clap sync && clap run", settle=1.0)
+    d.wait_text("tui-done=42", 600)
+    d.wait(1.5)
+    d.finish(1.8)
+
+
 SCENARIOS = {
+    "termui": scenario_termui,
     "quickjs": scenario_quickjs,
     "cpphttplib": scenario_cpphttplib,
     "search": scenario_search,
