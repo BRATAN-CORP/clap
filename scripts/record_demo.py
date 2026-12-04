@@ -384,6 +384,37 @@ def scenario_sqlite_adopt(d, work):
     d.finish(1.8)
 
 
+def scenario_lz4_adopt(d, work):
+    """Multi-directory adoption: lz4 lib/ + programs/, includes derived."""
+    import tarfile
+    import urllib.request
+
+    archive = work / "lz4.tar.gz"
+    urllib.request.urlretrieve(
+        "https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz", archive
+    )
+    with tarfile.open(archive) as tf:
+        tf.extractall(work)
+    archive.unlink()
+    d.type_cmd("cd lz4-1.10.0 && ls", settle=1.0)
+    d.wait(1.6)
+    d.type_cmd("clap init --adopt .", settle=1.0)
+    d.wait_text("Review the list", 30)
+    d.wait(1.6)
+    d.type_cmd("grep includes clap.toml", settle=0.8)
+    d.wait(1.6)
+    d.type_cmd("clap build", settle=1.2)
+    d.wait_text("Built", 600)
+    d.wait(1.2)
+    d.type_cmd("cat lib/*.c > bigfile.bin && ./lz4-1.10.0 -f bigfile.bin bigfile.lz4 2>/dev/null | tail -1", settle=1.0)
+    d.wait_text("35.", 30)
+    d.wait(1.0)
+    d.type_cmd("./lz4-1.10.0 -f -d bigfile.lz4 out.bin 2>/dev/null >/dev/null; cmp bigfile.bin out.bin && echo identical", settle=1.0)
+    d.wait_text("identical", 20)
+    d.wait(2.0)
+    d.finish(1.8)
+
+
 def scenario_tdd(d, work):
     proj = work / "calc"
     d.type_cmd("clap init calc --template greatest && cd calc", settle=1.2)
@@ -750,6 +781,7 @@ SCENARIOS = {
     "init-ci": scenario_init_ci,
     "sqlite": scenario_sqlite,
     "lua-adopt": scenario_lua_adopt,
+    "lz4-adopt": scenario_lz4_adopt,
     "tdd": scenario_tdd,
     "sqlite-adopt": scenario_sqlite_adopt,
 }
