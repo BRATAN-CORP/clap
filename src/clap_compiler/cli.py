@@ -225,6 +225,14 @@ CURATED_DEPENDENCIES = {
         "file_path": "argparse/argparse.hpp",
         "description": "modern C++ argument parser, single header (v3.2)",
     },
+    "argparse-c": {
+        "url": "https://github.com/cofyc/argparse/archive/4e30aba50340af7f2d3932492c4bffdef7669db8.tar.gz",
+        "category": "cli and utilities",
+        "sha256": "c648913e763b8617ee269634fef3023640c05b81645056a68d301ec5ff1d4e1f",
+        "sources": ["argparse.c"],
+        "include": "",
+        "description": "cofyc/argparse — command-line parsing for C (no getopt dependency, so Windows works too), verified by parsing real boolean/integer/string options (commit-pinned); argparse is the C++ one, this is its C counterpart",
+    },
     "stb-image": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h",
         "category": "graphics and media",
