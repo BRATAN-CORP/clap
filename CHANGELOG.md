@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.94.0
+
+- **`clap search` — discover the registry without leaving the terminal.** Sixty-eight curated pins existed behind `clap add <name>`, but nothing surfaced them in the CLI. `clap search` lists the registry grouped by category with one-line descriptions, filters by name/description/category substring, honestly annotates platform-restricted pins, exits non-zero on a miss with the owner/repo fallback pointed out, and speaks `--json` like everything else. Bare `clap add` now shares the same renderer instead of its own wall-of-text duplicate.
+- **The registry reaches sixty-eight pins.** `handmademath` — the standard game-math library for C++, verified by a dot product computing exactly 32 and a translation matrix moving the origin to (1, 2, 3) on all three targets.
+- **The include hint for `clap add fmt` is fixed** — it suggested `<fmt/fmt-c.h>`, the experimental C API, purely because fmt-c.h sorts before format.h. Pins may now declare their canonical header explicitly; the declaration wins only when the file genuinely exists in the vendored tree, otherwise the heuristic takes over. Caught live by the 0.93.0 sterile verification.
+
 ## 0.93.0
 
 - **Every curated pin now proves its semantics, not just its compilation.** Gap analysis found pins whose verification compiled a trivial main and nothing more — including sqlite. Nineteen contracts were written or upgraded: sqlite now round-trips real SQL in memory, qoi round-trips pixels bit-identically, stb-image decodes an embedded PNG to exact pixel values, dr-wav parses a hand-crafted RIFF stream, and every other contract exercises the real API. The pins where compile-plus-link is the honest ceiling — the ones needing compressed media, font files, or a GPU — are documented as exactly that.
