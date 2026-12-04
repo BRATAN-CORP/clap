@@ -391,6 +391,7 @@ async function addDependency(): Promise<boolean> {
     { label: "stb-rect-pack", description: "rectangle packer for font atlases and sprite sheets" },
     { label: "stb-truetype", description: "font rasterization" },
     { label: "stb-vorbis", description: "ogg vorbis decoding" },
+    { label: "termbox2", description: "terminal UI in one header — full-screen TUI; POSIX-only (linux, macos)" },
     { label: "tiny-regex", description: "small portable regex engine for C, ~500 lines" },
     { label: "tinydir", description: "portable directory reading in one header" },
     { label: "tinyexpr", description: "tiny math expression parser/evaluator for C" },

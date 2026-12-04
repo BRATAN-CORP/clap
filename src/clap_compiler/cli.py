@@ -398,6 +398,14 @@ CURATED_DEPENDENCIES = {
         "sources": "tinyexpr.c",
         "description": "tiny math expression parser/evaluator for C — te_interp parses and evaluates strings at runtime (calculators, config scripting)",
     },
+    "termbox2": {
+        "url": "https://raw.githubusercontent.com/termbox/termbox2/3a955d360f13f53a6c549d3a3ca3109fc9e8ae7f/termbox2.h",
+        "category": "cli and utilities",
+        "sha256": "178dcd589e72a78864b4d7610f57b5efc2e088209fd06b554b62ebe8d81ba4e4",
+        "file_path": "termbox2.h",
+        "platforms": ["linux", "macos"],
+        "description": "terminal UI in one header — full-screen TUI, colors, input events; POSIX-only by design (unconditional termios), verified driving a real rendering pipeline headlessly; define TB_IMPL in exactly one translation unit",
+    },
     "tiny-regex": {
         "url": "https://github.com/kokke/tiny-regex-c/archive/f2632c6d9ed25272987471cdb8b70395c2460bdb.tar.gz",
         "category": "cli and utilities",
