@@ -28,7 +28,7 @@ permalink: /ru/
 <div class="split">
 <div>
 <h3>Библиотека в одно слово</h3>
-<p>Подключаешь существующий код? <code>clap init --adopt</code> пишет только clap.toml вокруг твоих исходников — ничего не затирая. Затем одно слово добавляет библиотеку: в CLI встроено сорок два кураторских пина — от <code>doctest</code>, <code>sqlite</code> и <code>miniaudio</code> до <code>cglm</code> и <code>cgltf</code> (голый <code>clap add</code> перечисляет все), каждая загрузка перепроверяется по пину перед записью. Без поиска URL, без копирования хэшей, без флагов.</p>
+<p>Подключаешь существующий код? <code>clap init --adopt</code> пишет только clap.toml вокруг твоих исходников — ничего не затирая. Затем одно слово добавляет библиотеку: в CLI встроено сорок три кураторских пина — от <code>doctest</code>, <code>sqlite</code> и <code>miniaudio</code> до <code>cglm</code> и <code>cgltf</code> (голый <code>clap add</code> перечисляет все), каждая загрузка перепроверяется по пину перед записью. Без поиска URL, без копирования хэшей, без флагов.</p>
 <pre markdown="0">$ clap init --adopt .
 $ clap add cjson
 $ clap run
