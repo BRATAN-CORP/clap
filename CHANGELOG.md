@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.73.0
+
+- Dependencies can now carry configuration macros: curated pins (and hand-written entries) may declare `defines = [...]`, applied to the whole build. The new zlib pin uses it to compile gz io correctly under zig.
+- New curated pins: zlib (full deflate/inflate compiled in), nuklear (immediate-mode GUI), tinycthread (C11 threads) — registry now at 25 compile-verified libraries.
+- `clap init --adopt` now warns when several discovered sources define their own `main()` — adopt keeps building everything, and previously lua-style trees failed the link with duplicate symbols and no explanation.
+- REAL_WORLD_BUILDS documents the adopt-path validation against Lua 5.4.7: 33 sources, zero flags, correct interpreter binary.
+
 ## 0.72.0
 
 - **Registry grows to 22 curated pins**: parson (lightweight JSON with a mutation API), stb-perlin (improved Perlin noise), stb-c-lexer (fast single-file tokenizer), and khash (the klib type-generic hash tables). Every pin's semantics verified live before pinning — noise nonzero, JSON parsed, hash table reads back what it wrote.
