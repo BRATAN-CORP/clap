@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.78.0
+
+- **`clap init --adopt` now handles real multi-directory trees.** Discovery recurses the whole project (skipping tests/examples/contrib/bench/fuzz/docs — not part of the artifact) instead of stopping at the top level, and every quoted include is resolved against the tree's headers: directories needed for compilation land in `includes = [...]` automatically. Proven on lz4 v1.10.0 with zero edits: 12 sources across `lib/` and `programs/`, `includes = ["lib"]` derived, builds with zig, binary compresses and roundtrips byte-identical.
+- **Foreign-architecture glibc binaries now warn before they fail.** Running a `--profile linux-arm64` build under qemu used to die with a bare `Could not open '/lib/ld-linux-aarch64.so.1'`; clap now detects the missing loader beforehand and points at the musl profile (static, runs anywhere) or the target's glibc loader package.
+- **Registry: `clap add stb-leakcheck`** — malloc/free leak reporter with file+line diagnostics; verified that leaks are reported and clean programs stay silent. Thirty-five curated pins.
+
 ## 0.77.0
 
 - **`clap init --adopt` no longer leaves broken projects in multi-tool trees.** A codebase shipping several `main()` carriers (lua/luac is the canonical case) could never link as adopted — the warning was accurate but the default was broken. Adopt now keeps the likely primary entry point (stem matching the project name, then shortest stem) and excludes the rest from `sources` with exact swap instructions. Lua 5.4.7 adopts and builds with zero manual edits.
