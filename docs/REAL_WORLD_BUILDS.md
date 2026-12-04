@@ -21,10 +21,12 @@ $ cat clap.toml | grep includes
 includes = ["lib"]
 $ clap build
 Built lz4-1.10.0 with zig (private)
-$ cat lib/*.c > bigfile.bin && ./lz4-1.10.0 -q bigfile.bin bigfile.lz4
-346375 → 123772 bytes
-$ ./lz4-1.10.0 -q -d bigfile.lz4 roundtrip.bin && cmp bigfile.bin roundtrip.bin
-(identical)
+$ cat lib/*.c > bigfile.bin && ./lz4-1.10.0 -f bigfile.bin bigfile.lz4
+Compressed 346375 bytes into 123772 bytes ==> 35.73%
+$ ./lz4-1.10.0 -f -d bigfile.lz4 roundtrip.bin
+bigfile.lz4                    : decoded 346375 bytes
+$ cmp bigfile.bin roundtrip.bin && echo identical
+identical
 ```
 
 No Makefile reading, no `-I` flags, no source list by hand: adoption recursed the tree, skipped the tests/examples/bench directories that are not part of the artifact, resolved every quoted include against the tree's headers and derived `includes = ["lib"]` on its own.
