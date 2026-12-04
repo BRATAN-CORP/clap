@@ -151,6 +151,12 @@ CURATED_DEPENDENCIES = {
         "sources": "cJSON.c",
         "description": "ultralightweight JSON parser in C (v1.7.18)",
     },
+    "cmp": {
+        "url": "https://github.com/camgunz/cmp/archive/e564b7a06bd39e7ab2f19f9a616a3d268638a88d.tar.gz",
+        "sha256": "bb7a9ac104ea1b74d8d6a653670a47016aa4152e2a4c4b662de431d58a6568e2",
+        "sources": "cmp.c",
+        "description": "MessagePack in C — user-supplied read/write callbacks, no allocation policy forced on you",
+    },
     "sqlite": {
         "url": "https://www.sqlite.org/2025/sqlite-amalgamation-3510100.zip",
         "sha256": "84a85d6a1b920234349f01720912c12391a4f0cb5cb998087e641dee3ef8ef2e",
