@@ -360,6 +360,7 @@ async function addDependency(): Promise<boolean> {
     { label: "parson", description: "lightweight JSON parser in C with a mutation API (kgabis/parson)" },
     { label: "picohttpparser", description: "the HTTP parser behind h2o, in two files" },
     { label: "qoi", description: "the Quite OK Image format" },
+    { label: "quickjs", description: "QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units" },
     { label: "sds", description: "dynamic strings for C" },
     { label: "sokol-time", description: "cross-platform monotonic timing in one header" },
     { label: "sqlite", description: "SQLite amalgamation, the whole database in one .c (3.51.1)" },

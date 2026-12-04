@@ -383,6 +383,14 @@ CURATED_DEPENDENCIES = {
         "sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
         "description": "the Quite OK Image format — lossless images in one header, encode/decode with QOI_IMPLEMENTATION, 20-50x faster than png",
     },
+    "quickjs": {
+        "url": "https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.10.1.tar.gz",
+        "sha256": "4e917eea3bb6051a0551fdd3aac45199ff705fa08920c15b824a08c5fbb032e4",
+        "sources": ["quickjs.c", "cutils.c", "libregexp.c", "libunicode.c", "xsum.c"],
+        "include": ".",
+        "category": "cli and utilities",
+        "description": "QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units, verified by evaluating arithmetic through the real runtime",
+    },
     "sds": {
         "url": "https://github.com/antirez/sds/archive/5347739b1581fcba74fd5cab1fc21d2aef317d71.tar.gz",
         "category": "data structures",
