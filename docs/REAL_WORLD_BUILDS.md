@@ -5,6 +5,30 @@ C/C++ codebases without project-specific porting. Every example below was run
 end to end on a clean checkout — no build system files, no configuration, no
 system compiler.
 
+## lz4 1.10.0 — a multi-directory production tool, zero edits
+
+[lz4](https://github.com/lz4/lz4) is the canonical lib/programs-shaped C project: the library in `lib/`, the CLI in `programs/`, glued by a makefile passing `-Ilib`. Exactly the shape adoption used to miss.
+
+```console
+$ curl -sL https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz | tar xz
+$ cd lz4-1.10.0 && clap init --adopt .
+Created clap.toml adopting 12 existing source file(s)
+  lib/lz4.c
+  programs/lz4cli.c
+  …
+Review the list, then: clap build .
+$ cat clap.toml | grep includes
+includes = ["lib"]
+$ clap build
+Built lz4-1.10.0 with zig (private)
+$ cat lib/*.c > bigfile.bin && ./lz4-1.10.0 -q bigfile.bin bigfile.lz4
+346375 → 123772 bytes
+$ ./lz4-1.10.0 -q -d bigfile.lz4 roundtrip.bin && cmp bigfile.bin roundtrip.bin
+(identical)
+```
+
+No Makefile reading, no `-I` flags, no source list by hand: adoption recursed the tree, skipped the tests/examples/bench directories that are not part of the artifact, resolved every quoted include against the tree's headers and derived `includes = ["lib"]` on its own.
+
 ## SQLite — the most deployed database in the world
 
 The [SQLite amalgamation](https://www.sqlite.org/download.html) is a single
