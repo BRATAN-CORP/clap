@@ -336,6 +336,7 @@ async function addDependency(): Promise<boolean> {
   }
   const fallbackRegistry = [
     { label: "argparse", description: "modern C++ argument parser, single header" },
+    { label: "argparse-c", description: "cofyc/argparse — command-line parsing for C, no getopt dependency" },
     { label: "cglm", description: "optimized math library for graphics, header-only" },
     { label: "cgltf", description: "glTF 2.0 loader, single-header" },
     { label: "base64", description: "small base64 encode/decode for C" },
