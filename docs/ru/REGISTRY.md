@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-68 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+69 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -67,7 +67,7 @@ clap add yyjson
 | `vec` | type-generic dynamic arrays for C — vec_push/vec_get/vec_foreach macros on any type (rxi vec) |
 | `xxhash` | xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector |
 
-## graphics and media (16)
+## graphics and media (17)
 
 | pin | description |
 | --- | --- |
@@ -77,6 +77,7 @@ clap add yyjson
 | `fastnoiselite` | procedural noise generation for C++, header-only |
 | `handmademath` | HandmadeMath — the standard game-math library for C++ (vectors, matrices, quaternions) in one header — verified by dot product and matrix translation (commit-pinned) |
 | `nuklear` | immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file |
+| `par-shapes` | par_shapes — procedural mesh generation (spheres, subdivided shapes, parametric surfaces) in one header, verified by a subdivided sphere carrying unit-length normals. Define PAR_SHAPES_IMPLEMENTATION in one .c file. prideout/par tags no releases, so the pin is commit-frozen. |
 | `qoi` | the Quite OK Image format — lossless images in one header, encode/decode with QOI_IMPLEMENTATION, 20-50x faster than png |
 | `stb-connected-components` | incremental grid connectivity for pathfinding — define STB_CONNECTED_COMPONENTS_IMPLEMENTATION in one .c file (pin configures a 1024x1024 max grid) |
 | `stb-dxt` | DXT1/DXT5 texture compression — define STB_DXT_IMPLEMENTATION in one .c file |

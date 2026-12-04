@@ -340,6 +340,12 @@ CURATED_DEPENDENCIES = {
         "sha256": "21a425ad8d55a25b17c949243226219c0eccf6ed8edf67915ea0804c75b1eb79",
         "description": "HandmadeMath — the standard game-math library for C++ (vectors, matrices, quaternions) in one header — verified by dot product and matrix translation (commit-pinned)",
     },
+    "par-shapes": {
+        "url": "https://raw.githubusercontent.com/prideout/par/68e1215a055ccbeae378dd5969e09d0c79963a4a/par_shapes.h",
+        "category": "graphics and media",
+        "sha256": "672cd5c0f26fbda832de8adab0a3de26eb9c3100fff7dd921163a93c44fab784",
+        "description": "par_shapes — procedural mesh generation (spheres, subdivided shapes, parametric surfaces) in one header, verified by a subdivided sphere carrying unit-length normals. Define PAR_SHAPES_IMPLEMENTATION in one .c file. prideout/par tags no releases, so the pin is commit-frozen.",
+    },
     "inih": {
         "url": "https://github.com/benhoyt/inih/archive/refs/tags/r63.tar.gz",
         "category": "serialization",
