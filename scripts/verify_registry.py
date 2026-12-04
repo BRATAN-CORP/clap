@@ -69,6 +69,13 @@ PIN_CONTRACT = {
     "dr-mp3": {"define": "DR_MP3_IMPLEMENTATION"},
     "dr-flac": {"define": "DR_FLAC_IMPLEMENTATION"},
     "dr-wav": {"define": "DR_WAV_IMPLEMENTATION"},
+    "monocypher": {"body": [
+        "int main(void) {",
+        "    uint8_t hash[32];",
+        "    crypto_blake2b(hash, 32, (const uint8_t *)\"hello\", 5);",
+        "    return hash[0] == 0x32 ? 0 : 1;",
+        "}",
+    ]},
     "utf8": {"body": [
         "int main(void) {",
         "    return utf8len(\"h\\u00e9llo\") == 5 ? 0 : 1;",
