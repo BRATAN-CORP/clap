@@ -402,6 +402,24 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "fast-obj": {
+        "define": "FAST_OBJ_IMPLEMENTATION",
+        "header": "fast_obj.h",
+        "preincludes": ["stdio.h", "stdlib.h"],
+        "body": [
+            "int main(void) {",
+            "    FILE* f = fopen(\"cube.obj\", \"w\");",
+            "    if (!f) return 1;",
+            "    fputs(\"v 0 0 0\\nv 1 0 0\\nv 1 1 0\\nv 0 1 0\\nf 1 2 3\\nf 1 3 4\\n\", f);",
+            "    fclose(f);",
+            "    fastObjMesh* mesh = fast_obj_read(\"cube.obj\");",
+            "    if (!mesh) return 1;",
+            "    int ok = mesh->position_count == 5 && mesh->face_count == 2;",
+            "    fast_obj_destroy(mesh);",
+            "    return ok ? 0 : 1;",
+            "}",
+        ],
+    },
     "inih": {
         "header": "ini.h",
         "body": [

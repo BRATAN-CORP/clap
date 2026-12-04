@@ -5,7 +5,7 @@ title: Pin registry
 
 # The curated pin registry
 
-70 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
+71 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
 
 ```bash
 clap add yyjson
@@ -67,13 +67,14 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `vec` | type-generic dynamic arrays for C — vec_push/vec_get/vec_foreach macros on any type (rxi vec) |
 | `xxhash` | xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector |
 
-## graphics and media (17)
+## graphics and media (18)
 
 | pin | description |
 | --- | --- |
 | `cglm` | optimized math library for graphics, header-only (v0.9.6) |
 | `cgltf` | glTF 2.0 loader, single-header — define CGLTF_IMPLEMENTATION in one .c file (v1.15) |
 | `cute-c2` | cute_c2 — 2D collision detection in one header (circles, AABBs, capsules, polys) — define CUTE_C2_IMPLEMENTATION in one .c file (commit-pinned) |
+| `fast-obj` | fast_obj — the fast Wavefront OBJ loader in one header, verified by loading a real cube and counting positions and faces. Define FAST_OBJ_IMPLEMENTATION in one .c file. thisistherk/fast_obj tags no releases, so the pin is commit-frozen. |
 | `fastnoiselite` | procedural noise generation for C++, header-only |
 | `handmademath` | HandmadeMath — the standard game-math library for C++ (vectors, matrices, quaternions) in one header — verified by dot product and matrix translation (commit-pinned) |
 | `nuklear` | immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file |

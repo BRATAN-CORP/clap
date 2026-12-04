@@ -355,6 +355,7 @@ async function addDependency(): Promise<boolean> {
     { label: "handmademath", description: "game-math for C++ in one header" },
     { label: "par-shapes", description: "procedural mesh generation in one header" },
     { label: "tomlplusplus", description: "the standard TOML parser for C++17" },
+    { label: "fast-obj", description: "the fast Wavefront OBJ loader in one header" },
     { label: "inih", description: "simple .INI file parser for C (r63)" },
     { label: "khash", description: "type-generic hash tables for C" },
     { label: "linenoise", description: "minimal readline-style line editing for REPLs and CLIs" },

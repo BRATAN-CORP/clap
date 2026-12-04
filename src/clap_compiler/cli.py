@@ -354,6 +354,12 @@ CURATED_DEPENDENCIES = {
         "hint": "toml++/toml.hpp",
         "description": "toml++ — the standard TOML parser for C++17, header-only. Verified by parsing a real document and reading both an integer and a string back out. The C answer is tomlc99; this is the C++ one.",
     },
+    "fast-obj": {
+        "url": "https://raw.githubusercontent.com/thisistherk/fast_obj/d620667f10a548dee94dbc8c144bb22f79162176/fast_obj.h",
+        "category": "graphics and media",
+        "sha256": "4dc1d206f104ed390d70794d3287fbf0c24748ea4ac39f86c860c74a16b9371b",
+        "description": "fast_obj — the fast Wavefront OBJ loader in one header, verified by loading a real cube and counting positions and faces. Define FAST_OBJ_IMPLEMENTATION in one .c file. thisistherk/fast_obj tags no releases, so the pin is commit-frozen.",
+    },
     "inih": {
         "url": "https://github.com/benhoyt/inih/archive/refs/tags/r63.tar.gz",
         "category": "serialization",
