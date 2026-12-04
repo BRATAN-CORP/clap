@@ -3425,9 +3425,9 @@ def _direct_test_case_payload(source: Path, payload, exit_status: int, child_std
     }
 
 
-def _run_direct_test_in_process(args, program_args, source: Path, target):
+def _run_direct_test_in_process(args, program_args, source: Path, target, support=None):
     child_args = copy.copy(args)
-    child_args.files = [source]
+    child_args.files = [source] + list(support or [])
     child_args.output = _multi_test_output(source, target)
     child_args.junit_xml = None
     child_args.coverage = bool(
@@ -3456,13 +3456,14 @@ def _run_direct_test_in_process(args, program_args, source: Path, target):
     return exit_status, _direct_test_case_payload(source, payload, exit_status, child_stderr), payload
 
 
-def _direct_test_subprocess_command(args, program_args, source: Path, target):
+def _direct_test_subprocess_command(args, program_args, source: Path, target, support=None):
     command = [
         sys.executable,
         "-m",
         "clap_compiler",
         "run",
         str(source),
+    ] + [str(item) for item in (support or [])] + [
         "--output",
         str(_multi_test_output(source, target)),
         "--json",
@@ -3494,8 +3495,8 @@ def _direct_test_subprocess_command(args, program_args, source: Path, target):
     return command
 
 
-def _run_direct_test_subprocess(args, program_args, source: Path, target):
-    command = _direct_test_subprocess_command(args, program_args, source, target)
+def _run_direct_test_subprocess(args, program_args, source: Path, target, support=None):
+    command = _direct_test_subprocess_command(args, program_args, source, target, support)
     environment = os.environ.copy()
     package_root = str(Path(__file__).resolve().parent.parent)
     environment["PYTHONPATH"] = package_root + (
@@ -3561,6 +3562,32 @@ def _expand_direct_test_paths(paths):
         expanded.append(path)
     return expanded
 
+
+def _project_support_sources(project_root: Path, exclude: set) -> list:
+    """Sources a test inside a project should link against: everything the
+    project builds except the translation units that carry main() — the test
+    executable supplies its own."""
+    try:
+        project = load_project(project_root)
+    except ProjectError:
+        return []
+    if project is None or not project.sources:
+        return []
+    main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
+    support = []
+    for source in project.sources:
+        resolved = Path(source).resolve()
+        if resolved in exclude:
+            continue
+        try:
+            if main_pattern.search(resolved.read_text(encoding="utf-8", errors="ignore")):
+                continue
+        except OSError:
+            continue
+        support.append(resolved)
+    return support
+
+
 def _run_multiple_direct_tests(args, program_args, files) -> int:
     import concurrent.futures
 
@@ -3569,6 +3596,7 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
     if missing:
         _print_error("test source file not found: " + ", ".join(missing), args.json)
         return 2
+    support = _project_support_sources(Path.cwd(), set(files))
     profile = BUILD_PROFILES.get(getattr(args, "profile", None) or "", {})
     target = getattr(args, "target", None) or profile.get("target")
     cases = []
@@ -3583,7 +3611,7 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
             results = list(
                 executor.map(
                     lambda source: _run_direct_test_subprocess(
-                        args, program_args, source, target
+                        args, program_args, source, target, support
                     ),
                     files,
                 )
@@ -3591,7 +3619,7 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
     else:
         results = []
         for source in files:
-            result = _run_direct_test_in_process(args, program_args, source, target)
+            result = _run_direct_test_in_process(args, program_args, source, target, support)
             results.append(result)
             if getattr(args, "fail_fast", False) and not result[1]["success"]:
                 break
