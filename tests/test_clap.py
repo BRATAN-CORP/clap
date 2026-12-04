@@ -5,9 +5,6 @@ import os
 import shutil
 import signal
 import stat
-from pathlib import Path as _RepoPath
-
-_REPO_ROOT = _RepoPath(__file__).resolve().parent.parent
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -54,6 +51,8 @@ from clap_compiler.toolchains import (
     ZIG_ARTIFACTS,
     ZIG_VERSION,
 )
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture(autouse=True)
@@ -980,7 +979,8 @@ def test_dependency_platforms_reject_unknown_entries(tmp_path):
 
 def test_add_writes_platforms_key(tmp_path, monkeypatch):
     import clap_compiler.cli as cli
-    import io, tarfile
+    import io
+    import tarfile
 
     payload = io.BytesIO()
     with tarfile.open(fileobj=payload, mode="w:gz") as tar:
