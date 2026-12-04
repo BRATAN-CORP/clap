@@ -389,6 +389,19 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "tomlplusplus": {
+        "cpp": True,
+        "header": "toml++/toml.hpp",
+        "preincludes": ["string"],
+        "body": [
+            "int main() {",
+            "    auto tbl = toml::parse(\"answer = 42\\nname = \\\"clap\\\"\");",
+            "    int answer = tbl[\"answer\"].value_or(0);",
+            "    std::string name = tbl[\"name\"].value_or(\"\");",
+            "    return (answer == 42 && name == \"clap\") ? 0 : 1;",
+            "}",
+        ],
+    },
     "inih": {
         "header": "ini.h",
         "body": [

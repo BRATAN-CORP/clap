@@ -346,6 +346,14 @@ CURATED_DEPENDENCIES = {
         "sha256": "672cd5c0f26fbda832de8adab0a3de26eb9c3100fff7dd921163a93c44fab784",
         "description": "par_shapes — procedural mesh generation (spheres, subdivided shapes, parametric surfaces) in one header, verified by a subdivided sphere carrying unit-length normals. Define PAR_SHAPES_IMPLEMENTATION in one .c file. prideout/par tags no releases, so the pin is commit-frozen.",
     },
+    "tomlplusplus": {
+        "url": "https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.5.1.tar.gz",
+        "category": "serialization",
+        "sha256": "4821c769370a6489b6a37814f16f3769eee0f2e733a5c129d5d99e2515a95c2b",
+        "include": "include",
+        "hint": "toml++/toml.hpp",
+        "description": "toml++ — the standard TOML parser for C++17, header-only. Verified by parsing a real document and reading both an integer and a string back out. The C answer is tomlc99; this is the C++ one.",
+    },
     "inih": {
         "url": "https://github.com/benhoyt/inih/archive/refs/tags/r63.tar.gz",
         "category": "serialization",

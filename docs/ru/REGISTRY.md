@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-69 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+70 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -97,7 +97,7 @@ clap add yyjson
 | `mongoose` | embedded HTTP/WebSocket server and client in two files — mg_http_listen serves requests with zero config; the pin links ws2_32 on Windows automatically (v7.9) |
 | `picohttpparser` | the HTTP parser behind h2o — phr_parse_request breaks a real request into method/path/headers in two files |
 
-## serialization (12)
+## serialization (13)
 
 | pin | description |
 | --- | --- |
@@ -111,6 +111,7 @@ clap add yyjson
 | `sqlite` | SQLite amalgamation, the whole database in one .c (3.51.1) |
 | `tinyxml2` | tinyxml2 — the standard small XML parser for C++, verified by reading a real attribute and element text (11.0.0) |
 | `tomlc99` | TOML parsing in C — the format clap itself is configured in, verified by reading a real key |
+| `tomlplusplus` | toml++ — the standard TOML parser for C++17, header-only. Verified by parsing a real document and reading both an integer and a string back out. The C answer is tomlc99; this is the C++ one. |
 | `yyjson` | yyjson — the fastest JSON library for C, verified by reading a real key and writing the document back (0.13.0) |
 | `zstd` | Zstandard compression — the simple one-shot API, globbed library tree; asm disabled with the documented switch so the pin stays portable across every target |
 
