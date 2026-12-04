@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-66 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+67 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -54,10 +54,11 @@ clap add yyjson
 | `mbedtls` | TLS 1.2/1.3 and the full PSA crypto library — 109 sources globbed in one pin entry, compiles standalone (the framework submodule is only needed for upstream's own tests) (v3.6.8) |
 | `monocypher` | NaCl-grade cryptography in two files — Blake2b, ChaCha20-Poly1305, Ed25519, no dependencies, no heap (v4.0.3) |
 
-## data structures (7)
+## data structures (8)
 
 | pin | description |
 | --- | --- |
+| `flecs` | flecs — the fast entity component system for C/C++, verified by storing a component on a real entity and reading it back (v4.2.0) |
 | `khash` | type-generic hash tables for C — instantiate with KHASH_MAP_INIT_INT/KHASH_MAP_INIT_STR after including (klib) |
 | `sds` | dynamic strings for C — length-prefixed, binary-safe, the library redis is built on |
 | `stb-ds` | dynamic arrays and hash maps for C — define STB_DS_IMPLEMENTATION in one .c file |
