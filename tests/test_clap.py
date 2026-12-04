@@ -6463,6 +6463,26 @@ def test_include_usage_hint_flat_single_header(tmp_path):
     assert _include_usage_hint(root, "doctest") == "doctest.h"
 
 
+def test_include_usage_hint_single_c_file_library(tmp_path):
+    from clap_compiler.cli import _include_usage_hint
+
+    root = tmp_path / "inc"
+    root.mkdir()
+    (root / "stb_vorbis.c").write_text("/* impl */\n")
+    (root / ".clap-vendor-stb_vorbis.c.json").write_text("{}\n")
+    assert _include_usage_hint(root, "stb-vorbis") == "stb_vorbis.c"
+
+
+def test_include_usage_hint_prefers_header_over_impl_c(tmp_path):
+    from clap_compiler.cli import _include_usage_hint
+
+    root = tmp_path / "inc"
+    root.mkdir()
+    (root / "cJSON.h").write_text("// header\n")
+    (root / "cJSON.c").write_text("/* impl */\n")
+    assert _include_usage_hint(root, "cjson") == "cJSON.h"
+
+
 def test_include_usage_hint_namespaced_single_header(tmp_path):
     from clap_compiler.cli import _include_usage_hint
 

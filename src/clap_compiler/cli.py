@@ -5226,6 +5226,15 @@ def _include_usage_hint(include_root: Path, dep_name: str) -> str:
     if len(direct) == 1:
         return direct[0].name
     if not direct:
+        # single-file libraries whose implementation file is itself the include
+        # (stb_vorbis.c shape): the only direct .c is the canonical include
+        try:
+            direct_c = sorted(p for p in include_root.iterdir() if p.is_file() and p.suffix.lower() == ".c")
+        except OSError:
+            direct_c = []
+        if len(direct_c) == 1 and len(list(include_root.iterdir())) <= 2:
+            return direct_c[0].name
+    if not direct:
         try:
             subdirs = sorted(p for p in include_root.iterdir() if p.is_dir())
         except OSError:
