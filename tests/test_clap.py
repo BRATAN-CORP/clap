@@ -8098,6 +8098,22 @@ def test_registry_catalog_pages_match_generated():
     assert (root / "docs" / "ru" / "REGISTRY.md").read_text() == gen.render("ru")
 
 
+def test_readme_images_use_absolute_urls_for_pypi():
+    """PyPI renders README.md verbatim: relative image paths break there.
+
+    Every embedded image in both READMEs must use an absolute URL so the
+    PyPI project page does not show broken media.
+    """
+    import re
+
+    for name in ("README.md", "README.ru.md"):
+        text = (_REPO_ROOT / name).read_text(encoding="utf-8")
+        relative_md = re.findall(r"!\[[^\]]*\]\((?!https?://)([^)]+)\)", text)
+        relative_html = re.findall(r'src="(?!https?://)([^"]+)"', text)
+        assert not relative_md, f"{name} relative image links break on PyPI: {relative_md}"
+        assert not relative_html, f"{name} relative image sources break on PyPI: {relative_html}"
+
+
 def test_readme_portable_pin_count_matches_registry():
     from clap_compiler.cli import CURATED_DEPENDENCIES
 

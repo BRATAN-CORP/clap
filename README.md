@@ -1,6 +1,6 @@
 # 👏 CLAP
 
-<img src="docs/public/assets/clap-icon-512.png" alt="CLAP icon" width="96">
+<img src="https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/public/assets/clap-icon-512.png" alt="CLAP icon" width="96">
 
 **Compile and run C/C++ without installing a compiler.**
 
@@ -11,7 +11,7 @@ English | [Русский](https://github.com/BRATAN-CORP/clap/blob/main/README.
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE)
 [![Site](https://img.shields.io/badge/site-demo%20videos%20%C2%B7%20docs-0d1117)](https://bratan-corp.github.io/clap/)
 
-![CLAP quickstart — install, init, build, run](docs/public/assets/demo-quickstart.gif)
+![CLAP quickstart — install, init, build, run](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/public/assets/demo-quickstart.gif)
 
 One `pip install`, and `clap run main.c` just works — on a fresh Windows box, a bare Linux server, or a new Mac. CLAP downloads a pinned, checksum-verified clang toolchain into your user cache the first time you build, then gets out of the way. No Visual Studio installer, no MinGW mirrors, no `PATH` editing, no administrator anything.
 
@@ -48,7 +48,7 @@ Alternatives: self-contained [portable zip](https://github.com/BRATAN-CORP/clap/
 
 Fair question — if gcc is already installed, one file genuinely is that simple, and you don't need CLAP for it. But a fresh machine has no gcc (Windows never shipped one), and one file is where the questions start, not where they end: the second file, the first test, the first library, the static binary for a server. CLAP is for everything after `gcc main.c` stops being the whole story. Already happy with your CMake/Meson setup? Keep it — `clap cmake .` drives existing CMake projects with the pinned toolchain.
 
-![First build failure — the compiler error owns the screen](docs/public/assets/demo-firstfail.gif)
+![First build failure — the compiler error owns the screen](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/public/assets/demo-firstfail.gif)
 
 ## Documentation
 
