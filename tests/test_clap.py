@@ -1063,6 +1063,25 @@ def test_dev_dependencies_invisible_to_production_visible_to_tests(tmp_path):
     assert "1 passed" in result.stdout
 
 
+def test_greatest_template_dev_scopes_and_matches_curated_pin(tmp_path, monkeypatch):
+    """The greatest scaffold pins its test framework in dev-dependencies — never
+    production — and the emitted pin is generated from the curated registry, so
+    it cannot drift from the pin clap add would write."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "g"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "greatest"])
+    assert rc == 0
+    text = (target / "clap.toml").read_text()
+    assert "[dev-dependencies.greatest]" in text
+    assert "[dependencies.greatest]" not in text
+    pin = cli.CURATED_DEPENDENCIES["greatest"]
+    assert pin["url"] in text
+    assert pin["sha256"] in text
+    assert "category" not in text  # registry metadata is not a project-file key
+
+
 def test_dev_nudge_keys_off_testing_category():
     """The --dev nudge is a pure function of the pin's category: every curated
     pin in the testing category triggers it, everything else does not."""
@@ -6468,7 +6487,7 @@ def test_init_greatest_template_scaffolds_and_tests_green(tmp_path):
     target = tmp_path / "gproj"
     assert main(["init", str(target), "--template", "greatest"]) == 0
     assert (target / "tests" / "test_arithmetic.c").is_file()
-    assert "[dependencies.greatest]" in (target / "clap.toml").read_text()
+    assert "[dev-dependencies.greatest]" in (target / "clap.toml").read_text()
     sync = subprocess.run(
         [sys.executable, "-m", "clap_compiler", "sync"],
         cwd=target, capture_output=True, text=True, timeout=180,

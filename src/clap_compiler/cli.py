@@ -3012,6 +3012,18 @@ PROJECT_SCHEMA_HINT = (
 )
 
 
+def _curated_pin_block(name: str, table: str = "dependencies") -> str:
+    """Render a clap.toml pin block for a curated dependency, generated from the
+    registry itself so scaffolded projects can never drift from the pin."""
+    pin = CURATED_DEPENDENCIES[name]
+    lines = [f"[{table}.{name}]", f'url = "{pin["url"]}"']
+    lines.append(f'sha256 = "{pin["sha256"]}"')
+    for key in ("file_path", "archive_root", "hint"):
+        if key in pin:
+            lines.append(f'{key} = "{pin[key]}"')
+    return "\n".join(lines) + "\n"
+
+
 def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False) -> int:
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
@@ -3173,7 +3185,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         files = {
             "main.c": c_source,
             "tests/test_arithmetic.c": '#include <greatest.h>\n\nTEST multiplication(void) {\n    ASSERT_EQ(42, 21 * 2);\n    PASS();\n}\n\nTEST division(void) {\n    ASSERT_EQ(5, 10 / 2);\n    PASS();\n}\n\nSUITE(arithmetic) {\n    RUN_TEST(multiplication);\n    RUN_TEST(division);\n}\n\nGREATEST_MAIN_DEFS();\n\nint main(int argc, char **argv) {\n    GREATEST_MAIN_BEGIN();\n    RUN_SUITE(arithmetic);\n    GREATEST_MAIN_END();\n}\n',
-            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n[dependencies.greatest]\nurl = "https://raw.githubusercontent.com/silentbicycle/greatest/11a6af1919049df502405913da64fb385c219361/greatest.h"\nsha256 = "1292593d95c35eeccc89ffa1c91d6fe53b49f81cbf2c2b7758842b7f3186fcc2"\n',
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n' + _curated_pin_block("greatest", "dev-dependencies"),
             "README.md": "# greatest project\n\nUnit testing for C through the curated greatest pin — real assertions, suites, and a proper runner. Fetch the pin once, then bare `clap test` runs the tests in tests/:\n\n```bash\nclap sync\nclap test\n```\n",
         }
     elif template == "doctest":
