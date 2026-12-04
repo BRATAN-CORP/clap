@@ -5268,6 +5268,32 @@ def _write_library_project(tmp_path):
     )
 
 
+def test_assembly_source_compiles_and_links(tmp_path, capsys, monkeypatch):
+    """Assembly units are first-class sources: .S compiles without a C std flag."""
+    (tmp_path / "add.S").write_text(
+        "\t.text\n\t.globl\tasm_add\nasm_add:\n\tlea\t(%rdi,%rsi), %eax\n\tret\n"
+    )
+    (tmp_path / "main.c").write_text(
+        '#include <stdio.h>\nint asm_add(int a, int b);\nint main(void) { printf("%d\\n", asm_add(19, 23)); return 0; }\n'
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "t"\nsources = ["main.c", "add.S"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    rc = main(["run", "--json"])
+    assert rc == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["run"]["stdout"].strip() == "42"
+
+
+def test_init_adopt_discovers_assembly(tmp_path, monkeypatch):
+    (tmp_path / "ops.S").write_text("\t.text\n")
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", str(tmp_path)]) == 0
+    assert "ops.S" in (tmp_path / "clap.toml").read_text()
+
+
 def test_init_adopt_recurses_into_subdirectories(tmp_path):
     """Real trees keep sources in subdirectories — adoption must reach them."""
     (tmp_path / "lib").mkdir()

@@ -2710,7 +2710,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "ossfuzz", "fuzz", "doc", "docs", ".github", "cmake", "scripts", "tools",
         }
         discovered = []
-        for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx"):
+        for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx", "*.s", "*.S"):
             discovered.extend(sorted(directory.rglob(pattern)))
         discovered = [
             path
