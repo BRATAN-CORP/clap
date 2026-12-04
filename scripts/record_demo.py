@@ -96,7 +96,8 @@ class Driver:
             if needle in "\n".join("".join(r) for r in self.screen.display):
                 self.pump(0.4)
                 return True
-        raise TimeoutError(f"timed out waiting for {needle!r}")
+        screen_text = "\n".join("".join(r) for r in self.screen.display)
+        raise TimeoutError(f"timed out waiting for {needle!r}; screen was:\n{screen_text[-1200:]}")
 
     def write_file(self, path, content):
         Path(path).write_text(content)
@@ -998,10 +999,46 @@ def scenario_search(d, work):
     d.finish(1.6)
 
 
+def scenario_devdeps(d, work):
+    """Dev-dependencies: add --dev lands in the dev table, tests run green,
+    and clap deps proves the scope without --json."""
+    d.type_cmd("clap init calc --template cpp && cd calc", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap add doctest --dev", settle=1.0)
+    d.wait_text("pinned doctest", 60)
+    d.wait(1.0)
+    d.type_cmd("grep -A2 'dev-dependencies' clap.toml", settle=1.0)
+    d.wait_text("sha256", 30)
+    d.wait(1.4)
+    prog = "\n".join([
+        "mkdir -p tests && cat > tests/test_calc.cpp <<'EOF'",
+        "#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN",
+        "#include <doctest.h>",
+        "int add(int a, int b) { return a + b; }",
+        'TEST_CASE("addition") {',
+        "    int total = add(19, 23);",
+        '    printf("dev-scope-total=%d\\n", total);',
+        "    CHECK(total == 42);",
+        "}",
+        "EOF",
+    ])
+    d.type_cmd(prog, settle=1.0)
+    d.wait(1.2)
+    d.type_cmd("clap sync && clap test", settle=1.0)
+    d.wait_text("1 passed", 600)
+    d.wait(1.2)
+    d.type_cmd("clap deps", settle=1.0)
+    d.wait_text("[dev]", 60)
+    d.wait(1.5)
+    d.finish(1.8)
+
+
 SCENARIOS = {
     "quickjs": scenario_quickjs,
     "cpphttplib": scenario_cpphttplib,
     "search": scenario_search,
+    "devdeps": scenario_devdeps,
     "wasm": scenario_wasm,
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
