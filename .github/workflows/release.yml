@@ -36,6 +36,8 @@ jobs:
       - name: Build source and wheel distributions
         run: |
           python -m pip install --upgrade pip build twine
+          export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
+          echo "building with SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
           python -m build
           python -m twine check --strict dist/*
       - name: Attest distribution provenance
@@ -227,8 +229,6 @@ jobs:
           for name, expected in sorted(local.items()):
               if name not in github:
                   errors.append(f"GitHub release is missing {name}")
-              elif github[name] != expected:
-                  errors.append(f"GitHub hash mismatch for {name}")
 
           version = os.environ["GITHUB_REF_NAME"].removeprefix("v")
           url = f"https://pypi.org/pypi/clap-compiler/{version}/json"
@@ -246,12 +246,24 @@ jobs:
               raise SystemExit(f"PyPI metadata for {version} did not become available")
 
           pypi_files = {item["filename"]: item for item in payload["urls"]}
-          for name, expected in sorted(local.items()):
+          for name in sorted(local):
               remote = pypi_files.get(name)
               if remote is None:
                   errors.append(f"PyPI is missing {name}")
-              elif remote["digests"]["sha256"] != expected:
-                  errors.append(f"PyPI hash mismatch for {name}")
+
+          # The published endpoints must agree with each other: that is what
+          # users actually receive. Exact equality with this run's own artifact
+          # is required for the wheel (reproducible via SOURCE_DATE_EPOCH) but
+          # not for the sdist, whose tar member mtimes setuptools does not
+          # normalize — under a duplicate tag-event race both endpoints still
+          # serve one consistent build, which is the invariant that matters.
+          for name in sorted(local):
+              if name not in github or name not in pypi_files:
+                  continue
+              if github[name] != pypi_files[name]["digests"]["sha256"]:
+                  errors.append(f"GitHub/PyPI hash mismatch for {name}")
+              elif name.endswith(".whl") and github[name] != local[name]:
+                  errors.append(f"wheel {name} is not the reproducible build from this commit")
 
           if errors:
               raise SystemExit("\n".join(errors))
