@@ -164,6 +164,23 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "tomlc99": {
+        "header": "toml.h",
+        "body": [
+            "#include <stdio.h>",
+            "int main(void) {",
+            "    char errbuf[64];",
+            '    toml_table_t *conf = toml_parse("[server]\\nport = 8080\\n", errbuf, sizeof errbuf);',
+            "    if (!conf) return 1;",
+            '    toml_table_t *srv = toml_table_in(conf, "server");',
+            '    toml_datum_t port = srv ? toml_int_in(srv, "port") : (toml_datum_t){0};',
+            "    if (!port.ok || port.u.i != 8080) return 2;",
+            '    printf("toml-port=%ld\\n", (long)port.u.i);',
+            "    toml_free(conf);",
+            "    return 0;",
+            "}",
+        ],
+    },
 "zip": {"body": [
         "int main(void) {",
         "    struct zip_t *z = zip_open(\"verify.zip\", ZIP_DEFAULT_COMPRESSION_LEVEL, 'w');",
