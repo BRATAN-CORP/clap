@@ -384,6 +384,7 @@ async function addDependency(): Promise<boolean> {
     { label: "tinydir", description: "portable directory reading in one header" },
     { label: "tinyexpr", description: "tiny math expression parser/evaluator for C" },
     { label: "tinyobjloader", description: "Wavefront OBJ loading in one .cc" },
+    { label: "tinyxml2", description: "the standard small XML parser for C++" },
     { label: "tomlc99", description: "TOML parsing in C — the format clap itself is configured in" },
     { label: "utest", description: "googletest-style unit testing in one header" },
     { label: "utf8", description: "UTF-8 string handling in one header" },
