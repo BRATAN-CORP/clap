@@ -1,11 +1,20 @@
 import DefaultTheme from 'vitepress/theme'
 import './custom.css'
 
+function resolveVideoSrc(src) {
+  // data-src is a custom attribute, so unlike poster= the vitepress asset
+  // pipeline does not rewrite it with the site base. Root-absolute paths
+  // must pick up the base here or every video 404s on the deployed site.
+  const base = import.meta.env.BASE_URL || '/'
+  if (src.startsWith('/') && base !== '/') return base.replace(/\/$/, '') + src
+  return src
+}
+
 function setupLazyVideos() {
   const videos = document.querySelectorAll('video[data-src]')
   if (!videos.length) return
   if (!('IntersectionObserver' in window)) {
-    videos.forEach((v) => { v.src = v.dataset.src; v.autoplay = true })
+    videos.forEach((v) => { v.src = resolveVideoSrc(v.dataset.src); v.autoplay = true })
     return
   }
   const observer = new IntersectionObserver((entries) => {
@@ -13,7 +22,7 @@ function setupLazyVideos() {
       if (!entry.isIntersecting) return
       const v = entry.target
       if (v.src) return
-      v.src = v.dataset.src
+      v.src = resolveVideoSrc(v.dataset.src)
       v.autoplay = true
       v.muted = true
       v.play().catch(() => {})
