@@ -58,7 +58,7 @@ The publisher already has a GitHub Actions Trusted Publishing policy bound to `B
 Releases are maintainer-gated so GitHub release objects keep user authorship:
 
 1. Merge the release-prep PR that bumps `pyproject.toml` / `src/clap_compiler/__init__.py` and finalizes the `CHANGELOG.md` section.
-2. Push the version tag `vX.Y.Z` matching the package version.
+2. Create the tag+release with `python3 scripts/tag_release.py` — it reads the version from pyproject.toml, extracts the notes verbatim from CHANGELOG.md, and creates (or updates) the GitHub release on `main`. Never push the tag by hand; `gh release create` does it server-side. Merging the version-bump PR alone does not fire the pipeline — forgetting this step has silently skipped releases twice.
 3. Immediately create the GitHub release object for that tag with the maintainer account (`gh release create vX.Y.Z --verify-tag`). The `release` workflow intentionally refuses to create the release object itself with the machine token, so the first tag-triggered run may fail fast with `Create release ... with the maintainer account before pushing the tag`; re-run the workflow after step 3 instead of weakening the check.
 4. The `release` workflow then validates the tag/version match, builds dist artifacts, publishes to PyPI through trusted publishing, uploads the same artifacts to the existing GitHub release, appends changelog notes plus SHA-256 hashes, and refreshes Chocolatey packaging.
 5. After the workflow is green, update packaging pins with `scripts/update_packaging.py X.Y.Z` and refresh the public Scoop bucket.
