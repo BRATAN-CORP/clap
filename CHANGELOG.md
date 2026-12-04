@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.79.0
+
+- **Assembly sources are first-class.** `.s`/`.S` files compile and link like any other unit — the language-standard flag is skipped, everything else is transparent. Adoption discovers them. This unblocks the zstd class of projects (hand-written asm for hot paths): zstd 1.5.7 now adopts with a single honest exclude line for the optional zlib-wrapper shim, builds with zig, and compresses with a byte-identical roundtrip — verbatim transcript in REAL_WORLD_BUILDS.md.
+- **Adoption says what it derived.** Include directories written into `clap.toml` are now printed with the why, instead of requiring a diff to discover.
+
 ## 0.78.0
 
 - **`clap init --adopt` now handles real multi-directory trees.** Discovery recurses the whole project (skipping tests/examples/contrib/bench/fuzz/docs — not part of the artifact) instead of stopping at the top level, and every quoted include is resolved against the tree's headers: directories needed for compilation land in `includes = [...]` automatically. Proven on lz4 v1.10.0 with zero edits: 12 sources across `lib/` and `programs/`, `includes = ["lib"]` derived, builds with zig, binary compresses and roundtrips byte-identical.
