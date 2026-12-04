@@ -215,7 +215,7 @@ CURATED_DEPENDENCIES = {
         "category": "serialization",
         "description": "LZ4 extremely fast compression — block format with the high-compression variant, verified by round-trip",
     },
-"mbedtls": {
+    "mbedtls": {
         "url": "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/v3.6.8.tar.gz",
         "category": "cryptography",
         "sha256": "c598679966bb634caa89714fb1b67dc355e99514457f989e0770fd79d2939474",
@@ -351,7 +351,7 @@ CURATED_DEPENDENCIES = {
         "category": "data structures",
         "description": "xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector",
     },
-"zip": {
+    "zip": {
         "url": "https://github.com/kuba--/zip/archive/refs/tags/v0.3.9.tar.gz",
         "category": "cli and utilities",
         "sha256": "53d9183adde1f9afbda6e6584b75207f1d32b495ca866a2377ad9454a7baf933",
@@ -511,7 +511,7 @@ CURATED_DEPENDENCIES = {
         "include": "",
         "description": "tinyxml2 — the standard small XML parser for C++, verified by reading a real attribute and element text (11.0.0)",
     },
-"tomlc99": {
+    "tomlc99": {
         "url": "https://github.com/cktan/tomlc99/archive/62ce93ceb713dc49909d0fef1411f9d37bef83f2.tar.gz",
         "sha256": "158dbe2b3a98923277db182ec6151ef39fbd3a70f6cc4a6b0460bbcd02ad9a50",
         "sources": ["toml.c"],
@@ -519,7 +519,7 @@ CURATED_DEPENDENCIES = {
         "category": "serialization",
         "description": "TOML parsing in C — the format clap itself is configured in, verified by reading a real key",
     },
-"utest": {
+    "utest": {
         "url": "https://raw.githubusercontent.com/sheredom/utest.h/fc4715da3b3e3bfa936cf69850f2cfe969ed85b7/utest.h",
         "category": "testing",
         "sha256": "406ff019fe24672fdafd79062399c17bd98cdefbf52ef8d17b34b7a436fd49ac",

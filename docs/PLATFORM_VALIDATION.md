@@ -204,3 +204,7 @@ After `verify_registry.py` learned `CLAP_REGISTRY_TARGET` (see the registry vali
 Every one of the 48 portable pins — including mbedtls (111 objects, needs `windows:bcrypt` in addition to `ws2_32`, a defect this sweep caught and the pin now carries), sqlite amalgamation, mongoose (ws2_32), zip, zlib, all stb libraries — compiles and links for Windows from a Linux host. The single skip is linenoise, which honestly declares `platforms = ["linux", "macos"]` because termios.h does not exist on Windows; the sweep reports it as skipped rather than a failure. Contracts requiring POSIX runtime execution are compile-only in this mode; the library semantics remain validated natively.
 
 The same day, aarch64-linux runtime execution was proven end-to-end (not just compile/link): `--target aarch64-linux` built a hello-world binary with the pinned zig toolchain on x86_64 Linux and `clap run` executed it transparently through qemu-aarch64-user, printing the program's output on the host. aarch64-windows and aarch64-macos targets also compile and link (execution not claimable — no Windows/macOS host here).
+
+## 2026-12-04 — full-registry sweep at 61 pins
+
+Every portable pin compile-verified for `x86_64-windows` from this Linux host after the cpp-httplib/tinyxml2 wave: **60/60 pass**, one honest skip (linenoise is POSIX-only and says so itself through the `platforms` key). Native: **61/61 pass**. The cpp-httplib entry in the verifier is a real in-process HTTP round-trip, not a compile check — networking pins are proven by traffic, not by linking alone.
