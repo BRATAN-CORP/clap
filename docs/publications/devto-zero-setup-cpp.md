@@ -38,7 +38,9 @@ clap run
 # → {"answer":42}
 ```
 
-`clap add cjson` isn't network magic: the CLI ships a registry of hash-verified pins — bare `clap add` lists all eight (doctest, cjson, sqlite, nlohmann-json, argparse, stb-image, stb-image-write, miniaudio). Every pin was verified against the real download before inclusion, and downloads are re-verified against the pin at add time — the registry is a convenience, never a trust root. For anything else, `clap add <https-url>` computes the hash itself.
+`clap add cjson` isn't network magic: the CLI ships a registry of hash-verified pins — two dozen libraries as of publication (doctest, cjson, sqlite, nlohmann-json, argparse, the useful stb family, miniaudio, cglm, cgltf, uthash, khash, parson, nuklear, tinycthread and more). Every pin was verified against the real download before inclusion, downloads are re-verified at add time, and after adding, clap prints the exact `#include` line for the real vendored layout — no guessing whether it's cJSON.h or json.hpp. The registry is a convenience, never a trust root. For anything else, `clap add <https-url>` computes the hash itself.
+
+The verification story deserves its own paragraph, because it's the best part. A pin is not "downloaded once, hash matched". `scripts/verify_registry.py` builds every library end to end: fresh project, `clap add`, the canonical include with the implementation define the library contract requires, a full compile and link through the real compiler. For macro-template libraries like khash a bare include proves literally nothing, so those pins ship a smoke body that instantiates the template and exercises put/get/destroy. And the punchline: this verification is part of the release gate. A broken pin can never ride a release — the pipeline simply won't pass. The verifier's very first full sweep caught a lie in my own registry: stb_vorbis has no `STB_VORBIS_IMPLEMENTATION` macro (unlike the rest of the stb family), and the description sent users hunting for it. It now states the real contract.
 
 Compiled libraries (cjson, sqlite) link with zero flags: their `.c` files compile in the same compiler invocation as yours. All of SQLite — 260k lines in one translation unit — builds as a declarative dependency.
 
@@ -74,6 +76,10 @@ dist/
 ```
 
 Everything builds on one machine via cross-compilation — no three CI runners. LICENSE/README ride along automatically. A failing target does not block the rest. `clap install` is the other side: the release build copied into `~/.local/bin` with a PATH hint. And `clap init --ci` generates a workflow where pushing a `v*` tag builds the matrix and attaches the archives to the GitHub release — release engineering from the first commit.
+
+## Field story two: grown-up code, no porting
+
+The honesty check for the whole construction is a real mature project. I took the Lua 5.4.7 interpreter: 34 files of plain C89, a hand-written Makefile, no cmake. Unpacked the tarball, `clap init --adopt .` — and clap.toml was written around the existing sources without touching anything. One edit: the tree ships two entry points (lua.c for the interpreter, luac.c for the compiler), so the linker rightfully complains about duplicate main — adopt now warns about exactly that with the file list, because mature projects bundling several tools in one tree are the norm, not the exception. Then `clap build`: 33 files, zero flags, zero configure — and the binary prints a genuine `hello from lua 1024.0 3.142` with the real Lua 5.4.7 banner. SQLite builds the same way as a declarative dependency — both validations documented in REAL_WORLD_BUILDS.md with exact commands.
 
 ## A field story: what a frontend is actually for
 
