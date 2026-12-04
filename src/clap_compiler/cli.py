@@ -235,13 +235,6 @@ CURATED_DEPENDENCIES = {
         "defines": ["Z_HAVE_UNISTD_H"],
         "description": "the compression library — full deflate/inflate + gz io compiled in (v1.3.1)",
     },
-    "tinycthread": {
-        "url": "https://github.com/tinycthread/tinycthread/archive/6957fc8383d6c7db25b60b8c849b29caab1caaee.tar.gz",
-        "sha256": "7068d21ddffaab68eea6d41a39ea8b6597984ef2436eee3d4bcf664ec67528f9",
-        "sources": "source/tinycthread.c",
-        "include": "source",
-        "description": "portable C11-style threads (thrd_create/mtx/cnd) for platforms without them — compiles in zero-config",
-    },
     "linenoise": {
         "url": "https://github.com/antirez/linenoise/archive/a473823d74b93eab2ba83480df16ed37617493f2.tar.gz",
         "sha256": "3db03aba739bc96f3da3133b9615ccc43246ba2c3628b403b00a470abd3b6a8d",
