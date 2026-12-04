@@ -8,27 +8,33 @@ system compiler.
 ## SQLite — the most deployed database in the world
 
 The [SQLite amalgamation](https://www.sqlite.org/download.html) is a single
-translation unit of about 260,000 lines plus a shell. Two files, one command:
+translation unit of about 260,000 lines plus a shell. Zero build-system files,
+zero flags — `clap init --adopt` discovers both sources on its own:
 
 ```console
-$ unzip sqlite-amalgamation-3500400.zip
-$ clap build sqlite-amalgamation-3500400/sqlite3.c sqlite-amalgamation-3500400/shell.c -o sqlite3 --profile release
+$ unzip sqlite-amalgamation-3510100.zip && cd sqlite-amalgamation-3510100
+$ clap init --adopt .
+Created clap.toml adopting 2 existing source file(s)
+  shell.c
+  sqlite3.c
+Review the list, then: clap build .
+$ clap build
 Checking and building 2 source file(s) with zig...
-Built ./sqlite3 with zig (private)
+Built ./sqlite-amalgamation-3510100 with zig (private)
 ```
 
-Roughly 18 seconds on an 8-core Linux VM, cold cache. The result is a working
-database shell:
+About seven seconds for the debug build on an 8-core Linux VM. The result is a
+working database shell, verified against real SQL:
 
 ```console
-$ echo 'CREATE TABLE t(x); INSERT INTO t VALUES (42); SELECT * FROM t;' | ./sqlite3 test.db
-42
-$ ./sqlite3 --version
-3.50.4 2025-07-30 ...
+$ echo 'SELECT sqlite_version(); CREATE TABLE t(x); INSERT INTO t VALUES (42); SELECT x*2 FROM t;' | ./sqlite-amalgamation-3510100
+3.51.1
+84
 ```
 
 No `configure`, no `Makefile`, no Tcl — the pinned toolchain already provides
-everything the amalgamation needs.
+everything the amalgamation needs. Explicit-file invocation works too when you
+do not want a project: `clap build sqlite3.c shell.c -o sqlite3 --profile release`.
 
 ## Lua — a complete language interpreter
 
