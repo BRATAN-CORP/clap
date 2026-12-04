@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-72 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+73 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -99,7 +99,7 @@ clap add yyjson
 | `mongoose` | embedded HTTP/WebSocket server and client in two files — mg_http_listen serves requests with zero config; the pin links ws2_32 on Windows automatically (v7.9) |
 | `picohttpparser` | the HTTP parser behind h2o — phr_parse_request breaks a real request into method/path/headers in two files |
 
-## serialization (13)
+## serialization (14)
 
 | pin | description |
 | --- | --- |
@@ -107,6 +107,7 @@ clap add yyjson
 | `cjson` | ultralightweight JSON parser in C (v1.7.18) |
 | `cmp` | MessagePack in C — user-supplied read/write callbacks, no allocation policy forced on you |
 | `inih` | simple .INI file parser for C (r63) |
+| `libyaml` | libyaml — the reference YAML parser in C, event-based; the version macros upstream generates with autotools are carried by the pin itself (0.2.5) |
 | `lz4` | LZ4 extremely fast compression — block format with the high-compression variant, verified by round-trip |
 | `nlohmann-json` | JSON for Modern C++, single header (v3.11.3) |
 | `parson` | lightweight JSON parser in C with a mutation API (kgabis/parson) |

@@ -950,7 +950,7 @@ def test_clap_search_lists_every_pin_and_filters(capsys):
     category, or description; a miss exits non-zero with guidance."""
     assert main(["search"]) == 0
     out = capsys.readouterr().out
-    assert "72 curated pins" in out
+    assert "73 curated pins" in out
     assert "fmt" in out and "sqlite" in out
 
     assert main(["search", "json"]) == 0
@@ -967,7 +967,7 @@ def test_clap_search_lists_every_pin_and_filters(capsys):
 def test_clap_search_json_is_machine_readable(capsys):
     assert main(["search", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["count"] == len(payload["pins"]) == 72
+    assert payload["count"] == len(payload["pins"]) == 73
     linenoise = next(pin for pin in payload["pins"] if pin["name"] == "linenoise")
     assert linenoise["platforms"] == ["linux", "macos"]
 
@@ -1110,6 +1110,17 @@ def test_deps_human_output_annotates_dev_scope(tmp_path, capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert "fake: synced [dev]" in out
+
+
+def test_add_writes_string_valued_defines_as_valid_toml(tmp_path, monkeypatch):
+    """A define whose value is a quoted string (YAML_VERSION_STRING=\"0.2.5\")
+    must serialize into clap.toml as valid TOML — embedded quotes escaped —
+    and parse back to the exact same value."""
+    import clap_compiler.cli as cli
+
+    assert cli._toml_basic_string('YAML_VERSION_STRING="0.2.5"') == '"YAML_VERSION_STRING=\\"0.2.5\\""'
+    assert cli._toml_basic_string("plain") == '"plain"'
+    assert cli._toml_basic_string("back\\slash") == '"back\\\\slash"'
 
 
 def test_dev_nudge_keys_off_testing_category():
@@ -8025,6 +8036,7 @@ def test_site_pin_count_matches_registry():
         70: "seventy",
         71: "seventy-one",
         72: "seventy-two",
+        73: "seventy-three",
     }
     words_ru = {
         10: "десять", 11: "одиннадцать", 12: "двенадцать", 13: "тринадцать",
@@ -8065,6 +8077,7 @@ def test_site_pin_count_matches_registry():
         70: "семьдесят",
         71: "семьдесят один",
         72: "семьдесят два",
+        73: "семьдесят три",
     }
     count = len(CURATED_DEPENDENCIES)
     en = (Path(__file__).parent.parent / "docs" / "index.md").read_text(encoding="utf-8")
