@@ -357,6 +357,7 @@ async function addDependency(): Promise<boolean> {
     { label: "nlohmann-json", description: "JSON for Modern C++, single header" },
     { label: "nuklear", description: "immediate-mode GUI in one header, backend-agnostic" },
     { label: "parson", description: "lightweight JSON parser in C with a mutation API (kgabis/parson)" },
+    { label: "picohttpparser", description: "the HTTP parser behind h2o, in two files" },
     { label: "qoi", description: "the Quite OK Image format" },
     { label: "sds", description: "dynamic strings for C" },
     { label: "sqlite", description: "SQLite amalgamation, the whole database in one .c (3.51.1)" },

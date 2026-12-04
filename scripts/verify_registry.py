@@ -92,6 +92,14 @@ PIN_CONTRACT = {
         "    return 0;",
         "}",
     ], "header": "zip.h"},
+    "picohttpparser": {"body": [
+        "int main(void) {",
+        "    const char *req = \"GET / HTTP/1.1\\r\\n\\r\\n\";",
+        "    const char *method; size_t ml; const char *path; size_t pl;",
+        "    int mv; struct phr_header h[4]; size_t nh = 4;",
+        "    return phr_parse_request(req, 19, &method, &ml, &path, &pl, &mv, h, &nh, 0) > 0 ? 0 : 1;",
+        "}",
+    ], "header": "picohttpparser.h"},
     "mongoose": {"body": [
         "int main(void) {",
         "    struct mg_mgr mgr;",
