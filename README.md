@@ -1,6 +1,6 @@
 # 👏 CLAP
 
-<img src="docs/assets/clap-icon-512.png" alt="CLAP icon" width="96">
+<img src="docs/public/assets/clap-icon-512.png" alt="CLAP icon" width="96">
 
 **Compile and run C/C++ without installing a compiler.**
 
@@ -11,7 +11,7 @@ English | [Русский](https://github.com/BRATAN-CORP/clap/blob/main/README.
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE)
 [![Site](https://img.shields.io/badge/site-demo%20videos%20%C2%B7%20docs-0d1117)](https://bratan-corp.github.io/clap/)
 
-![CLAP quickstart — install, init, build, run](docs/assets/demo-quickstart.gif)
+![CLAP quickstart — install, init, build, run](docs/public/assets/demo-quickstart.gif)
 
 One `pip install`, and `clap run main.c` just works — on a fresh Windows box, a bare Linux server, or a new Mac. CLAP downloads a pinned, checksum-verified clang toolchain into your user cache the first time you build, then gets out of the way. No Visual Studio installer, no MinGW mirrors, no `PATH` editing, no administrator anything.
 
@@ -40,7 +40,7 @@ Alternatives: self-contained [portable zip](https://github.com/BRATAN-CORP/clap/
 - **`clap run` immediacy** — compile and run in one command; `--watch` rebuilds and restarts as you type
 - **Tests out of the box** — doctest bootstraps itself: write `TEST_CASE`, run `clap test`, get filtered/parallel/JUnit runs
 - **Libraries in one word** — `clap add sqlite` vendors it hash-pinned, compiled with zero flags; `clap add owner/repo` pins any GitHub repository at its exact HEAD commit; `clap update` refreshes both as upstreams move
-- **Cross-compile as a non-event** — Windows `.exe` from Linux, dependency-free static musl binaries, even WebAssembly; `clap dist` packs per-platform release archives + checksums in one command. And it is not a paper claim: all 59 portable pins in the curated registry compile-verify for `x86_64-windows` from a Linux host (one honest skip — linenoise is POSIX-only and says so)
+- **Cross-compile as a non-event** — Windows `.exe` from Linux, dependency-free static musl binaries, even WebAssembly; `clap dist` packs per-platform release archives + checksums in one command. And it is not a paper claim: all 60 portable pins in the curated registry compile-verify for `x86_64-windows` from a Linux host (one honest skip — linenoise is POSIX-only and says so)
 - **Editor integration** — VS Code extension with native Test Explorer and F5 debugging; `compile_commands.json` for clangd/neovim/CLion
 - **Honest output** — human-readable by default, stable `--json` for scripts and agents
 
@@ -48,7 +48,7 @@ Alternatives: self-contained [portable zip](https://github.com/BRATAN-CORP/clap/
 
 Fair question — if gcc is already installed, one file genuinely is that simple, and you don't need CLAP for it. But a fresh machine has no gcc (Windows never shipped one), and one file is where the questions start, not where they end: the second file, the first test, the first library, the static binary for a server. CLAP is for everything after `gcc main.c` stops being the whole story. Already happy with your CMake/Meson setup? Keep it — `clap cmake .` drives existing CMake projects with the pinned toolchain.
 
-![First build failure — the compiler error owns the screen](docs/assets/demo-firstfail.gif)
+![First build failure — the compiler error owns the screen](docs/public/assets/demo-firstfail.gif)
 
 ## Documentation
 
