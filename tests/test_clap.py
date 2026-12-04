@@ -5268,6 +5268,28 @@ def _write_library_project(tmp_path):
     )
 
 
+def test_multi_runner_surfaces_failing_test_output(tmp_path, capsys, monkeypatch):
+    """A failing test's stdout/stderr is the diagnostic the author wrote for
+    exactly this moment — the multi-test runner must not swallow it."""
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_fail.c").write_text(
+        '#include <stdio.h>\n'
+        'int main(void) {\n'
+        '    printf("author-stdout-clue");\n'
+        '    fprintf(stderr, "author-stderr-clue");\n'
+        '    return 1;\n'
+        '}\n'
+    )
+    (tests_dir / "test_pass.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "tests"]) == 1
+    out = capsys.readouterr().out
+    assert "FAIL test_fail" in out
+    assert "author-stdout-clue" in out
+    assert "author-stderr-clue" in out
+
+
 def test_bare_test_works_in_static_library_project(tmp_path, capsys, monkeypatch):
     _write_library_project(tmp_path)
     monkeypatch.chdir(tmp_path)

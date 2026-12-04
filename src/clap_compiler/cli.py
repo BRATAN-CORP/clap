@@ -3724,6 +3724,18 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
                     else "test failed"
                 )
                 print(f"FAIL {case['name']}: {detail}")
+                # The test author wrote this output precisely for the failure
+                # case — swallowing it would make multi-test runs undebuggable.
+                for stream_name in ("stdout", "stderr"):
+                    stream_text = (case.get(stream_name) or "").rstrip()
+                    if not stream_text:
+                        continue
+                    stream_lines = stream_text.splitlines()
+                    truncated = len(stream_lines) > 40
+                    for line in stream_lines[:40]:
+                        print(f"  {stream_name}: {line}")
+                    if truncated:
+                        print(f"  {stream_name}: … ({len(stream_lines) - 40} more lines)")
         print(f"{len(cases)} tests: {passed} passed, {failed} failed")
         if junit_path:
             print(f"JUnit XML written to {junit_path}")
