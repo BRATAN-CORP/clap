@@ -26,8 +26,36 @@ PIN_CONTRACT = {
     "fastnoiselite": {"cpp": True},
     "nlohmann-json": {"cpp": True},
     "argparse": {"cpp": True},
-    "stb-image": {"define": "STB_IMAGE_IMPLEMENTATION"},
-    "stb-image-write": {"define": "STB_IMAGE_WRITE_IMPLEMENTATION"},
+    "stb-image": {
+        "define": "STB_IMAGE_IMPLEMENTATION",
+        "preincludes": ["stdlib.h"],
+        "body": [
+            "static const unsigned char png[79] = { 137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,2,0,0,0,2,8,2,0,0,0,253,212,154,115,0,0,0,22,73,68,65,84,120,156,99,248,207,192,192,240,159,129,129,129,225,191,150,150,22,0,26,240,3,124,246,177,135,10,0,0,0,0,73,69,78,68,174,66,96,130 };",
+            "int main(void) {",
+            "    int w = 0, h = 0, ch = 0;",
+            "    unsigned char *px = stbi_load_from_memory(png, sizeof(png), &w, &h, &ch, 3);",
+            "    if (!px) return 2;",
+            "    int ok = w == 2 && h == 2;",
+            "    ok = ok && px[9] == 42 && px[10] == 42 && px[11] == 42;",
+            "    free(px);",
+            "    return ok ? 0 : 1;",
+            "}",
+        ],
+    },
+    "stb-image-write": {
+        "define": "STB_IMAGE_WRITE_IMPLEMENTATION",
+        "preincludes": ["stdlib.h"],
+        "body": [
+            "int main(void) {",
+            "    unsigned char px[12] = { 255, 0, 0, 0, 255, 0, 0, 0, 255, 42, 42, 42 };",
+            "    int len = 0;",
+            "    unsigned char *png = stbi_write_png_to_mem(px, 0, 2, 2, 3, &len);",
+            "    int ok = png && len > 8 && png[1] == 'P' && png[2] == 'N' && png[3] == 'G';",
+            "    free(png);",
+            "    return ok ? 0 : 1;",
+            "}",
+        ],
+    },
     "stb-truetype": {"define": "STB_TRUETYPE_IMPLEMENTATION"},
     "stb-ds": {
         "define": "STB_DS_IMPLEMENTATION",
@@ -646,7 +674,22 @@ PIN_CONTRACT = {
             "}",
         ],
     },
-    "cgltf": {"define": "CGLTF_IMPLEMENTATION"},
+    "cgltf": {
+        "define": "CGLTF_IMPLEMENTATION",
+        "preincludes": ["string.h"],
+        "body": [
+            "int main(void) {",
+            '    const char *gltf = "{\\"asset\\":{\\"version\\":\\"2.0\\"},\\"scene\\":0,\\"scenes\\":[{\\"name\\":\\"answer42\\"}]}";',
+            "    cgltf_options opts = { 0 };",
+            "    cgltf_data *data = 0;",
+            "    cgltf_result r = cgltf_parse(&opts, gltf, strlen(gltf), &data);",
+            "    if (r != cgltf_result_success || !data) return 2;",
+            "    int ok = data->scenes_count == 1 && strcmp(data->scenes[0].name, \"answer42\") == 0;",
+            "    cgltf_free(data);",
+            "    return ok ? 0 : 1;",
+            "}",
+        ],
+    },
 }
 
 
