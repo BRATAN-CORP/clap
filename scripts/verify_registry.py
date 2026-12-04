@@ -128,6 +128,22 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "utf8proc": {
+        "header": "utf8proc.h",
+        "body": [
+            "#include <stdio.h>",
+            "#include <stdlib.h>",
+            "int main(void) {",
+            "    if (utf8proc_toupper(0xE4) != 0xC4) return 1;",
+            "    const utf8proc_uint8_t in[] = {0x65, 0xCC, 0x81, 0};",
+            "    utf8proc_uint8_t *out = utf8proc_NFC(in);",
+            "    if (!out || out[0] != 0xC3 || out[1] != 0xA9 || out[2] != 0) return 2;",
+            "    free(out);",
+            '    printf("utf8proc-ok\\n");',
+            "    return 0;",
+            "}",
+        ],
+    },
 "zip": {"body": [
         "int main(void) {",
         "    struct zip_t *z = zip_open(\"verify.zip\", ZIP_DEFAULT_COMPRESSION_LEVEL, 'w');",

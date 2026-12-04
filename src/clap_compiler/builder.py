@@ -54,6 +54,12 @@ def _base_command(toolchain: Toolchain, cpp: bool, target: Optional[str]) -> Lis
         # and abort on first use. -fwrapv restores the de-facto standard semantics
         # while keeping zig's other runtime checks intact.
         command.append("-fwrapv")
+        # pointer-overflow traps are the same class: real-world libraries do sizing
+        # passes with NULL+offset arithmetic that is never dereferenced (utf8proc's
+        # two-pass normalization is the canonical example), and no other toolchain
+        # traps it. Keeping the trap would make zero-setup debug builds abort inside
+        # correct-in-practice library code the user did not write.
+        command.append("-fno-sanitize=pointer-overflow")
         if target:
             command.extend(["-target", target])
         return command
