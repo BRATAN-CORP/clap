@@ -146,6 +146,14 @@ CURATED_DEPENDENCIES = {
         "sha256": "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb",
         "description": "single-header C++ test framework (v2.4.11)",
     },
+    "base64": {
+        "url": "https://github.com/littlstar/b64.c/archive/b263049874ae9ca7e2f146500939ed95aed4d4ee.tar.gz",
+        "category": "serialization",
+        "sha256": "e18cd885eca17fd7fa09009a8265e76955f5b2cf0a8b285c5b54cf574c76c34e",
+        "sources": ["decode.c", "encode.c", "buffer.c"],
+        "include": "",
+        "description": "b64.c — small base64 encode/decode for C, verified by a real roundtrip through the NDI= test vector; the header is not self-contained — include <stddef.h> and <stdlib.h> before <b64.h> (commit-pinned)",
+    },
     "cjson": {
         "url": "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz",
         "category": "serialization",

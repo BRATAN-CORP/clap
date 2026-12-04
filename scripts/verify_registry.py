@@ -420,6 +420,20 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "base64": {
+        "header": "b64.h",
+        "preincludes": ["stddef.h", "stdlib.h"],
+        "body": [
+            "#include <string.h>",
+            "int main(void) {",
+            '    char *enc = b64_encode((const unsigned char *)"42", 2);',
+            '    int ok = enc && strcmp(enc, "NDI=") == 0;',
+            "    unsigned char *dec = enc ? b64_decode(enc, 4) : 0;",
+            "    ok = ok && dec && dec[0] == '4' && dec[1] == '2';",
+            "    return ok ? 0 : 1;",
+            "}",
+        ],
+    },
     "cgltf": {"define": "CGLTF_IMPLEMENTATION"},
 }
 
@@ -460,6 +474,8 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
     lines = []
     if contract.get("define"):
         lines.append(f"#define {contract['define']}")
+    for preinclude in contract.get("preincludes", []):
+        lines.append(f"#include <{preinclude}>")
     lines.append(f"#include <{hint}>")
     if contract.get("body"):
         lines.extend(contract["body"])
