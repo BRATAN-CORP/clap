@@ -267,6 +267,12 @@ CURATED_DEPENDENCIES = {
         "sha256": "8f1a6cc3af7057679a36d32915aff15894521170bcdf95f47c101fdbb1f90500",
         "description": "DXT1/DXT5 texture compression — define STB_DXT_IMPLEMENTATION in one .c file",
     },
+    "stb-connected-components": {
+        "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_connected_components.h",
+        "sha256": "5bd62634ab7f29e6c87e763f1c7a6f50fde91c0060cd8b9748298f4f0d80d852",
+        "defines": ["STBCC_GRID_COUNT_X_LOG2=10", "STBCC_GRID_COUNT_Y_LOG2=10"],
+        "description": "incremental grid connectivity for pathfinding — define STB_CONNECTED_COMPONENTS_IMPLEMENTATION in one .c file (pin configures a 1024x1024 max grid)",
+    },
     "stb-hexwave": {
         "url": "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_hexwave.h",
         "sha256": "827aa80b14236b002c47a53c3e1eddd79403186176d17ca1af7bf927e1775b68",
