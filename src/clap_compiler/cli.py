@@ -2806,6 +2806,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             print(f"  {name}")
         if len(sources) > 12:
             print(f"  … and {len(sources) - 12} more")
+        derived = [d for d in include_dirs if d != "include"]
+        if derived:
+            print(
+                "derived include directories from the tree's headers: "
+                + ", ".join(derived)
+                + " — written into includes so quoted includes across directories compile"
+            )
         if excluded_mains:
             print(
                 "multiple sources define main() — kept only the likely entry point, excluded:",
