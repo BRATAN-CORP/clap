@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.76.0
+
+- **Registry grows to 33 curated pins** — stb-easy-font (bitmap-font text renderer) and stb-dxt (DXT texture compression), both compile-verified in the release gate alongside every other pin.
+- **Single-file tests now print a verdict.** A successful `clap test foo.c` used to print nothing but the build line — indistinguishable from nothing happening. The non-JSON path now prints a compact `PASS`/`FAIL` line with the test name and exit code to stderr, keeping stdout clean for pipelines. `clap run` and JSON output are unchanged.
+- **Windows release smoke now covers the library story** — the portable zip validates `--template library` end-to-end on every release: scaffold, green test, artifact build.
+- **Examples**: asciiart (image-to-ASCII on the stb-image pin) joins synth and zcat; the library example carries the test the 0.75.0 story promises.
+
 ## 0.75.0
 
 - **Library projects are testable.** `clap test` in a static/shared library project no longer fails with an artifact error — tests are exactly how you verify a library, since the artifact itself cannot run. Direct file compilation (`run`/`test` with explicit files) now always produces an executable; the project's artifact type governs only `clap build`.
