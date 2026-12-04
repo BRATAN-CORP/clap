@@ -1,6 +1,6 @@
 # 👏 CLAP
 
-<img src="docs/public/assets/clap-icon-512.png" alt="CLAP icon" width="96">
+<img src="https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/public/assets/clap-icon-512.png" alt="CLAP icon" width="96">
 
 **Компилируй и запускай C/C++ без установки компилятора.**
 
@@ -11,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/BRATAN-CORP/clap/blob/main/LICENSE)
 [![Site](https://img.shields.io/badge/site-demo%20videos%20%C2%B7%20docs-0d1117)](https://bratan-corp.github.io/clap/ru/)
 
-![CLAP quickstart — install, init, build, run](docs/public/assets/demo-quickstart.gif)
+![CLAP quickstart — install, init, build, run](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/public/assets/demo-quickstart.gif)
 
 Один `pip install` — и `clap run main.c` просто работает: на чистой Windows-машине, голом Linux-сервере или новом маке. CLAP сам скачивает закреплённый, проверенный по хэшам clang-тулчейн в твой пользовательский кэш при первой сборке — и больше не мешает. Без инсталлера Visual Studio, без зеркал MinGW, без редактирования `PATH`, без админки.
 
@@ -48,7 +48,7 @@ curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
 
 Честный вопрос — если gcc уже стоит, один файл действительно так прост, и CLAP для этого не нужен. Но на чистой машине gcc нет (Windows им не комплектовалась никогда), а один файл — это где начинаются вопросы, а не где они кончаются: второй файл, первый тест, первая библиотека, статический бинарь для сервера. CLAP — для всего, что идёт после того, как `gcc main.c` перестаёт быть всей историей. Уже всё настроено с CMake/Meson? Оставляй — `clap cmake .` драйвит существующие CMake-проекты закреплённым тулчейном.
 
-![Первая ошибка сборки — ошибка компилятора владеет экраном](docs/public/assets/demo-firstfail.gif)
+![Первая ошибка сборки — ошибка компилятора владеет экраном](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/public/assets/demo-firstfail.gif)
 
 ## Документация
 
