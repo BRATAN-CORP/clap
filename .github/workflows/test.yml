@@ -94,6 +94,7 @@ jobs:
       # a broken first impression. Run each one exactly as the README describes.
       - run: clap run examples/hello
       - run: clap run examples/mixed
+      - run: clap sync examples/synth && clap run examples/synth
       - run: clap test examples/tests
       - run: clap build examples/library
       - run: clap cmake examples/cmake
