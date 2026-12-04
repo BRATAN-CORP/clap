@@ -5,6 +5,29 @@ C/C++ codebases without project-specific porting. Every example below was run
 end to end on a clean checkout — no build system files, no configuration, no
 system compiler.
 
+## zstd 1.5.7 — assembly in the tree, one honest line
+
+[zstd](https://github.com/facebook/zstd) is a harder case than lz4: the Huffman decoder ships hand-written x86-64 assembly (`lib/decompress/huf_decompress_amd64.S`) that the C side references — projects like this were unadoptable before assembly sources became first-class.
+
+```console
+$ curl -sL https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz | tar xz
+$ cd zstd-1.5.7 && clap init --adopt .
+Created clap.toml adopting 57 existing source file(s)
+  …
+derived include directories from the tree's headers: lib — written into includes so quoted includes across directories compile
+$ echo 'exclude_sources = ["zlibWrapper/*.c"]' >> clap.toml
+$ clap build
+Built zstd-1.5.7 with zig (private)
+$ cat lib/common/*.c lib/compress/*.c > big.bin && ./zstd-1.5.7 big.bin
+big.bin              : 21.56%   (   898 KiB =>    193 KiB, big.bin.zst)
+$ ./zstd-1.5.7 -q -d -f big.bin.zst -o out.bin; cmp big.bin out.bin && echo identical
+identical
+$ ./zstd-1.5.7 --version
+*** Zstandard CLI (64-bit) v1.5.7, by Yann Collet ***
+```
+
+The one line is honest boundary, not a hack: `zlibWrapper/` is an optional shim that wraps *external* zlib — nothing in the zstd tree provides those symbols, because they are not zstd. The makefile links real zlib when building the gz-enabled CLI; adoption writes the baseline and one glob exclude drops the shim. Assembly needed zero configuration: the `.S` file was discovered, compiled without a language-standard flag and linked like any other unit.
+
 ## lz4 1.10.0 — a multi-directory production tool, zero edits
 
 [lz4](https://github.com/lz4/lz4) is the canonical lib/programs-shaped C project: the library in `lib/`, the CLI in `programs/`, glued by a makefile passing `-Ilib`. Exactly the shape adoption used to miss.
