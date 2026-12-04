@@ -69,6 +69,11 @@ PIN_CONTRACT = {
     "dr-mp3": {"define": "DR_MP3_IMPLEMENTATION"},
     "dr-flac": {"define": "DR_FLAC_IMPLEMENTATION"},
     "dr-wav": {"define": "DR_WAV_IMPLEMENTATION"},
+    "utf8": {"body": [
+        "int main(void) {",
+        "    return utf8len(\"h\\u00e9llo\") == 5 ? 0 : 1;",
+        "}",
+    ]},
     "utest": {"body": [
         "UTEST(arith, addition) { ASSERT_EQ(42, 19 + 23); }",
         "UTEST_MAIN()",
