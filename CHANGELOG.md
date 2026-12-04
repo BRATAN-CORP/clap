@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.93.0
+
+- **Every curated pin now proves its semantics, not just its compilation.** Gap analysis found pins whose verification compiled a trivial main and nothing more — including sqlite. Nineteen contracts were written or upgraded: sqlite now round-trips real SQL in memory, qoi round-trips pixels bit-identically, stb-image decodes an embedded PNG to exact pixel values, dr-wav parses a hand-crafted RIFF stream, and every other contract exercises the real API. The pins where compile-plus-link is the honest ceiling — the ones needing compressed media, font files, or a GPU — are documented as exactly that.
+- **The registry reaches sixty-seven pins.** New since 0.92.0:
+  - `fmt` — the standard modern C++ formatting library, header-only with the `FMT_HEADER_ONLY` define carried by the pin itself
+  - `flecs` — the fast entity component system; the pin links `dbghelp` and `ws2_32` on Windows by itself
+  - `cute-c2` — 2D collision detection in one header
+- **The verifier learned realistic usage contracts** — a `preincludes` key tests headers the way users actually include them.
+- **Full-registry sweep with semantics included: 65/65 native, 64/64 for Windows** — recorded in the platform validation log.
+
 ## 0.92.0
 
 - **The registry reaches sixty-four curated pins.** New since 0.91.0:
