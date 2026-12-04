@@ -606,6 +606,67 @@ def _fake_urlopen(payload):
     return lambda *a, **k: FakeResponse(payload)
 
 
+def _pin_github_dep(tmp_path, sha):
+    fake_hash = "ab" * 32
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n[dependencies.map]\n'
+        f'url = "https://github.com/rxi/map/archive/{sha}.tar.gz"\n'
+        f'sha256 = "{fake_hash}"\n'
+    )
+
+
+def test_update_detects_github_pin_drift(tmp_path, monkeypatch, capsys):
+    """GitHub-shorthand pins are tracked: a moved HEAD is an update, not untracked."""
+    old_sha = "0" * 40
+    new_sha = "1" * 40
+    _pin_github_dep(tmp_path, old_sha)
+
+    class FakeProc:
+        returncode = 0
+        stdout = new_sha + "\tHEAD\n"
+        stderr = ""
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: FakeProc())
+    monkeypatch.chdir(tmp_path)
+    assert main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert "updates available" in out
+    assert "map" in out
+    assert "rxi/map moved ahead" in out
+    assert "untracked" not in out
+
+
+def test_update_github_pin_up_to_date(tmp_path, monkeypatch, capsys):
+    sha = "1" * 40
+    _pin_github_dep(tmp_path, sha)
+
+    class FakeProc:
+        returncode = 0
+        stdout = sha + "\tHEAD\n"
+        stderr = ""
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: FakeProc())
+    monkeypatch.chdir(tmp_path)
+    assert main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert "up to date: map" in out
+
+
+def test_update_unresolvable_github_pin_reports_untracked(tmp_path, monkeypatch, capsys):
+    _pin_github_dep(tmp_path, "0" * 40)
+
+    class FakeProc:
+        returncode = 128
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: FakeProc())
+    monkeypatch.chdir(tmp_path)
+    assert main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert "untracked" in out
+
+
 def test_add_github_shorthand_resolves_commit_and_pins(tmp_path, monkeypatch, capsys):
     """`clap add owner/repo` resolves HEAD via git ls-remote and pins that commit's tarball."""
     import io as _io
