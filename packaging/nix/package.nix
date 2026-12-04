@@ -6,12 +6,12 @@
 
 python3Packages.buildPythonApplication rec {
   pname = "clap-compiler";
-  version = "0.95.0";
+  version = "0.96.0";
   pyproject = true;
 
   src = fetchurl {
     url = "https://github.com/BRATAN-CORP/clap/releases/download/v${version}/clap_compiler-${version}.tar.gz";
-    hash = "sha256-wqFf8HQ/ybnZYYwnsm/XvbJy5nw6wszD70NE5vFg1cs=";
+    hash = "sha256-+sxd83/Ww6aKLxr4TonLvGz+IseYMtih6hKosUyRqts=";
   };
 
   nativeBuildInputs = [
