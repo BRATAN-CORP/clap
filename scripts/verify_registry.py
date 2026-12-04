@@ -76,6 +76,16 @@ PIN_CONTRACT = {
         "    return hash[0] == 0x32 ? 0 : 1;",
         "}",
     ]},
+    "vec": {"body": [
+        "int main(void) {",
+        "    vec_int_t v;",
+        "    vec_init(&v);",
+        "    vec_push(&v, 42);",
+        "    int ok = v.data[0] == 42 ? 0 : 1;",
+        "    vec_deinit(&v);",
+        "    return ok;",
+        "}",
+    ]},
     "utf8": {"body": [
         "int main(void) {",
         "    return utf8len(\"h\\u00e9llo\") == 5 ? 0 : 1;",
