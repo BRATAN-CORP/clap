@@ -176,6 +176,12 @@ CURATED_DEPENDENCIES = {
         "sources": "cmp.c",
         "description": "MessagePack in C — user-supplied read/write callbacks, no allocation policy forced on you",
     },
+    "cute-c2": {
+        "url": "https://raw.githubusercontent.com/RandyGaul/cute_headers/476d688d8cdcaf1c3890a106a6421849a29ed988/cute_c2.h",
+        "category": "graphics and media",
+        "sha256": "4cdbba9019c9eb11c097fb64124608e8e16c0fcbcdb3579466af849a2ea14a5b",
+        "description": "cute_c2 — 2D collision detection in one header (circles, AABBs, capsules, polys) — define CUTE_C2_IMPLEMENTATION in one .c file (commit-pinned)",
+    },
     "cpp-httplib": {
         "url": "https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.69.0.tar.gz",
         "category": "networking",
