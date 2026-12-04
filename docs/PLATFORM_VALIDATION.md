@@ -220,3 +220,7 @@ First sweep after the semantic-contract wave: every contract — the sqlite SQL 
 ## 2026-12-04 — full-registry sweep at 71 pins, semantic contracts included
 
 Sweep after the 0.96.0 wave (fast-obj, par-shapes, tomlplusplus, handmademath). Native on this Linux x86_64 host: **71/71 pass** — every contract executes real library semantics (the fast-obj OBJ round-trip, the par_shapes sphere tessellation, the toml++ document parse, the HandmadeMath vector math) rather than compiling an empty main. Windows cross-compile from the same host: **70/70 pass**, one honest skip (linenoise declares `platforms = ["linux", "macos"]` because termios.h does not exist on Windows).
+
+## 2026-12-05 — full-registry sweep at 75 pins, native and Windows
+
+Sweep after the 0.98.0 wave (wyhash, libyaml, lua, spdlog — 75 curated pins, 74 portable). Native on this Linux x86_64 host: **75/75 pass** (the lua contract executes real Lua in-process, the libyaml contract parses a real document through the event API, the spdlog contract exercises level filtering through the real `should_log` path). Windows cross-compile from the same host: **74/74 pass**, one honest skip (linenoise declares `platforms = ["linux", "macos"]` because termios.h does not exist on Windows).
