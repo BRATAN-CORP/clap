@@ -31,6 +31,8 @@ PIN_CONTRACT = {
     "stb-truetype": {"define": "STB_TRUETYPE_IMPLEMENTATION"},
     "stb-ds": {"define": "STB_DS_IMPLEMENTATION"},
     "stb-rect-pack": {"define": "STB_RECT_PACK_IMPLEMENTATION"},
+    "stb-perlin": {"define": "STB_PERLIN_IMPLEMENTATION"},
+    "stb-c-lexer": {"define": "STB_C_LEXER_IMPLEMENTATION"},
     "stb-vorbis": {"header": "stb_vorbis.c"},
     "miniaudio": {"define": "MINIAUDIO_IMPLEMENTATION"},
     "cgltf": {"define": "CGLTF_IMPLEMENTATION"},
@@ -83,7 +85,7 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
     )
     if build.returncode != 0:
         tail = (build.stdout + build.stderr).strip().splitlines()
-        detail = next((l for l in tail if "error" in l.lower()), tail[-1] if tail else "?")
+        detail = next((line for line in tail if "error" in line.lower()), tail[-1] if tail else "?")
         return False, f"build failed: {detail[:140]}"
     return True, hint
 
