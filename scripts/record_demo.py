@@ -363,6 +363,23 @@ def scenario_lua_adopt(d, work):
     d.finish(1.8)
 
 
+def scenario_tdd(d, work):
+    proj = work / "calc"
+    d.type_cmd("clap init calc --template greatest && cd calc", settle=1.2)
+    d.type_cmd("clap sync", settle=0.8)
+    d.wait(1.5)
+    d.type_cmd("clap test", settle=0.8)
+    d.wait_text("1 passed", 240)
+    d.type_cmd("sed -i 's/21 \\* 2/21 * 3/' tests/test_arithmetic.c && cat tests/test_arithmetic.c | grep ASSERT", settle=1.0)
+    d.type_cmd("clap test", settle=0.8)
+    d.wait_text("failed", 240)
+    d.wait(1.2)
+    d.type_cmd("sed -i 's/21 \\* 3/21 * 2/' tests/test_arithmetic.c", settle=0.6)
+    d.type_cmd("clap test", settle=0.8)
+    d.wait_text("1 passed", 240)
+    d.finish(1.8)
+
+
 def scenario_init_ci(d, work):
     d.type_cmd("clap init --template doctest --ci myapp", settle=1.0)
     d.wait(1.6)
@@ -712,6 +729,7 @@ SCENARIOS = {
     "init-ci": scenario_init_ci,
     "sqlite": scenario_sqlite,
     "lua-adopt": scenario_lua_adopt,
+    "tdd": scenario_tdd,
 }
 
 
