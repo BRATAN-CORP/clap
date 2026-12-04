@@ -4406,6 +4406,40 @@ def _source_identity(url: str) -> str:
 
 
 
+def _github_archive_source(url):
+    """Parse github archive URLs of the form clap's owner/repo shorthand pins.
+
+    Returns (owner, repo, sha) for ``github.com/<owner>/<repo>/archive/<40-hex>.tar.gz``
+    (commit snapshots — immutable), or None for anything else. Branch archives
+    are mutable and were never produced by the shorthand, so they do not match.
+    """
+    match = re.fullmatch(
+        r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/archive/([0-9a-f]{40})\.tar\.gz",
+        url or "",
+    )
+    if not match:
+        return None
+    return match.group(1), match.group(2), match.group(3)
+
+
+def _github_head_sha(owner, repo):
+    """HEAD commit of a public GitHub repository via the git protocol — no API rate limits."""
+    lsremote = shutil.which("git")
+    if not lsremote:
+        return None
+    try:
+        proc = subprocess.run(
+            [lsremote, "ls-remote", f"https://github.com/{owner}/{repo}", "HEAD"],
+            capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return None
+    sha = proc.stdout.split()[0]
+    return sha if len(sha) == 40 else None
+
+
 def _update(args) -> int:
     """Report/refresh curated dependency pins that drifted behind the registry."""
     directory = args.directory.resolve()
@@ -4437,7 +4471,23 @@ def _update(args) -> int:
             continue
         curated = CURATED_DEPENDENCIES.get(name.lower())
         if curated is None:
-            non_curated.append(name)
+            gh = _github_archive_source(dep.get("url") or "")
+            if gh is not None:
+                owner, repo, pinned_sha = gh
+                head = _github_head_sha(owner, repo)
+                if head is None:
+                    non_curated.append(name)
+                elif head != pinned_sha:
+                    updates.append({
+                        "name": name,
+                        "pinned": dep.get("url"),
+                        "available": f"https://github.com/{owner}/{repo}/archive/{head}.tar.gz",
+                        "github": f"{owner}/{repo}",
+                    })
+                else:
+                    current.append(name)
+            else:
+                non_curated.append(name)
             continue
         if dep.get("url") == curated["url"]:
             current.append(name)
@@ -4450,7 +4500,10 @@ def _update(args) -> int:
         if updates:
             print("updates available:")
             for item in updates:
-                print(f"  {item['name']}: registry has a different pin")
+                if item.get("github"):
+                    print(f"  {item['name']}: {item['github']} moved ahead — upstream has newer commits")
+                else:
+                    print(f"  {item['name']}: registry has a different pin")
         if current:
             print("up to date: " + ", ".join(current))
         if non_curated:
@@ -4469,12 +4522,17 @@ def _update(args) -> int:
     for item in updates:
         if not args.json:
             print(f"updating {item['name']}…")
+        add_args = (
+            ["add", item["github"], str(directory), "--force", "--name", item["name"]]
+            if item.get("github")
+            else ["add", item["name"], str(directory), "--force"]
+        )
         if args.json:
             sink = io.StringIO()
             with contextlib.redirect_stdout(sink):
-                rc = main(["add", item["name"], str(directory), "--force"])
+                rc = main(add_args)
         else:
-            rc = main(["add", item["name"], str(directory), "--force"])
+            rc = main(add_args)
         if rc != 0:
             failures.append(item["name"])
         else:
@@ -5930,18 +5988,7 @@ def _add(args) -> int:
         owner, repo = shorthand.groups()
         if repo.endswith(".git"):
             repo = repo[:-4]
-        sha = None
-        lsremote = shutil.which("git")
-        if lsremote:
-            try:
-                proc = subprocess.run(
-                    [lsremote, "ls-remote", f"https://github.com/{owner}/{repo}", "HEAD"],
-                    capture_output=True, text=True, timeout=30,
-                )
-                if proc.returncode == 0 and proc.stdout.strip():
-                    sha = proc.stdout.split()[0]
-            except (OSError, subprocess.TimeoutExpired):
-                sha = None
+        sha = _github_head_sha(owner, repo)
         if not sha or len(sha) != 40:
             _print_error(
                 f"could not resolve {owner}/{repo} to a commit — check the repository exists and is public, or pass a full https tarball URL instead",
