@@ -1537,6 +1537,41 @@ def _qemu_launcher(target):
     return [qemu] if qemu else None
 
 
+_LOADER_NAMES = {
+    "aarch64": "ld-linux-aarch64.so.1",
+    "arm": "ld-linux-armhf.so.3",
+    "riscv64": "ld-linux-riscv64-lp64d.so.1",
+    "x86_64": "ld-linux-x86-64.so.2",
+    "i386": "ld-linux.so.2",
+}
+
+
+def _foreign_loader_missing(target) -> Optional[str]:
+    """The glibc loader a foreign-arch dynamic binary needs, when it is absent.
+
+    musl profiles link statically and never need a loader, so they are not
+    checked. Returns the missing loader path for a foreign gnu target, else
+    None — including when the loader genuinely exists on this host.
+    """
+    if not target or not sys.platform.startswith("linux"):
+        return None
+    normalized = target.lower()
+    if "linux" not in normalized or "musl" in normalized:
+        return None
+    machine = platform.machine().lower()
+    host_arch = "x86_64" if machine in {"amd64", "x86_64"} else "aarch64" if machine in {"arm64", "aarch64"} else machine
+    target_arch = {"arm64": "aarch64"}.get(normalized.split("-", 1)[0], normalized.split("-", 1)[0])
+    if target_arch == host_arch:
+        return None
+    loader = _LOADER_NAMES.get(target_arch)
+    if not loader:
+        return None
+    for directory in ("/lib", "/usr/lib", f"/lib/{target_arch}-linux-gnu", f"/usr/lib/{target_arch}-linux-gnu"):
+        if (Path(directory) / loader).exists():
+            return None
+    return loader
+
+
 def _command_version(executable: Optional[str]) -> Optional[str]:
     if not executable:
         return None
@@ -5024,6 +5059,14 @@ def _build_or_run(args, program_args) -> int:
     )
     if cannot_run:
         run_prefix = _qemu_launcher(target)
+    loader_missing = _foreign_loader_missing(target) if cannot_run and run_prefix is not None else None
+    if loader_missing:
+        print(
+            f"warning: this is a dynamically-linked glibc binary for a foreign architecture and /lib/… is missing its loader ({loader_missing}). "
+            "It will fail to start under qemu. Use the musl profile for a static binary that runs anywhere (e.g. --profile linux-arm64-musl), "
+            "or install the target's glibc loader package.",
+            file=sys.stderr,
+        )
     if cannot_run and run_prefix is None:
         hint = ""
         if sys.platform.startswith("linux") and target and "linux" in target.lower():
