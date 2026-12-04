@@ -193,6 +193,13 @@ CURATED_DEPENDENCIES = {
         "sha256": "5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b",
         "description": "image writing (png/jpg/bmp) — define STB_IMAGE_WRITE_IMPLEMENTATION in one .c file",
     },
+    "mongoose": {
+        "url": "https://github.com/cesanta/mongoose/archive/refs/tags/7.9.tar.gz",
+        "category": "networking",
+        "sha256": "09d456350cca0895e52ea269a3b3c25dae2ff4cc374a9ed90867594042af2277",
+        "sources": "mongoose.c",
+        "description": "embedded HTTP/WebSocket server and client in two files — mg_http_listen serves requests with zero config (v7.9)",
+    },
     "monocypher": {
         "url": "https://github.com/LoupVaillant/Monocypher/archive/refs/tags/4.0.3.tar.gz",
         "category": "cryptography",

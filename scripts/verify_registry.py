@@ -69,6 +69,14 @@ PIN_CONTRACT = {
     "dr-mp3": {"define": "DR_MP3_IMPLEMENTATION"},
     "dr-flac": {"define": "DR_FLAC_IMPLEMENTATION"},
     "dr-wav": {"define": "DR_WAV_IMPLEMENTATION"},
+    "mongoose": {"body": [
+        "int main(void) {",
+        "    struct mg_mgr mgr;",
+        "    mg_mgr_init(&mgr);",
+        "    mg_mgr_free(&mgr);",
+        "    return 0;",
+        "}",
+    ]},
     "monocypher": {"body": [
         "int main(void) {",
         "    uint8_t hash[32];",
