@@ -359,6 +359,20 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "handmademath": {
+        "cpp": True,
+        "header": "HandmadeMath.h",
+        "body": [
+            "int main() {",
+            "    HMM_Vec3 a = { 1.0f, 2.0f, 3.0f };",
+            "    HMM_Vec3 b = { 4.0f, 5.0f, 6.0f };",
+            "    float d = HMM_DotV3(a, b);",
+            "    HMM_Mat4 m = HMM_Translate(HMM_V3(1.0f, 2.0f, 3.0f));",
+            "    HMM_Vec4 p = HMM_MulM4V4(m, HMM_V4(0.0f, 0.0f, 0.0f, 1.0f));",
+            "    return (d == 32.0f && p.X == 1.0f && p.Z == 3.0f) ? 0 : 1;",
+            "}",
+        ],
+    },
     "inih": {
         "header": "ini.h",
         "body": [
