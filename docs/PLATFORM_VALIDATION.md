@@ -212,3 +212,7 @@ Every portable pin compile-verified for `x86_64-windows` from this Linux host af
 ## 2026-12-05 — semantic contracts verified cross-platform
 
 The six pins that gained real verifier contracts (sqlite, cjson, parson, tiny-regex, cglm, uthash) were re-run against `x86_64-windows` from this Linux host: **6/6 pass** — the in-memory SQL round-trip, both JSON parses, the regex match, the vector math, and the hash round-trip all compile and link for Windows, not just natively.
+
+## 2026-12-05 — full-registry sweep at 65 pins, semantic contracts included
+
+First sweep after the semantic-contract wave: every contract — the sqlite SQL round-trip, the qoi lossless round-trip, the hand-crafted WAV parse, the embedded-PNG decode, the collision tests — runs as part of the verification, not just compilation. Native: **65/65 pass**. Windows cross-compile from this Linux host: **64/64 pass**, one honest skip (linenoise, POSIX-only by its own `platforms` key).
