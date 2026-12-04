@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.92.0
+
+- **The registry reaches sixty-four curated pins.** New since 0.91.0:
+  - `yyjson` — the fastest JSON library for C, read-path verified natively, cross-compiled for Windows, and against musl
+  - `base64` (b64.c) — encode/decode verified through the `NDI=` test vector on all three targets; the pin honestly documents that the header needs standard includes first
+  - `cwalk` — portable path manipulation, verified by collapsing a real `..` segment and splitting a basename
+- **The pin registry is now a browsable catalog** — every pin grouped by category with its honest description on the documentation site, generated from the registry itself with a drift test that makes a stale page impossible.
+- **The verifier learned realistic usage contracts** — a new `preincludes` key tests headers the way users actually include them, and `inih` gained the parsing-semantics contract it never had.
+- **New demo on the site** — `cpp-httplib` server and client round-tripping in one process, recorded against the released build.
+
 ## 0.91.0
 
 - **Version reporting is fixed and test-locked.** The `__version__` constant drifted from the package metadata in the 0.89.0/0.90.0 bumps, so those wheels report `clap 0.88.0` — cosmetic, but wrong. Both files now move in one commit and the consistency test gates it.
