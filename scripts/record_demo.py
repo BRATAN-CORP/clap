@@ -449,7 +449,6 @@ def scenario_lz4_adopt(d, work):
 
 
 def scenario_tdd(d, work):
-    proj = work / "calc"
     d.type_cmd("clap init calc --template greatest && cd calc", settle=1.2)
     d.type_cmd("clap sync", settle=0.8)
     d.wait(1.5)

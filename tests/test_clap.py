@@ -7815,8 +7815,8 @@ def test_site_pin_count_matches_registry():
     }
     count = len(CURATED_DEPENDENCIES)
     en = (Path(__file__).parent.parent / "docs" / "index.md").read_text(encoding="utf-8")
-    ru = (Path(__file__).parent.parent / "docs" / "ru.md").read_text(encoding="utf-8")
+    ru = (Path(__file__).parent.parent / "docs" / "ru" / "index.md").read_text(encoding="utf-8")
     assert words_en[count] in en, f"docs/index.md missing '{words_en[count]} curated pins' — registry has {count}"
-    assert words_ru[count] in ru, f"docs/ru.md missing '{words_ru[count]}' — registry has {count}"
+    assert words_ru[count] in ru, f"docs/ru/index.md missing '{words_ru[count]}' — registry has {count}"
     stale = [w for n, w in words_en.items() if n != count and f"{w} curated pins" in en]
     assert not stale, f"docs/index.md still says {stale}"
