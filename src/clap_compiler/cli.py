@@ -2781,6 +2781,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "doctest": "clap run test_math.cpp",
             "cmake": "clap cmake .",
             "cmake-library": "clap test .",
+            "greatest": "clap sync && clap test",
         }.get(template, "clap build .")
         files[".github/workflows/ci.yml"] = (
             "name: ci\n"
