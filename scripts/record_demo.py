@@ -963,9 +963,45 @@ def scenario_cpphttplib(d, work):
     d.finish(1.6)
 
 
+def scenario_search(d, work):
+    """Registry discovery: clap search filters the pins, then add+build what you found."""
+    d.type_cmd("clap search json", settle=1.0)
+    d.wait_text("yyjson", 30)
+    d.wait(1.2)
+    d.type_cmd("clap init sj && cd sj", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap add yyjson", settle=1.0)
+    d.wait_text("pinned yyjson", 60)
+    d.wait(1.0)
+    prog = "\n".join([
+        "cat > main.c <<'EOF'",
+        "#include <stdio.h>",
+        "#include <string.h>",
+        "#define YYJSON_IMPLEMENTATION",
+        "#include <yyjson.h>",
+        "int main(void) {",
+        "    const char *doc = \"{\\\"answer\\\": 42}\";",
+        "    yyjson_doc *j = yyjson_read(doc, strlen(doc), 0);",
+        "    int answer = (int) yyjson_get_int(yyjson_obj_get(yyjson_doc_get_root(j), \"answer\"));",
+        "    yyjson_doc_free(j);",
+        "    printf(\"search-found=%d\\n\", answer);",
+        "    return answer == 42 ? 0 : 1;",
+        "}",
+        "EOF",
+    ])
+    d.type_cmd(prog, settle=1.0)
+    d.wait(1.2)
+    d.type_cmd("clap run", settle=1.0)
+    d.wait_text("search-found=42", 600)
+    d.wait(1.5)
+    d.finish(1.6)
+
+
 SCENARIOS = {
     "quickjs": scenario_quickjs,
     "cpphttplib": scenario_cpphttplib,
+    "search": scenario_search,
     "wasm": scenario_wasm,
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
