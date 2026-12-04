@@ -295,6 +295,7 @@ CURATED_DEPENDENCIES = {
         "sha256": "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e",
         "include": "include",
         "defines": ["FMT_HEADER_ONLY=1"],
+        "hint": "fmt/format.h",
         "description": "fmt — the standard modern C++ formatting library (the model for std::format), pinned header-only — verified by formatting a real string (12.2.1)",
     },
     "fastnoiselite": {
@@ -5900,15 +5901,19 @@ def _dependency_file_target(destination: Path, dep: dict, file_name: str) -> Pat
     return destination / relative
 
 
-def _include_usage_hint(include_root: Path, dep_name: str) -> str:
+def _include_usage_hint(include_root: Path, dep_name: str, declared: str = "") -> str:
     """Best-effort `#include <…>` hint derived from the real vendored layout.
 
     The include root is exactly what the compiler is handed, so any header
     reachable from it is a valid include — the question is only which one a
-    user most likely wants. Preference order: a header whose stem matches the
-    dependency name, then the only direct header, then a namespaced canonical
-    header (``<ns/ns.h>``-style). Returns "" when nothing is clear-cut.
+    user most likely wants. A pin may declare its canonical header explicitly:
+    it wins when the file genuinely exists in the vendored tree. Otherwise the
+    preference order is: a header whose stem matches the dependency name, then
+    the only direct header, then a namespaced canonical header
+    (``<ns/ns.h>``-style). Returns "" when nothing is clear-cut.
     """
+    if declared and (include_root / declared).is_file():
+        return declared
     header_suffixes = {".h", ".hh", ".hpp", ".hxx", ".h++"}
     try:
         direct = sorted(
@@ -6430,7 +6435,10 @@ def _add(args) -> int:
         if refreshed is not None:
             for entry in _dependency_status(refreshed):
                 if entry["name"] == name and entry["status"] == "synced" and entry.get("include_root"):
-                    hint = _include_usage_hint(Path(entry["include_root"]), name)
+                    hint = _include_usage_hint(
+                        Path(entry["include_root"]), name,
+                        declared=CURATED_DEPENDENCIES.get(name, {}).get("hint", ""),
+                    )
                     if hint:
                         if args.json:
                             document["include_hint"] = hint
