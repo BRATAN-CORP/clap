@@ -192,3 +192,15 @@ These numbers are regression signals, not benchmarks. Large changes in `compile`
 
 `clap init --ci` output validated in vivo in a scratch org repository: project scaffolded with `--template cpp --ci` (which pins setup-clap@v0.69.0), pushed, tagged. First run exposed a structural bug — the generated workflow triggered on `push: branches: [main]` only, so the tag-gated release job could never fire (zero release runs on the v0.1.0 tag push). After the template fix (`tags: ['v*']`), the v0.2.0 tag push ran the release job green: cross-compiled `linux-x86_64-musl.tar.gz`, `linux-arm64-musl.tar.gz`, `windows-x86_64.zip` plus `checksums.txt` attached to the GitHub release automatically. Artifact-level verification: the windows zip contains a single `demo.exe` with valid PE magic. Evidence repo: BRATAN-CORP/clap-ci-proof (private).
 
+
+## 2026-12-04 — full-registry Windows cross-compile sweep (48/48) + aarch64-linux runtime proof
+
+After `verify_registry.py` learned `CLAP_REGISTRY_TARGET` (see the registry validation section), the entire curated registry was swept against `x86_64-windows` on Linux x86_64 with the pinned Zig toolchain:
+
+```
+48/48 pins compile-verify (target x86_64-windows) (1 skipped)
+```
+
+Every one of the 48 portable pins — including mbedtls (111 objects, needs `windows:bcrypt` in addition to `ws2_32`, a defect this sweep caught and the pin now carries), sqlite amalgamation, mongoose (ws2_32), zip, zlib, all stb libraries — compiles and links for Windows from a Linux host. The single skip is linenoise, which honestly declares `platforms = ["linux", "macos"]` because termios.h does not exist on Windows; the sweep reports it as skipped rather than a failure. Contracts requiring POSIX runtime execution are compile-only in this mode; the library semantics remain validated natively.
+
+The same day, aarch64-linux runtime execution was proven end-to-end (not just compile/link): `--target aarch64-linux` built a hello-world binary with the pinned zig toolchain on x86_64 Linux and `clap run` executed it transparently through qemu-aarch64-user, printing the program's output on the host. aarch64-windows and aarch64-macos targets also compile and link (execution not claimable — no Windows/macOS host here).
