@@ -7828,3 +7828,18 @@ def test_site_pin_count_matches_registry():
     assert words_ru[count] in ru, f"docs/ru/index.md missing '{words_ru[count]}' — registry has {count}"
     stale = [w for n, w in words_en.items() if n != count and f"{w} curated pins" in en]
     assert not stale, f"docs/index.md still says {stale}"
+
+
+def test_readme_portable_pin_count_matches_registry():
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+
+    portable = sum(
+        1
+        for pin in CURATED_DEPENDENCIES.values()
+        if "windows" in pin.get("platforms", ["windows"])
+    )
+    for readme in ("README.md", "README.ru.md"):
+        text = (Path(__file__).parent.parent / readme).read_text(encoding="utf-8")
+        assert f"all {portable} portable pins" in text or f"все {portable} портируемых" in text, (
+            f"{readme} portable-pin count drifted — registry has {portable} windows-portable pins"
+        )
