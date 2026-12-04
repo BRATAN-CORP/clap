@@ -81,7 +81,16 @@ PIN_CONTRACT = {
         "    return out[0] == 0xba ? 0 : 1;",
         "}",
     ], "header": "mbedtls/sha256.h"},
-        "xxhash": {
+        "whereami": {"body": [
+        "int main(void) {",
+        "    int len = wai_getExecutablePath(0, 0, 0);",
+        "    if (len <= 0) return 1;",
+        "    char buf[4096]; int dlen = 0;",
+        "    wai_getExecutablePath(buf, sizeof(buf), &dlen);",
+        "    return buf[0] != 0 && dlen > 0 && dlen <= len ? 0 : 1;",
+        "}",
+    ], "header": "whereami.h"},
+    "xxhash": {
         "header": "xxhash.h",
         "body": [
             "#include <stdio.h>",
