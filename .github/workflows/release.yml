@@ -188,7 +188,7 @@ jobs:
           & $clap add zip 2>&1 | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "clap add zip failed" }
           $zipmain = Join-Path $pwd "main.c"
-          [IO.File]::WriteAllText($zipmain, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("I2luY2x1ZGUgPHppcC5oPgojaW5jbHVkZSA8c3RkaW8uaD4KaW50IG1haW4odm9pZCkgewogICAgc3RydWN0IHppcF90ICp6ID0gemlwX29wZW4oIndpbi56aXAiLCAwLCAweDc3KTsKICAgIHppcF9jbG9zZSh6KTsKICAgIHByaW50ZigiemlwLXdpbiIpOwogICAgcmV0dXJuIDA7Cn0K"))))
+          [IO.File]::WriteAllText($zipmain, [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("I2luY2x1ZGUgPHppcC5oPgojaW5jbHVkZSA8c3RkaW8uaD4KaW50IG1haW4odm9pZCkgewogICAgc3RydWN0IHppcF90ICp6ID0gemlwX29wZW4oIndpbi56aXAiLCAwLCAweDc3KTsKICAgIHppcF9jbG9zZSh6KTsKICAgIHByaW50ZigiemlwLXdpbiIpOwogICAgcmV0dXJuIDA7Cn0K")))
           & $clap build . 2>&1 | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "portable zip zip-pin windows build failed" }
           $zout = & (Join-Path $pwd "smoke.exe") 2>&1 | Out-String
