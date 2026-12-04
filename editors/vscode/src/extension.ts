@@ -360,6 +360,7 @@ async function addDependency(): Promise<boolean> {
     { label: "picohttpparser", description: "the HTTP parser behind h2o, in two files" },
     { label: "qoi", description: "the Quite OK Image format" },
     { label: "sds", description: "dynamic strings for C" },
+    { label: "sokol-time", description: "cross-platform monotonic timing in one header" },
     { label: "sqlite", description: "SQLite amalgamation, the whole database in one .c (3.51.1)" },
     { label: "stb-c-lexer", description: "a fast single-file C lexer/tokenizer" },
     { label: "stb-connected-components", description: "incremental grid connectivity for pathfinding" },

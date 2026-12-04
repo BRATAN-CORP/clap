@@ -160,6 +160,12 @@ CURATED_DEPENDENCIES = {
         "sources": "cmp.c",
         "description": "MessagePack in C — user-supplied read/write callbacks, no allocation policy forced on you",
     },
+    "sokol-time": {
+        "url": "https://raw.githubusercontent.com/floooh/sokol/53d67d8a17025a75110f77acc805bfbba05e8e80/sokol_time.h",
+        "category": "cli and utilities",
+        "sha256": "0eeb8c1bc9ac2ec4438090f68e2ab0eb85d1daf10643158dec11383a8e8b1872",
+        "description": "cross-platform monotonic timing in one header — stm_setup/stm_now measure real elapsed time; define SOKOL_IMPL in exactly one translation unit",
+    },
     "sqlite": {
         "url": "https://www.sqlite.org/2025/sqlite-amalgamation-3510100.zip",
         "category": "serialization",
