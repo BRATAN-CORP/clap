@@ -329,6 +329,13 @@ CURATED_DEPENDENCIES = {
         "sources": "linenoise.c",
         "description": "minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use",
     },
+    "picohttpparser": {
+        "url": "https://github.com/h2o/picohttpparser/archive/dd573d8fa9264c646a400e96ce9f07dea6f156e4.tar.gz",
+        "category": "networking",
+        "sha256": "242e0de712cbaf326a507028101916ab8310b34fd4eef112339c71fcbb02a753",
+        "sources": "picohttpparser.c",
+        "description": "the HTTP parser behind h2o — phr_parse_request breaks a real request into method/path/headers in two files",
+    },
     "qoi": {
         "url": "https://raw.githubusercontent.com/phoboslab/qoi/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h",
         "category": "graphics and media",
