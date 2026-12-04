@@ -258,8 +258,12 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
     elif contract.get("own_main", True):
         lines.append("int main(void) { return 0; }" if not cpp else "int main() { return 0; }")
     (project / stem).write_text("\n".join(lines) + "\n")
+    build_cmd = [sys.executable, "-m", "clap_compiler", "build", str(project)]
+    target = os.environ.get("CLAP_REGISTRY_TARGET")
+    if target:
+        build_cmd += ["--target", target]
     build = subprocess.run(
-        [sys.executable, "-m", "clap_compiler", "build", str(project)],
+        build_cmd,
         capture_output=True, text=True, timeout=600, env=env,
     )
     if build.returncode != 0:
@@ -284,7 +288,8 @@ def main() -> int:
             print(f"{'PASS' if ok else 'FAIL'} {name:<16} {detail}", flush=True)
             if not ok:
                 failures.append(name)
-    print(f"\n{len(names) - len(failures)}/{len(names)} pins compile-verify")
+    target_note = f" (target {os.environ['CLAP_REGISTRY_TARGET']})" if os.environ.get("CLAP_REGISTRY_TARGET") else ""
+    print(f"\n{len(names) - len(failures)}/{len(names)} pins compile-verify{target_note}")
     return 1 if failures else 0
 
 
