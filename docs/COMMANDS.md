@@ -1,8 +1,8 @@
 # CLAP command reference
 
 The complete reference for every command, flag, and feature. For a quick
-introduction see the [README](../README.md); for runnable projects see
-[examples/](../examples).
+introduction see the [README](https://github.com/BRATAN-CORP/clap/blob/main/README.md); for runnable projects see
+[examples/](https://github.com/BRATAN-CORP/clap/tree/main/examples).
 
 ## Quick start in detail
 
@@ -298,7 +298,7 @@ url = "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest
 sha256 = "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb"
 ```
 
-![The whole dependency lifecycle: bare clap add lists the registry, cjson builds zero-flag, remove cleans up](assets/demo-lifecycle.gif)
+![The whole dependency lifecycle: bare clap add lists the registry, cjson builds zero-flag, remove cleans up](/assets/demo-lifecycle.gif)
 
 `clap sync` downloads, hash-verifies, and extracts every declared dependency into `vendor/<name>/` — on a fresh clone, one command reproduces the exact dependency tree. Builds then add the include roots automatically, so `#include <doctest.h>` compiles with no `-I` at all; a missing or drifted dependency fails the build with the exact remedy instead of a misleading missing-header error. `clap deps` reports the sync status of everything declared, `clap doctor` surfaces drift in the environment check, and `clap remove <name>` unpins and deletes the vendored tree in one step.
 
@@ -343,7 +343,7 @@ The CMake path uses the same compiler selection logic as direct compilation. If 
 
 ## Project configuration
 
-`clap.toml` keeps small projects small. Projects created by `clap init` start with a Taplo-compatible `#:schema` comment pointing at the published project schema. Source entries can be exact files or deterministic glob patterns such as `src/**/*.c`. The supported configuration surface is described by the versioned JSON Schema in [`schema/project-v1.json`](../schema/project-v1.json), which editors and schema-aware TOML tooling can use for completion/validation. Unknown `[project]` keys, wrong types, unsupported platform tables, and empty string list values are invalid rather than silently ignored. `entry` remains a compatibility alias used only when `sources` is absent; prefer `sources` in new projects.
+`clap.toml` keeps small projects small. Projects created by `clap init` start with a Taplo-compatible `#:schema` comment pointing at the published project schema. Source entries can be exact files or deterministic glob patterns such as `src/**/*.c`. The supported configuration surface is described by the versioned JSON Schema in [`schema/project-v1.json`(https://github.com/BRATAN-CORP/clap/blob/main/schema/project-v1.json), which editors and schema-aware TOML tooling can use for completion/validation. Unknown `[project]` keys, wrong types, unsupported platform tables, and empty string list values are invalid rather than silently ignored. `entry` remains a compatibility alias used only when `sources` is absent; prefer `sources` in new projects.
 
 ```toml
 [project]
@@ -402,7 +402,7 @@ Explicit files on the command line still win over config defaults. That is inten
 
 vcpkg can be enabled with `vcpkg_root`/`vcpkg_triplet` in `clap.toml`, `--vcpkg-root`/`--vcpkg-triplet`, or `VCPKG_ROOT`. For direct builds CLAP adds `installed/<triplet>/include` to include paths and `installed/<triplet>/lib` (or `debug/lib` for debug builds) to library paths; libraries themselves are still explicit through `libraries`/`--library`. For CMake projects CLAP passes the standard `scripts/buildsystems/vcpkg.cmake` toolchain file and triplet, so `find_package` and vcpkg manifest mode work normally; see `examples/vcpkg-manifest-fmt/`.
 
-`clap lock` records resolved pkg-config versions, compile flags, and linker flags in `clap.lock.json`. `clap deps` reports the declared packages, lock status/version drift, concrete remediation actions, manual include/library paths, and vcpkg triplet state in human output or schema-versioned JSON (`schema/deps-v1.json`). The lock format itself is described by versioned JSON Schema [`schema/lock-v1.json`](../schema/lock-v1.json). When that file exists, direct builds use the locked flags by default and verify that the installed `pkg-config --modversion` still matches; a mismatch stops the build until `clap lock` refreshes the file. `--no-lock` (also accepted as `--ignore-lock`) temporarily bypasses the lock. The lock does not make system libraries portable across machines — it makes their resolution explicit and verifiable.
+`clap lock` records resolved pkg-config versions, compile flags, and linker flags in `clap.lock.json`. `clap deps` reports the declared packages, lock status/version drift, concrete remediation actions, manual include/library paths, and vcpkg triplet state in human output or schema-versioned JSON (`schema/deps-v1.json`). The lock format itself is described by versioned JSON Schema [`schema/lock-v1.json`(https://github.com/BRATAN-CORP/clap/blob/main/schema/lock-v1.json). When that file exists, direct builds use the locked flags by default and verify that the installed `pkg-config --modversion` still matches; a mismatch stops the build until `clap lock` refreshes the file. `--no-lock` (also accepted as `--ignore-lock`) temporarily bypasses the lock. The lock does not make system libraries portable across machines — it makes their resolution explicit and verifiable.
 
 ## Machine-readable output
 
@@ -415,7 +415,7 @@ The JSON report includes the primary compiler command, the full `commands` list 
 
 `clap vscode` writes mergeable `.vscode/tasks.json`, `launch.json`, `c_cpp_properties.json`, `extensions.json`, and `settings.json` files. The launch configuration enables F5 debugging of the default `main` binary: gdb or lldb through `cppdbg` where one is installed (no entry is written when no debugger exists), `cppvsdbg` on Windows, with a `CLAP: Build` pre-launch task. Besides the Microsoft C/C++ extension, it recommends Even Better TOML and associates `clap.toml` with the published project schema for completion/validation. The default **CLAP: Build** task generates `${workspaceFolder}/compile_commands.json`, which the recommended Microsoft C/C++ extension uses for IntelliSense. Additional generated tasks cover test execution, JUnit reports, project inspection, dependency status, toolchain information, and cleanup. Existing unrelated VS Code tasks and settings are preserved; CLAP refuses to overwrite malformed existing JSON instead of destroying it.
 
-The VS Code extension in [`editors/vscode`](../editors/vscode) is published on the Visual Studio Marketplace as [CLAP Compiler](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler). It activates for CLAP, CMake, and ordinary C/C++ workspaces; adds Command Palette commands, editor-title Build/Run actions, and native tasks for bootstrap/build/run/test/coverage/dependency/toolchain operations; parses GCC/Clang-style and MSVC-style compiler output into native diagnostics; and provides a Getting Started walkthrough, configure/build/run/test follow-through, cancellable process-tree-aware execution, overlap protection, settings recovery for a missing executable, file-watch status refresh, and a compact project status item that becomes a cancellation action while work is running. The extension is compiled, tested in a real VS Code extension host with fake and real CLAP executables, and packaged as a `.vsix` in CI/publication workflows.
+The VS Code extension in [`editors/vscode`](https://github.com/BRATAN-CORP/clap/tree/main/editors/vscode) is published on the Visual Studio Marketplace as [CLAP Compiler](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler). It activates for CLAP, CMake, and ordinary C/C++ workspaces; adds Command Palette commands, editor-title Build/Run actions, and native tasks for bootstrap/build/run/test/coverage/dependency/toolchain operations; parses GCC/Clang-style and MSVC-style compiler output into native diagnostics; and provides a Getting Started walkthrough, configure/build/run/test follow-through, cancellable process-tree-aware execution, overlap protection, settings recovery for a missing executable, file-watch status refresh, and a compact project status item that becomes a cancellation action while work is running. The extension is compiled, tested in a real VS Code extension host with fake and real CLAP executables, and packaged as a `.vsix` in CI/publication workflows.
 
 CLAP uses Ninja automatically for CMake projects and direct builds whenever the bundled Ninja dependency is available. `--ninja` remains accepted as an explicit opt-in, while `--no-ninja` keeps the legacy immediate compile/link behavior:
 

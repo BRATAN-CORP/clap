@@ -1,16 +1,17 @@
 ---
-layout: landing-ru
+sidebar: false
+aside: false
+outline: false
 title: CLAP — фронтенд компилятора C/C++ с нулевой установкой
 description: Собирай C и C++ на чистой машине с одним лишь pip. Без MinGW, без Visual Studio, без Xcode.
-permalink: /ru/
 ---
 
 <div class="hero wrap">
 <h1>Собирай C/C++ с <em>одним лишь pip</em></h1>
 <p>Без MinGW. Без Visual Studio. Без Xcode. CLAP сам поднимает закреплённый, проверенный по хэшу приватный тулчейн и собирает твой код на совершенно чистой машине.</p>
 <div class="install"><span class="p">$</span> pip install clap-compiler<br><span class="p">$</span> clap init hello && cd hello<br><span class="p">$</span> clap run<br><span class="c"># → Hello from CLAP</span></div>
-<div><video class="demo" src="../assets/clap-demo.mp4" autoplay muted loop playsinline poster="../assets/clap-demo-poster.jpg"></video></div>
-<div><a class="btn primary" href="../TUTORIAL.ru.html">Начать</a><a class="btn ghost" href="../README.html">Документация</a></div>
+<div><video class="demo" src="/assets/clap-demo.mp4" autoplay muted loop playsinline poster="/assets/clap-demo-poster.jpg"></video></div>
+<div><a class="btn primary" href="TUTORIAL.html">Начать</a><a class="btn ghost" href="../README.html">Документация</a></div>
 <p style="margin-top:22px"><a href="../index.html" style="color:var(--dim);font-size:14px">English version →</a></p>
 </div>
 
@@ -20,7 +21,7 @@ permalink: /ru/
 <h3>Нулевая установка значит нулевая установка</h3>
 <p>Ни компилятора, пустой кэш, чистая машина. Одна команда скачивает закреплённый, проверенный по SHA-256 тулчейн в пользовательский кэш — без прав администратора, без Visual Studio, без охоты за MinGW — затем собирает и запускает. Каждая машина, каждый раз, один и тот же компилятор.</p>
 </div>
-<video muted loop playsinline preload="metadata" poster="../assets/demo-coldstart-poster.jpg" aria-label="Холодный старт: clap скачивает собственный тулчейн и запускает C-программу на пустой машине" data-src="../assets/demo-coldstart.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="/assets/demo-coldstart-poster.jpg" aria-label="Холодный старт: clap скачивает собственный тулчейн и запускает C-программу на пустой машине" data-src="/assets/demo-coldstart.mp4"></video>
 </div>
 </section>
 
@@ -34,7 +35,7 @@ $ clap add cjson
 $ clap run
 <span class="k">{"answer":42}</span></pre>
 </div>
-<video muted loop playsinline preload="metadata" poster="../assets/demo-lifecycle-poster.jpg" aria-label="clap init --adopt, затем clap add cjson, затем clap run с выводом JSON" data-src="../assets/demo-lifecycle.mp4"></video>
+<video muted loop playsinline preload="metadata" poster="/assets/demo-lifecycle-poster.jpg" aria-label="clap init --adopt, затем clap add cjson, затем clap run с выводом JSON" data-src="/assets/demo-lifecycle.mp4"></video>
 </div>
 </section>
 
@@ -50,7 +51,7 @@ main.c:3:26: error: expected ';' after expression
                           ^
                           ;</span></pre>
 </div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="../assets/demo-firstfail-poster.jpg" aria-label="первая ошибка сборки: чистый вывод, потом исправлено и работает" data-src="../assets/demo-firstfail.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-firstfail-poster.jpg" aria-label="первая ошибка сборки: чистый вывод, потом исправлено и работает" data-src="/assets/demo-firstfail.mp4"></video>
 </div>
 </section>
 
@@ -65,7 +66,7 @@ CLAP: Watch Run
 <span class="k">test_math — 3 passed, 0 failed</span></pre>
 <p class="dim"><a href="https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler">VS Code Marketplace →</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="../IDE_INTEGRATION.html">другие редакторы: clangd, neovim, CLion →</a></p>
 </div>
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="../assets/demo-vscode-poster.png" aria-label="расширение VS Code: создание проекта из палитры, doctest-кейсы в нативном Test Explorer, всё зелёное" data-src="../assets/demo-vscode.mp4"></video>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-vscode-poster.png" aria-label="расширение VS Code: создание проекта из палитры, doctest-кейсы в нативном Test Explorer, всё зелёное" data-src="/assets/demo-vscode.mp4"></video>
 </div>
 </section>
 
@@ -74,24 +75,24 @@ CLAP: Watch Run
 <p class="dim" style="margin-bottom:18px">Каждая фича ниже — живая запись настоящего прогона, а не иллюстрация. Подгружаются по скроллу.</p>
 <div class="proof-grid">
 <div class="proof-card">
-<video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-quickjs-poster.jpg" aria-label="clap add quickjs, и встроенный JavaScript-движок отвечает 42" data-src="assets/demo-quickjs.mp4"></video>
+<video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-quickjs-poster.jpg" aria-label="clap add quickjs, и встроенный JavaScript-движок отвечает 42" data-src="/assets/demo-quickjs.mp4"></video>
 <p><code>clap add quickjs</code> вендорит полноценный JavaScript-движок — ES2023 в пяти единицах трансляции. Шесть исходников собираются без единого флага, и встроенный рантайм вычисляет ответ: 42.</p>
 </div>
-<div class="card proof-card"><h4>Веб-сервер в одной зависимости</h4><p><code>clap add mongoose</code> вендорит embedded HTTP-библиотеку с хэш-пином — а на Windows пин сам линкует <code>ws2_32</code> через ключ links зависимости. Шестнадцать строк на C — и curl получает ответ от сервера, которому не понадобилось ни установки, ни флагов, ни пакетных менеджеров.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-mongoose-poster.jpg" aria-label="clap add mongoose и настоящий HTTP-сервер отвечает curl" data-src="assets/demo-mongoose.mp4"></video></div>
-<div class="card proof-card"><h4>Архиватор в шестнадцать строк</h4><p><code>clap add zip</code> вендорит zip-библиотеку с хэш-пином &mdash; пин даже несёт конфигурационный макрос, нужный строгим тулчейнам. Шестнадцать строк C &mdash; и настоящий архив записан, прочитан обратно и проверен побайтово. Утилиты сжатия без системы сборки.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-zip-poster.jpg" aria-label="clap add zip, затем маленький архиватор читает файл обратно" data-src="assets/demo-zip.mp4"></video></div>
-<div class="card proof-card"><h4>Любой GitHub-репозиторий одной командой</h4><p><code>clap add owner/repo</code> резолвит HEAD репозитория через сам git и закрепляет именно этот коммит — воспроизводимо навсегда. Печатает канонический инклюд, а если библиотека несёт компилируемые исходники — говорит точную строку, которую дописать в пин. Дальше просто собирается.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-shorthand-poster.jpg" aria-label="clap add rxi/map закрепляет GitHub-репозиторий и собирает с ним" data-src="assets/demo-shorthand.mp4"></video></div>
-<div class="card proof-card"><h4>Даже ассемблер в дереве</h4><p>zstd несёт hand-written x86-64 asm для горячего пути — принятие само находит <code>.S</code>-файл, компилирует его как все, выводит includes. Одна честная строка исключения для опционального zlib-шима — и настоящий Zstandard CLI жмёт 898&nbsp;КиБ в 193&nbsp;КиБ, бит-в-бит на раундтрипе.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-zstd-adopt-poster.jpg" aria-label="zstd принят с ассемблером, собран и жмёт" data-src="assets/demo-zstd-adopt.mp4"></video></div>
-<div class="card proof-card"><h4>Настоящие деревья принимаются сами</h4><p>Каноническая форма lz4 — lib/programs: принятие обходит дерево рекурсивно, пропускает bench/tests, само выводит <code>includes = ["lib"]</code> из заголовков. Ноль правок — бинарь жмёт 346&nbsp;КБ в 123&nbsp;КБ и распаковывает бит-в-бит.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-lz4-adopt-poster.jpg" aria-label="lz4 принят, собран и жмёт без единой правки" data-src="assets/demo-lz4-adopt.mp4"></video></div>
-<div class="card proof-card"><h4>SQLite за семь секунд</h4><p>Самая развёртываемая база данных в мире — 265 908 строк амалгамированного C — подхватывается без единого флага и собирается за секунды. Шелл отвечает на настоящий SQL.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-sqlite-adopt-poster.jpg" aria-label="clap adopt собирает амалгамацию SQLite и отвечает на SQL" data-src="assets/demo-sqlite-adopt.mp4"></video></div>
-<div class="card proof-card"><h4>TDD из коробки</h4><p>clap init --template greatest раскатывает настоящие юнит-тесты для C — а голый clap test гоняет их в красное и зелёное. Тесты линкуются с исходниками проекта и проверяют реальный код, а не игрушки.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-tdd-poster.jpg" aria-label="greatest-тест краснеет и зеленеет под clap test" data-src="assets/demo-tdd.mp4"></video></div>
-<div class="card proof-card"><h4>Настоящая кодовая база за секунды</h4><p>Направь clap init --adopt на сторонний C-проект — и он просто собирается. Здесь Lua 5.4.7: 33 исходника, ноль флагов, корректный бинарь интерпретатора без хирургии makefile.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-lua-adopt-poster.jpg" aria-label="clap adopt собирает настоящий интерпретатор Lua 5.4.7" data-src="assets/demo-lua-adopt.mp4"></video></div>
-<div class="card proof-card"><h4>Зависимости не стареют</h4><p>clap update сравнивает пины с реестром и обновляет отставшие — verify-before-write, форки не трогает. Жизненный цикл замкнут: add, sync, remove, update.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-update-poster.jpg" aria-label="clap update обновляет устаревший пин" data-src="assets/demo-update.mp4"></video></div>
-<div class="card proof-card"><h4>Релизная инженерия одной командой</h4><p>clap dist кросс-компилирует релизную матрицу и пакует архивы под каждую платформу с SHA-256 суммами — zip для Windows, тарболы для Linux, готово.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="assets/demo-dist-poster.jpg" aria-label="clap dist пакует релизные архивы под три платформы" data-src="assets/demo-dist.mp4"></video></div>
-<div class="card proof-card"><h4>Компилируемые библиотеки с нулевой конфигурацией</h4><p>Некоторые библиотеки надо компилировать, а не просто включать — cJSON, SQLite, miniz. Объяви их исходники один раз, и они собираются как часть проекта: пин проверен по содержимому, include-путь…</p><video muted loop playsinline preload="metadata" poster="../assets/demo-compiled-deps-poster.jpg" aria-label="cJSON как декларативная зависимость, синхронизирована и запущена с нулём флагов" data-src="../assets/demo-compiled-deps.mp4"></video></div>
-<div class="card proof-card"><h4>Кросс-компиляция становится кросс-запуском</h4><p>На Linux с qemu-user чужие архитектуры реально выполняются: собрал aarch64-бинарь на x86_64 — и сразу увидел его вывод. Без qemu честный отказ называет точную команду установки вместо молчаливого…</p><video muted loop playsinline preload="metadata" poster="../assets/demo-crossrun-poster.jpg" aria-label="Запуск aarch64-бинаря на x86_64-машине" data-src="../assets/demo-crossrun.mp4"></video></div>
-<div class="card proof-card"><h4>C в WebAssembly — та же одна команда</h4><p>--target wasm32-wasi собирает твой C в настоящий WebAssembly, исполняемый в Node.js WASI — без emscripten и многогигабайтных SDK. Произвольные таргеты zig работают как есть.</p><video muted loop playsinline preload="metadata" poster="../assets/demo-wasm-poster.jpg" aria-label="C собирается в wasm и исполняется в Node.js" data-src="../assets/demo-wasm.mp4"></video></div>
-<div class="card proof-card"><h4>Твой CMake-проект без хостового тулинга</h4><p>clap cmake . гоняет существующий CMakeLists с приватным тулчейном — без установленных cmake/ninja в системе. Проверено на реальных проектах.</p><video muted loop playsinline preload="metadata" poster="../assets/demo-cmake-poster.jpg" aria-label="Существующий CMake-проект собирается через clap" data-src="../assets/demo-cmake.mp4"></video></div>
-<div class="card proof-card"><h4>Windows — первоклассный гражданин</h4><p>Настоящий PowerShell на Windows Server: init, run, watch-пересборка. Без Visual Studio, без MinGW — только Python и pip.</p><video muted loop playsinline preload="metadata" poster="../assets/clap-windows-demo-poster.jpg" aria-label="Живой PowerShell на Windows Server" data-src="../assets/clap-windows-demo.mp4"></video></div>
+<div class="card proof-card"><h4>Веб-сервер в одной зависимости</h4><p><code>clap add mongoose</code> вендорит embedded HTTP-библиотеку с хэш-пином — а на Windows пин сам линкует <code>ws2_32</code> через ключ links зависимости. Шестнадцать строк на C — и curl получает ответ от сервера, которому не понадобилось ни установки, ни флагов, ни пакетных менеджеров.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-mongoose-poster.jpg" aria-label="clap add mongoose и настоящий HTTP-сервер отвечает curl" data-src="/assets/demo-mongoose.mp4"></video></div>
+<div class="card proof-card"><h4>Архиватор в шестнадцать строк</h4><p><code>clap add zip</code> вендорит zip-библиотеку с хэш-пином &mdash; пин даже несёт конфигурационный макрос, нужный строгим тулчейнам. Шестнадцать строк C &mdash; и настоящий архив записан, прочитан обратно и проверен побайтово. Утилиты сжатия без системы сборки.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-zip-poster.jpg" aria-label="clap add zip, затем маленький архиватор читает файл обратно" data-src="/assets/demo-zip.mp4"></video></div>
+<div class="card proof-card"><h4>Любой GitHub-репозиторий одной командой</h4><p><code>clap add owner/repo</code> резолвит HEAD репозитория через сам git и закрепляет именно этот коммит — воспроизводимо навсегда. Печатает канонический инклюд, а если библиотека несёт компилируемые исходники — говорит точную строку, которую дописать в пин. Дальше просто собирается.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-shorthand-poster.jpg" aria-label="clap add rxi/map закрепляет GitHub-репозиторий и собирает с ним" data-src="/assets/demo-shorthand.mp4"></video></div>
+<div class="card proof-card"><h4>Даже ассемблер в дереве</h4><p>zstd несёт hand-written x86-64 asm для горячего пути — принятие само находит <code>.S</code>-файл, компилирует его как все, выводит includes. Одна честная строка исключения для опционального zlib-шима — и настоящий Zstandard CLI жмёт 898&nbsp;КиБ в 193&nbsp;КиБ, бит-в-бит на раундтрипе.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-zstd-adopt-poster.jpg" aria-label="zstd принят с ассемблером, собран и жмёт" data-src="/assets/demo-zstd-adopt.mp4"></video></div>
+<div class="card proof-card"><h4>Настоящие деревья принимаются сами</h4><p>Каноническая форма lz4 — lib/programs: принятие обходит дерево рекурсивно, пропускает bench/tests, само выводит <code>includes = ["lib"]</code> из заголовков. Ноль правок — бинарь жмёт 346&nbsp;КБ в 123&nbsp;КБ и распаковывает бит-в-бит.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-lz4-adopt-poster.jpg" aria-label="lz4 принят, собран и жмёт без единой правки" data-src="/assets/demo-lz4-adopt.mp4"></video></div>
+<div class="card proof-card"><h4>SQLite за семь секунд</h4><p>Самая развёртываемая база данных в мире — 265 908 строк амалгамированного C — подхватывается без единого флага и собирается за секунды. Шелл отвечает на настоящий SQL.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-sqlite-adopt-poster.jpg" aria-label="clap adopt собирает амалгамацию SQLite и отвечает на SQL" data-src="/assets/demo-sqlite-adopt.mp4"></video></div>
+<div class="card proof-card"><h4>TDD из коробки</h4><p>clap init --template greatest раскатывает настоящие юнит-тесты для C — а голый clap test гоняет их в красное и зелёное. Тесты линкуются с исходниками проекта и проверяют реальный код, а не игрушки.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-tdd-poster.jpg" aria-label="greatest-тест краснеет и зеленеет под clap test" data-src="/assets/demo-tdd.mp4"></video></div>
+<div class="card proof-card"><h4>Настоящая кодовая база за секунды</h4><p>Направь clap init --adopt на сторонний C-проект — и он просто собирается. Здесь Lua 5.4.7: 33 исходника, ноль флагов, корректный бинарь интерпретатора без хирургии makefile.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-lua-adopt-poster.jpg" aria-label="clap adopt собирает настоящий интерпретатор Lua 5.4.7" data-src="/assets/demo-lua-adopt.mp4"></video></div>
+<div class="card proof-card"><h4>Зависимости не стареют</h4><p>clap update сравнивает пины с реестром и обновляет отставшие — verify-before-write, форки не трогает. Жизненный цикл замкнут: add, sync, remove, update.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-update-poster.jpg" aria-label="clap update обновляет устаревший пин" data-src="/assets/demo-update.mp4"></video></div>
+<div class="card proof-card"><h4>Релизная инженерия одной командой</h4><p>clap dist кросс-компилирует релизную матрицу и пакует архивы под каждую платформу с SHA-256 суммами — zip для Windows, тарболы для Linux, готово.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-dist-poster.jpg" aria-label="clap dist пакует релизные архивы под три платформы" data-src="/assets/demo-dist.mp4"></video></div>
+<div class="card proof-card"><h4>Компилируемые библиотеки с нулевой конфигурацией</h4><p>Некоторые библиотеки надо компилировать, а не просто включать — cJSON, SQLite, miniz. Объяви их исходники один раз, и они собираются как часть проекта: пин проверен по содержимому, include-путь…</p><video muted loop playsinline preload="metadata" poster="/assets/demo-compiled-deps-poster.jpg" aria-label="cJSON как декларативная зависимость, синхронизирована и запущена с нулём флагов" data-src="/assets/demo-compiled-deps.mp4"></video></div>
+<div class="card proof-card"><h4>Кросс-компиляция становится кросс-запуском</h4><p>На Linux с qemu-user чужие архитектуры реально выполняются: собрал aarch64-бинарь на x86_64 — и сразу увидел его вывод. Без qemu честный отказ называет точную команду установки вместо молчаливого…</p><video muted loop playsinline preload="metadata" poster="/assets/demo-crossrun-poster.jpg" aria-label="Запуск aarch64-бинаря на x86_64-машине" data-src="/assets/demo-crossrun.mp4"></video></div>
+<div class="card proof-card"><h4>C в WebAssembly — та же одна команда</h4><p>--target wasm32-wasi собирает твой C в настоящий WebAssembly, исполняемый в Node.js WASI — без emscripten и многогигабайтных SDK. Произвольные таргеты zig работают как есть.</p><video muted loop playsinline preload="metadata" poster="/assets/demo-wasm-poster.jpg" aria-label="C собирается в wasm и исполняется в Node.js" data-src="/assets/demo-wasm.mp4"></video></div>
+<div class="card proof-card"><h4>Твой CMake-проект без хостового тулинга</h4><p>clap cmake . гоняет существующий CMakeLists с приватным тулчейном — без установленных cmake/ninja в системе. Проверено на реальных проектах.</p><video muted loop playsinline preload="metadata" poster="/assets/demo-cmake-poster.jpg" aria-label="Существующий CMake-проект собирается через clap" data-src="/assets/demo-cmake.mp4"></video></div>
+<div class="card proof-card"><h4>Windows — первоклассный гражданин</h4><p>Настоящий PowerShell на Windows Server: init, run, watch-пересборка. Без Visual Studio, без MinGW — только Python и pip.</p><video muted loop playsinline preload="metadata" poster="/assets/clap-windows-poster.jpg" aria-label="Живой PowerShell на Windows Server" data-src="/assets/clap-windows-demo.mp4"></video></div>
 </div>
 </section>
 
@@ -129,59 +130,3 @@ CLAP: Watch Run
 <p style="margin-top:20px;color:var(--dim)">Полная документация — в <a href="https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md">README на русском</a> и <a href="../README.html">английской документации</a>.</p>
 </section>
 
-<script>
-// Progressive enhancement: below-fold demo videos only download when near the viewport.
-// Without JS the posters still render and the page is fully readable.
-(function () {
-  var videos = document.querySelectorAll("video[data-src]");
-  if (!videos.length || !("IntersectionObserver" in window)) {
-    videos.forEach(function (v) { v.src = v.dataset.src; v.autoplay = true; });
-    return;
-  }
-  var observer = new IntersectionObserver(function (entries) {
-    entries.forEach(function (entry) {
-      if (!entry.isIntersecting) return;
-      var v = entry.target;
-      v.src = v.dataset.src;
-      v.autoplay = true;
-      v.muted = true;
-      v.play().catch(function () {});
-      observer.unobserve(v);
-    });
-  }, { rootMargin: "400px" });
-  videos.forEach(function (v) { observer.observe(v); });
-})();
-
-// Click-to-copy on every pre block — install commands should be one click.
-document.querySelectorAll("pre").forEach(function (pre) {
-  if (pre.querySelector(".copy-btn")) return;
-  var btn = document.createElement("button");
-  btn.className = "copy-btn";
-  btn.type = "button";
-  btn.textContent = "copy";
-  btn.addEventListener("click", function () {
-    var clone = pre.cloneNode(true); var b = clone.querySelector(".copy-btn"); if (b) b.remove(); var text = clone.innerText;
-    var done = function () {
-      btn.textContent = "copied";
-      btn.classList.add("copied");
-      setTimeout(function () { btn.textContent = "copy"; btn.classList.remove("copied"); }, 1400);
-    };
-    var legacy = function () {
-      var ta = document.createElement("textarea");
-      ta.value = text;
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand("copy"); done(); } catch (e) {}
-      ta.remove();
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, legacy);
-    } else {
-      legacy();
-    }
-  });
-  pre.appendChild(btn);
-});
-</script>

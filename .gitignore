@@ -11,3 +11,6 @@ editors/vscode/out/
 editors/vscode/*.vsix
 
 editors/vscode/.vscode-test/
+docs/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/

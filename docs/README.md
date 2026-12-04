@@ -8,8 +8,8 @@ title: CLAP documentation index
 **Start here:**
 
 - [COMPARISON.md](COMPARISON.md) — honest answers to “why not gcc/CMake/Meson/xmake”
-- [README](../README.md) — what CLAP is and the 60-second start
-  ([Russian version](../README.ru.md))
+- [README](https://github.com/BRATAN-CORP/clap/blob/main/README.md) — what CLAP is and the 60-second start
+  ([Russian version](https://github.com/BRATAN-CORP/clap/blob/main/README.ru.md))
 - [TUTORIAL.md](TUTORIAL.md) — your first ten minutes: zero to a tested
   project, every command verified
 - [COMMANDS.md](COMMANDS.md) — the complete command reference: every flag,
