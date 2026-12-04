@@ -62,10 +62,10 @@ C++-проекты получают фреймворк doctest одним сло
 ```bash
 clap init calc --template cpp
 cd calc
-clap add doctest
+clap add doctest --dev
 ```
 
-`clap add` скачивает заголовок, проверяет его по закреплённому хэшу, пишет пин в `clap.toml` и раскладывает по vendor — `#include <doctest.h>` теперь компилируется с нулём флагов. Напиши `test_calc.cpp`:
+`--dev` здесь важен: doctest — тестовый фреймворк, а значит его место в `[dev-dependencies]` — он виден тестовым сборкам и невидим продакшн-сборкам. Без флага пин ложится в production-зависимости и компилируется в бинарь, который вы отдаёте пользователям. `clap add` скачивает заголовок, проверяет его по закреплённому хэшу, пишет пин в `clap.toml` и раскладывает по vendor — `#include <doctest.h>` теперь компилируется в тестах с нулём флагов. Напиши `test_calc.cpp`:
 
 ```cpp
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN

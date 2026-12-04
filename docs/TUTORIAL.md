@@ -72,12 +72,15 @@ C++ projects get the doctest framework in one word:
 ```bash
 clap init calc --template cpp
 cd calc
-clap add doctest
+clap add doctest --dev
 ```
 
-`clap add` downloads the header, verifies it against the pinned hash, writes
-the pin into `clap.toml` and vendors it — `#include <doctest.h>` now compiles
-with zero flags. Write `test_calc.cpp`:
+The `--dev` matters: doctest is a test framework, so it belongs in
+`[dev-dependencies]` — visible to test builds, invisible to production ones.
+Without it the pin lands in production dependencies and compiles into the
+binary you ship. `clap add` downloads the header, verifies it against the
+pinned hash, writes the pin into `clap.toml` and vendors it —
+`#include <doctest.h>` now compiles in tests with zero flags. Write `test_calc.cpp`:
 
 ```cpp
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
