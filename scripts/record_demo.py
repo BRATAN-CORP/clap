@@ -335,6 +335,34 @@ def scenario_sqlite(d, work):
     d.finish(1.6)
 
 
+def scenario_lua_adopt(d, work):
+    import tarfile
+    import urllib.request
+
+    archive = work / "lua-5.4.7.tar.gz"
+    urllib.request.urlretrieve("https://www.lua.org/ftp/lua-5.4.7.tar.gz", archive)
+    with tarfile.open(archive) as tf:
+        tf.extractall(work)
+    d.type_cmd("cd lua-5.4.7 && ls src/*.c | wc -l", settle=1.0)
+    d.wait(1.4)
+    d.type_cmd("clap init --adopt .", settle=1.0)
+    d.wait_text("Review the list", 30)
+    d.wait(1.8)
+    d.type_cmd("sed -i 's|, \"src/luac.c\"||' clap.toml", settle=1.0)
+    d.wait(1.0)
+    d.shell.sendline("clear")
+    d.wait(0.4)
+    d.type_cmd("clap build", settle=1.2)
+    d.wait_text("Built", 600)
+    d.wait(1.0)
+    d.type_cmd("""./lua-5.4.7 -e "print('hello from lua', 2^10, string.format('%.3f', math.pi))" """, settle=1.0)
+    d.wait_text("hello from lua", 30)
+    d.wait(1.4)
+    d.type_cmd("./lua-5.4.7 -v", settle=0.8)
+    d.wait(2.2)
+    d.finish(1.8)
+
+
 def scenario_init_ci(d, work):
     d.type_cmd("clap init --template doctest --ci myapp", settle=1.0)
     d.wait(1.6)
@@ -683,6 +711,7 @@ SCENARIOS = {
     "vendor": scenario_vendor,
     "init-ci": scenario_init_ci,
     "sqlite": scenario_sqlite,
+    "lua-adopt": scenario_lua_adopt,
 }
 
 

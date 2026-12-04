@@ -204,7 +204,7 @@ def load_project(start: Path) -> Optional[Project]:
             )
         if not isinstance(dep, dict):
             raise ProjectError(f"{config_path}: dependencies.{dep_name} must be a table")
-        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path"})
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines"})
         if unknown_dep_keys:
             raise ProjectError(
                 f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
@@ -243,6 +243,9 @@ def load_project(start: Path) -> Optional[Project]:
                         f"{config_path}: dependencies.{dep_name}.sources entries must be relative paths inside the dependency tree"
                     )
             entry["sources"] = source_list
+        dep_defines = dep.get("defines")
+        if dep_defines is not None:
+            entry["defines"] = _string_list(dep_defines, f"dependencies.{dep_name}.defines")
         dependencies[dep_name] = entry
 
     platform_table = section.get("platform", {})

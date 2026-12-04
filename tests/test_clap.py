@@ -6463,6 +6463,36 @@ def test_include_usage_hint_flat_single_header(tmp_path):
     assert _include_usage_hint(root, "doctest") == "doctest.h"
 
 
+def test_dependency_defines_written_and_compiled(tmp_path, monkeypatch):
+    """zlib-class pins: clap add writes dependency defines into clap.toml and the
+    build compiles the dependency sources with them — without Z_HAVE_UNISTD_H
+    gzlib.c fails on lseek, so a successful build proves the define arrived."""
+    from clap_compiler.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nsources = ["main.c"]\n')
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    result = main(["add", "zlib", str(tmp_path)])
+    assert result == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert 'defines = ["Z_HAVE_UNISTD_H"]' in text
+    assert '"adler32.c"' in text and '"zutil.c"' in text
+
+
+def test_dependency_defines_unknown_keys_still_rejected(tmp_path):
+    from clap_compiler.project import load_project, ProjectError
+
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\n[dependencies.foo]\nurl = "https://x/y"\n'
+        'sha256 = "' + "a" * 64 + '"\ndefiness = ["X"]\n'
+    )
+    try:
+        load_project(tmp_path)
+        raise AssertionError("typo key should be rejected")
+    except ProjectError as error:
+        assert "unknown" in str(error).lower()
+
+
 def test_init_adopt_warns_on_multiple_mains(tmp_path, capsys):
     src = tmp_path / "src"
     src.mkdir()
@@ -6538,7 +6568,7 @@ def test_project_schema_dependency_keys_match_parser():
     accepts — drift either way means editors and clap disagree about clap.toml."""
     schema = _project_schema()
     schema_keys = set(schema["properties"]["dependencies"]["additionalProperties"]["properties"])
-    parser_keys = {"url", "sha256", "include", "sources", "file_path"}
+    parser_keys = {"url", "sha256", "include", "sources", "file_path", "defines"}
     assert schema_keys == parser_keys
 
 

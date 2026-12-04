@@ -36,6 +36,20 @@ PIN_CONTRACT = {
     "stb-vorbis": {"header": "stb_vorbis.c"},
     "miniaudio": {"define": "MINIAUDIO_IMPLEMENTATION"},
     "nuklear": {"define": "NK_IMPLEMENTATION"},
+    "zlib": {
+        "body": [
+            "#include <string.h>",
+            "int main(void) {",
+            "    const char *msg = \"compress me compress me\";",
+            "    unsigned long clen = compressBound(strlen(msg));",
+            "    unsigned char out[256], back[256];",
+            "    compress(out, &clen, (const unsigned char *)msg, strlen(msg));",
+            "    unsigned long blen = sizeof(back);",
+            "    uncompress(back, &blen, out, clen);",
+            "    return memcmp(back, msg, strlen(msg)) == 0 ? 0 : 1;",
+            "}",
+        ],
+    },
     "khash": {
         "body": [
             "KHASH_MAP_INIT_INT(32, char)",

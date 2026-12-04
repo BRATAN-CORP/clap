@@ -228,6 +228,13 @@ CURATED_DEPENDENCIES = {
         "sha256": "6c3324b001c13910a46d9b651bc44781cf515c39a4c92b70f587d965060d8eac",
         "description": "immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file",
     },
+    "zlib": {
+        "url": "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
+        "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
+        "sources": ["adler32.c", "compress.c", "crc32.c", "deflate.c", "gzclose.c", "gzlib.c", "gzread.c", "gzwrite.c", "infback.c", "inffast.c", "inflate.c", "inftrees.c", "trees.c", "uncompr.c", "zutil.c"],
+        "defines": ["Z_HAVE_UNISTD_H"],
+        "description": "the compression library — full deflate/inflate + gz io compiled in (v1.3.1)",
+    },
     "tinycthread": {
         "url": "https://github.com/tinycthread/tinycthread/archive/6957fc8383d6c7db25b60b8c849b29caab1caaee.tar.gz",
         "sha256": "7068d21ddffaab68eea6d41a39ea8b6597984ef2436eee3d4bcf664ec67528f9",
@@ -4628,6 +4635,11 @@ def _build_or_run(args, program_args) -> int:
                 flags.append(include_flag(toolchain, dependency_include))
         for definition in project.defines:
             flags.append(define_flag(toolchain, definition))
+        for dependency in project.dependencies.values():
+            for definition in dependency.get("defines", []):
+                flag = define_flag(toolchain, definition)
+                if flag not in flags:
+                    flags.append(flag)
         for library_path in project.library_paths:
             library_path_value = (
                 library_path
@@ -5668,7 +5680,13 @@ def _add(args) -> int:
         block += f"file_path = \"{file_path_value}\"\n"
     sources_value = (curated or {}).get("sources")
     if sources_value and not args.include:
-        block += f"sources = [\"{sources_value}\"]\n"
+        source_entries = sources_value if isinstance(sources_value, list) else [sources_value]
+        quoted_sources = ", ".join(f'\"{entry}\"' for entry in source_entries)
+        block += f"sources = [{quoted_sources}]\n"
+    defines_value = (curated or {}).get("defines")
+    if defines_value:
+        quoted_defines = ", ".join(f'\"{entry}\"' for entry in defines_value)
+        block += f"defines = [{quoted_defines}]\n"
     base = text.rstrip("\n")
     payload = (base + "\n\n" + block) if base.strip() else block
     try:
