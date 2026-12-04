@@ -7790,6 +7790,7 @@ def test_site_pin_count_matches_registry():
         56: "fifty-six",
         57: "fifty-seven",
         58: "fifty-eight",
+        59: "fifty-nine",
     }
     words_ru = {
         10: "десять", 11: "одиннадцать", 12: "двенадцать", 13: "тринадцать",
@@ -7816,6 +7817,7 @@ def test_site_pin_count_matches_registry():
         56: "пятьдесят шесть",
         57: "пятьдесят семь",
         58: "пятьдесят восемь",
+        59: "пятьдесят девять",
     }
     count = len(CURATED_DEPENDENCIES)
     en = (Path(__file__).parent.parent / "docs" / "index.md").read_text(encoding="utf-8")
