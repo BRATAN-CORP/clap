@@ -1,0 +1,9 @@
+#:schema https://raw.githubusercontent.com/BRATAN-CORP/clap/main/schema/project-v1.json
+[project]
+name = "asciiart"
+sources = ["main.c"]
+
+
+[dependencies.stb-image]
+url = "https://raw.githubusercontent.com/nothings/stb/6b5799bae8a1fe3792691ef4b72ae26434c3e799/stb_image.h"
+sha256 = "dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020"
