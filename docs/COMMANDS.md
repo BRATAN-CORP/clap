@@ -291,6 +291,7 @@ clap add https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/docte
 ```
 
 Dependency `defines` accept the same platform prefixes — `linux:ZIP_HAVE_SYMLINK=1` applies only when targeting Linux. The zip pin uses this because strict POSIX toolchains need the macro for its unistd include while Windows must never see it: symlink does not exist there.
+When a library only supports some platforms, a `platforms` key declares it — `platforms = ["linux", "macos"]` makes the build fail honestly before compiling when the target does not match, instead of dying inside system headers. The linenoise pin uses this: POSIX terminals only.
 ```toml
 [dependencies.doctest]
 url = "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h"

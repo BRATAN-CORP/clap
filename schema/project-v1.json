@@ -244,6 +244,18 @@
               "type": "string"
             },
             "description": "System libraries the linker needs — plain names apply everywhere, windows:/linux:/macos: prefixes apply only when the target platform matches."
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "windows",
+                "linux",
+                "macos"
+              ]
+            },
+            "description": "Platforms the dependency can build for; clap fails honestly when the target is not listed"
           }
         }
       }

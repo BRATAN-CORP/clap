@@ -204,7 +204,7 @@ def load_project(start: Path) -> Optional[Project]:
             )
         if not isinstance(dep, dict):
             raise ProjectError(f"{config_path}: dependencies.{dep_name} must be a table")
-        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines", "links", "github"})
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines", "links", "github", "platforms"})
         if unknown_dep_keys:
             raise ProjectError(
                 f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
@@ -278,6 +278,15 @@ def load_project(start: Path) -> Optional[Project]:
                             f"{config_path}: dependencies.{dep_name}.links platform prefix {prefix!r} is unsupported; use windows, linux, or macos"
                         )
             entry["links"] = link_list
+        dep_platforms = dep.get("platforms")
+        if dep_platforms is not None:
+            platform_list = _string_list(dep_platforms, f"dependencies.{dep_name}.platforms")
+            for platform_entry in platform_list:
+                if platform_entry not in {"windows", "linux", "macos"}:
+                    raise ProjectError(
+                        f"{config_path}: dependencies.{dep_name}.platforms entry {platform_entry!r} is unsupported; use windows, linux, or macos"
+                    )
+            entry["platforms"] = platform_list
         dependencies[dep_name] = entry
 
     platform_table = section.get("platform", {})
