@@ -359,6 +359,8 @@ async function addDependency(): Promise<boolean> {
     { label: "stb-hexwave", description: "bandlimited anti-aliased audio oscillator" },
     { label: "dr-wav", description: "wav loading and writing, single header" },
     { label: "greatest", description: "unit testing for C in a single header" },
+    { label: "linenoise", description: "minimal readline-style line editing for REPLs" },
+    { label: "sds", description: "dynamic strings for C — binary-safe, length-prefixed" },
     { label: "khash", description: "type-generic hash tables for C" },
   ];
   const curated = await queryRegistry(executablePath(), fallbackRegistry);

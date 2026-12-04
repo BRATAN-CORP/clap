@@ -64,6 +64,27 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "linenoise": {
+        "body": [
+            "int main(void) {",
+            "    linenoiseHistoryAdd(\"smoke\");",
+            "    linenoiseHistoryAdd(\"second\");",
+            "    return 0;",
+            "}",
+        ],
+    },
+    "sds": {
+        "body": [
+            "#include <string.h>",
+            "int main(void) {",
+            "    sds s = sdsnew(\"hello\");",
+            "    s = sdscat(s, \" world\");",
+            "    int ok = strcmp(s, \"hello world\") == 0 && sdslen(s) == 11;",
+            "    sdsfree(s);",
+            "    return ok ? 0 : 1;",
+            "}",
+        ],
+    },
     "khash": {
         "body": [
             "KHASH_MAP_INIT_INT(32, char)",
