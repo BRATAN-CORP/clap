@@ -35,6 +35,20 @@ PIN_CONTRACT = {
     "stb-c-lexer": {"define": "STB_C_LEXER_IMPLEMENTATION"},
     "stb-vorbis": {"header": "stb_vorbis.c"},
     "miniaudio": {"define": "MINIAUDIO_IMPLEMENTATION"},
+    "khash": {
+        "body": [
+            "KHASH_MAP_INIT_INT(32, char)",
+            "int main(void) {",
+            "    khash_t(32) *h = kh_init(32);",
+            "    int ret = 0;",
+            "    khint_t k = kh_put(32, h, 42, &ret);",
+            "    kh_val(h, k) = 7;",
+            "    int found = kh_get(32, h, 42) != kh_end(h);",
+            "    kh_destroy(32, h);",
+            "    return found ? 0 : 1;",
+            "}",
+        ],
+    },
     "cgltf": {"define": "CGLTF_IMPLEMENTATION"},
 }
 
@@ -76,7 +90,9 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
     if contract.get("define"):
         lines.append(f"#define {contract['define']}")
     lines.append(f"#include <{hint}>")
-    if contract.get("own_main", True):
+    if contract.get("body"):
+        lines.extend(contract["body"])
+    elif contract.get("own_main", True):
         lines.append("int main(void) { return 0; }" if not cpp else "int main() { return 0; }")
     (project / stem).write_text("\n".join(lines) + "\n")
     build = subprocess.run(
