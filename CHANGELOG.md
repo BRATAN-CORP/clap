@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.75.0
+
+- **Library projects are testable.** `clap test` in a static/shared library project no longer fails with an artifact error — tests are exactly how you verify a library, since the artifact itself cannot run. Direct file compilation (`run`/`test` with explicit files) now always produces an executable; the project's artifact type governs only `clap build`.
+- **Single-test invocations link project code too.** `clap test tests/foo.c` — or a `tests/` directory holding exactly one test — now wires the project's support sources into the link, same as multi-test runs. Previously only the multi-file path did, so single-test invocations failed with undefined symbols the moment a test exercised real project code.
+- **`--template library` scaffolds a tested library.** New projects ship `tests/test_greeting.c` exercising the library through its public header — green out of the box with bare `clap test`.
+- **Fixes.** Static/shared library outputs no longer double the `lib` prefix when the project name already starts with one (`libtest` builds `libtest.a`, not `liblibtest.a`). The no-tests error in a library project now tells you what to do instead of citing an internal artifact concept.
+
 ## 0.74.0
 
 - **Tests link project code now.** A test in `tests/` can call into real project sources — every project source except the `main()` carriers links into each test executable. The testing model is no longer toy-scale: write library code, write tests that exercise it, run `clap test`.
