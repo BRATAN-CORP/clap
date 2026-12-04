@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.82.0
+
+- **`clap update` tracks GitHub-shorthand pins.** Dependencies added via `clap add owner/repo` re-resolve HEAD on update: drift is reported with the moved-ahead notice, `--apply` repins to the new commit, and pins already current say so. Non-GitHub URLs report honestly as untracked.
+- **`clap init` in a directory with existing sources points at `--adopt`.** Scaffolding a sample project over real code silently ignored it; init now prints the honest pointer instead.
+- **Registry: `clap add mongoose`** — embedded HTTP/WebSocket server and client in two files, proven serving real requests before pinning. New category: networking. **`clap add tinyexpr`** — math expression evaluation at runtime. **`clap add qoi`** — lossless image codec in one header. Forty-five curated pins across eight categories.
+
 ## 0.81.0
 
 - **`clap add owner/repo` — GitHub shorthand beyond the curated registry.** Resolves HEAD through `git ls-remote` (no API rate limits) and pins that exact commit's tarball: the pin stays reproducible because the commit hash is baked into the URL and SHA-256 verified on every sync. When the vendored tree ships compilable `.c` files the pin does not cover, add prints the exact `sources = [...]` line for the dependency block. Unresolvable repos fail honestly with the full-URL fallback.
