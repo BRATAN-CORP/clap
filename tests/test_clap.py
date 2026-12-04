@@ -8104,6 +8104,24 @@ def test_registry_catalog_pages_match_generated():
     assert (root / "docs" / "ru" / "REGISTRY.md").read_text() == gen.render("ru")
 
 
+def test_completion_scripts_include_curated_pin_names():
+    """clap add <TAB> should offer registry pins in every supported shell."""
+    import subprocess as sp
+    import sys as _sys
+
+    for shell in ("bash", "zsh", "fish"):
+        result = sp.run(
+            [_sys.executable, "-m", "clap_compiler", "completion", shell],
+            capture_output=True, text=True, cwd=_REPO_ROOT,
+            env={**__import__("os").environ, "PYTHONPATH": str(_REPO_ROOT / "src")},
+        )
+        assert result.returncode == 0, f"{shell}: {result.stderr[:200]}"
+        script = result.stdout
+        for pin in ("sqlite", "doctest", "lua", "termbox2"):
+            assert pin in script, f"{shell} completion missing pin {pin}"
+        assert "init" in script and "build" in script
+
+
 def test_readme_images_use_absolute_urls_for_pypi():
     """PyPI renders README.md verbatim: relative image paths break there.
 

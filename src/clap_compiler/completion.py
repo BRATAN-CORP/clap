@@ -283,8 +283,11 @@ def generate_fish(commands):
     return "\n".join(lines)
 
 
-def generate_completion(shell, parser):
+def generate_completion(shell, parser, positional_extra=None):
     commands = completion_spec(parser)
+    for cmd, extra in (positional_extra or {}).items():
+        if cmd in commands:
+            commands[cmd]["positional_choices"].extend(extra)
     if shell == "bash":
         return generate_bash(commands)
     if shell == "zsh":
