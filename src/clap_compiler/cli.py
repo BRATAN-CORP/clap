@@ -303,7 +303,15 @@ CURATED_DEPENDENCIES = {
         "sha256": "6c3324b001c13910a46d9b651bc44781cf515c39a4c92b70f587d965060d8eac",
         "description": "immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file",
     },
-    "zip": {
+        "xxhash": {
+        "url": "https://github.com/Cyan4973/xxHash/archive/refs/tags/v0.8.3.tar.gz",
+        "sha256": "aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80",
+        "sources": ["xxhash.c"],
+        "include": ".",
+        "category": "data structures",
+        "description": "xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector",
+    },
+"zip": {
         "url": "https://github.com/kuba--/zip/archive/refs/tags/v0.3.9.tar.gz",
         "category": "cli and utilities",
         "sha256": "53d9183adde1f9afbda6e6584b75207f1d32b495ca866a2377ad9454a7baf933",
