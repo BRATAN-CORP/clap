@@ -5525,6 +5525,11 @@ def _vendor_include_root(destination: Path) -> Path:
         if len(first_components) != 1:
             break
         child = root / next(iter(first_components))
+        if child.name in ("src", "source", "lib"):
+            # Source directories are never include namespaces — nobody writes
+            # <src/foo.h> idiomatically — so they are the include root themselves.
+            root = child
+            break
         if any(h.parent == child for h in headers):
             # The child holds headers directly: it is the namespace directory,
             # so the current root is the include root.
