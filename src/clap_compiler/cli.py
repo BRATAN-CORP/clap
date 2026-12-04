@@ -225,6 +225,14 @@ CURATED_DEPENDENCIES = {
         "sha256": "47a29750dfe13d15651febd235f3c26b1cc57af7c6e26583b838fd7ab5215dc2",
         "description": "procedural noise generation for C++, header-only",
     },
+    "vec": {
+        "url": "https://github.com/rxi/vec/archive/20e84224ceb29a8f76d2b9d0ccfc547258a14ec5.tar.gz",
+        "category": "data structures",
+        "sha256": "69c45e11699ad93f85aae549785221dd9ff48bdf7ceb76109d2d24b2e155a86e",
+        "sources": "src/vec.c",
+        "include": "src",
+        "description": "type-generic dynamic arrays for C — vec_push/vec_get/vec_foreach macros on any type (rxi vec)",
+    },
     "utf8": {
         "url": "https://raw.githubusercontent.com/sheredom/utf8.h/85d200e67b0d2c09e6ef2549ebf72e9ba6c6d73a/utf8.h",
         "category": "data structures",
