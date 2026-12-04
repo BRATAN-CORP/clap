@@ -61,10 +61,11 @@ lua says: 5
 ```
 
 The adoption path works too — point `clap init --adopt` at an unpacked release
-tree and it writes only clap.toml around the discovered sources. One edit is
-needed for Lua specifically because the tree ships two entry points (lua.c for
-the interpreter, luac.c for the compiler); adopt warns about exactly that since
-0.72. Verified against lua-5.4.7 end to end: 33 sources, zero flags, and the
+tree and it writes only clap.toml around the discovered sources. The Lua tree
+ships two entry points (lua.c for the interpreter, luac.c for the compiler), and
+one clap project links one executable: since 0.77 adopt keeps the likely primary
+entry point on its own and excludes the rest with exact instructions for
+swapping — no manual edit needed, the project builds green immediately. Verified against lua-5.4.7 end to end: 33 sources, zero flags, and the
 result runs real Lua:
 
 ```console

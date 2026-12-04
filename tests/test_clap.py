@@ -6724,8 +6724,31 @@ def test_init_adopt_warns_on_multiple_mains(tmp_path, capsys):
     assert result == 0
     err = capsys.readouterr().err
     assert "multiple sources define main()" in err
-    assert "src/app.c" in err and "src/tool.c" in err
+    # the shorter stem is the likely primary tool: app stays, tool is excluded
+    assert "src/tool.c" in err
     assert "helper" not in err
+    toml = (tmp_path / "clap.toml").read_text()
+    assert '"src/app.c"' in toml
+    assert '"src/tool.c"' not in toml
+    assert '"src/helper.c"' in toml
+
+
+def test_init_adopt_prefers_project_named_main(tmp_path, capsys):
+    src = tmp_path / "src"
+    src.mkdir()
+    project = tmp_path / "mylang"
+    project.mkdir()
+    (project / "mylang.c").write_text("int main(void) { return 0; }\n")
+    (project / "mc.c").write_text("int main(void) { return 1; }\n")
+    (project / "util.c").write_text("int util(void) { return 1; }\n")
+    from clap_compiler.cli import main
+
+    result = main(["init", "--adopt", str(project)])
+    assert result == 0
+    toml = (project / "clap.toml").read_text()
+    # exact project-name match beats the shorter stem
+    assert '"mylang.c"' in toml
+    assert '"mc.c"' not in toml
 
 
 def test_init_adopt_silent_for_single_main(tmp_path, capsys):
