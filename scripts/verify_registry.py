@@ -81,6 +81,17 @@ PIN_CONTRACT = {
         "    return out[0] == 0xba ? 0 : 1;",
         "}",
     ], "header": "mbedtls/sha256.h"},
+    "zip": {"body": [
+        "int main(void) {",
+        "    struct zip_t *z = zip_open(\"verify.zip\", ZIP_DEFAULT_COMPRESSION_LEVEL, 'w');",
+        "    if (!z) return 1;",
+        "    zip_entry_open(z, \"a.txt\");",
+        "    zip_entry_write(z, \"x\", 1);",
+        "    zip_entry_close(z);",
+        "    zip_close(z);",
+        "    return 0;",
+        "}",
+    ], "header": "zip.h"},
     "mongoose": {"body": [
         "int main(void) {",
         "    struct mg_mgr mgr;",

@@ -297,6 +297,15 @@ CURATED_DEPENDENCIES = {
         "sha256": "6c3324b001c13910a46d9b651bc44781cf515c39a4c92b70f587d965060d8eac",
         "description": "immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file",
     },
+    "zip": {
+        "url": "https://github.com/kuba--/zip/archive/refs/tags/v0.3.9.tar.gz",
+        "category": "cli and utilities",
+        "sha256": "53d9183adde1f9afbda6e6584b75207f1d32b495ca866a2377ad9454a7baf933",
+        "sources": "src/zip.c",
+        "include": "src",
+        "defines": ["ZIP_HAVE_SYMLINK=1"],
+        "description": "zip archive reading and writing in one .c — zip_open/zip_entry_write round-trips verified; ZIP_HAVE_SYMLINK is upstream's documented switch and its unistd include is what declares ftruncate on strict toolchains (v0.3.9)",
+    },
     "zlib": {
         "url": "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
         "category": "cli and utilities",
