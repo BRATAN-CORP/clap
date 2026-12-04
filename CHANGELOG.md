@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.86.0
+
+- **Platform-prefixed dependency defines** — `defines = ["linux:FOO=1"]` applies only when the target platform matches, cross-builds included, mirroring what `links` already did. The zip pin is the proof: `ZIP_HAVE_SYMLINK` must reach strict POSIX toolchains (its unistd include declares `ftruncate`) but Windows must never see it — symlink does not exist there. Verified in both directions: native Linux roundtrip correct, `--target x86_64-windows` produces the exe, and the release pipeline's real-Windows smoke now gates it.
+- **`clap add picohttpparser` — the HTTP parser behind h2o, 48th curated pin.** Two files, zero dependencies; a real GET request round-trips through the parser byte-exact.
+
 ## 0.85.0
 
 - **Fixed positional-directory builds resolving the wrong project.** `clap build <dir>` / `clap run <dir>` invoked from inside a different project silently loaded the cwd project first: dependencies, include flags and the output root came from wherever the user happened to stand while sources came from the positional tree. The positional tree now wins — it is the project the user explicitly named.
