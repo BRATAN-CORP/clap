@@ -86,6 +86,11 @@ PIN_CONTRACT = {
         "    return ok;",
         "}",
     ]},
+    "tinyexpr": {"body": [
+        "int main(void) {",
+        "    return te_interp(\"3*7+21\", 0) == 42.0 ? 0 : 1;",
+        "}",
+    ]},
     "utf8": {"body": [
         "int main(void) {",
         "    return utf8len(\"h\\u00e9llo\") == 5 ? 0 : 1;",

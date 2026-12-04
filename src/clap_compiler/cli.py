@@ -253,6 +253,13 @@ CURATED_DEPENDENCIES = {
         "sources": "ini.c",
         "description": "simple .INI file parser for C (r63)",
     },
+    "tinyexpr": {
+        "url": "https://github.com/codeplea/tinyexpr/archive/ba2e32bbcc2d1e644a7e132d24c2f542821cabe0.tar.gz",
+        "category": "cli and utilities",
+        "sha256": "e3020f4f625ab846f4ad9adf0535e457ac830ebba1a960efed9d4e5ccfdf9045",
+        "sources": "tinyexpr.c",
+        "description": "tiny math expression parser/evaluator for C — te_interp parses and evaluates strings at runtime (calculators, config scripting)",
+    },
     "tiny-regex": {
         "url": "https://github.com/kokke/tiny-regex-c/archive/f2632c6d9ed25272987471cdb8b70395c2460bdb.tar.gz",
         "category": "cli and utilities",
