@@ -280,6 +280,14 @@ CURATED_DEPENDENCIES = {
         "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764",
         "description": "ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists)",
     },
+    "fmt": {
+        "url": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz",
+        "category": "cli and utilities",
+        "sha256": "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e",
+        "include": "include",
+        "defines": ["FMT_HEADER_ONLY=1"],
+        "description": "fmt — the standard modern C++ formatting library (the model for std::format), pinned header-only — verified by formatting a real string (12.2.1)",
+    },
     "fastnoiselite": {
         "url": "https://raw.githubusercontent.com/Auburn/FastNoiseLite/785f37a9ad76e283586a379675085f2063ae03f7/Cpp/FastNoiseLite.h",
         "category": "graphics and media",

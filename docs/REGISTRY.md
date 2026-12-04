@@ -5,7 +5,7 @@ title: Pin registry
 
 # The curated pin registry
 
-65 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
+66 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
 
 ```bash
 clap add yyjson
@@ -24,12 +24,13 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `stb-hexwave` | bandlimited anti-aliased audio oscillator — define STB_HEXWAVE_IMPLEMENTATION in one .c file |
 | `stb-vorbis` | ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists) |
 
-## cli and utilities (17)
+## cli and utilities (18)
 
 | pin | description |
 | --- | --- |
 | `argparse` | modern C++ argument parser, single header (v3.2) |
 | `cwalk` | cwalk — portable path manipulation (join, normalize, basename) for C, verified by collapsing a real .. segment and splitting a basename (v1.2.9) |
+| `fmt` | fmt — the standard modern C++ formatting library (the model for std::format), pinned header-only — verified by formatting a real string (12.2.1) |
 | `linenoise` | minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use; POSIX terminals only, the pin refuses Windows targets honestly |
 | `logc` | minimal structured logging for C — log_info/log_warn/log_error with timestamps and file:line (rxi log.c) |
 | `optparse` | optparse — getopt-style option parsing with long options in one header (commit-pinned) |
