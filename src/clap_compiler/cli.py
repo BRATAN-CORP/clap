@@ -303,6 +303,12 @@ CURATED_DEPENDENCIES = {
         "sources": "linenoise.c",
         "description": "minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use",
     },
+    "qoi": {
+        "url": "https://raw.githubusercontent.com/phoboslab/qoi/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h",
+        "category": "graphics and media",
+        "sha256": "7de6fca1a285b1c20d38f2723dec8b774eb9f144edb9710800a95feeea09375a",
+        "description": "the Quite OK Image format — lossless images in one header, encode/decode with QOI_IMPLEMENTATION, 20-50x faster than png",
+    },
     "sds": {
         "url": "https://github.com/antirez/sds/archive/5347739b1581fcba74fd5cab1fc21d2aef317d71.tar.gz",
         "category": "data structures",

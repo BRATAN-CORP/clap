@@ -91,6 +91,7 @@ PIN_CONTRACT = {
         "    return te_interp(\"3*7+21\", 0) == 42.0 ? 0 : 1;",
         "}",
     ]},
+    "qoi": {"define": "QOI_IMPLEMENTATION"},
     "utf8": {"body": [
         "int main(void) {",
         "    return utf8len(\"h\\u00e9llo\") == 5 ? 0 : 1;",
