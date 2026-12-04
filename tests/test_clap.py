@@ -980,6 +980,89 @@ def test_clap_add_bare_listing_shows_platform_exclusions(capsys):
     assert "(linux, macos only)" in out
 
 
+def test_dev_dependencies_parse_and_overlap_rejected(tmp_path):
+    """[dev-dependencies] parses with the same rules as [dependencies], and a
+    name declared in both tables is a config error — a name means one thing."""
+    from clap_compiler.project import load_project, ProjectError
+
+    sha = "a" * 64
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        f'[dev-dependencies.doctest]\nurl = "https://example.com/d.h"\nsha256 = "{sha}"\n'
+    )
+    project = load_project(tmp_path)
+    assert project is not None
+    assert sorted(project.dev_dependencies) == ["doctest"]
+    assert project.dependencies == {}
+
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        f'[dependencies.doctest]\nurl = "https://example.com/d.h"\nsha256 = "{sha}"\n\n'
+        f'[dev-dependencies.doctest]\nurl = "https://example.com/d.h"\nsha256 = "{sha}"\n'
+    )
+    try:
+        load_project(tmp_path)
+        raise AssertionError("overlap must be rejected")
+    except ProjectError as exc:
+        assert "both [dependencies] and [dev-dependencies]" in str(exc)
+
+
+def test_dev_dependencies_invisible_to_production_visible_to_tests(tmp_path):
+    """The scope contract end to end: production builds must not see dev-dep
+    headers (a production source including one fails to compile), while test
+    builds compile and pass with them."""
+    import subprocess
+
+    header_payload = "#define FAKEHEADER_PRESENT 1\n"
+    sha = hashlib.sha256(header_payload.encode()).hexdigest()
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        f'[dev-dependencies.fakeheader]\nurl = "https://example.com/fakeheader.h"\nsha256 = "{sha}"\n'
+    )
+    vendor = tmp_path / "vendor" / "fakeheader"
+    vendor.mkdir(parents=True)
+    (vendor / "fakeheader.h").write_text(header_payload)
+    provenance = {
+        "url": "https://example.com/fakeheader.h",
+        "sha256": sha,
+    }
+    (vendor / ".clap-vendor-fakeheader.h.json").write_text(json.dumps(provenance))
+
+    # production build must NOT see the dev header
+    (tmp_path / "main.c").write_text("#include <fakeheader.h>\nint main(void) { return FAKEHEADER_PRESENT ? 0 : 1; }\n")
+    env = dict(os.environ)
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "build"],
+        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=300,
+    )
+    assert result.returncode != 0, "production build must not see dev-dependency headers"
+
+    # without the include, production builds fine
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "build"],
+        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=300,
+    )
+    assert result.returncode == 0, result.stderr[-400:]
+
+    # test builds DO see it
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_devdep.c").write_text(
+        "#include <fakeheader.h>\n"
+        "#ifndef FAKEHEADER_PRESENT\n#error missing\n#endif\n"
+        "int main(void) { return FAKEHEADER_PRESENT == 1 ? 0 : 1; }\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "test"],
+        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=300,
+    )
+    assert result.returncode == 0, result.stderr[-400:] + result.stdout[-400:]
+    assert "1 passed" in result.stdout
+
+
 def test_include_hint_declared_pin_header_wins(tmp_path):
     """A pin's declared canonical header beats the alphabetical heuristic —
     fmt/fmt-c.h (the experimental C API) sorts before fmt/format.h and would

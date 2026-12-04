@@ -89,6 +89,16 @@ For CI, `clap deps` is the gate: it exits non-zero when any declared dependency 
 
 Once synced, builds add the include root of every declared dependency automatically — `#include <nlohmann/json.hpp>` compiles with no `-I` flag at all. A dependency that is declared but missing, or whose vendored pin drifted, fails the build with the exact `clap sync` remedy instead of a misleading missing-header error.
 
+## Dev-dependencies
+
+`[dev-dependencies]` is a second dependency table with exactly the same shape and rules as `[dependencies]` — url, sha256, include, sources, file_path, defines, links, platforms all behave identically, `clap sync` vendors both tables into `vendor/`, `clap deps` reports both with their scope, `clap remove` finds either, and `clap update` refreshes dev pins in the table they live in. The difference is scope, and scope is the whole point: **test builds see both tables, production builds see only `[dependencies]`**. A production source that includes a dev-dependency header fails to compile — test harnesses cannot leak into shipped binaries. `clap add --dev doctest` pins into the dev table in one command. Declaring the same name in both tables is a configuration error: a name means one thing.
+
+```toml
+[dev-dependencies.doctest]
+url = "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h"
+sha256 = "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb"
+```
+
 ## Platform overrides
 
 Per-target additions merge on top of the base configuration when the build target matches:
