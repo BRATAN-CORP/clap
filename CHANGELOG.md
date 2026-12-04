@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.0
+
+- **`[dev-dependencies]` — test-only libraries never reach production binaries.** The missing half of the dependency model: `clap add doctest` used to pin test harnesses into `[dependencies]` — vendored, include-pathed, and compiled into production artifacts like any shipping library. The dev table has identical shape and rules, but the scope contract is ironclad: production builds see only `[dependencies]` — a production source including a dev-dependency header fails to compile — while test builds see both tables. `clap add --dev` pins into the dev table in one command, `clap sync` vendors both, `clap deps` reports scope per entry, `clap remove` finds either table, `clap update` rewrites pins in the table they live in, and declaring the same name in both tables is a configuration error. Proven end-to-end in both directions and locked by regression tests.
+- **The registry reaches seventy-one pins.** `fast-obj` — the fast Wavefront OBJ loader in one header; the contract writes a real cube OBJ and reads it back (five positions, two faces) on all three targets.
+
 ## 0.95.0
 
 - **The registry reaches seventy curated pins.** New since 0.94.0:
