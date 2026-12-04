@@ -5,7 +5,7 @@ with pyte (accurate ANSI colors), and renders frames with PIL. Demos are
 scenario functions that receive a Driver; everything shown is the real
 product running, not mocked output.
 
-Usage: python scripts/record_demo.py [scenario ...] --output docs/assets
+Usage: python scripts/record_demo.py [scenario ...] --output docs/public/assets
 """
 
 import os
@@ -982,7 +982,7 @@ def record(name, out_dir):
 
 
 if __name__ == "__main__":
-    out_dir = "docs/assets"
+    out_dir = "docs/public/assets"
     args = sys.argv[1:]
     if "--output" in args:
         idx = args.index("--output")
