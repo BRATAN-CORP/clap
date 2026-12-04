@@ -193,6 +193,14 @@ CURATED_DEPENDENCIES = {
         "sha256": "5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b",
         "description": "image writing (png/jpg/bmp) — define STB_IMAGE_WRITE_IMPLEMENTATION in one .c file",
     },
+    "monocypher": {
+        "url": "https://github.com/LoupVaillant/Monocypher/archive/refs/tags/4.0.3.tar.gz",
+        "category": "cryptography",
+        "include": "src",
+        "sha256": "a7cbae546fbdc489bca632c3747e1ceb8ca3d4bd39e2706a0916f28ccd280e50",
+        "sources": "src/monocypher.c",
+        "description": "NaCl-grade cryptography in two files — Blake2b, ChaCha20-Poly1305, Ed25519, no dependencies, no heap (v4.0.3)",
+    },
     "miniaudio": {
         "url": "https://raw.githubusercontent.com/mackron/miniaudio/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6/miniaudio.h",
         "category": "audio",
@@ -268,6 +276,7 @@ CURATED_DEPENDENCIES = {
     "logc": {
         "url": "https://github.com/rxi/log.c/archive/f9ea34994bd58ed342d2245cd4110bb5c6790153.tar.gz",
         "category": "cli and utilities",
+        "include": "src",
         "sha256": "0e1b70940986c16a8cb7ca322680b3c7614f769bc477c5b90e68a42aecc77ff6",
         "sources": "src/log.c",
         "description": "minimal structured logging for C — log_info/log_warn/log_error with timestamps and file:line (rxi log.c)",
