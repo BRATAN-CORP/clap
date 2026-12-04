@@ -370,6 +370,12 @@ CURATED_DEPENDENCIES = {
         "sources": "linenoise.c",
         "description": "minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use; POSIX terminals only, the pin refuses Windows targets honestly",
     },
+    "optparse": {
+        "url": "https://github.com/skeeto/optparse/archive/a86877ed301d89a4eb64feb08f23af395aede2ed.tar.gz",
+        "sha256": "42617dda9502b1e54106bc52ee066c60154d8cb77ccbb25ee68ec209d2230f62",
+        "include": "",
+        "description": "optparse — getopt-style option parsing with long options in one header (commit-pinned)",
+    },
     "picohttpparser": {
         "url": "https://github.com/h2o/picohttpparser/archive/dd573d8fa9264c646a400e96ce9f07dea6f156e4.tar.gz",
         "category": "networking",
