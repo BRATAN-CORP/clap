@@ -380,6 +380,7 @@ async function addDependency(): Promise<boolean> {
     { label: "stb-vorbis", description: "ogg vorbis decoding" },
     { label: "tiny-regex", description: "small portable regex engine for C, ~500 lines" },
     { label: "tinyexpr", description: "tiny math expression parser/evaluator for C" },
+    { label: "tinyobjloader", description: "Wavefront OBJ loading in one .cc" },
     { label: "tomlc99", description: "TOML parsing in C — the format clap itself is configured in" },
     { label: "utest", description: "googletest-style unit testing in one header" },
     { label: "utf8", description: "UTF-8 string handling in one header" },
