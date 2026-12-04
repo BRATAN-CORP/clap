@@ -7460,10 +7460,17 @@ def test_add_json_output_carries_include_hint(tmp_path, monkeypatch, capsys):
 
 def test_project_schema_dependency_keys_match_parser():
     """The dependency keys the schema allows must exactly match what project.py
-    accepts — drift either way means editors and clap disagree about clap.toml."""
+    accepts — drift either way means editors and clap disagree about clap.toml.
+    The parser side is extracted mechanically: a hardcoded expectation is itself
+    a drift vector (this test previously missed links/github for exactly that reason)."""
+    import re
+
     schema = _project_schema()
     schema_keys = set(schema["properties"]["dependencies"]["additionalProperties"]["properties"])
-    parser_keys = {"url", "sha256", "include", "sources", "file_path", "defines"}
+    project_py = (Path(__file__).parents[1] / "src" / "clap_compiler" / "project.py").read_text(encoding="utf-8")
+    match = re.search(r"set\(dep\) - \{([^}]*)\}", project_py)
+    assert match, "parser dependency-key allowlist not found in project.py"
+    parser_keys = set(re.findall(r'"([^"]+)"', match.group(1)))
     assert schema_keys == parser_keys
 
 
