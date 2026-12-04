@@ -1,7 +1,7 @@
 import * as cp from "child_process";
 import * as path from "path";
 import * as vscode from "vscode";
-import { commandArguments, commandKinds, CommandKind, displayCommand, inspectSummary } from "./commands";
+import { commandArguments, commandKinds, CommandKind, displayCommand, inspectSummary, parseAddIncludeHint } from "./commands";
 
 function configuredProfile(): string {
   return vscode.workspace.getConfiguration("clap").get<string>("profile", "");
@@ -348,6 +348,15 @@ async function addDependency(): Promise<boolean> {
     { label: "miniaudio", description: "audio playback/capture in one header" },
     { label: "tiny-regex", description: "small portable regex engine for C" },
     { label: "inih", description: "simple .INI file parser for C" },
+    { label: "uthash", description: "hash tables and linked-list macros for C" },
+    { label: "fastnoiselite", description: "noise generation library for C++" },
+    { label: "cglm", description: "graphics math library for C" },
+    { label: "cgltf", description: "glTF 2.0 loader in one header" },
+    { label: "stb-rect-pack", description: "rectangle packer for atlases" },
+    { label: "stb-perlin", description: "improved Perlin noise" },
+    { label: "stb-c-lexer", description: "fast single-file tokenizer" },
+    { label: "parson", description: "lightweight JSON parser with mutation API" },
+    { label: "khash", description: "type-generic hash tables for C" },
   ];
   const curated = await queryRegistry(executablePath(), fallbackRegistry);
   const urlItem = { label: "$(link) Enter an https URL…", description: "pin any archive or single file by URL" };
@@ -374,15 +383,71 @@ async function addDependency(): Promise<boolean> {
     return false;
   }
   const executable = executablePath();
-  const args = ["add", url];
+  const args = ["add", url, "--json"];
   output.appendLine(`$ ${displayCommand(executable, args)}`);
-  const existing = vscode.window.terminals.find((terminal) => terminal.name === "CLAP Run");
-  const terminal = existing ?? vscode.window.createTerminal({ name: "CLAP Run", cwd: root });
-  terminal.show(false);
-  const commandLine = [executable, ...args].map(terminalQuote).join(" ");
-  const invocation = process.platform === "win32" ? `& ${commandLine}` : commandLine;
-  terminal.sendText(invocation, true);
+  const result = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: `CLAP: adding ${url}…`, cancellable: false },
+    () => runAddCapture(executable, args, root),
+  );
+  if (!result.ok) {
+    void vscode.window.showErrorMessage(`clap add ${url} failed — see the CLAP output channel.`);
+    return false;
+  }
+  const hint = parseAddIncludeHint(result.stdout);
+  const inserted = await insertIncludeAtCursor(hint);
+  if (inserted) {
+    void vscode.window.showInformationMessage(`added ${url} — inserted #include <${hint}> at the cursor.`);
+  } else if (hint) {
+    void vscode.window.showInformationMessage(`added ${url} — use it with #include <${hint}>`);
+  } else {
+    void vscode.window.showInformationMessage(`added ${url}.`);
+  }
   return true;
+}
+
+const C_FAMILY_LANGUAGES = new Set(["c", "cpp", "objective-c", "objective-cpp"]);
+
+async function insertIncludeAtCursor(hint: string | undefined): Promise<boolean> {
+  if (!hint) {
+    return false;
+  }
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || !C_FAMILY_LANGUAGES.has(editor.document.languageId)) {
+    return false;
+  }
+  const line = `#include <${hint}>\n`;
+  return editor.edit((edit) => {
+    for (const selection of editor.selections) {
+      edit.insert(selection.active, line);
+    }
+  });
+}
+
+function runAddCapture(
+  executable: string,
+  args: string[],
+  cwd: string,
+): Promise<{ ok: boolean; stdout: string }> {
+  return new Promise((resolve) => {
+    const child = cp.spawn(executable, args, { cwd, timeout: 300000 });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => {
+      const text = chunk.toString();
+      stdout += text;
+      output.append(text);
+    });
+    child.stderr.on("data", (chunk) => {
+      const text = chunk.toString();
+      stderr += text;
+      output.append(text);
+    });
+    child.on("close", (code) => resolve({ ok: code === 0, stdout: stdout || stderr }));
+    child.on("error", (error) => {
+      output.appendLine(String(error));
+      resolve({ ok: false, stdout: "" });
+    });
+  });
 }
 
 async function runClap(kind: CommandKind, explicitRoot?: string): Promise<boolean> {
