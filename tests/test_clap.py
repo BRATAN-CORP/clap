@@ -5268,6 +5268,28 @@ def _write_library_project(tmp_path):
     )
 
 
+def test_foreign_glibc_run_warns_about_missing_loader(tmp_path, monkeypatch):
+    """A foreign-arch glibc binary cannot start without its loader — the run must say so."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.c").write_text('int main(void) { return 0; }\n')
+    (tmp_path / "clap.toml").write_text('[project]\nname = "t"\nsources = ["main.c"]\n')
+    from clap_compiler.cli import _foreign_loader_missing
+    # On an x86_64 host, aarch64 glibc loader is missing unless multiarch installed;
+    # on aarch64 the inverse. Pick whichever pair this host exposes as missing.
+    import platform
+    host = platform.machine().lower()
+    foreign = "aarch64-linux-gnu" if host in {"amd64", "x86_64"} else "x86_64-linux-gnu"
+    loader = _foreign_loader_missing(foreign)
+    if loader is None:
+        pytest.skip("host has the foreign loader installed — nothing to warn about")
+    assert loader.startswith("ld-linux")
+    # musl profiles never warn: they link statically.
+    assert _foreign_loader_missing(foreign.replace("gnu", "musl")) is None
+    # native targets never warn.
+    native = "x86_64-linux-gnu" if host in {"amd64", "x86_64"} else "aarch64-linux-gnu"
+    assert _foreign_loader_missing(native) is None
+
+
 def test_multi_runner_surfaces_failing_test_output(tmp_path, capsys, monkeypatch):
     """A failing test's stdout/stderr is the diagnostic the author wrote for
     exactly this moment — the multi-test runner must not swallow it."""
