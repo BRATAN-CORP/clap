@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.2
+
+- **Dependency scope is visible without `--json`.** `clap deps` printed identical lines for production and dev dependencies — you could not tell whether doctest would reach your production binary in the default output. Dev-scoped entries now carry a `[dev]` annotation.
+- **The registry reaches seventy-two pins.** `wyhash` — the fastest non-cryptographic hash in one header, with the `wyrand` deterministic PRNG inside: the registry's first pseudo-random generator, verified live on all three targets (hash of the empty string plus bit-identical PRNG sequences from identical seeds).
+
 ## 0.96.1
 
 - **The test templates now scaffold the correct dependency scope.** `clap init --template greatest` pinned its test framework into production `[dependencies]` — vendored, include-pathed and compiled into shipping binaries, the exact mistake dev-dependencies exist to prevent. Both test templates now emit `[dev-dependencies]`, and the doctest template additionally moved to the modern shape: a real `main.cpp` plus `tests/` discovered by bare `clap test`, replacing the bootstrap-era layout where the test file was the main artifact. The emitted pins are generated from the curated registry at runtime, so scaffolds can never drift from what `clap add` would write.
