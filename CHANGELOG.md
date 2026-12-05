@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.110.0
+
+- **sokol joins the curated registry — the 79th pin, and the first external feature request.** sokol's single-file headers are exactly what the registry exists for: cross-platform graphics, windowing, audio and timing in plain C, commit-pinned, zero manual flags. Verification before pinning established the honest platform shape: Windows cross-compiles are genuinely zero-setup — zig's bundled mingw headers and import libraries cover the win32/d3d11 surface, and a sokol_app+sokol_gfx program compiles, links, and executes through wine with nothing installed beyond clap itself. Linux native works through zig's native mode but needs the usual X11/GL/ALSA dev packages, which the pin description states rather than implies. macOS is excluded honestly — the Metal backend needs the Apple SDK zig does not ship. The pin selects the correct backend per platform and links system libraries automatically; the user writes `SOKOL_IMPL` in one translation unit and nothing else.
+- **The registry contract harness gains a `preamble` key** for raw lines before the include — contracts needing multiple defines or a specific include order (sokol requires `SOKOL_IMPL` before every header) were impossible to express before.
+
 ## 0.109.0
 
 - **Fixed: `clap test` no longer reports success when a cmake project registers zero tests.** ctest exits 0 when nothing is registered, so clap inherited a vacuous green — "tests passed" for a run that executed nothing, verified against the real Catch2 default build where ctest counts zero cases. Silent false confidence in test results is the exact failure class this project exists to eliminate. clap now passes `--no-tests=error` to ctest, so a zero-test run fails loudly and the user learns their registration is missing instead of trusting a green light that executed nothing. Found by probing clap against real-world cmake projects rather than synthetic fixtures — the same probe series that validated fmtlib and Catch2 building end-to-end.
