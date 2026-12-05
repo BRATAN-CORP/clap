@@ -4137,7 +4137,7 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
     if missing:
         _print_error("test source file not found: " + ", ".join(missing), args.json)
         return 2
-    support = _project_support_sources(Path.cwd(), set(files))
+    support = _project_support_sources(files[0].resolve().parent if files else Path.cwd(), set(files))
     profile = BUILD_PROFILES.get(getattr(args, "profile", None) or "", {})
     target = getattr(args, "target", None) or profile.get("target")
     cases = []
@@ -7228,7 +7228,7 @@ def _main(argv=None) -> int:
             # keeps its JSON contract and output streaming — but it still must
             # link the project's support sources (everything except main()
             # carriers), exactly like the multi-test runner does.
-            support = _project_support_sources(Path.cwd(), {args.files[0].resolve()})
+            support = _project_support_sources(args.files[0].resolve().parent, {args.files[0].resolve()})
             if support:
                 args.files = list(args.files) + support
     return _build_or_run(args, program_args)

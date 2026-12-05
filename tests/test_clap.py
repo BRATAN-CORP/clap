@@ -6574,6 +6574,30 @@ def test_direct_tests_link_dependency_sources(tmp_path, monkeypatch):
     assert main(["test"]) == 0
 
 
+def test_direct_tests_resolve_project_from_outside_cwd(tmp_path, monkeypatch):
+    """clap test <dir> from outside the project must still link support and
+    dependency sources — the discovery used to start at the process cwd, so
+    running tests for a project you are not standing in silently dropped them."""
+    project = tmp_path / "outproj"
+    (project / "tests").mkdir(parents=True)
+    (project / "main.c").write_text("int main(void) { return 0; }\n")
+    (project / "tests" / "test_dep.c").write_text(
+        '#include <cJSON.h>\n'
+        'int main(void) {\n'
+        '    cJSON *d = cJSON_Parse("{\\"a\\":1}");\n'
+        '    if (!d) return 1;\n'
+        '    cJSON_Delete(d);\n'
+        '    return 0;\n'
+        '}\n'
+    )
+    assert main(["init", "--adopt", str(project)]) == 0
+    assert main(["add", "cjson", str(project)]) == 0
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert main(["test", str(project)]) == 0
+
+
 def test_init_doctest_ci_workflow_syncs_and_tests(tmp_path):
     """The generated CI for a doctest project must sync the dev-scoped pin and
     run test discovery — `clap run test_math.cpp` fails outright because the
