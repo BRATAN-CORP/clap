@@ -6551,6 +6551,17 @@ def test_init_greatest_ci_workflow_syncs_and_tests(tmp_path):
     assert "clap sync && clap test" in workflow
 
 
+def test_init_doctest_ci_workflow_syncs_and_tests(tmp_path):
+    """The generated CI for a doctest project must sync the dev-scoped pin and
+    run test discovery — `clap run test_math.cpp` fails outright because the
+    template puts the file in tests/, and even the right path would skip the
+    pin sync. The demo recording caught this failing end to end."""
+    target = tmp_path / "dtciproj"
+    assert main(["init", str(target), "--template", "doctest", "--ci"]) == 0
+    workflow = (target / ".github" / "workflows" / "ci.yml").read_text()
+    assert "clap sync && clap test" in workflow
+
+
 def test_init_doctest_template_scaffolds_and_runs(tmp_path):
     target = tmp_path / "dtproj"
     assert main(["init", str(target), "--template", "doctest"]) == 0
