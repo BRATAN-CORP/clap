@@ -844,6 +844,27 @@ def scenario_winecross(d, work):
     d.finish(1.6)
 
 
+def scenario_sanitize(d, work):
+    """Sanitizer catches silent memory corruption in release builds."""
+    (work / "main.c").write_text(
+        '#include <stdio.h>\n'
+        'int main(void) {\n'
+        '    int table[4] = {10, 20, 30, 40};\n'
+        '    int total = 0;\n'
+        '    for (int i = 0; i <= 4; i++)\n'
+        '        total += table[i];\n'
+        '    printf("total: %d\\n", total);\n'
+        '    return 0;\n}\n'
+    )
+    d.type_cmd("clap run --release main.c", settle=1.0)
+    d.wait_text("total:", 60)
+    d.wait(1.2)
+    d.type_cmd("clap run --release --sanitize undefined main.c", settle=1.0)
+    d.wait_text("out of bounds", 60)
+    d.wait(1.4)
+    d.finish(1.6)
+
+
 def scenario_wasm(d, work):
     """--profile wasm: C compiles to WebAssembly and runs in wasmtime."""
     (work / "main.c").write_text(
@@ -1160,6 +1181,7 @@ SCENARIOS = {
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
     "winecross": scenario_winecross,
+    "sanitize": scenario_sanitize,
     "add": scenario_add,
     "lifecycle": scenario_lifecycle,
     "compiled-deps": scenario_compiled_deps,
