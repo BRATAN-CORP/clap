@@ -1942,11 +1942,17 @@ def _qemu_launcher(target):
 
 
 def _wasmtime_launcher(target):
-    """wasmtime command prefix for wasm modules, or None when unavailable."""
+    """wasmtime command prefix for wasm modules, or None when unavailable.
+
+    --dir . preopens the working directory: WASI's default sandbox denies all
+    filesystem access, so a freshly built program that reads its own data files
+    — the normal thing a devtool user runs — would fail for reasons invisible
+    in the source. Granting cwd matches what native execution already means.
+    """
     if not target or "wasm" not in target.lower():
         return None
     wasmtime = shutil.which("wasmtime")
-    return [wasmtime] if wasmtime else None
+    return [wasmtime, "--dir", "."] if wasmtime else None
 
 
 _LOADER_NAMES = {

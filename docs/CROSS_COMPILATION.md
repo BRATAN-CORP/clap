@@ -57,7 +57,7 @@ clap build main.c --profile linux-x86_64-musl
 
 ## WebAssembly: the wasm profile
 
-`--profile wasm` targets wasm32-wasi and names the artifact `.wasm` — verified end-to-end beyond compilation: modules built through the profile execute in wasmtime and produce their computed output (see PLATFORM_VALIDATION). When wasmtime is installed, `clap run --profile wasm` and `clap test --profile wasm` execute transparently, the same contract qemu-user provides for foreign Linux architectures; `clap doctor` reports the runtime's availability on the cross-run lines. Any WASI runtime (wasmtime, wasmer, Node.js `WASI` API) runs the module — C to the browser edge with the same one-command install.
+`--profile wasm` targets wasm32-wasi and names the artifact `.wasm` — verified end-to-end beyond compilation: modules built through the profile execute in wasmtime and produce their computed output (see PLATFORM_VALIDATION). When wasmtime is installed, `clap run --profile wasm` and `clap test --profile wasm` execute transparently, the same contract qemu-user provides for foreign Linux architectures; `clap doctor` reports the runtime's availability on the cross-run lines. Any WASI runtime (wasmtime, wasmer, Node.js `WASI` API) runs the module — C to the browser edge with the same one-command install. Transparent execution preopens the working directory (`wasmtime --dir .`): WASI's default sandbox denies all filesystem access, so programs reading their own data files would otherwise fail for reasons invisible in the source — the grant matches what native execution already means.
 
 ## Beyond the presets: other zig targets
 
