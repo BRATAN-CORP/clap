@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.103.0
+
+- **The registry knows its wasm boundaries, and says so before you build.** The wasm32-wasi compatibility sweep (62/78 pins compile-verify, evidence in PLATFORM_VALIDATION) now lives in the pins themselves: the fourteen libraries that cannot build for wasm — missing signals, threads, or C++ exception runtime in WASI — declare their platforms, so `clap build --profile wasm` fails fast with the honest reason instead of a compile error deep inside the library. The platform mapper returned "unknown" for wasm targets, so the refusal used to name nothing; it names wasm now. The registry catalog renders the annotations on both languages — compatibility is visible before anyone types a command. Execution evidence closed the loop for the compatible set: cjson and sqlite both ran real work inside wasmtime-executed modules through transparent `clap run --profile wasm`.
+
 ## 0.102.0
 
 - **WebAssembly is a first-class target, not an accident.** The landing promised wasm for months while nothing implemented, named, tested, or documented it — zig's generic passthrough happened to produce valid modules, which is luck rather than a feature. `--profile wasm` targets wasm32-wasi with `.wasm` artifact naming, and the evidence goes past compilation: a module computing a checksum at runtime was built through the profile and executed in wasmtime, stdout reading back the value only a running module produces (PLATFORM_VALIDATION).
