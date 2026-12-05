@@ -872,7 +872,7 @@ def _parser() -> argparse.ArgumentParser:
             "--cmake-arg",
             action="append",
             default=[],
-            help="forward one exact argument to CMake when building a CMake project",
+            help="forward one exact argument to CMake when building a CMake project; use the equals form for values starting with a dash: --cmake-arg=-DFOO=ON",
         )
         command.add_argument("--cmake-target", help="CMake target to build")
         ninja_mode = command.add_mutually_exclusive_group()
