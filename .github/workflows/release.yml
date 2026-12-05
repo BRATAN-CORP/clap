@@ -228,6 +228,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+      # the sokol pin honestly requires the system X11/GL/ALSA dev packages on
+      # Linux — no compiler bundle can vendor system windowing libraries. The
+      # verification environment mirrors exactly what the pin description
+      # tells users to install.
+      - name: Install X11/GL/ALSA dev packages for the sokol pin
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libx11-dev libxi-dev libxcursor-dev libgl-dev libasound2-dev
       - name: Compile-verify every curated registry pin
         run: python3 scripts/verify_registry.py
 
