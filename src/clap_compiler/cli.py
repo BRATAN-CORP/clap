@@ -969,7 +969,7 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print the exact configure, build, and test commands",
     )
-    cmake.add_argument("--cmake-arg", action="append", default=[])
+    cmake.add_argument("--cmake-arg", action="append", default=[], help="extra argument passed to the CMake configure step; repeat for multiple. Use the equals form for values starting with a dash: --cmake-arg=-DFOO=ON")
     cmake.add_argument("--cmake-target", help="CMake target to build")
     cmake.add_argument(
         "--vcpkg-root",
@@ -1074,7 +1074,7 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print the exact configure, build, and test commands",
     )
-    test.add_argument("--cmake-arg", action="append", default=[])
+    test.add_argument("--cmake-arg", action="append", default=[], help="extra argument passed to the CMake configure step; repeat for multiple. Use the equals form for values starting with a dash: --cmake-arg=-DFOO=ON")
     test.add_argument("--cmake-target", help="CMake target to build")
     test.add_argument(
         "--vcpkg-root",
