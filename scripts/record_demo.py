@@ -492,8 +492,8 @@ def scenario_init_ci(d, work):
     d.wait(1.6)
     d.type_cmd("cat myapp/.github/workflows/ci.yml", settle=0.8)
     d.wait(3.0)
-    d.type_cmd("cd myapp && clap run test_math.cpp", settle=1.0)
-    d.wait_text("passed", 180)
+    d.type_cmd("cd myapp && clap sync && clap test", settle=1.0)
+    d.wait_text("passed", 240)
     d.wait(1.6)
     d.finish(1.4)
 
@@ -639,7 +639,8 @@ def scenario_lifecycle(d, work):
     d.wait_text("adopting", 30)
     d.wait(0.6)
     d.type_cmd("clap add", settle=0.8)
-    d.wait_text("miniaudio", 15)
+    # the registry outgrew the viewport — pins scroll off the top; wait on the footer line
+    d.wait_text("pins just as easily", 15)
     d.wait(1.2)
     d.type_cmd("clap add cjson", settle=1.0)
     d.wait_text("in sync", 90)

@@ -24,7 +24,7 @@ xmake is impressive and further along in years: lua-based, its own package manag
 
 ## vs Bazel / Buck2
 
-Different universe: correctness-at-scale monorepos, remote caching, correctnesshermetic builds. If you need them you already know. CLAP is the opposite end: zero-setup immediacy for small-to-medium projects and learning environments.
+Different universe: correctness-at-scale monorepos, remote caching, correctness-hermetic builds. If you need them you already know. CLAP is the opposite end: zero-setup immediacy for small-to-medium projects and learning environments.
 
 ## The one-paragraph version
 
