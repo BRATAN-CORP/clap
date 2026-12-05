@@ -40,7 +40,7 @@ The single failure is identical on both architectures and was reproduced and roo
 
 ## post-sokol sweeps: 79/79 native executed, 77/77 windows executed (0.110.0)
 
-On 2026-12-06 the full execution-verification sweeps ran with the sokol pin included: **79/79 compiled+executed native** and **77/77 compiled+executed for x86_64-windows-gnu through wine** (two POSIX-only pins skip honestly). sokol itself passes compiled+executed on both targets — the contract forces resolution of every windowing symbol at link time, then executes a sokol_time measurement. The Linux native run used zig's native mode against system X11/GL/ALSA dev packages, matching exactly what the pin description tells users.
+On 2026-12-06 the full execution-verification sweeps ran with the sokol pin included: **79/79 compiled+executed native** and **77/77 compiled+executed for x86_64-windows-gnu through wine** (two POSIX-only pins skip honestly). sokol itself passes compiled+executed on both targets — the contract forces resolution of every windowing symbol at link time, then executes a sokol_time measurement. The Linux native run used zig's native mode against system X11/GL/ALSA dev packages, matching exactly what the pin description tells users. One honest boundary verified rather than assumed: sokol **cannot** build for musl targets — the failure is a loud compile error (`GL/gl.h` not found) because zig's self-contained musl mode carries no system windowing libraries and none can be linked statically by design. This is inherent to windowing libraries, not a pin defect: static binaries have no windowing system to link against. The pin description carries the constraint.
 
 ## real-world cmake validation: fmtlib builds end-to-end (0.108.0)
 
