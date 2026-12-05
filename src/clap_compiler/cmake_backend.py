@@ -456,7 +456,12 @@ def test_cmake(
             result.output,
             compiler,
         )
-    command = [ctest, "--test-dir", str(result.output), "--output-on-failure"]
+    # ctest exits 0 when zero tests are registered — a vacuous success that
+    # reports "tests passed" for a run that executed nothing (verified: the
+    # default Catch2 cmake build registers no tests and plain ctest exits 0).
+    # A test run that executes nothing is a failure of the testing intent;
+    # --no-tests=error (ctest >= 3.26, bundled cmake is newer) makes it loud.
+    command = [ctest, "--test-dir", str(result.output), "--output-on-failure", "--no-tests=error"]
     if jobs:
         command.extend(["--parallel", str(jobs)])
     command.extend(ctest_args or [])
