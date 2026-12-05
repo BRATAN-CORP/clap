@@ -123,7 +123,10 @@ def run_command(command, cwd: Path) -> float:
 
 
 def run_clap(project: Path, arguments, extra_env=None):
-    env = dict(**os_environ(), PYTHONPATH=str(ROOT / "src"))
+    env = dict(os_environ())
+    # dict(**environ, PYTHONPATH=...) raises TypeError when the caller already
+    # has PYTHONPATH set — the common case for anyone benchmarking a checkout
+    env["PYTHONPATH"] = str(ROOT / "src")
     if extra_env:
         env.update(extra_env)
     started = time.monotonic()
