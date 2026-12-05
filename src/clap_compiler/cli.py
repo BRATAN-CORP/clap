@@ -3292,7 +3292,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
     if ci:
         verify = {
             "test": "clap test tests",
-            "doctest": "clap run test_math.cpp",
+            "doctest": "clap sync && clap test",
             "cmake": "clap cmake .",
             "cmake-library": "clap test .",
             "greatest": "clap sync && clap test",
