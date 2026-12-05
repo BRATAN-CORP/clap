@@ -1956,6 +1956,23 @@ def _wasmtime_launcher(target):
     return [wasmtime, "--dir", "."] if wasmtime else None
 
 
+def _wine_launcher(target):
+    """wine command prefix for Windows PE binaries on a Linux host, or None.
+
+    wine is API emulation rather than real Windows — but the binary under test
+    is the exact PE artifact a Windows user receives, linked against the real
+    mingw runtime, which makes it a useful smoke test when no Windows machine
+    is at hand. The honest-refusal path stays intact when wine is absent, and
+    doctor reports the capability as emulation rather than execution.
+    """
+    if not target or "windows" not in target.lower():
+        return None
+    if not sys.platform.startswith("linux"):
+        return None
+    wine = shutil.which("wine64") or shutil.which("wine")
+    return [wine] if wine else None
+
+
 _LOADER_NAMES = {
     "aarch64": "ld-linux-aarch64.so.1",
     "arm": "ld-linux-armhf.so.3",
@@ -2242,6 +2259,10 @@ def _cross_run_info():
     wasmtime = shutil.which("wasmtime")
     states["wasm32"] = (
         f"wasmtime runtime at {wasmtime}" if wasmtime else "unavailable — install wasmtime"
+    )
+    wine = shutil.which("wine64") or shutil.which("wine")
+    states["windows-pe"] = (
+        f"wine at {wine} (API emulation, smoke-test only)" if wine else "unavailable — install wine64"
     )
     return states
 
@@ -3793,6 +3814,8 @@ def _cmake(args, program_args=None) -> int:
         hint = ""
         if sys.platform.startswith("linux") and target and "linux" in target.lower():
             hint = " — install qemu-user (Debian/Ubuntu: sudo apt install qemu-user) to run it here"
+        elif sys.platform.startswith("linux") and target and "windows" in target.lower():
+            hint = " — install wine64 (Debian/Ubuntu: sudo apt install wine64) to smoke-test it here (API emulation, not real Windows)"
         elif target and "wasm" in target.lower():
             hint = " — install wasmtime (https://wasmtime.dev) to run it here"
         result.success = False
@@ -5717,6 +5740,8 @@ def _build_or_run(args, program_args) -> int:
         run_prefix = _qemu_launcher(target)
         if run_prefix is None:
             run_prefix = _wasmtime_launcher(target)
+        if run_prefix is None:
+            run_prefix = _wine_launcher(target)
     loader_missing = _foreign_loader_missing(target) if cannot_run and run_prefix is not None else None
     if loader_missing:
         print(

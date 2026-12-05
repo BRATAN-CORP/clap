@@ -6613,6 +6613,44 @@ def test_test_profile_flag_accepts_wasm_and_executes(tmp_path, monkeypatch):
     assert main(["test", "--profile", "wasm"]) == 0
 
 
+def test_run_windows_target_executes_through_wine(tmp_path, monkeypatch, capfd):
+    """clap run --target x86_64-windows-gnu executes the PE through wine when present.
+
+    wine is API emulation rather than real Windows, but the artifact under test
+    is the exact PE binary a Windows user receives — a meaningful smoke test.
+    """
+    if not (shutil.which("wine64") or shutil.which("wine")):
+        pytest.skip("wine not installed")
+    if not sys.platform.startswith("linux"):
+        pytest.skip("wine cross-run is a Linux-host feature")
+    source = tmp_path / "main.c"
+    source.write_text('#include <stdio.h>\nint main(void) { printf("wine-run-ok\\n"); return 0; }\n')
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", str(source), "--target", "x86_64-windows-gnu"]) == 0
+    assert "wine-run-ok" in capfd.readouterr().out
+
+
+def test_test_windows_target_executes_through_wine(tmp_path, monkeypatch):
+    """clap test --target x86_64-windows-gnu runs test binaries through wine."""
+    if not (shutil.which("wine64") or shutil.which("wine")):
+        pytest.skip("wine not installed")
+    if not sys.platform.startswith("linux"):
+        pytest.skip("wine cross-run is a Linux-host feature")
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_main.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "--target", "x86_64-windows-gnu"]) == 0
+
+
+def test_wine_launcher_only_for_windows_targets_on_linux():
+    """The wine launcher is scoped: windows targets only, Linux hosts only."""
+    assert cli._wine_launcher("x86_64-windows-gnu") is not None or not sys.platform.startswith("linux")
+    assert cli._wine_launcher("x86_64-linux-musl") is None
+    assert cli._wine_launcher("wasm32-wasi") is None
+    assert cli._wine_launcher(None) is None
+
+
 def test_wasm_incompatible_pins_fail_fast_naming_wasm():
     """Pins annotated from the wasm sweep refuse wasm targets with the platform named."""
     assert cli._target_platform("wasm32-wasi") == "wasm"
