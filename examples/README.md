@@ -14,6 +14,7 @@
 | `vcpkg-manifest-fmt/` | CMake manifest-mode `fmt` project using an existing vcpkg installation |
 | `synth/` | Two pins composing: hexwave synthesis rendered to a real WAV file through dr-wav |
 | `zcat/` | A working gzip decompressor in fifteen lines on the zlib pin — the dependency-defines feature's reason to exist |
+| `jsontool/` | A real CLI utility composing three pins — argparse-c for the command line, cjson for the document, tests linking both dependency sources |
 | `asciiart/` | Image-to-ASCII converter on the stb-image pin — load any JPEG/PNG, render it in characters |
 | `devcontainer/` | Zero-setup development container definition |
 

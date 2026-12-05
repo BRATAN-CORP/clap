@@ -6551,6 +6551,29 @@ def test_init_greatest_ci_workflow_syncs_and_tests(tmp_path):
     assert "clap sync && clap test" in workflow
 
 
+def test_direct_tests_link_dependency_sources(tmp_path, monkeypatch):
+    """A test exercising a compiled dependency must link the dependency's
+    sources — before the fix they were silently dropped, so any project whose
+    library code lives in a compiled pin (cJSON.c, sqlite3.c) could not test
+    against it. Found through the jsontool example failing end to end."""
+    project = tmp_path / "depproj"
+    (project / "tests").mkdir(parents=True)
+    (project / "main.c").write_text("int main(void) { return 0; }\n")
+    (project / "tests" / "test_dep.c").write_text(
+        '#include <cJSON.h>\n'
+        'int main(void) {\n'
+        '    cJSON *d = cJSON_Parse("{\\"a\\":1}");\n'
+        '    if (!d) return 1;\n'
+        '    cJSON_Delete(d);\n'
+        '    return 0;\n'
+        '}\n'
+    )
+    assert main(["init", "--adopt", str(project)]) == 0
+    assert main(["add", "cjson", str(project)]) == 0
+    monkeypatch.chdir(project)
+    assert main(["test"]) == 0
+
+
 def test_init_doctest_ci_workflow_syncs_and_tests(tmp_path):
     """The generated CI for a doctest project must sync the dev-scoped pin and
     run test discovery — `clap run test_math.cpp` fails outright because the

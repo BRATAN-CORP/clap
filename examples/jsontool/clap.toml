@@ -1,0 +1,17 @@
+#:schema https://raw.githubusercontent.com/BRATAN-CORP/clap/main/schema/project-v1.json
+[project]
+name = "jsontool"
+sources = ["jsontool.c", "main.c"]
+warnings = true
+
+
+[dependencies.argparse-c]
+url = "https://github.com/cofyc/argparse/archive/4e30aba50340af7f2d3932492c4bffdef7669db8.tar.gz"
+sha256 = "c648913e763b8617ee269634fef3023640c05b81645056a68d301ec5ff1d4e1f"
+sources = ["argparse.c"]
+
+
+[dependencies.cjson]
+url = "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz"
+sha256 = "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5"
+sources = ["cJSON.c"]
