@@ -86,7 +86,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="TUTORIAL.html">Tutorial</a></h3><p>Your first ten minutes: zero to a tested project.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="DEMOS.html">Proof page</a></h3><p>Every feature as an unedited recording of a real run — inspect the final frames.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="COMMANDS.html">Command reference</a></h3><p>Every command, flag, template, profile, and dependency feature.</p></div>
-<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="REGISTRY.html">Library registry</a></h3><p>All seventy-eight curated pins by category, with honest platform notes.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="REGISTRY.html">Library registry</a></h3><p>All seventy-nine curated pins by category, with honest platform notes.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="CONFIGURATION.html">Configuration</a></h3><p>Every clap.toml key — unknown keys fail fast instead of being ignored.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="CROSS_COMPILATION.html">Cross-compilation</a></h3><p>Every target from one install — verified artifact shapes, honest caveats.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="TROUBLESHOOTING.html">Troubleshooting</a></h3><p>Real problems with real fixes — every entry reproduced first.</p></div>

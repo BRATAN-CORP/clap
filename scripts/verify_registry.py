@@ -605,6 +605,32 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "sokol": {
+        "header": "sokol_glue.h",
+        "preamble": [
+            "#define SOKOL_IMPL",
+            "#define SOKOL_NO_ENTRY",
+            "#include <sokol_app.h>",
+            "#include <sokol_gfx.h>",
+            "#include <sokol_time.h>",
+            "#include <sokol_log.h>",
+        ],
+        "body": [
+            "/* the full windowing+graphics implementation compiled into this object",
+            "   forces resolution of every platform symbol at link time — the proof",
+            "   that the zero-setup toolchain story holds. execution exercises",
+            "   sokol_time because window creation needs a display headless hosts lack. */",
+            "int main(void) {",
+            "    stm_setup();",
+            "    uint64_t t0 = stm_now();",
+            "    volatile unsigned long spin = 0;",
+            "    for (unsigned long i = 0; i < 50000; i++) spin += i;",
+            "    double us = stm_us(stm_diff(stm_now(), t0));",
+            "    (void)spin;",
+            "    return (us >= 0.0 && us < 3600000000.0) ? 0 : 1;",
+            "}",
+        ],
+    },
     "mongoose": {"body": [
         "int main(void) {",
         "    struct mg_mgr mgr;",
@@ -1015,6 +1041,7 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
     if not hint:
         return False, "no header found in vendored tree"
     lines = []
+    lines.extend(contract.get("preamble", []))
     if contract.get("define"):
         lines.append(f"#define {contract['define']}")
     for preinclude in contract.get("preincludes", []):
