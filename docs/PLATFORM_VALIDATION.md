@@ -16,6 +16,16 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## x86_64-windows-gnu execution sweep: 76/76 contracts executed under wine, cwalk contract defect found and fixed (0.104.0)
+
+On 2026-12-06 the verify_registry harness gained Windows execution coverage: mingw-target console binaries run under wine64, which is API emulation rather than real Windows — but the binary under test is the exact PE artifact a Windows user receives, exercising the real mingw-linked runtime end to end. The full sweep executed every contract: **76 of 76 compile-passing pins also pass executed** (linenoise and termbox2 remain honest POSIX-only skips), every one running its semantic contract inside the Windows binary rather than merely linking it.
+
+The sweep's first run caught one failure, and execution-verification proved its value again — the defect was in the contract, not the library:
+
+- **cwalk** — the contract asserted the join result with POSIX forward slashes verbatim, but cwalk normalizes to the platform separator by design: the genuine Windows behavior is `var\log\answer.txt` with backslashes, correct for the platform. The contract now encodes platform-aware expectations (`#ifdef _WIN32`) and passes compiled+executed on both Windows and native. A second, quieter lesson sits in the fix itself: the first attempt embedded single backslashes in the C literal — `\a` is the bell escape, not a backslash — so the corrected expectation compared against a string cwalk never produces. Only running the binary and reading its actual output settled what the honest expectation was; this is exactly why contracts must execute.
+
+This sweep does not replace native Windows validation — wine emulates the API and cannot surface genuine Windows-only behavior differences — but it raises the Windows evidence floor from "links" to "runs the contract correctly" for the entire compatible registry.
+
 ## musl execution sweeps: 77/78 contracts executed on both x86_64 and aarch64, quickjs debug-only zig-instrumentation panic root-caused (0.104.0)
 
 On 2026-12-06 the verify_registry harness gained musl execution coverage. A static musl x86_64 ELF runs directly on any x86_64 Linux host with the exact libc under test linked in — no emulator involved. The aarch64 shape executes through qemu-user (binfmt_misc direct execution where registered, the `qemu-aarch64` binary otherwise — mirroring clap's own cross-run logic), and static musl is the reliable shape for that: no loader lookup inside qemu. Both full sweeps then executed every contract: **77 of 78 pins pass compiled+executed under x86_64-linux-musl, and the same 77 of 78 under aarch64-linux-musl** — every one genuinely running its semantic contract on the target libc, the aarch64 ones on the target architecture as well.

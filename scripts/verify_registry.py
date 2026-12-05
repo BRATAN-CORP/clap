@@ -805,7 +805,13 @@ PIN_CONTRACT = {
             "int main(void) {",
             "    char out[64];",
             '    size_t n = cwk_path_join("var/log", "app/../answer.txt", out, sizeof(out));',
+            "// cwalk normalizes to the platform separator by design — the",
+            "// expectation must be platform-aware or the contract tests the host, not the library",
+            "#ifdef _WIN32",
+            '    int ok = n > 0 && strcmp(out, "var\\\\log\\\\answer.txt") == 0;',
+            "#else",
             '    int ok = n > 0 && strcmp(out, "var/log/answer.txt") == 0;',
+            "#endif",
             "    const char *base = 0;",
             '    cwk_path_get_basename("/var/log/answer.txt", &base, &n);',
             '    ok = ok && base && strcmp(base, "answer.txt") == 0;',
@@ -1056,6 +1062,15 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
         candidate = project / "smoke"
         if candidate.is_file():
             artifact = candidate
+    elif target.startswith("x86_64-windows"):
+        # mingw-target console binaries run under wine64 — API emulation rather
+        # than real Windows, but the binary under test is the exact PE artifact
+        # a Windows user would receive, exercising the real mingw-linked runtime
+        wine = shutil.which("wine64")
+        candidate = project / "smoke.exe"
+        if wine and candidate.is_file():
+            artifact = candidate
+            runner = [wine]
     elif target.startswith("aarch64-linux-musl") and platform.machine() == "x86_64":
         # static musl is the cross-run friendly shape: no loader lookup inside
         # qemu. Execute directly when binfmt_misc is registered, otherwise
