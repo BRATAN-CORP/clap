@@ -32,6 +32,7 @@ clap build main.c util.c -j 8  # compile objects in parallel
 clap build src/                  # directories expand recursively; globs work everywhere, even PowerShell
 clap run main.c --sanitize undefined  # catch undefined behaviour at runtime
 clap run main.c --system --sanitize address  # AddressSanitizer via system GCC/Clang
+clap test --sanitize undefined       # the primary use case: tests under instrumentation
 clap build main.c --coverage       # write compiler coverage instrumentation
 clap run main.c --coverage-report  # write .gcov files plus text/JSON summaries
 clap build main.c --timing         # print phase and executed-edge timings
