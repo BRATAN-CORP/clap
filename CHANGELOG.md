@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.101.0
+
+- **Fixed: tests could not use compiled dependencies at all.** Test binaries linked project support sources but silently dropped the dependency translation units, so any project whose library code lives in a compiled pin — cjson, sqlite, yaml, most of the registry — failed to link its tests. The header-only test frameworks (doctest, greatest) masked the hole completely. Dependency sources now join the test link with the same main()-exclusion project sources get, and a regression test builds a real cjson-backed test end to end.
+- **Fixed: `clap init --adopt` found no sources in any project under a directory named examples/, tests/, docs/, or build/.** The skip filter matched absolute path parts instead of project-relative ones, so `~/examples/myproject` was unadoptable no matter what it contained.
+- **Fixed: the generated doctest CI failed on its first run for every user.** `clap init --template doctest --ci` wrote a workflow running `clap run test_math.cpp`, but the template puts the test in `tests/` — the generated pipeline was broken out of the box. It now matches the greatest shape: `clap sync && clap test`. All three defects were caught by the demo recordings failing end to end, which is what the recordings are for.
+- **The registry reaches seventy-eight pins.** `argparse-c` — cofyc/argparse — fills the C-side argument-parsing gap: Windows has no getopt, and the existing argparse pin is the modern C++ one. The semantic contract parses real boolean/integer/string options and verifies all three values; the pin is commit-pinned and verified natively, cross to Windows, and on musl.
+- **New example: jsontool** — a real CLI utility composing three pins (argparse-c for the command line, cjson for the document, tests linking both dependency sources). Building it is what surfaced the adopt and test-linking defects.
+- **Every demo re-recorded in true color.** All thirty-six proof-page recordings now render through the RGB-direct pipeline — saturated terminal colors survive instead of collapsing to grayscale — and posters are the true final frames. The search demo matches the live 78-pin registry. Platform validation recorded: native 78/78, Windows 76/76 plus two honest POSIX skips.
+
+
 ## 0.100.0
 
 - **Compiler errors are colorized at presentation time.** ninja always pipes compiler output, so clang/gcc never detect a terminal — and zig cc strips color even when forced — which meant diagnostics arrived monochrome as a structural accident rather than a choice. clap now colorizes at print time: bold file:line:column locations, red errors, yellow warnings, cyan notes, green caret lines. Active only on a real terminal with NO_COLOR unset; piped output and JSON mode remain byte-exact. This is the piece the "errors you can actually read" claim was missing.
