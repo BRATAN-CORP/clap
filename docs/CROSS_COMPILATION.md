@@ -55,9 +55,13 @@ clap build main.c --profile linux-x86_64-musl
 - **Cross-building is not cross-testing — except Linux-on-Linux.** Windows and macOS artifacts never execute on a foreign host. But on a Linux host with qemu-user installed (`sudo apt install qemu-user`), `clap run`/`clap test` execute foreign-architecture Linux binaries transparently: either directly through binfmt_misc when it is registered, or through the `qemu-<arch>` binary when only that is present. Verified end-to-end: an `aarch64-linux-musl` binary built on x86_64 prints its output through `clap run` with zero extra flags. Static musl builds are the reliable shape — dynamic gnu binaries may miss their loader inside qemu. Without qemu-user the honest refusal stands, now with the install hint.
 - Windows artifacts (`.exe` + `.pdb`) have been executed on real Windows machines as part of platform validation; PE output is not merely well-formed but runnable.
 
-## Beyond the presets: wasm32-wasi and other zig targets
+## WebAssembly: the wasm profile
 
-The profiles are conveniences — `--target` accepts any zig target triple. Verified end-to-end: `clap build main.c --target wasm32-wasi -o hello.wasm` produces a real WebAssembly module with zero configuration, and it runs in Node.js (`WASI` API) or any wasmtime runtime — C to the browser edge with the same one-command install. Targets zig cannot fully support (missing libc pieces) fail with zig's own diagnostics; the honest boundary is zig's target support matrix, not CLAP's.
+`--profile wasm` targets wasm32-wasi and names the artifact `.wasm` — verified end-to-end beyond compilation: modules built through the profile execute in wasmtime and produce their computed output (see PLATFORM_VALIDATION). When wasmtime is installed, `clap run --profile wasm` and `clap test --profile wasm` execute transparently, the same contract qemu-user provides for foreign Linux architectures; `clap doctor` reports the runtime's availability on the cross-run lines. Any WASI runtime (wasmtime, wasmer, Node.js `WASI` API) runs the module — C to the browser edge with the same one-command install.
+
+## Beyond the presets: other zig targets
+
+The profiles are conveniences — `--target` accepts any zig target triple. Targets zig cannot fully support (missing libc pieces) fail with zig's own diagnostics; the honest boundary is zig's target support matrix, not CLAP's.
 
 ## Multi-target matrix builds
 
