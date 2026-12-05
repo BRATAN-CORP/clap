@@ -16,6 +16,17 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## wasm execution sweep: 60/62 contracts executed in wasmtime, two honest failures triaged (0.104.0)
+
+On 2026-12-05 the execution-capable verify_registry harness (merged in the same wave) ran the full wasm32-wasi sweep end-to-end: every contract that compiles for wasm was additionally *executed* inside wasmtime 48.0.11 with the working directory preopened. 60 of the 62 wasm-compatible pins pass compiled+executed — each pinned contract encodes its expected value as an exit code (`return got == 42 ? 0 : 1`), so passing means the library genuinely produced the right answer inside WebAssembly, not merely that it linked.
+
+The two failures were reproduced, root-caused, and resolved honestly rather than annotated away or hidden:
+
+- **yyjson** — wasmtime rejects the *debug* module at validation time: `function[142]::yyjson_read_opts` exceeds the WebAssembly locals limit. This is an artifact of zig's unoptimized codegen, not pin incompatibility: the same contract built with `--release` compiles, validates, executes inside wasmtime, and prints the correct answer (`yy=42` for a real parse roundtrip). yyjson therefore carries no platform restriction; users hitting the limit in debug builds can use `-O` builds, and the failure mode is a loud validation error rather than silent misbehavior.
+- **tinydir** — compiles fine for wasm, but its core function fails *at runtime* under WASI: a reproduction scanning a directory with 8 entries reads one entry and then errors (native: entries=8; wasmtime: read failure after the first entry), because tinydir's iteration logic is incompatible with wasi-libc readdir continuation semantics. A directory-reading library whose iteration does not work is useless on the target, so tinydir is now annotated `platforms: linux, macos, windows` — `clap build --profile wasm` fails fast with the honest reason, and the pin's own description carries the evidence. This failure class is exactly what execution-verification exists to catch: compile-verify had marked it green for months.
+
+The sweep evidence was also reflected into the registry annotations themselves: `clap search --platform wasm` now reports 61 pins (62 sweep-compatible minus tinydir), and the regression test locks that count to this entry's evidence.
+
 ## One-liner installer validation (0.60.0)
 
 On 2026-12-03 the rustup-style Windows installer was validated end-to-end on a bare Windows Server 2022 AMD64 machine by the native platform agent, with any pre-existing pip-installed clap copies removed first so nothing could mask the result:

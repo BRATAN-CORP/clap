@@ -407,7 +407,8 @@ CURATED_DEPENDENCIES = {
         "sha256": "b93ef0ec4a5f431a02b41f06643fcb2dff37926fa6669022fb1e51417bcd389c",
         "include": "",
         "category": "cli and utilities",
-        "description": "tinydir — portable directory reading in one header, dirent and Win32 behind one API (commit-pinned)",
+        "platforms": ["linux", "macos", "windows"],
+        "description": "tinydir — portable directory reading in one header, dirent and Win32 behind one API (commit-pinned); directory iteration does not function under WASI readdir semantics — verified at runtime, not compile time",
     },
     "tinyexpr": {
         "url": "https://github.com/codeplea/tinyexpr/archive/ba2e32bbcc2d1e644a7e132d24c2f542821cabe0.tar.gz",

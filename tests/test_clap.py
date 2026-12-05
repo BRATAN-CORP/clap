@@ -6630,7 +6630,7 @@ def test_search_platform_filter_matches_sweep_evidence(capsys):
     out = capsys.readouterr().out
     import json as _json
     data = _json.loads(out)
-    assert data["count"] == 62
+    assert data["count"] == 61  # 62 sweep-proven minus tinydir, whose readdir iteration fails at runtime under WASI
     names = {row["name"] for row in data["pins"]}
     assert "cjson" in names
     assert "doctest" not in names
