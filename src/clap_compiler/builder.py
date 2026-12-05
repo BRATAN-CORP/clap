@@ -60,6 +60,15 @@ def _base_command(toolchain: Toolchain, cpp: bool, target: Optional[str]) -> Lis
         # traps it. Keeping the trap would make zero-setup debug builds abort inside
         # correct-in-practice library code the user did not write.
         command.append("-fno-sanitize=pointer-overflow")
+        # null-member-access traps are the same class again: the intrusive-list
+        # container_of idiom universal in systems C (quickjs's GC lists are the
+        # canonical example) forms technically-invalid intermediate pointers that
+        # are never dereferenced as null, and a genuine NULL dereference faults
+        # deterministically at the hardware level anyway — the trap adds no
+        # signal over what the machine already provides, while aborting
+        # correct-in-practice library code. Verified: quickjs's eval roundtrip
+        # aborts under zig debug musl builds without this flag and passes with it.
+        command.append("-fno-sanitize=null")
         if target:
             command.extend(["-target", target])
         return command

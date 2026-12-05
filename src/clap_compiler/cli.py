@@ -568,7 +568,7 @@ CURATED_DEPENDENCIES = {
         "sources": ["quickjs.c", "cutils.c", "libregexp.c", "libunicode.c", "xsum.c"],
         "include": ".",
         "category": "cli and utilities",
-        "description": "QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units, verified by evaluating arithmetic through the real runtime; caveat: zig debug-mode safety instrumentation aborts on quickjs's intrusive-list idiom under musl targets — use --release for musl builds (verified working)",
+        "description": "QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units, verified by evaluating arithmetic through the real runtime",
     },
     "sds": {
         "url": "https://github.com/antirez/sds/archive/5347739b1581fcba74fd5cab1fc21d2aef317d71.tar.gz",
