@@ -822,6 +822,28 @@ def scenario_crossrun(d, work):
     d.finish(1.6)
 
 
+def scenario_winecross(d, work):
+    """Cross-execution: a Windows PE binary runs on Linux through wine."""
+    (work / "main.c").write_text(
+        '#include <stdio.h>\n'
+        'int main(void) {\n'
+        '#if defined(_WIN32)\n'
+        '    puts("hello from a Windows binary");\n'
+        '#else\n'
+        '    puts("hello from Linux");\n'
+        '#endif\n'
+        '    return 0;\n}\n'
+    )
+    d.type_cmd("uname -s", settle=0.8)
+    d.wait(1.2)
+    d.type_cmd("clap run main.c --profile windows-x86_64", settle=1.0)
+    d.wait_text("hello from a Windows binary", 180)
+    d.wait(0.8)
+    d.type_cmd("file main-windows-x86_64.exe | cut -c1-72", settle=0.8)
+    d.wait(2.0)
+    d.finish(1.6)
+
+
 def scenario_wasm(d, work):
     """--profile wasm: C compiles to WebAssembly and runs in wasmtime."""
     (work / "main.c").write_text(
@@ -1137,6 +1159,7 @@ SCENARIOS = {
     "wasm": scenario_wasm,
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
+    "winecross": scenario_winecross,
     "add": scenario_add,
     "lifecycle": scenario_lifecycle,
     "compiled-deps": scenario_compiled_deps,
