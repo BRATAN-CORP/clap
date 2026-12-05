@@ -5774,8 +5774,17 @@ def _build_or_run(args, program_args) -> int:
                     if executable
                     else [str(result.output), *program_args]
                 )
+                run_env = None
                 if run_prefix:
                     command = [*run_prefix, *command]
+                    if _wine_launcher(target) is not None and run_prefix == _wine_launcher(target):
+                        # wine writes its own diagnostics (fixme/err channels — RPC
+                        # faults, missing-gecko notices) to the same stderr the
+                        # program uses; users read them as breakage in their own
+                        # output. WINEDEBUG=-all silences wine's channels while the
+                        # program's own stderr passes through untouched.
+                        run_env = dict(os.environ)
+                        run_env["WINEDEBUG"] = "-all"
                 completed = subprocess.run(
                     command,
                     executable=executable,
@@ -5783,6 +5792,7 @@ def _build_or_run(args, program_args) -> int:
                     capture_output=True,
                     text=True, encoding="utf-8", errors="replace",
                     check=False,
+                    env=run_env,
                 )
                 run_result = {
                     "exit_code": completed.returncode,
