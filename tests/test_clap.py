@@ -7885,6 +7885,7 @@ def test_zig_compile_commands_default_to_wrapping_signed_overflow():
         cmd = _base_command(tc, cpp, None)
         assert "-fwrapv" in cmd
         assert "-fno-sanitize=pointer-overflow" in cmd
+        assert "-fno-sanitize=null" in cmd
     cmd_target = _base_command(tc, False, "aarch64-linux-musl")
     assert cmd_target.index("-fwrapv") < cmd_target.index("-target")
 
