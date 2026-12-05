@@ -6644,11 +6644,17 @@ def test_test_windows_target_executes_through_wine(tmp_path, monkeypatch):
 
 
 def test_wine_launcher_only_for_windows_targets_on_linux():
-    """The wine launcher is scoped: windows targets only, Linux hosts only."""
-    assert cli._wine_launcher("x86_64-windows-gnu") is not None or not sys.platform.startswith("linux")
+    """The wine launcher is scoped: non-windows targets never launch through wine,
+    regardless of whether wine is installed — presence only gates windows targets."""
     assert cli._wine_launcher("x86_64-linux-musl") is None
     assert cli._wine_launcher("wasm32-wasi") is None
     assert cli._wine_launcher(None) is None
+    if not sys.platform.startswith("linux"):
+        assert cli._wine_launcher("x86_64-windows-gnu") is None
+    elif shutil.which("wine64") or shutil.which("wine"):
+        assert cli._wine_launcher("x86_64-windows-gnu") is not None
+    else:
+        assert cli._wine_launcher("x86_64-windows-gnu") is None
 
 
 def test_wasm_incompatible_pins_fail_fast_naming_wasm():
