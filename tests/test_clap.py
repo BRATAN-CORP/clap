@@ -6638,6 +6638,9 @@ def test_search_platform_filter_matches_sweep_evidence(capsys):
     assert main(["search", "doctest", "--platform", "linux", "--json"]) == 0
     data = _json.loads(capsys.readouterr().out)
     assert any(row["name"] == "doctest" for row in data["pins"])
+    # the human header names the filter — a bare count would read as the whole registry
+    assert main(["search", "--platform", "wasm"]) == 0
+    assert "building for wasm" in capsys.readouterr().out
 
 
 def test_run_wasm_grants_working_directory_access(tmp_path, monkeypatch, capfd):
