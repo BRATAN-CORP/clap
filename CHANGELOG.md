@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.106.0
+
+- **Windows PE binaries execute transparently through wine in `clap run` and `clap test`.** The cross-run matrix had one empty cell: qemu-user covers foreign Linux architectures, wasmtime covers wasm — but Windows artifacts hit the honest refusal even on machines where wine could smoke-test them. With wine64 installed, the exact PE artifact a Windows user receives — linked against the real mingw runtime — runs in the same command that builds it. The evidence value is presented honestly everywhere the feature surfaces, because wine is API emulation rather than real Windows: the doctor cross-run line reads `(API emulation, smoke-test only)`, the install hint names wine64 as a smoke test rather than a validation substitute, and the cross-compilation guide spells out what a passing wine run does and does not prove. Without wine the honest refusal stands unchanged.
+
 ## 0.105.0
 
 - **Registry verification now executes contracts instead of only compiling them — across every target family this project supports.** A green sweep used to mean "the library's API links"; contracts always encoded correctness in their exit codes, but nothing ran them. The harness now executes whatever the host can run: native directly, wasm through wasmtime, x86_64-musl natively (static ELF on the same architecture), aarch64-musl through qemu-user, and x86_64-windows-gnu under wine — API emulation, but the exact PE artifact a Windows user receives, linked against the real mingw runtime. First full runs: native 78/78 executed, wasm 60/62 executed, musl 77/78 executed identically on both architectures, windows 76/76 executed. Evidence and per-target caveats in PLATFORM_VALIDATION.

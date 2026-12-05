@@ -16,7 +16,7 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
-## Transparent Windows cross-run through wine: clap run/test execute PE binaries on Linux (unreleased)
+## Transparent Windows cross-run through wine: clap run/test execute PE binaries on Linux (0.106.0)
 
 On 2026-12-06 the cross-run matrix closed its last cell: with wine64 installed, `clap run --target x86_64-windows-gnu` and `clap test` execute the exact PE artifact a Windows user receives — verified live with a real build printing its output through the transparent path, and `clap test` passing a Windows-target test binary through wine. The presentation is honest about the evidence value everywhere it appears: the doctor cross-run line reads `wine at … (API emulation, smoke-test only)`, the failure hint names wine64 as a smoke-test install rather than a validation substitute, and the cross-compilation guide spells out that a passing wine run proves a well-formed binary and a working mingw runtime — not correct behavior on actual Windows. Native Windows validation remains the authority; wine execution is the smoke test you can run before you have access to one.
 
