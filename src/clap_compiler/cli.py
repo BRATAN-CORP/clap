@@ -267,6 +267,16 @@ CURATED_DEPENDENCIES = {
         "links": ["windows:ws2_32", "windows:bcrypt"],
         "description": "TLS 1.2/1.3 and the full PSA crypto library — 109 sources globbed in one pin entry, compiles standalone (the framework submodule is only needed for upstream's own tests) (v3.6.8)",
     },
+    "sokol": {
+        "url": "https://github.com/floooh/sokol/archive/53d67d8a17025a75110f77acc805bfbba05e8e80.tar.gz",
+        "category": "graphics and media",
+        "platforms": ["linux", "windows"],
+        "sha256": "a7d5aff821eec3b30b7dc567e6123d0250ae4324f130c35c340447a1b92f0d0a",
+        "include": ".",
+        "defines": ["windows:SOKOL_D3D11", "linux:SOKOL_GLCORE"],
+        "links": ["windows:gdi32", "windows:d3d11", "windows:dxgi", "windows:ole32", "linux:X11", "linux:Xi", "linux:Xcursor", "linux:GL", "linux:asound", "linux:m", "linux:dl"],
+        "description": "sokol headers — cross-platform graphics/windowing/audio in single-file C libraries (sokol_gfx, sokol_app, sokol_audio, sokol_time); the pin selects the right backend per platform (D3D11 on Windows, GLCORE on Linux) and links system libraries automatically — Windows cross-builds need nothing but zig, Linux builds need the usual X11/GL/ALSA dev packages; define SOKOL_IMPL in exactly one translation unit (commit-pinned)",
+    },
     "mongoose": {
         "url": "https://github.com/cesanta/mongoose/archive/refs/tags/7.9.tar.gz",
         "category": "networking",
