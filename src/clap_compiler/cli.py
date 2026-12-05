@@ -275,7 +275,7 @@ CURATED_DEPENDENCIES = {
         "include": ".",
         "defines": ["windows:SOKOL_D3D11", "linux:SOKOL_GLCORE"],
         "links": ["windows:gdi32", "windows:d3d11", "windows:dxgi", "windows:ole32", "linux:X11", "linux:Xi", "linux:Xcursor", "linux:GL", "linux:asound", "linux:m", "linux:dl"],
-        "description": "sokol headers — cross-platform graphics/windowing/audio in single-file C libraries (sokol_gfx, sokol_app, sokol_audio, sokol_time); the pin selects the right backend per platform (D3D11 on Windows, GLCORE on Linux) and links system libraries automatically — Windows cross-builds need nothing but zig, Linux builds need the usual X11/GL/ALSA dev packages; define SOKOL_IMPL in exactly one translation unit (commit-pinned)",
+        "description": "sokol headers — cross-platform graphics/windowing/audio in single-file C libraries (sokol_gfx, sokol_app, sokol_audio, sokol_time); the pin selects the right backend per platform (D3D11 on Windows, GLCORE on Linux) and links system libraries automatically — Windows cross-builds need nothing but zig, Linux builds need the usual X11/GL/ALSA dev packages and cannot link statically against musl — windowing libraries are the system's own, so zig's self-contained musl mode has nothing to link; define SOKOL_IMPL in exactly one translation unit (commit-pinned)",
     },
     "mongoose": {
         "url": "https://github.com/cesanta/mongoose/archive/refs/tags/7.9.tar.gz",
