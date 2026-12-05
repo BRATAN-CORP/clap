@@ -273,6 +273,7 @@ CURATED_DEPENDENCIES = {
         "platforms": ["linux", "windows"],
         "sha256": "a7d5aff821eec3b30b7dc567e6123d0250ae4324f130c35c340447a1b92f0d0a",
         "include": ".",
+        "suppress_orphan_note": True,
         "defines": ["windows:SOKOL_D3D11", "linux:SOKOL_GLCORE"],
         "links": ["windows:gdi32", "windows:d3d11", "windows:dxgi", "windows:ole32", "linux:X11", "linux:Xi", "linux:Xcursor", "linux:GL", "linux:asound", "linux:m", "linux:dl"],
         "description": "sokol headers — cross-platform graphics/windowing/audio in single-file C libraries (sokol_gfx, sokol_app, sokol_audio, sokol_time); the pin selects the right backend per platform (D3D11 on Windows, GLCORE on Linux) and links system libraries automatically — Windows cross-builds need nothing but zig, Linux builds need the usual X11/GL/ALSA dev packages and cannot link statically against musl — windowing libraries are the system's own, so zig's self-contained musl mode has nothing to link; define SOKOL_IMPL in exactly one translation unit (commit-pinned)",
@@ -6764,6 +6765,15 @@ def _add(args) -> int:
             # would noise-warn about files the curator deliberately left out
             dep_entry = (refreshed.dependencies if refreshed is not None else project.dependencies).get(entry["name"], {})
             if dep_entry.get("sources") or not vendored.is_dir():
+                continue
+            # header-implementation libraries (sokol being the canonical case)
+            # ship .c files that are tooling, not library sources — bindgen
+            # helpers, generators — and the user must never compile them.
+            # The pin curator knows this; the opt-out keeps the note for its
+            # actual purpose, catching curation gaps in pins that do intend
+            # shipped sources to be compiled.
+            curated = CURATED_DEPENDENCIES.get(entry["name"], {})
+            if curated.get("suppress_orphan_note"):
                 continue
             junk = {"test", "tests", "testing", "example", "examples", "bench", "benchmarks"}
             orphan_c = sorted(
