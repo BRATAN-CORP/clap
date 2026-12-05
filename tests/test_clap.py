@@ -1752,6 +1752,29 @@ def test_cmake_library_template_builds_and_tests(tmp_path, monkeypatch, capsys):
     assert "100% tests passed" in result["stdout"]
 
 
+def test_cmake_test_fails_loudly_when_no_tests_registered(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    target = tmp_path / "no-tests-demo"
+    target.mkdir()
+    (target / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(demo C)\n"
+        "add_executable(demo main.c)\n",
+        encoding="utf-8",
+    )
+    (target / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    monkeypatch.chdir(target)
+    # the cmake-app scaffold registers no ctest cases — a zero-test run must
+    # fail loudly instead of reporting vacuous success (plain ctest exits 0
+    # on "no tests found"; verified against the real Catch2 default build).
+    rc = main(["test", ".", "--offline", "--json"])
+    result = json.loads(capsys.readouterr().out)
+    assert rc != 0
+    assert result["success"] is False
+
+
 def test_bare_invocation_prints_help_and_exits_zero(capsys):
     assert main([]) == 0
     captured = capsys.readouterr()
