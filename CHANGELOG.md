@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.107.0
+
+- **Debug builds no longer abort inside idiomatic library C.** zig cc enables UB sanitizer traps in unoptimized builds unlike every other toolchain, and the null-member-access trap fired on the intrusive-list `container_of` idiom universal in systems C — quickjs's eval roundtrip aborted under debug musl builds on both architectures, the one failure execution-verification found in the musl sweeps. A genuine NULL dereference faults deterministically at the hardware level anyway, so the trap added no signal while breaking correct-in-practice library code the user did not write. zig builds now disable it alongside the pointer-overflow trap clap already disabled, quickjs passes debug-musl on both architectures — the musl sweeps are a perfect 78/78 executed — and the pin's former caveat is removed as obsolete.
+- **`clap test` accepts `--sanitize`.** Running tests under instrumentation is the primary sanitizer use case, yet the flag existed only on build/run — the resolution logic always read it generically; the parser simply never exposed it, the same gap shape `--profile` once had. Verified both directions: a division by zero in a test traps and fails the suite under `--sanitize undefined`; clean tests pass with the same flag.
+
 ## 0.106.0
 
 - **Windows PE binaries execute transparently through wine in `clap run` and `clap test`.** The cross-run matrix had one empty cell: qemu-user covers foreign Linux architectures, wasmtime covers wasm — but Windows artifacts hit the honest refusal even on machines where wine could smoke-test them. With wine64 installed, the exact PE artifact a Windows user receives — linked against the real mingw runtime — runs in the same command that builds it. The evidence value is presented honestly everywhere the feature surfaces, because wine is API emulation rather than real Windows: the doctor cross-run line reads `(API emulation, smoke-test only)`, the install hint names wine64 as a smoke test rather than a validation substitute, and the cross-compilation guide spells out what a passing wine run does and does not prove. Without wine the honest refusal stands unchanged.
