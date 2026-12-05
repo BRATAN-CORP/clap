@@ -55,8 +55,12 @@ def render_table() -> str:
     by_category: dict[str, list[tuple[str, str]]] = {}
     for name in sorted(CURATED_DEPENDENCIES):
         pin = CURATED_DEPENDENCIES[name]
+        description = pin.get("description", "")
+        platforms = pin.get("platforms")
+        if platforms:
+            description += f" — **platforms: {', '.join(platforms)}**"
         by_category.setdefault(pin.get("category", "uncategorized"), []).append(
-            (name, pin.get("description", ""))
+            (name, description)
         )
     parts = []
     for category in sorted(by_category):

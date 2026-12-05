@@ -144,6 +144,7 @@ CURATED_DEPENDENCIES = {
     "doctest": {
         "url": "https://raw.githubusercontent.com/doctest/doctest/v2.4.11/doctest/doctest.h",
         "category": "testing",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "44faa038e9c3f9728efbda143748d01124ea0a27f4bf78f35a15d8fab2e039fb",
         "description": "single-header C++ test framework (v2.4.11)",
     },
@@ -186,6 +187,7 @@ CURATED_DEPENDENCIES = {
     "cpp-httplib": {
         "url": "https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.69.0.tar.gz",
         "category": "networking",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "b3c60c5bc4c86dfa5b84281229d31c5ac975bc1b99707104fa912f9982e342f1",
         "include": "",
         "links": ["windows:ws2_32"],
@@ -200,6 +202,7 @@ CURATED_DEPENDENCIES = {
     "spdlog": {
         "url": "https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz",
         "category": "cli and utilities",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "d8862955c6d74e5846b3f580b1605d2428b11d97a410d86e2fb13e857cd3a744",
         "include": "include",
         "hint": "spdlog/spdlog.h",
@@ -257,6 +260,7 @@ CURATED_DEPENDENCIES = {
     "mbedtls": {
         "url": "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/v3.6.8.tar.gz",
         "category": "cryptography",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "c598679966bb634caa89714fb1b67dc355e99514457f989e0770fd79d2939474",
         "sources": "library/*.c",
         "include": "include",
@@ -266,6 +270,7 @@ CURATED_DEPENDENCIES = {
     "mongoose": {
         "url": "https://github.com/cesanta/mongoose/archive/refs/tags/7.9.tar.gz",
         "category": "networking",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "09d456350cca0895e52ea269a3b3c25dae2ff4cc374a9ed90867594042af2277",
         "sources": "mongoose.c",
         "links": ["windows:ws2_32"],
@@ -291,6 +296,7 @@ CURATED_DEPENDENCIES = {
     "miniaudio": {
         "url": "https://raw.githubusercontent.com/mackron/miniaudio/877ea4a7c2601c7b0f2a44e83dfac42e6470fea6/miniaudio.h",
         "category": "audio",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e",
         "description": "audio playback/capture in one header — define MINIAUDIO_IMPLEMENTATION in one .c file",
     },
@@ -309,6 +315,7 @@ CURATED_DEPENDENCIES = {
     "flecs": {
         "url": "https://github.com/SanderMertens/flecs/archive/refs/tags/v4.2.0.tar.gz",
         "category": "data structures",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "4107b0a36aa25f80ddcd6f939451ccfe1bacafcccdd2695840a4a8c413d05b40",
         "sources": ["distr/flecs.c"],
         "include": "distr",
@@ -318,6 +325,7 @@ CURATED_DEPENDENCIES = {
     "fmt": {
         "url": "https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz",
         "category": "cli and utilities",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e",
         "include": "include",
         "defines": ["FMT_HEADER_ONLY=1"],
@@ -375,6 +383,7 @@ CURATED_DEPENDENCIES = {
     "tomlplusplus": {
         "url": "https://github.com/marzer/tomlplusplus/archive/refs/tags/v3.5.1.tar.gz",
         "category": "serialization",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "4821c769370a6489b6a37814f16f3769eee0f2e733a5c129d5d99e2515a95c2b",
         "include": "include",
         "hint": "toml++/toml.hpp",
@@ -441,6 +450,7 @@ CURATED_DEPENDENCIES = {
         "sources": ["src/whereami.c"],
         "include": "src",
         "category": "cli and utilities",
+        "platforms": ["linux", "macos", "windows"],
         "description": "whereami — locate the running executable and module paths portably in two files (commit-pinned)",
     },
     "xxhash": {
@@ -468,6 +478,7 @@ CURATED_DEPENDENCIES = {
     "zip": {
         "url": "https://github.com/kuba--/zip/archive/refs/tags/v0.3.9.tar.gz",
         "category": "cli and utilities",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "53d9183adde1f9afbda6e6584b75207f1d32b495ca866a2377ad9454a7baf933",
         "sources": "src/zip.c",
         "include": "src",
@@ -502,6 +513,7 @@ CURATED_DEPENDENCIES = {
     "lua": {
         "url": "https://www.lua.org/ftp/lua-5.4.7.tar.gz",
         "category": "cli and utilities",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30",
         "sources": ["src/lapi.c", "src/lauxlib.c", "src/lbaselib.c", "src/lcode.c", "src/lcorolib.c", "src/lctype.c", "src/ldblib.c", "src/ldebug.c", "src/ldo.c", "src/ldump.c", "src/lfunc.c", "src/lgc.c", "src/linit.c", "src/liolib.c", "src/llex.c", "src/lmathlib.c", "src/lmem.c", "src/loadlib.c", "src/lobject.c", "src/lopcodes.c", "src/loslib.c", "src/lparser.c", "src/lstate.c", "src/lstring.c", "src/lstrlib.c", "src/ltable.c", "src/ltablib.c", "src/ltm.c", "src/lundump.c", "src/lutf8lib.c", "src/lvm.c", "src/lzio.c"],
         "include": "src",
@@ -637,6 +649,7 @@ CURATED_DEPENDENCIES = {
         "sources": ["tiny_obj_loader.cc"],
         "include": ".",
         "category": "graphics and media",
+        "platforms": ["linux", "macos", "windows"],
         "description": "Wavefront OBJ loading in one .cc — verified by parsing real geometry and counting vertices",
     },
     "tinyxml2": {
@@ -658,6 +671,7 @@ CURATED_DEPENDENCIES = {
     "utest": {
         "url": "https://raw.githubusercontent.com/sheredom/utest.h/fc4715da3b3e3bfa936cf69850f2cfe969ed85b7/utest.h",
         "category": "testing",
+        "platforms": ["linux", "macos", "windows"],
         "sha256": "406ff019fe24672fdafd79062399c17bd98cdefbf52ef8d17b34b7a436fd49ac",
         "description": "googletest-style unit testing in one header — UTEST(suite, name) cases, ASSERT macros, UTEST_MAIN entry point (sheredom utest.h)",
     },

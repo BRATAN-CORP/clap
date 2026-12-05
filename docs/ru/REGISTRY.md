@@ -20,7 +20,7 @@ clap add yyjson
 | `dr-flac` | FLAC decoding, single header — define DR_FLAC_IMPLEMENTATION in one .c file |
 | `dr-mp3` | mp3 decoding, single header — define DR_MP3_IMPLEMENTATION in one .c file |
 | `dr-wav` | wav loading and writing, single header — define DR_WAV_IMPLEMENTATION in one .c file |
-| `miniaudio` | audio playback/capture in one header — define MINIAUDIO_IMPLEMENTATION in one .c file |
+| `miniaudio` | audio playback/capture in one header — define MINIAUDIO_IMPLEMENTATION in one .c file — **platforms: linux, macos, windows** |
 | `stb-hexwave` | bandlimited anti-aliased audio oscillator — define STB_HEXWAVE_IMPLEMENTATION in one .c file |
 | `stb-vorbis` | ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists) |
 
@@ -31,38 +31,38 @@ clap add yyjson
 | `argparse` | modern C++ argument parser, single header (v3.2) |
 | `argparse-c` | cofyc/argparse — command-line parsing for C (no getopt dependency, so Windows works too), verified by parsing real boolean/integer/string options (commit-pinned); argparse is the C++ one, this is its C counterpart |
 | `cwalk` | cwalk — portable path manipulation (join, normalize, basename) for C, verified by collapsing a real .. segment and splitting a basename (v1.2.9) |
-| `fmt` | fmt — the standard modern C++ formatting library (the model for std::format), pinned header-only — verified by formatting a real string (12.2.1) |
-| `linenoise` | minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use; POSIX terminals only, the pin refuses Windows targets honestly |
+| `fmt` | fmt — the standard modern C++ formatting library (the model for std::format), pinned header-only — verified by formatting a real string (12.2.1) — **platforms: linux, macos, windows** |
+| `linenoise` | minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use; POSIX terminals only, the pin refuses Windows targets honestly — **platforms: linux, macos** |
 | `logc` | minimal structured logging for C — log_info/log_warn/log_error with timestamps and file:line (rxi log.c) |
-| `lua` | lua 5.4.7 — the classic embeddable scripting runtime with the full standard library; sources enumerate everything except lua.c/luac.c (the interpreter mains), verified executing real Lua in-process (5.4.7) |
+| `lua` | lua 5.4.7 — the classic embeddable scripting runtime with the full standard library; sources enumerate everything except lua.c/luac.c (the interpreter mains), verified executing real Lua in-process (5.4.7) — **platforms: linux, macos, windows** |
 | `optparse` | optparse — getopt-style option parsing with long options in one header (commit-pinned) |
 | `quickjs` | QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units, verified by evaluating arithmetic through the real runtime |
 | `sokol-time` | cross-platform monotonic timing in one header — stm_setup/stm_now measure real elapsed time; define SOKOL_IMPL in exactly one translation unit |
-| `spdlog` | fast C++ logging — header-only by default, zero flags; logc for C, spdlog for C++ (v1.17.0) |
+| `spdlog` | fast C++ logging — header-only by default, zero flags; logc for C, spdlog for C++ (v1.17.0) — **platforms: linux, macos, windows** |
 | `stb-c-lexer` | a fast single-file C lexer/tokenizer — define STB_C_LEXER_IMPLEMENTATION in one .c file |
 | `stb-divide` | integer division with explicit rounding modes (floor/trunc/euclid) — define STB_DIVIDE_IMPLEMENTATION in one .c file |
 | `stb-leakcheck` | malloc/free leak reporter with file+line — define STB_LEAKCHECK_IMPLEMENTATION in one .c file |
-| `termbox2` | terminal UI in one header — full-screen TUI, colors, input events; POSIX-only by design (unconditional termios), verified driving a real rendering pipeline headlessly; define TB_IMPL in exactly one translation unit |
+| `termbox2` | terminal UI in one header — full-screen TUI, colors, input events; POSIX-only by design (unconditional termios), verified driving a real rendering pipeline headlessly; define TB_IMPL in exactly one translation unit — **platforms: linux, macos** |
 | `tiny-regex` | small portable regex engine for C, ~500 lines |
 | `tinydir` | tinydir — portable directory reading in one header, dirent and Win32 behind one API (commit-pinned) |
 | `tinyexpr` | tiny math expression parser/evaluator for C — te_interp parses and evaluates strings at runtime (calculators, config scripting) |
 | `utf8proc` | Unicode normalization and case mapping (utf8proc_NFC family), verified by composed-output byte equality |
-| `whereami` | whereami — locate the running executable and module paths portably in two files (commit-pinned) |
-| `zip` | zip archive reading and writing in one .c — zip_open/zip_entry_write round-trips verified; ZIP_HAVE_SYMLINK is upstream's documented switch and its unistd include is what declares ftruncate on strict POSIX toolchains — platform-prefixed because Windows has no symlink (v0.3.9) |
+| `whereami` | whereami — locate the running executable and module paths portably in two files (commit-pinned) — **platforms: linux, macos, windows** |
+| `zip` | zip archive reading and writing in one .c — zip_open/zip_entry_write round-trips verified; ZIP_HAVE_SYMLINK is upstream's documented switch and its unistd include is what declares ftruncate on strict POSIX toolchains — platform-prefixed because Windows has no symlink (v0.3.9) — **platforms: linux, macos, windows** |
 | `zlib` | the compression library — full deflate/inflate + gz io compiled in (v1.3.1) |
 
 ## cryptography (2)
 
 | pin | description |
 | --- | --- |
-| `mbedtls` | TLS 1.2/1.3 and the full PSA crypto library — 109 sources globbed in one pin entry, compiles standalone (the framework submodule is only needed for upstream's own tests) (v3.6.8) |
+| `mbedtls` | TLS 1.2/1.3 and the full PSA crypto library — 109 sources globbed in one pin entry, compiles standalone (the framework submodule is only needed for upstream's own tests) (v3.6.8) — **platforms: linux, macos, windows** |
 | `monocypher` | NaCl-grade cryptography in two files — Blake2b, ChaCha20-Poly1305, Ed25519, no dependencies, no heap (v4.0.3) |
 
 ## data structures (9)
 
 | pin | description |
 | --- | --- |
-| `flecs` | flecs — the fast entity component system for C/C++, verified by storing a component on a real entity and reading it back (v4.2.0) |
+| `flecs` | flecs — the fast entity component system for C/C++, verified by storing a component on a real entity and reading it back (v4.2.0) — **platforms: linux, macos, windows** |
 | `khash` | type-generic hash tables for C — instantiate with KHASH_MAP_INIT_INT/KHASH_MAP_INIT_STR after including (klib) |
 | `sds` | dynamic strings for C — length-prefixed, binary-safe, the library redis is built on |
 | `stb-ds` | dynamic arrays and hash maps for C — define STB_DS_IMPLEMENTATION in one .c file |
@@ -93,14 +93,14 @@ clap add yyjson
 | `stb-perlin` | improved Perlin noise 1D/2D/3D + fractal — define STB_PERLIN_IMPLEMENTATION in one .c file |
 | `stb-rect-pack` | rectangle packer for font atlases and sprite sheets — define STB_RECT_PACK_IMPLEMENTATION in one .c file |
 | `stb-truetype` | font rasterization — define STB_TRUETYPE_IMPLEMENTATION in one .c file |
-| `tinyobjloader` | Wavefront OBJ loading in one .cc — verified by parsing real geometry and counting vertices |
+| `tinyobjloader` | Wavefront OBJ loading in one .cc — verified by parsing real geometry and counting vertices — **platforms: linux, macos, windows** |
 
 ## networking (3)
 
 | pin | description |
 | --- | --- |
-| `cpp-httplib` | cpp-httplib — C++11 single-header HTTP/HTTPS server and client, verified by a real in-process round-trip (v0.69.0) |
-| `mongoose` | embedded HTTP/WebSocket server and client in two files — mg_http_listen serves requests with zero config; the pin links ws2_32 on Windows automatically (v7.9) |
+| `cpp-httplib` | cpp-httplib — C++11 single-header HTTP/HTTPS server and client, verified by a real in-process round-trip (v0.69.0) — **platforms: linux, macos, windows** |
+| `mongoose` | embedded HTTP/WebSocket server and client in two files — mg_http_listen serves requests with zero config; the pin links ws2_32 on Windows automatically (v7.9) — **platforms: linux, macos, windows** |
 | `picohttpparser` | the HTTP parser behind h2o — phr_parse_request breaks a real request into method/path/headers in two files |
 
 ## serialization (15)
@@ -119,7 +119,7 @@ clap add yyjson
 | `sqlite` | SQLite amalgamation, the whole database in one .c (3.51.1) |
 | `tinyxml2` | tinyxml2 — the standard small XML parser for C++, verified by reading a real attribute and element text (11.0.0) |
 | `tomlc99` | TOML parsing in C — the format clap itself is configured in, verified by reading a real key |
-| `tomlplusplus` | toml++ — the standard TOML parser for C++17, header-only. Verified by parsing a real document and reading both an integer and a string back out. The C answer is tomlc99; this is the C++ one. |
+| `tomlplusplus` | toml++ — the standard TOML parser for C++17, header-only. Verified by parsing a real document and reading both an integer and a string back out. The C answer is tomlc99; this is the C++ one. — **platforms: linux, macos, windows** |
 | `yyjson` | yyjson — the fastest JSON library for C, verified by reading a real key and writing the document back (0.13.0) |
 | `zstd` | Zstandard compression — the simple one-shot API, globbed library tree; asm disabled with the documented switch so the pin stays portable across every target |
 
@@ -127,6 +127,6 @@ clap add yyjson
 
 | pin | description |
 | --- | --- |
-| `doctest` | single-header C++ test framework (v2.4.11) |
+| `doctest` | single-header C++ test framework (v2.4.11) — **platforms: linux, macos, windows** |
 | `greatest` | unit testing for C in a single header — the C counterpart to doctest, no implementation define needed |
-| `utest` | googletest-style unit testing in one header — UTEST(suite, name) cases, ASSERT macros, UTEST_MAIN entry point (sheredom utest.h) |
+| `utest` | googletest-style unit testing in one header — UTEST(suite, name) cases, ASSERT macros, UTEST_MAIN entry point (sheredom utest.h) — **platforms: linux, macos, windows** |
