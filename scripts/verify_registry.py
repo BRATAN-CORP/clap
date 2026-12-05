@@ -1056,6 +1056,19 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
         candidate = project / "smoke"
         if candidate.is_file():
             artifact = candidate
+    elif target.startswith("aarch64-linux-musl") and platform.machine() == "x86_64":
+        # static musl is the cross-run friendly shape: no loader lookup inside
+        # qemu. Execute directly when binfmt_misc is registered, otherwise
+        # through the qemu-aarch64 binary — mirroring clap's own cross-run logic.
+        candidate = project / "smoke"
+        if candidate.is_file():
+            binfmt = Path("/proc/sys/fs/binfmt_misc/qemu-aarch64")
+            qemu = shutil.which("qemu-aarch64")
+            if binfmt.is_file() and "enabled" in binfmt.read_text(errors="replace"):
+                artifact = candidate
+            elif qemu:
+                artifact = candidate
+                runner = [qemu]
     if artifact is not None:
         try:
             run = subprocess.run(
