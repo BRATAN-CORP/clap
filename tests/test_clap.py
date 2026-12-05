@@ -6602,6 +6602,17 @@ def test_run_wasm_profile_executes_through_wasmtime(tmp_path, monkeypatch, capfd
     assert "wasm-run-ok" in capfd.readouterr().out
 
 
+def test_test_profile_flag_accepts_wasm_and_executes(tmp_path, monkeypatch):
+    """clap test --profile <name> mirrors build/run instead of requiring raw triples."""
+    if not shutil.which("wasmtime"):
+        pytest.skip("wasmtime runtime not installed")
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_main.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "--profile", "wasm"]) == 0
+
+
 def test_run_positional_directory_uses_configured_project_sources(tmp_path):
     """`clap run .` in a configured project must use the project's sources —
     blind tree expansion pulled tests/ into the link and failed with duplicate
