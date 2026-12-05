@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.109.0
+
+- **Fixed: `clap test` no longer reports success when a cmake project registers zero tests.** ctest exits 0 when nothing is registered, so clap inherited a vacuous green — "tests passed" for a run that executed nothing, verified against the real Catch2 default build where ctest counts zero cases. Silent false confidence in test results is the exact failure class this project exists to eliminate. clap now passes `--no-tests=error` to ctest, so a zero-test run fails loudly and the user learns their registration is missing instead of trusting a green light that executed nothing. Found by probing clap against real-world cmake projects rather than synthetic fixtures — the same probe series that validated fmtlib and Catch2 building end-to-end.
+- **`--cmake-arg` help now documents the equals form for dash-leading values.** `--cmake-arg -DFOO=ON` fails with argparse's confusing "expected one argument" — argparse treats the dash-leading value as another flag, and the cmake define shape is the single most common value users pass. The help text on all three commands now shows `--cmake-arg=-DFOO=ON` instead of leaving the workaround to be discovered by failure.
+
 ## 0.108.0
 
 - **Fixed: wine's own diagnostics no longer pollute program output in cross-run.** wine writes its internal chatter — RPC faults, missing-gecko notices — to the same stderr the program uses, so a `clap run` through wine showed wine's noise interleaved with the program's output and read as breakage in the user's own binary. The launcher now sets `WINEDEBUG=-all` for the child process: wine's diagnostic channels are silenced while the program's own stderr passes through untouched. Found the way most of this project's real bugs are found — recording the proof demo for the feature and watching what the terminal actually showed.
