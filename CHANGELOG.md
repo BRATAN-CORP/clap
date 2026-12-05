@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.105.0
+
+- **Registry verification now executes contracts instead of only compiling them — across every target family this project supports.** A green sweep used to mean "the library's API links"; contracts always encoded correctness in their exit codes, but nothing ran them. The harness now executes whatever the host can run: native directly, wasm through wasmtime, x86_64-musl natively (static ELF on the same architecture), aarch64-musl through qemu-user, and x86_64-windows-gnu under wine — API emulation, but the exact PE artifact a Windows user receives, linked against the real mingw runtime. First full runs: native 78/78 executed, wasm 60/62 executed, musl 77/78 executed identically on both architectures, windows 76/76 executed. Evidence and per-target caveats in PLATFORM_VALIDATION.
+- **Execution-verification immediately caught three contracts that could never have passed** — invisible to compile-verify for months: tinyxml2 was fed malformed XML, stb-c-lexer hung forever on a documented end-pointer contract, and cwalk asserted POSIX forward slashes where the library correctly emits Windows backslashes by design. All three fixed and now passing executed on their targets.
+- **tinydir is honestly annotated as not wasm-compatible.** It compiles fine for wasm32-wasi, but its core directory iteration fails at runtime under WASI readdir semantics — exactly the failure class execution-verification exists to catch. `clap build --profile wasm` now fails fast with the reason instead of producing a broken binary; `clap search --platform wasm` reports 61 pins.
+- **quickjs carries a documented musl-debug caveat**: zig's debug-mode safety instrumentation aborts on quickjs's intrusive-list idiom under musl targets (both architectures, same root cause). Release builds are verified working — use `--release` for static musl binaries embedding quickjs, the natural choice for distribution anyway.
+- **Fixed: the benchmark harness crashed whenever the caller had PYTHONPATH set** — the common case for anyone benchmarking a source checkout.
+- **Project-shaped examples now ship .gitignore files** covering vendored deps, build directories, and the binaries clap writes beside the project, so building an example in place no longer dirties the tree.
+
+
 ## 0.104.0
 
 - **`clap search --platform <name>` answers "which libraries can my target use" in one command.** The sweep-derived platform annotations were enforced at build time; now they are queryable at search time. `--platform wasm` lists exactly the sixty-two pins the sweep proved compatible — the regression test locks the count to the evidence — and the header names the filter, because a bare count would read as the whole registry.
