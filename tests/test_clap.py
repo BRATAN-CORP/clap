@@ -6574,6 +6574,19 @@ def test_direct_tests_link_dependency_sources(tmp_path, monkeypatch):
     assert main(["test"]) == 0
 
 
+def test_wasm_profile_produces_valid_wasm_module(tmp_path, monkeypatch):
+    """The landing promises WebAssembly — the profile must produce a real
+    module with the wasm magic header, named .wasm like other cross artifacts.
+    Runtime execution evidence (wasmtime) lives in PLATFORM_VALIDATION."""
+    source = tmp_path / "main.c"
+    source.write_text('int main(void) { return 0; }\n')
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", str(source), "--profile", "wasm"]) == 0
+    artifact = tmp_path / "main-wasm.wasm"
+    assert artifact.is_file()
+    assert artifact.read_bytes()[:4] == b"\x00asm"
+
+
 def test_run_positional_directory_uses_configured_project_sources(tmp_path):
     """`clap run .` in a configured project must use the project's sources —
     blind tree expansion pulled tests/ into the link and failed with duplicate
