@@ -10,6 +10,7 @@ Usage: python3 scripts/verify_registry.py [pin ...]   (default: all)
 """
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -129,9 +130,13 @@ PIN_CONTRACT = {
             '    const char *text = "answer 42";',
             "    char store[256];",
             "    stb_lexer lex;",
-            "    stb_c_lexer_init(&lex, text, text + strlen(text), store, sizeof(store));",
+            "    // documented contract: a non-NULL end pointer is only legal with",
+            "    // STB_C_LEX_USE_STDLIB configured off — with the default config it",
+            "    // yields parse errors forever. NUL-terminated input takes NULL.",
+            "    stb_c_lexer_init(&lex, text, NULL, store, sizeof(store));",
             "    long got = -1;",
             "    while (stb_c_lexer_get_token(&lex)) {",
+            "        if (lex.token == CLEX_parse_error) return 3;",
             "        if (lex.token == CLEX_intlit) { got = lex.int_number; break; }",
             "    }",
             "    return got == 42 ? 0 : 1;",
@@ -433,7 +438,7 @@ PIN_CONTRACT = {
         "body": [
             "int main() {",
             "    tinyxml2::XMLDocument doc;",
-            "    if (doc.Parse(\"<r><a value='42'/>\") != tinyxml2::XML_SUCCESS) return 1;",
+            "    if (doc.Parse(\"<r><a value='42'/></r>\") != tinyxml2::XML_SUCCESS) return 1;",
             "    int v = -1;",
             "    doc.FirstChildElement(\"r\")->FirstChildElement(\"a\")->QueryIntAttribute(\"value\", &v);",
             "    return v == 42 ? 0 : 2;",
@@ -1025,6 +1030,36 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
         tail = (build.stdout + build.stderr).strip().splitlines()
         detail = next((line for line in tail if "error" in line.lower()), tail[-1] if tail else "?")
         return False, f"build failed: {detail[:140]}"
+    # Contracts encode correctness in their exit code by design — compile-verify
+    # alone would never exercise it. Execute whenever this host can run the
+    # target: native directly, wasm through wasmtime. Anything else stays an
+    # honest compile-verify and says so in the summary line.
+    artifact = None
+    runner = []
+    target = os.environ.get("CLAP_REGISTRY_TARGET", "")
+    if not target:
+        candidate = project / "smoke"
+        if candidate.is_file():
+            artifact = candidate
+    elif "wasm" in target:
+        wasmtime = shutil.which("wasmtime")
+        candidate = project / "smoke-wasm.wasm"
+        if wasmtime and candidate.is_file():
+            artifact = candidate
+            runner = [wasmtime, "--dir", "."]
+    if artifact is not None:
+        try:
+            run = subprocess.run(
+                [*runner, str(artifact)], capture_output=True, timeout=120, cwd=project,
+                stdin=subprocess.DEVNULL,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return False, f"contract execution error: {exc}"
+        if run.returncode != 0:
+            detail = (run.stdout + run.stderr).decode(errors="replace").strip().splitlines()
+            tail = f" — {detail[-1][:80]}" if detail else ""
+            return False, f"contract failed at runtime: exit {run.returncode}{tail}"
+        return True, hint + " (compiled+executed)"
     return True, hint
 
 
