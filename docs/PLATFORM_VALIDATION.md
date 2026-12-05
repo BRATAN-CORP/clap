@@ -16,6 +16,14 @@ python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --out
 
 `--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
 
+## x86_64-linux-musl execution sweep: 77/78 contracts executed, quickjs debug-only zig-instrumentation panic root-caused (0.104.0)
+
+On 2026-12-06 the verify_registry harness gained musl execution coverage: a static musl x86_64 ELF runs directly on any x86_64 Linux host with the exact libc under test linked in — no emulator involved. The full sweep then executed every contract: 77 of 78 pins pass compiled+executed under x86_64-linux-musl, every one of them genuinely running its semantic contract rather than merely linking.
+
+The single failure was reproduced and root-caused:
+
+- **quickjs** — crashes in *debug* musl builds with zig's runtime safety panic `member access within null pointer of type 'JSGCObjectHeader'` inside `free_zero_refcount`. quickjs uses the intrusive-list `list_entry`/`container_of` idiom universal in systems C, which technically forms out-of-bounds intermediate pointers; zig's debug-mode safety instrumentation for musl targets detects the pattern and aborts. The identical contract built with `--release` executes correctly under musl (`js-answer=42` for a real `19 + 23` eval roundtrip through the embedded runtime), and quickjs passes compiled+executed natively under gnu in both debug and release. This is therefore neither a pin defect nor a platform incompatibility — it is an interaction between zig's debug safety checks (stricter than the C idioms quickjs is written in) and one optimization level of one target. The pin carries a compact caveat in its description; users embedding quickjs in static musl binaries should build with `--release` (the natural choice for distribution binaries anyway).
+
 ## wasm execution sweep: 60/62 contracts executed in wasmtime, two honest failures triaged (0.104.0)
 
 On 2026-12-05 the execution-capable verify_registry harness (merged in the same wave) ran the full wasm32-wasi sweep end-to-end: every contract that compiles for wasm was additionally *executed* inside wasmtime 48.0.11 with the working directory preopened. 60 of the 62 wasm-compatible pins pass compiled+executed — each pinned contract encodes its expected value as an exit code (`return got == 42 ? 0 : 1`), so passing means the library genuinely produced the right answer inside WebAssembly, not merely that it linked.

@@ -10,6 +10,7 @@ Usage: python3 scripts/verify_registry.py [pin ...]   (default: all)
 """
 
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -1049,6 +1050,12 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
         if wasmtime and candidate.is_file():
             artifact = candidate
             runner = [wasmtime, "--dir", "."]
+    elif target.startswith("x86_64-linux-musl") and platform.machine() == "x86_64":
+        # a static musl x86_64 ELF runs directly on any x86_64 Linux host —
+        # no emulator needed, and the linked libc is exactly the one under test
+        candidate = project / "smoke"
+        if candidate.is_file():
+            artifact = candidate
     if artifact is not None:
         try:
             run = subprocess.run(
