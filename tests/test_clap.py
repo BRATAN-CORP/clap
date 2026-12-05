@@ -6613,6 +6613,16 @@ def test_test_profile_flag_accepts_wasm_and_executes(tmp_path, monkeypatch):
     assert main(["test", "--profile", "wasm"]) == 0
 
 
+def test_wasm_incompatible_pins_fail_fast_naming_wasm():
+    """Pins annotated from the wasm sweep refuse wasm targets with the platform named."""
+    assert cli._target_platform("wasm32-wasi") == "wasm"
+    for pin in ("doctest", "fmt", "spdlog", "lua"):
+        assert cli.CURATED_DEPENDENCIES[pin]["platforms"] == ["linux", "macos", "windows"]
+        assert "wasm" not in cli.CURATED_DEPENDENCIES[pin]["platforms"]
+    # wasm-compatible pins carry no annotation — the absence is the compatibility statement
+    assert "platforms" not in cli.CURATED_DEPENDENCIES["cjson"]
+
+
 def test_run_positional_directory_uses_configured_project_sources(tmp_path):
     """`clap run .` in a configured project must use the project's sources —
     blind tree expansion pulled tests/ into the link and failed with duplicate

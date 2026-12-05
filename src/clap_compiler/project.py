@@ -432,6 +432,8 @@ def _target_platform(target: Optional[str] = None) -> str:
             return "macos"
         if "linux" in normalized:
             return "linux"
+        if "wasm" in normalized:
+            return "wasm"
         return "unknown"
     if sys.platform.startswith("win"):
         return "windows"
