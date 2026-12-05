@@ -24,6 +24,7 @@ SEGMENTS = [
     ("demo-lifecycle.gif", "the whole dependency lifecycle", "bare clap add lists the registry — add builds zero-flag, remove cleans up", 0.7),
     ("demo-compiled-deps.gif", "compiled libraries, zero configuration", "sqlite, cjson — the .c compiles into your build", 1.3),
     ("demo-crossrun.gif", "cross-compile becomes cross-run", "qemu-user executes foreign architectures in place", 0.9),
+    ("demo-winecross.gif", "even windows binaries run here", "a PE32+ executable smoke-tested through wine, same command", 0.9),
     ("demo-wasm.gif", "beyond native: wasm32-wasi", "C to webassembly — no emscripten, no SDK", 0.9),
     ("demo-sqlite.gif", "real-world proof", "SQLite amalgamation compiles with zero project setup", 0.45),
 ]
