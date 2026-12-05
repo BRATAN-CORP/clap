@@ -1043,7 +1043,9 @@ def verify_pin(name: str, base: Path) -> tuple[bool, str]:
             artifact = candidate
     elif "wasm" in target:
         wasmtime = shutil.which("wasmtime")
-        candidate = project / "smoke-wasm.wasm"
+        # raw --target names the artifact smoke.wasm; the -wasm infix belongs
+        # to the --profile spelling, which the sweep does not use
+        candidate = project / "smoke.wasm"
         if wasmtime and candidate.is_file():
             artifact = candidate
             runner = [wasmtime, "--dir", "."]
