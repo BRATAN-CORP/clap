@@ -6587,6 +6587,21 @@ def test_wasm_profile_produces_valid_wasm_module(tmp_path, monkeypatch):
     assert artifact.read_bytes()[:4] == b"\x00asm"
 
 
+def test_run_wasm_profile_executes_through_wasmtime(tmp_path, monkeypatch, capfd):
+    """clap run --profile wasm executes the module through wasmtime when present.
+
+    fd-level capture: the runtime output arrives through subprocess inheritance,
+    which capsys (python-level) cannot see.
+    """
+    if not shutil.which("wasmtime"):
+        pytest.skip("wasmtime runtime not installed")
+    source = tmp_path / "main.c"
+    source.write_text('#include <stdio.h>\nint main(void) { printf("wasm-run-ok\\n"); return 0; }\n')
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", str(source), "--profile", "wasm"]) == 0
+    assert "wasm-run-ok" in capfd.readouterr().out
+
+
 def test_run_positional_directory_uses_configured_project_sources(tmp_path):
     """`clap run .` in a configured project must use the project's sources —
     blind tree expansion pulled tests/ into the link and failed with duplicate
