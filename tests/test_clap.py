@@ -6574,6 +6574,22 @@ def test_direct_tests_link_dependency_sources(tmp_path, monkeypatch):
     assert main(["test"]) == 0
 
 
+def test_run_positional_directory_uses_configured_project_sources(tmp_path):
+    """`clap run .` in a configured project must use the project's sources —
+    blind tree expansion pulled tests/ into the link and failed with duplicate
+    main, so the explicit-dot form was broken exactly where bare `clap run`
+    worked."""
+    project = tmp_path / "cfgproj"
+    (project / "tests").mkdir(parents=True)
+    (project / "main.c").write_text(
+        '#include <stdio.h>\n'
+        'int main(void) { printf("cfg-ok\\n"); return 0; }\n'
+    )
+    (project / "tests" / "test_x.c").write_text("int main(void) { return 0; }\n")
+    assert main(["init", "--adopt", str(project)]) == 0
+    assert main(["run", str(project)]) == 0
+
+
 def test_direct_tests_resolve_project_from_outside_cwd(tmp_path, monkeypatch):
     """clap test <dir> from outside the project must still link support and
     dependency sources — the discovery used to start at the process cwd, so
