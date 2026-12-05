@@ -3112,7 +3112,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         discovered = [
             path
             for path in discovered
-            if not any(part in skip_dirs for part in path.parts)
+            if not any(part in skip_dirs for part in path.relative_to(directory).parts)
         ]
         has_cmake = (directory / "CMakeLists.txt").is_file()
         if has_cmake:
@@ -4101,14 +4101,29 @@ def _project_support_sources(project_root: Path, exclude: set) -> list:
         return []
     main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
     support = []
+
+    def carries_main(resolved):
+        try:
+            return bool(main_pattern.search(resolved.read_text(encoding="utf-8", errors="ignore")))
+        except OSError:
+            return True
+
     for source in project.sources:
         resolved = Path(source).resolve()
         if resolved in exclude:
             continue
-        try:
-            if main_pattern.search(resolved.read_text(encoding="utf-8", errors="ignore")):
-                continue
-        except OSError:
+        if carries_main(resolved):
+            continue
+        support.append(resolved)
+    # Tests link against the dependency sources too — tests see both tables,
+    # and a main()-carrying dependency translation unit is excluded the same
+    # way project mains are, so the test executable keeps its own entry point.
+    dependency_sources, _problems = _dependency_source_paths(project, include_dev=True)
+    for dependency_source in dependency_sources:
+        resolved = Path(dependency_source).resolve()
+        if resolved in exclude or resolved in support:
+            continue
+        if carries_main(resolved):
             continue
         support.append(resolved)
     return support
