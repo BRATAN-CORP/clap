@@ -1034,6 +1034,11 @@ def _parser() -> argparse.ArgumentParser:
         "--target", help="compilation target triple, supported by Zig and Clang"
     )
     test.add_argument(
+        "--profile",
+        choices=sorted(BUILD_PROFILES),
+        help="build preset: debug, release, or a documented cross target",
+    )
+    test.add_argument(
         "--watch",
         "-w",
         action="store_true",
