@@ -1872,6 +1872,8 @@ def _target_matches_host(target):
         return sys.platform.startswith("linux")
     if "macos" in normalized or "darwin" in normalized or "apple" in normalized:
         return sys.platform == "darwin"
+    if "wasm" in normalized:
+        return False
     return True
 
 
@@ -1913,6 +1915,14 @@ def _qemu_launcher(target):
         pass
     qemu = shutil.which(f"qemu-{target_arch}")
     return [qemu] if qemu else None
+
+
+def _wasmtime_launcher(target):
+    """wasmtime command prefix for wasm modules, or None when unavailable."""
+    if not target or "wasm" not in target.lower():
+        return None
+    wasmtime = shutil.which("wasmtime")
+    return [wasmtime] if wasmtime else None
 
 
 _LOADER_NAMES = {
@@ -2198,6 +2208,10 @@ def _cross_run_info():
             states[arch] = "binfmt_misc (direct execution)"
         else:
             states[arch] = f"qemu emulator at {launcher[0]}"
+    wasmtime = shutil.which("wasmtime")
+    states["wasm32"] = (
+        f"wasmtime runtime at {wasmtime}" if wasmtime else "unavailable — install wasmtime"
+    )
     return states
 
 
@@ -3748,6 +3762,8 @@ def _cmake(args, program_args=None) -> int:
         hint = ""
         if sys.platform.startswith("linux") and target and "linux" in target.lower():
             hint = " — install qemu-user (Debian/Ubuntu: sudo apt install qemu-user) to run it here"
+        elif target and "wasm" in target.lower():
+            hint = " — install wasmtime (https://wasmtime.dev) to run it here"
         result.success = False
         result.error = f"Built for target {target}; it cannot run on this host{hint}"
         run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
@@ -5668,6 +5684,8 @@ def _build_or_run(args, program_args) -> int:
     )
     if cannot_run:
         run_prefix = _qemu_launcher(target)
+        if run_prefix is None:
+            run_prefix = _wasmtime_launcher(target)
     loader_missing = _foreign_loader_missing(target) if cannot_run and run_prefix is not None else None
     if loader_missing:
         print(
