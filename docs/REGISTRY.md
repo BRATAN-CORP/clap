@@ -44,7 +44,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `stb-leakcheck` | malloc/free leak reporter with file+line — define STB_LEAKCHECK_IMPLEMENTATION in one .c file |
 | `termbox2` | terminal UI in one header — full-screen TUI, colors, input events; POSIX-only by design (unconditional termios), verified driving a real rendering pipeline headlessly; define TB_IMPL in exactly one translation unit — **platforms: linux, macos** |
 | `tiny-regex` | small portable regex engine for C, ~500 lines |
-| `tinydir` | tinydir — portable directory reading in one header, dirent and Win32 behind one API (commit-pinned) |
+| `tinydir` | tinydir — portable directory reading in one header, dirent and Win32 behind one API (commit-pinned); directory iteration does not function under WASI readdir semantics — verified at runtime, not compile time — **platforms: linux, macos, windows** |
 | `tinyexpr` | tiny math expression parser/evaluator for C — te_interp parses and evaluates strings at runtime (calculators, config scripting) |
 | `utf8proc` | Unicode normalization and case mapping (utf8proc_NFC family), verified by composed-output byte equality |
 | `whereami` | whereami — locate the running executable and module paths portably in two files (commit-pinned) — **platforms: linux, macos, windows** |
