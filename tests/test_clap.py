@@ -6640,6 +6640,29 @@ def test_search_platform_filter_matches_sweep_evidence(capsys):
     assert any(row["name"] == "doctest" for row in data["pins"])
 
 
+def test_run_wasm_grants_working_directory_access(tmp_path, monkeypatch, capfd):
+    """WASI's default sandbox denies all filesystem access; clap preopens cwd so
+    programs reading their own data files behave like native runs."""
+    if not shutil.which("wasmtime"):
+        pytest.skip("wasmtime runtime not installed")
+    (tmp_path / "data.txt").write_text("wasm-fs-ok\n")
+    source = tmp_path / "main.c"
+    source.write_text(
+        '#include <stdio.h>\n'
+        'int main(void) {\n'
+        '    char buf[64] = {0};\n'
+        '    FILE *f = fopen("data.txt", "r");\n'
+        '    if (!f) { printf("no-access\\n"); return 1; }\n'
+        '    if (fgets(buf, sizeof buf, f)) printf("%s", buf);\n'
+        '    fclose(f);\n'
+        '    return 0;\n'
+        '}\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", str(source), "--profile", "wasm"]) == 0
+    assert "wasm-fs-ok" in capfd.readouterr().out
+
+
 def test_run_positional_directory_uses_configured_project_sources(tmp_path):
     """`clap run .` in a configured project must use the project's sources —
     blind tree expansion pulled tests/ into the link and failed with duplicate
