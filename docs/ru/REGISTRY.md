@@ -36,7 +36,7 @@ clap add yyjson
 | `logc` | minimal structured logging for C — log_info/log_warn/log_error with timestamps and file:line (rxi log.c) |
 | `lua` | lua 5.4.7 — the classic embeddable scripting runtime with the full standard library; sources enumerate everything except lua.c/luac.c (the interpreter mains), verified executing real Lua in-process (5.4.7) — **platforms: linux, macos, windows** |
 | `optparse` | optparse — getopt-style option parsing with long options in one header (commit-pinned) |
-| `quickjs` | QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units, verified by evaluating arithmetic through the real runtime |
+| `quickjs` | QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units, verified by evaluating arithmetic through the real runtime; caveat: zig debug-mode safety instrumentation aborts on quickjs's intrusive-list idiom under musl targets — use --release for musl builds (verified working) |
 | `sokol-time` | cross-platform monotonic timing in one header — stm_setup/stm_now measure real elapsed time; define SOKOL_IMPL in exactly one translation unit |
 | `spdlog` | fast C++ logging — header-only by default, zero flags; logc for C, spdlog for C++ (v1.17.0) — **platforms: linux, macos, windows** |
 | `stb-c-lexer` | a fast single-file C lexer/tokenizer — define STB_C_LEXER_IMPLEMENTATION in one .c file |
