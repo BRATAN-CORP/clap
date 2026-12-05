@@ -6464,9 +6464,11 @@ def _curated_pin_rows(query: str = "") -> list[dict]:
     return rows
 
 
-def _print_curated_listing(rows: list[dict], query: str = "") -> None:
+def _print_curated_listing(rows: list[dict], query: str = "", platform: str = "") -> None:
     total = len(rows)
     header = f"{total} curated pin{'s' if total != 1 else ''}"
+    if platform:
+        header += f" building for {platform}"
     if query:
         header += f" matching '{query}'"
     print(header + " — add one with `clap add <name>`:")
@@ -7210,7 +7212,7 @@ def _main(argv=None) -> int:
                 file=sys.stderr,
             )
             return 1
-        _print_curated_listing(rows, args.query or "")
+        _print_curated_listing(rows, args.query or "", getattr(args, "platform", None) or "")
         return 0
     if args.action == "targets":
         rows = []

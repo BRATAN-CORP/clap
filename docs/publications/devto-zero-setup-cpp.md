@@ -59,7 +59,7 @@ The musl profiles produce binaries with literally zero dependencies — copy the
 
 On Linux with qemu-user installed, foreign architectures actually execute: build an aarch64 binary on x86_64 and see its output immediately. Honest caveats included: you can't run a Windows binary on Linux, and CLAP says so instead of pretending.
 
-Bonus: `--target wasm32-wasi` compiles your C to real WebAssembly that runs in Node.js WASI — no emscripten, no multi-gigabyte SDK.
+Bonus: WebAssembly is a first-class target, not an experiment. `--profile wasm` builds your C into a real wasm32-wasi module — and with wasmtime installed, `clap run --profile wasm` executes it transparently, the same contract qemu-user provides for foreign architectures: compile and run in one command. This is not a compile-only promise: sqlite ran a full SQL roundtrip inside a wasmtime-executed module, and scaffolded greatest tests pass through `clap test --profile wasm` — a complete TDD loop in WebAssembly with zero setup. The honest boundaries are built in too: 62 of 78 registry libraries genuinely compile for wasm (sweep-verified with semantic contracts), incompatible pins refuse before compilation with the reason named — and `clap search --platform wasm` answers "what can my project use" in one command.
 
 ## Distribution: one command releases
 

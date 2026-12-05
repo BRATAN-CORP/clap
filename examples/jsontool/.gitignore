@@ -4,3 +4,8 @@ vendor/
 build/
 .clap-ninja/
 .clap-tests/
+# clap build artifacts land beside the project as <name> or <name>-<profile>.<ext>
+/jsontool
+/jsontool-*.exe
+/jsontool-*.wasm
+/jsontool.exe
