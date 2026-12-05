@@ -1287,6 +1287,11 @@ def _parser() -> argparse.ArgumentParser:
         "search", help="search the curated dependency registry (the pins behind `clap add <name>`)"
     )
     search_cmd.add_argument("query", nargs="?", help="filter pins by name, description, or category")
+    search_cmd.add_argument(
+        "--platform",
+        choices=("linux", "macos", "windows", "wasm"),
+        help="show only pins that build for this platform",
+    )
     search_cmd.add_argument("--json", action="store_true", help="machine-readable output")
     completion = sub.add_parser(
         "completion", help="print a shell completion script"
@@ -7185,6 +7190,11 @@ def _main(argv=None) -> int:
         return 0
     if args.action == "search":
         rows = _curated_pin_rows(args.query or "")
+        if getattr(args, "platform", None):
+            rows = [
+                row for row in rows
+                if not row["platforms"] or args.platform in row["platforms"]
+            ]
         if args.json:
             print(json.dumps({"count": len(rows), "pins": rows}, indent=2))
             return 0

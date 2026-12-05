@@ -6623,6 +6623,23 @@ def test_wasm_incompatible_pins_fail_fast_naming_wasm():
     assert "platforms" not in cli.CURATED_DEPENDENCIES["cjson"]
 
 
+def test_search_platform_filter_matches_sweep_evidence(capsys):
+    """--platform wasm lists exactly the pins the sweep proved compatible — 62 —
+    and excludes the annotated ones."""
+    assert main(["search", "--platform", "wasm", "--json"]) == 0
+    out = capsys.readouterr().out
+    import json as _json
+    data = _json.loads(out)
+    assert data["count"] == 62
+    names = {row["name"] for row in data["pins"]}
+    assert "cjson" in names
+    assert "doctest" not in names
+    assert "fmt" not in names
+    assert main(["search", "doctest", "--platform", "linux", "--json"]) == 0
+    data = _json.loads(capsys.readouterr().out)
+    assert any(row["name"] == "doctest" for row in data["pins"])
+
+
 def test_run_positional_directory_uses_configured_project_sources(tmp_path):
     """`clap run .` in a configured project must use the project's sources —
     blind tree expansion pulled tests/ into the link and failed with duplicate
