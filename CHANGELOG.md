@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.102.0
+
+- **WebAssembly is a first-class target, not an accident.** The landing promised wasm for months while nothing implemented, named, tested, or documented it — zig's generic passthrough happened to produce valid modules, which is luck rather than a feature. `--profile wasm` targets wasm32-wasi with `.wasm` artifact naming, and the evidence goes past compilation: a module computing a checksum at runtime was built through the profile and executed in wasmtime, stdout reading back the value only a running module produces (PLATFORM_VALIDATION).
+- **`clap run` and `clap test` execute wasm modules transparently through wasmtime**, the same contract qemu-user provides for foreign Linux architectures. Two compounding defects made this impossible before: wasm32 fell through the host-match check to True, so the module was exec'd as a native binary; and the foreign-target launcher only knew qemu. `clap doctor` reports wasmtime availability on the cross-run lines, and the failure hint names the runtime instead of dead-ending.
+- **`clap test` accepts `--profile`** like build, run, dist, and install — cross-testing no longer requires knowing the raw target triple. The resolution logic already read the value generically; the parser simply never exposed it.
+- **Fixed: `clap test` invoked from outside the project directory missed the project's support sources** — they were discovered relative to the working directory instead of the test file's project.
+- **Fixed: `clap run .` in a configured project tree-expanded everything under the directory into the link**, dragging tests/ in and failing with duplicate main(). Configured project sources now win over blind expansion.
+
 ## 0.101.0
 
 - **Fixed: tests could not use compiled dependencies at all.** Test binaries linked project support sources but silently dropped the dependency translation units, so any project whose library code lives in a compiled pin — cjson, sqlite, yaml, most of the registry — failed to link its tests. The header-only test frameworks (doctest, greatest) masked the hole completely. Dependency sources now join the test link with the same main()-exclusion project sources get, and a regression test builds a real cjson-backed test end to end.
