@@ -133,6 +133,7 @@ BUILD_PROFILES = {
     "linux-arm64-musl": {"target": "aarch64-linux-musl"},
     "macos-x86_64": {"target": "x86_64-macos"},
     "macos-arm64": {"target": "aarch64-macos"},
+    "wasm": {"target": "wasm32-wasi"},
 }
 
 
@@ -1817,7 +1818,8 @@ def _default_output(
         else:
             suffix = ".so"
     else:
-        suffix = ".exe" if windows else ""
+        wasm = bool(target and "wasm" in target.lower())
+        suffix = ".wasm" if wasm else (".exe" if windows else "")
     return (base / (stem + suffix)).resolve()
 
 
@@ -1837,6 +1839,8 @@ def _artifact_suffix(artifact, target):
         if sys.platform == "darwin" or bool(target and "darwin" in target.lower()):
             return ".dylib"
         return ".so"
+    if target and "wasm" in target.lower():
+        return ".wasm"
     return ".exe" if windows else ""
 
 
