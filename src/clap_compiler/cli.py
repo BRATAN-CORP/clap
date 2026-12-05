@@ -5168,8 +5168,15 @@ def _build_or_run(args, program_args) -> int:
         for value in positional_files
     )
     if positional_files and args.action in {"build", "run"}:
-        args.files = _expand_source_arguments(positional_files)
-        positional_files = args.files
+        if files_are_all_directories and project is not None and project.sources:
+            # A configured project already says what its sources are — expanding
+            # the tree blindly would pull tests/ and every stray file into the
+            # link (duplicate main). Bare `clap run .` must behave like `clap run`.
+            positional_files = []
+            args.files = []
+        else:
+            args.files = _expand_source_arguments(positional_files)
+            positional_files = args.files
     sources = (
         [path.resolve() for path in positional_files]
         if positional_files
