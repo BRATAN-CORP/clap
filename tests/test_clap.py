@@ -6613,6 +6613,25 @@ def test_test_profile_flag_accepts_wasm_and_executes(tmp_path, monkeypatch):
     assert main(["test", "--profile", "wasm"]) == 0
 
 
+def test_test_accepts_sanitize_and_catches_ub(tmp_path, monkeypatch):
+    """clap test --sanitize undefined builds instrumented test binaries that trap UB.
+
+    Running tests under sanitizers is the primary sanitizer use case — the flag
+    existed on build/run while the test parser never exposed it.
+    """
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_ub.c").write_text(
+        "int main(void) { int x = 0; volatile int y = 1 / x; (void)y; return 0; }\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    # the instrumented binary must fail — the sanitizer traps the division by zero
+    assert main(["test", "--sanitize", "undefined"]) != 0
+    # and the same flag must not break clean tests
+    (tests_dir / "test_ub.c").write_text("int main(void) { return 0; }\n")
+    assert main(["test", "--sanitize", "undefined"]) == 0
+
+
 def test_run_windows_target_executes_through_wine(tmp_path, monkeypatch, capfd):
     """clap run --target x86_64-windows-gnu executes the PE through wine when present.
 

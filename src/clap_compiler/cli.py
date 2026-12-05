@@ -1054,6 +1054,13 @@ def _parser() -> argparse.ArgumentParser:
         help="build preset: debug, release, or a documented cross target",
     )
     test.add_argument(
+        "--sanitize",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="enable a sanitizer for the test binaries; repeat or use comma-separated names",
+    )
+    test.add_argument(
         "--watch",
         "-w",
         action="store_true",
