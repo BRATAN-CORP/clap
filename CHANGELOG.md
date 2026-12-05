@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.108.0
+
+- **Fixed: wine's own diagnostics no longer pollute program output in cross-run.** wine writes its internal chatter — RPC faults, missing-gecko notices — to the same stderr the program uses, so a `clap run` through wine showed wine's noise interleaved with the program's output and read as breakage in the user's own binary. The launcher now sets `WINEDEBUG=-all` for the child process: wine's diagnostic channels are silenced while the program's own stderr passes through untouched. Found the way most of this project's real bugs are found — recording the proof demo for the feature and watching what the terminal actually showed.
+- **New proof demos on the site: Windows cross-run and sanitizers.** The winecross demo shows the full arc in one terminal — `uname` says Linux, one `clap run` compiles a Windows PE and executes it through wine, `file(1)` proves the PE32+ artifact. The sanitize demo shows the contrast that makes sanitizers matter: a release build prints silently-corrupted garbage from an off-by-one, and the same binary under `--sanitize undefined` panics with the index, the type, and the exact source line. Both honest about their boundaries — the sanitize demo uses `--release` because zig debug builds already trap UB by default.
+
 ## 0.107.0
 
 - **Debug builds no longer abort inside idiomatic library C.** zig cc enables UB sanitizer traps in unoptimized builds unlike every other toolchain, and the null-member-access trap fired on the intrusive-list `container_of` idiom universal in systems C — quickjs's eval roundtrip aborted under debug musl builds on both architectures, the one failure execution-verification found in the musl sweeps. A genuine NULL dereference faults deterministically at the hardware level anyway, so the trap added no signal while breaking correct-in-practice library code the user did not write. zig builds now disable it alongside the pointer-overflow trap clap already disabled, quickjs passes debug-musl on both architectures — the musl sweeps are a perfect 78/78 executed — and the pin's former caveat is removed as obsolete.
