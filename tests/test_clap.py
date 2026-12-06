@@ -6480,8 +6480,22 @@ def test_bare_add_groups_by_category(tmp_path, capsys, monkeypatch):
 
 def test_assembly_source_compiles_and_links(tmp_path, capsys, monkeypatch):
     """Assembly units are first-class sources: .S compiles without a C std flag."""
+    import platform as _platform
+
+    machine = _platform.machine().lower()
+    # the assembled object must match the host: x86-64 AT&T on intel, arm64
+    # on apple silicon / aarch64 — and mach-o wants the underscore C prefix
+    prefix = "_" if sys.platform == "darwin" else ""
+    if machine in ("x86_64", "amd64"):
+        body = "lea\t(%rdi,%rsi), %eax\n\tret"
+    elif machine in ("arm64", "aarch64"):
+        body = "add\tw0, w0, w1\n\tret"
+    else:
+        import pytest
+
+        pytest.skip(f"no assembly fixture for host arch {machine}")
     (tmp_path / "add.S").write_text(
-        "\t.text\n\t.globl\tasm_add\nasm_add:\n\tlea\t(%rdi,%rsi), %eax\n\tret\n"
+        f"\t.text\n\t.globl\t{prefix}asm_add\n{prefix}asm_add:\n\t{body}\n"
     )
     (tmp_path / "main.c").write_text(
         '#include <stdio.h>\nint asm_add(int a, int b);\nint main(void) { printf("%d\\n", asm_add(19, 23)); return 0; }\n'
