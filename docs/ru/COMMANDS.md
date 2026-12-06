@@ -78,9 +78,10 @@ CLAP генерирует скрипты автодополнения из то�
 eval "$(clap completion bash)"   # текущая сессия Bash
 eval "$(clap completion zsh)"    # текущая сессия Zsh
 clap completion fish > ~/.config/fish/completions/clap.fish
+clap completion powershell >> $PROFILE   # Windows PowerShell / pwsh, один раз
 ```
 
-Для постоянной установки в Bash запишите вывод как `~/.local/share/bash-completion/completions/clap`. Для постоянной установки в Zsh запишите его как `_clap` в директорию из `fpath`. Поведение Bash-дополнений регрессионно протестировано напрямую; все три shell генерируются из одних и тех же метаданных парсера.
+Для постоянной установки в Bash запишите вывод как `~/.local/share/bash-completion/completions/clap`. Для постоянной установки в Zsh запишите его как `_clap` в директорию из `fpath`. PowerShell-дополнение регистрирует нативный argument completer в профиле — после `>> $PROFILE` откройте новый шелл, и `clap add sq<TAB>` достроит имена пинов реестра. Поведение Bash-дополнений регрессионно протестировано напрямую; все четыре shell генерируются из одних и тех же метаданных парсера.
 
 ## Примеры
 
