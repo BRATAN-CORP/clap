@@ -35,8 +35,9 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
   {"out":"pinned cjson in clap.toml (sha256 b7a8e4…) — vendored","cls":"dim"},
   {"out":"use it in your code: #include &lt;cjson/cJSON.h&gt;","cls":"dim","pause":420},
   {"cmd":"clap build --profile windows-x86_64"},
-  {"out":"[1/2] main.c","cls":"dim"},
-  {"out":"[2/2] cJSON.c","cls":"dim"},
+  {"out":"[1/3] compiling main.c","cls":"dim"},
+  {"out":"[2/3] compiling cJSON.c","cls":"dim"},
+  {"out":"[3/3] linking hello-windows-x86_64.exe","cls":"dim"},
   {"out":"Built hello-windows-x86_64.exe","cls":"green","pause":600}
 ],
 "answers": {
@@ -48,7 +49,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
   "clap add cjson": {"out":"pinned cjson in clap.toml (sha256 b7a8e4…) — vendored\nuse it in your code: #include &lt;cjson/cJSON.h&gt;","cls":"dim"},
   "clap search json": {"out":"4 curated pins matching 'json'\n\ncjson          ultralightweight JSON parser in C\nnlohmann-json  JSON for Modern C++, single header\nparson         lightweight JSON parser, mutation API\nyyjson         the fastest JSON library for C","cls":""},
   "clap search": {"out":"eighty curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>","cls":""},
-  "clap build --profile windows-x86_64": {"out":"[1/2] main.c\n[2/2] cJSON.c\nBuilt hello-windows-x86_64.exe","cls":"green"},
+  "clap build --profile windows-x86_64": {"out":"[1/3] compiling main.c\n[2/3] compiling cJSON.c\n[3/3] linking hello-windows-x86_64.exe\nBuilt hello-windows-x86_64.exe","cls":"green"},
   "file hello-windows-x86_64.exe": {"out":"hello-windows-x86_64.exe: PE32+ executable (console) x86-64,\nfor MS Windows — built on this machine, no Windows anywhere","cls":"blue"},
   "clap test": {"out":"test_math.cpp: 4 assertions in 2 test cases\nall tests passed","cls":"green"},
   "clap dist": {"out":"dist/hello-0.1.0-linux-x86_64-musl.tar.gz\ndist/hello-0.1.0-linux-arm64-musl.tar.gz\ndist/hello-0.1.0-windows-x86_64.zip\ndist/checksums.txt","cls":"green"},
