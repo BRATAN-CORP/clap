@@ -383,3 +383,7 @@
 html[lang=ru] .lx-hero-copy h1, [lang=ru] .lx-hero-copy h1 { font-size: 44px; max-width: 18ch; }
 @media (max-width: 768px) { html[lang=ru] .lx-hero-copy h1, [lang=ru] .lx-hero-copy h1 { font-size: 32px; } }
 .lx-actions { flex-wrap: wrap; row-gap: 12px; }
+
+/* landing is a page, not a document — release it from the prose measure */
+.lx-landing .content, .lx-landing .content-container { max-width: none !important; }
+.lx-landing .content { padding-left: 0 !important; padding-right: 0 !important; }
