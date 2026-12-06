@@ -1181,7 +1181,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest"],
+        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest", "game"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -3174,10 +3174,25 @@ def _curated_pin_block(name: str, table: str = "dependencies") -> str:
     pin = CURATED_DEPENDENCIES[name]
     lines = [f"[{table}.{name}]", f'url = "{pin["url"]}"']
     lines.append(f'sha256 = "{pin["sha256"]}"')
-    for key in ("file_path", "archive_root", "hint"):
+    for key in ("file_path", "archive_root", "hint", "include"):
         if key in pin:
             lines.append(f'{key} = "{pin[key]}"')
+    # list-valued keys (sources/defines/links/platforms) must travel with the
+    # pin or the scaffolded project cannot build — a pin like sokol is exactly
+    # its defines and system library links. Mirrors what `clap add` writes.
+    for key in ("sources", "defines", "links", "platforms"):
+        entries = pin.get(key)
+        if entries:
+            if not isinstance(entries, list):
+                entries = [entries]
+            quoted = ", ".join(_toml_basic_string(entry) for entry in entries)
+            lines.append(f"{key} = [{quoted}]")
     return "\n".join(lines) + "\n"
+
+
+GAME_TEMPLATE_MAIN_C = '#define SOKOL_IMPL\n#include "sokol_app.h"\n#include "sokol_gfx.h"\n#include "sokol_time.h"\n#include "sokol_log.h"\n#include "sokol_glue.h"\n\nstatic struct {\n    double t;\n} state;\n\nstatic void init(void) {\n    sg_setup(&(sg_desc){\n        .environment = sglue_environment(),\n        .logger.func = slog_func,\n    });\n    stm_setup();\n    state.t = 0.0;\n}\n\nstatic void frame(void) {\n    state.t += 1.0 / 60.0;\n    float pulse = 0.5f + 0.5f * (float)(state.t - (long)state.t);\n    sg_pass_action pass_action = {\n        .colors[0] = {\n            .load_action = SG_LOADACTION_CLEAR,\n            .clear_value = { 0.1f * pulse, 0.15f, 0.3f, 1.0f },\n        },\n    };\n    sg_begin_pass(&(sg_pass){ .action = pass_action, .swapchain = sglue_swapchain() });\n    sg_end_pass();\n    sg_commit();\n}\n\nstatic void cleanup(void) {\n    sg_shutdown();\n}\n\nsapp_desc sokol_main(int argc, char* argv[]) {\n    (void)argc;\n    (void)argv;\n    return (sapp_desc){\n        .init_cb = init,\n        .frame_cb = frame,\n        .cleanup_cb = cleanup,\n        .width = 800,\n        .height = 600,\n        .window_title = "CLAP game",\n        .icon.sokol_default = true,\n        .logger.func = slog_func,\n    };\n}\n'
+
+GAME_TEMPLATE_README = "# sokol game project\n\nA windowed graphics app scaffolded on the curated sokol pin — sokol_app opens the window,\nsokol_gfx clears the frame with an animated pulse. Everything is wired already: the pin\ncarries the right backend per platform (D3D11 on Windows, GLCORE on Linux) and links the\nsystem libraries itself.\n\n```bash\nclap sync    # fetch the pinned sokol headers once\nclap run     # build and open the window\n```\n\nCross-compile a Windows .exe from this machine with zero extra setup:\n\n```bash\nclap build --profile windows-x86_64\n```\n\nHonest platform notes: Linux builds need the usual X11/GL/ALSA dev packages\n(libx11-dev libxi-dev libxcursor-dev libgl-dev libasound2-dev on Debian/Ubuntu) —\nwindowing libraries are the system's own. macOS is not covered by the pin: the Metal\nbackend needs the Apple SDK, which the downloaded toolchain cannot carry.\n\nWhere to go from here: draw shapes with sokol_gfx pipelines, play sound with sokol_audio,\nread input in the event_cb callback — the sokol headers in vendor/ carry usage examples\nin their header comments.\n"
 
 
 def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False) -> int:
@@ -3351,6 +3366,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.cpp"]\n{warning_flags}\n' + _curated_pin_block("doctest", "dev-dependencies"),
             "README.md": "# doctest project\n\nUnit testing for C++ through the curated doctest pin, dev-scoped so it never reaches production builds. Fetch the pin once, then bare `clap test` runs the tests in tests/:\n\n```bash\nclap sync\nclap test\n```\n",
         }
+    elif template == "game":
+        files = {
+            "main.c": GAME_TEMPLATE_MAIN_C,
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n' + _curated_pin_block("sokol"),
+            "README.md": GAME_TEMPLATE_README,
+        }
     elif template == "cmake":
         cmake_name = (
             re.sub(r"[^A-Za-z0-9_.+-]", "-", project_name).strip("-.") or "clap-app"
@@ -3384,6 +3405,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "cmake": "clap cmake .",
             "cmake-library": "clap test .",
             "greatest": "clap sync && clap test",
+            "game": "clap sync && clap build .",
         }.get(template, "clap build .")
         files[".github/workflows/ci.yml"] = (
             "name: ci\n"
@@ -3412,6 +3434,25 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             f"          version: '{__version__}'\n"
             f"      - run: {verify}\n"
         )
+        if template == "game":
+            # sokol is honest about its platforms: the pin covers linux+windows only
+            # (macOS Metal needs the Apple SDK), and Linux builds link the system's
+            # own X11/GL/ALSA — so the generated matrix drops macos and installs the
+            # dev packages on ubuntu. Shipping CI that fails out of the box would be
+            # the exact doctest-ci class of bug.
+            workflow = files[".github/workflows/ci.yml"]
+            workflow = workflow.replace(
+                "os: [ubuntu-latest, windows-latest, macos-latest]",
+                "os: [ubuntu-latest, windows-latest]",
+            )
+            workflow = workflow.replace(
+                "      - run: clap sync && clap build .",
+                "      - name: Install X11/GL/ALSA dev packages\n"
+                "        if: runner.os == 'Linux'\n"
+                "        run: sudo apt-get update -qq && sudo apt-get install -y -qq libx11-dev libxi-dev libxcursor-dev libgl-dev libasound2-dev\n"
+                "      - run: clap sync && clap build .",
+            )
+            files[".github/workflows/ci.yml"] = workflow
         if template in {"c", "cpp", "mixed"}:
             files[".github/workflows/ci.yml"] += (
                 "\n"
