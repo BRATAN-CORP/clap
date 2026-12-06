@@ -394,6 +394,7 @@ def _compile_objects(
     dry_run: bool = False,
     assembly: bool = False,
     preprocess: bool = False,
+    progress=None,
 ) -> Tuple[
     Optional[List[Path]],
     Optional[BuildResult],
@@ -428,11 +429,28 @@ def _compile_objects(
 
     pairs = list(zip(files, object_files))
     workers = jobs or min(len(pairs), os.cpu_count() or 1)
+    total = len(pairs)
+    done = [0]
+
+    def _note(source):
+        done[0] += 1
+        if progress is not None:
+            progress(done[0], total, source)
+
     if workers > 1 and len(pairs) > 1:
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
-            compiled_items = list(executor.map(compile_one, pairs))
+            future_to_pair = {executor.submit(compile_one, pair): pair for pair in pairs}
+            ordered = {}
+            for future in concurrent.futures.as_completed(future_to_pair):
+                pair = future_to_pair[future]
+                ordered[pair[0]] = future.result()
+                _note(pair[0])
+            compiled_items = [ordered[pair[0]] for pair in pairs]
     else:
-        compiled_items = [compile_one(pair) for pair in pairs]
+        compiled_items = []
+        for pair in pairs:
+            compiled_items.append(compile_one(pair))
+            _note(pair[0])
     for object_file, compiled in compiled_items:
         diagnostics.extend(compiled.diagnostics)
         stdout_parts.append(compiled.stdout)
@@ -970,6 +988,7 @@ def build(
     jobs: Optional[int] = None,
     dry_run: bool = False,
     object_cache: bool = False,
+    progress=None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -1089,6 +1108,7 @@ def build(
             dry_run,
             artifact == "asm",
             artifact == "preprocess",
+            progress=progress,
         )
         if failure:
             if temporary:
@@ -1159,6 +1179,7 @@ def build(
                 cwd,
                 jobs,
                 dry_run,
+                progress=progress,
             )
             if failure:
                 failure.output = output
