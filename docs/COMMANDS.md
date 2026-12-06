@@ -81,9 +81,10 @@ CLAP generates completion scripts from the same argparse surface as the running 
 eval "$(clap completion bash)"   # current Bash shell
 eval "$(clap completion zsh)"    # current Zsh shell
 clap completion fish > ~/.config/fish/completions/clap.fish
+clap completion powershell >> $PROFILE   # Windows PowerShell / pwsh, once
 ```
 
-For persistent Bash installation, write the output as `~/.local/share/bash-completion/completions/clap`. For persistent Zsh installation, write it as `_clap` in a directory listed in `fpath`. Bash completion behavior is regression-tested directly; all three shells are generated from the same parser metadata.
+For persistent Bash installation, write the output as `~/.local/share/bash-completion/completions/clap`. For persistent Zsh installation, write it as `_clap` in a directory listed in `fpath`. PowerShell completion registers a native argument completer in the profile — after `>> $PROFILE`, open a new shell and `clap add sq<TAB>` completes registry pin names. Bash completion behavior is regression-tested directly; all four shells are generated from the same parser metadata.
 
 ## Examples
 
