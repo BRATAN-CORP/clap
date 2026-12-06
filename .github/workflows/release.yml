@@ -233,7 +233,7 @@ jobs:
       # verification environment mirrors exactly what the pin description
       # tells users to install.
       - name: Install X11/GL/ALSA dev packages for the sokol pin
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libx11-dev libxi-dev libxcursor-dev libgl-dev libasound2-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libgl-dev libasound2-dev
       - name: Compile-verify every curated registry pin
         run: python3 scripts/verify_registry.py
 
