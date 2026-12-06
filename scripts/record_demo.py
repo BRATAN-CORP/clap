@@ -861,6 +861,23 @@ def scenario_game(d, work):
     d.wait(2.0)
     d.finish(1.6)
 
+def scenario_raylib(d, work):
+    """The raylib-game template: the full game library compiles from source,
+    cross-compiled to a real Windows executable with zero setup."""
+    d.type_cmd("clap init game --template raylib-game && cd game", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap sync", settle=1.0)
+    d.wait_text("in sync", 240)
+    d.wait(0.8)
+    d.type_cmd("clap build --profile windows-x86_64", settle=1.0)
+    d.wait_text("Built", 600)
+    d.wait(1.0)
+    d.type_cmd("file game-windows-x86_64.exe | cut -c1-72", settle=0.8)
+    d.wait(2.0)
+    d.finish(1.6)
+
+
 def scenario_sanitize(d, work):
     """Sanitizer catches silent memory corruption in release builds."""
     (work / "main.c").write_text(
@@ -1199,6 +1216,7 @@ SCENARIOS = {
     "crossrun": scenario_crossrun,
     "winecross": scenario_winecross,
     "game": scenario_game,
+    "raylib": scenario_raylib,
     "sanitize": scenario_sanitize,
     "add": scenario_add,
     "lifecycle": scenario_lifecycle,
