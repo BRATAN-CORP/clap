@@ -77,7 +77,7 @@ export default defineConfig({
               { text: 'Туториал', link: '/ru/TUTORIAL' },
               { text: 'Доказательства', link: '/ru/DEMOS' },
               { text: 'Обзор (EN)', link: '/README' },
-              { text: 'Сравнение (EN)', link: '/COMPARISON' },
+              { text: 'Сравнение', link: '/ru/COMPARISON' },
             ],
           },
           {
