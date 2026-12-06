@@ -104,11 +104,45 @@ function setupShells() {
     }
     const bodyEl = shell.querySelector('.tz-shell-body') || shell
     if (!bodyEl.hasAttribute('tabindex')) bodyEl.setAttribute('tabindex', '0')
+
+    // touch devices: virtual keyboards only open for a real input element,
+    // so coarse pointers get one — invisible but present, synced into the
+    // same typed model. desktop keeps the direct keydown capture above it.
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches
+    let mobileInput = null
+    if (coarse) {
+      mobileInput = document.createElement('input')
+      mobileInput.className = 'tz-shell-mobile-input'
+      mobileInput.type = 'text'
+      mobileInput.setAttribute('autocapitalize', 'off')
+      mobileInput.setAttribute('autocomplete', 'off')
+      mobileInput.setAttribute('autocorrect', 'off')
+      mobileInput.setAttribute('spellcheck', 'false')
+      mobileInput.setAttribute('aria-label', 'terminal input')
+      shell.appendChild(mobileInput)
+      mobileInput.addEventListener('input', () => {
+        takeControl()
+        typed = mobileInput.value
+        typedEl.textContent = typed
+      })
+      mobileInput.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return
+        e.preventDefault()
+        takeControl()
+        const value = typed
+        typed = ''
+        typedEl.textContent = ''
+        mobileInput.value = ''
+        answer(value)
+      })
+    }
+
     shell.addEventListener('pointerdown', (e) => {
       // focus the shell so keydown reaches it; prevent text-selection focus theft
       e.preventDefault()
       takeControl()
-      bodyEl.focus({ preventScroll: true })
+      if (mobileInput) mobileInput.focus({ preventScroll: true })
+      else bodyEl.focus({ preventScroll: true })
     })
     bodyEl.addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
