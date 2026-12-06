@@ -318,3 +318,23 @@ The pin required a real model extension: `extra_includes` — raylib needs both
 and the registry previously allowed exactly one include root per dependency.
 The key flows through clap.toml validation, `clap add` serialization, scaffold
 rendering, and build include resolution.
+
+## 2026-12-06 — raylib-game template: windowed game in one command, both targets
+
+`clap init <name> --template raylib-game` scaffolds a bouncing-ball raylib app
+whose clap.toml carries the full pin. Verified on this host before release:
+
+- scaffold → `clap sync` → `clap build` compiles all eight raylib translation
+  units plus the game with zero flags;
+- **native windowed**: the built binary ran its render loop under xvfb for the
+  full 12-second observation window (exit 124 — timeout killed a living loop;
+  a crash would have exited earlier);
+- **windows cross**: `clap build --profile windows-x86_64` produced a real
+  PE32+ which ran its windowed render loop under wine+xvfb for the full
+  25-second observation window (same survival methodology — wine is API
+  emulation, a smoke test, not real Windows validation).
+
+The generated CI is honest in the same way the sokol game template's is: the
+matrix drops macOS and the ubuntu step installs the X11/GL/ALSA dev packages
+including the extension headers raylib's glfw requires (libxrandr-dev,
+libxinerama-dev).

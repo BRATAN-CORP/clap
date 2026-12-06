@@ -1221,7 +1221,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest", "game"],
+        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest", "game", "raylib-game"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -3232,8 +3232,11 @@ def _curated_pin_block(name: str, table: str = "dependencies") -> str:
 
 GAME_TEMPLATE_MAIN_C = '#define SOKOL_IMPL\n#include "sokol_app.h"\n#include "sokol_gfx.h"\n#include "sokol_time.h"\n#include "sokol_log.h"\n#include "sokol_glue.h"\n\nstatic struct {\n    double t;\n} state;\n\nstatic void init(void) {\n    sg_setup(&(sg_desc){\n        .environment = sglue_environment(),\n        .logger.func = slog_func,\n    });\n    stm_setup();\n    state.t = 0.0;\n}\n\nstatic void frame(void) {\n    state.t += 1.0 / 60.0;\n    float pulse = 0.5f + 0.5f * (float)(state.t - (long)state.t);\n    sg_pass_action pass_action = {\n        .colors[0] = {\n            .load_action = SG_LOADACTION_CLEAR,\n            .clear_value = { 0.1f * pulse, 0.15f, 0.3f, 1.0f },\n        },\n    };\n    sg_begin_pass(&(sg_pass){ .action = pass_action, .swapchain = sglue_swapchain() });\n    sg_end_pass();\n    sg_commit();\n}\n\nstatic void cleanup(void) {\n    sg_shutdown();\n}\n\nsapp_desc sokol_main(int argc, char* argv[]) {\n    (void)argc;\n    (void)argv;\n    return (sapp_desc){\n        .init_cb = init,\n        .frame_cb = frame,\n        .cleanup_cb = cleanup,\n        .width = 800,\n        .height = 600,\n        .window_title = "CLAP game",\n        .icon.sokol_default = true,\n        .logger.func = slog_func,\n    };\n}\n'
 
+RAYLIB_TEMPLATE_MAIN_C = '#include "raylib.h"\n\nint main(void) {\n    InitWindow(800, 600, "CLAP raylib game");\n    SetTargetFPS(60);\n\n    Vector2 ball = { 400.0f, 300.0f };\n    Vector2 speed = { 4.0f, 3.0f };\n    const float radius = 24.0f;\n\n    while (!WindowShouldClose()) {\n        ball.x += speed.x;\n        ball.y += speed.y;\n        if (ball.x < radius || ball.x > 800.0f - radius) speed.x = -speed.x;\n        if (ball.y < radius || ball.y > 600.0f - radius) speed.y = -speed.y;\n\n        BeginDrawing();\n        ClearBackground((Color){ 24, 28, 36, 255 });\n        DrawCircleV(ball, radius, (Color){ 229, 192, 123, 255 });\n        DrawText("built with clap + raylib — esc to quit", 20, 20, 20, (Color){ 152, 162, 176, 255 });\n        EndDrawing();\n    }\n\n    CloseWindow();\n    return 0;\n}\n'
+
 GAME_TEMPLATE_README = "# sokol game project\n\nA windowed graphics app scaffolded on the curated sokol pin — sokol_app opens the window,\nsokol_gfx clears the frame with an animated pulse. Everything is wired already: the pin\ncarries the right backend per platform (D3D11 on Windows, GLCORE on Linux) and links the\nsystem libraries itself.\n\n```bash\nclap sync    # fetch the pinned sokol headers once\nclap run     # build and open the window\n```\n\nCross-compile a Windows .exe from this machine with zero extra setup:\n\n```bash\nclap build --profile windows-x86_64\n```\n\nHonest platform notes: Linux builds need the usual X11/GL/ALSA dev packages\n(libx11-dev libxi-dev libxcursor-dev libgl-dev libasound2-dev on Debian/Ubuntu) —\nwindowing libraries are the system's own. macOS is not covered by the pin: the Metal\nbackend needs the Apple SDK, which the downloaded toolchain cannot carry.\n\nWhere to go from here: draw shapes with sokol_gfx pipelines, play sound with sokol_audio,\nread input in the event_cb callback — the sokol headers in vendor/ carry usage examples\nin their header comments.\n"
 
+RAYLIB_TEMPLATE_README = "# raylib game project\n\nA windowed game scaffolded on the curated raylib pin — the full library (windowing,\ndrawing, audio, input) compiles from source as part of your project. Everything is wired\nalready: the pin carries the right defines per platform and links the system libraries\nitself.\n\n```bash\nclap sync    # fetch the pinned raylib source once (~40 MB — it is the whole library)\nclap run     # build all eight raylib modules plus your game, open the window\n```\n\nCross-compile a Windows .exe from this machine with zero extra setup:\n\n```bash\nclap build --profile windows-x86_64\n```\n\nHonest platform notes: Linux builds need the X11/GL dev packages plus the extension\nheaders (libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libgl-dev\nlibasound2-dev on Debian/Ubuntu) — windowing libraries are the system's own. macOS is\nnot covered by the pin: its frameworks are Apple SDK territory the downloaded toolchain\ncannot carry.\n\nWhere to go from here: sprites with DrawTexture, sound with LoadSound/PlaySound, gamepad\ninput with GetGamepadAxisMovement — raylib cheatsheet at raylib.com/cheatsheet.\n"
 
 def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False) -> int:
     directory = directory.resolve()
@@ -3412,6 +3415,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n' + _curated_pin_block("sokol"),
             "README.md": GAME_TEMPLATE_README,
         }
+    elif template == "raylib-game":
+        files = {
+            "main.c": RAYLIB_TEMPLATE_MAIN_C,
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n' + _curated_pin_block("raylib"),
+            "README.md": RAYLIB_TEMPLATE_README,
+        }
     elif template == "cmake":
         cmake_name = (
             re.sub(r"[^A-Za-z0-9_.+-]", "-", project_name).strip("-.") or "clap-app"
@@ -3446,6 +3455,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "cmake-library": "clap test .",
             "greatest": "clap sync && clap test",
             "game": "clap sync && clap build .",
+            "raylib-game": "clap sync && clap build .",
         }.get(template, "clap build .")
         files[".github/workflows/ci.yml"] = (
             "name: ci\n"
@@ -3474,8 +3484,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             f"          version: '{__version__}'\n"
             f"      - run: {verify}\n"
         )
-        if template == "game":
-            # sokol is honest about its platforms: the pin covers linux+windows only
+        if template in {"game", "raylib-game"}:
+            # sokol/raylib are honest about their platforms: the pins cover linux+windows only
             # (macOS Metal needs the Apple SDK), and Linux builds link the system's
             # own X11/GL/ALSA — so the generated matrix drops macos and installs the
             # dev packages on ubuntu. Shipping CI that fails out of the box would be
@@ -3489,7 +3499,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 "      - run: clap sync && clap build .",
                 "      - name: Install X11/GL/ALSA dev packages\n"
                 "        if: runner.os == 'Linux'\n"
-                "        run: sudo apt-get update -qq && sudo apt-get install -y -qq libx11-dev libxi-dev libxcursor-dev libgl-dev libasound2-dev\n"
+                "        run: sudo apt-get update -qq && sudo apt-get install -y -qq libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libgl-dev libasound2-dev\n"
                 "      - run: clap sync && clap build .",
             )
             files[".github/workflows/ci.yml"] = workflow

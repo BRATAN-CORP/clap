@@ -1122,6 +1122,69 @@ def test_game_template_carries_full_sokol_pin_payload(tmp_path, monkeypatch):
     assert "sglue_environment" in main_c
 
 
+def test_raylib_game_template_carries_full_pin_payload(tmp_path, monkeypatch):
+    """The raylib-game scaffold's pin is generated from the curated registry and
+    must carry the keys the pin IS — sources, extra_includes, defines, links,
+    platforms. A scaffold missing them cannot build raylib's eight translation
+    units, so this locks the renderer for the largest pin in the registry."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "rg"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "raylib-game"])
+    assert rc == 0
+    text = (target / "clap.toml").read_text()
+    assert "[dependencies.raylib]" in text
+    pin = cli.CURATED_DEPENDENCIES["raylib"]
+    assert pin["url"] in text
+    assert pin["sha256"] in text
+    assert 'include = "src"' in text
+    assert "src/external/glfw/include" in text
+    assert "src/rglfw.c" in text
+    for entry in pin["defines"]:
+        assert entry in text
+    for entry in pin["links"]:
+        assert entry in text
+    main_c = (target / "main.c").read_text()
+    assert '#include "raylib.h"' in main_c
+    assert "InitWindow" in main_c
+    assert "WindowShouldClose" in main_c
+
+
+def test_raylib_game_template_ci_drops_macos_and_installs_x11_extensions(tmp_path, monkeypatch):
+    """Same honest coverage as the sokol game template, plus raylib's glfw needs
+    the X11 extension headers — generated CI must install them or it fails out
+    of the box, the exact bug class the game template fixed."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "rgci"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "raylib-game", "--ci"])
+    assert rc == 0
+    workflow = (target / ".github" / "workflows" / "ci.yml").read_text()
+    assert "macos-latest" not in workflow
+    assert "libx11-dev" in workflow
+    assert "libasound2-dev" in workflow
+    assert "libxrandr-dev" in workflow
+    assert "libxinerama-dev" in workflow
+    assert "clap sync && clap build ." in workflow
+
+
+def test_game_template_ci_also_covers_x11_extensions(tmp_path, monkeypatch):
+    """The widened apt line serves both windowed templates — sokol's glfw-less
+    build did not need the extension headers, but installing them is correct and
+    keeps one honest package line for the windowed template family."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "gci"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "game", "--ci"])
+    assert rc == 0
+    workflow = (target / ".github" / "workflows" / "ci.yml").read_text()
+    assert "libxrandr-dev" in workflow
+    assert "libxinerama-dev" in workflow
+
+
 def test_game_template_ci_drops_macos_and_installs_x11(tmp_path, monkeypatch):
     """The generated game CI must reflect the pin's honest platform coverage:
     no macos in the matrix (Metal needs the Apple SDK) and the X11/GL/ALSA dev
