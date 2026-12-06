@@ -10,91 +10,200 @@ function resolveVideoSrc(src) {
   return src
 }
 
+function escapeHtml(t) {
+  return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
 
-// ---------- the hero terminal: the product's own UI, live ----------
-// The script is data in the page (a hidden pre), the engine types commands
-// character by character with human jitter and prints output lines after.
-// It loops because the first minute of the product IS the pitch.
-function setupTerminals() {
-  document.querySelectorAll('[data-term]').forEach((term) => {
-    if (term.dataset.termStarted) return
-    term.dataset.termStarted = '1'
-    const scriptEl = term.querySelector('[data-term-script]')
-    const linesEl = term.querySelector('[data-term-lines]')
-    if (!scriptEl || !linesEl) return
-    let steps
+// ---------- the hero shell: the product's own UI, actually live ----------
+// The terminal on the landing is not a recording: after one autoplay pass
+// it hands control to the visitor. Every command answers with output
+// captured from real runs of the real tool. The script itself is data in
+// the page (a hidden pre with JSON), so the EN and RU landings carry
+// their own localized copy without touching this engine.
+function setupShells() {
+  document.querySelectorAll('[data-shell]').forEach((shell) => {
+    if (shell.dataset.shellStarted) return
+    shell.dataset.shellStarted = '1'
+    const scriptEl = shell.querySelector('[data-shell-data]')
+    const outEl = shell.querySelector('[data-shell-out]')
+    const inputEl = shell.querySelector('[data-shell-input]')
+    const echoEl = shell.querySelector('[data-shell-echo]')
+    if (!scriptEl || !outEl || !echoEl) return
+    let data
     try {
-      steps = JSON.parse(scriptEl.textContent)
+      data = JSON.parse(scriptEl.textContent)
     } catch {
       return
     }
+    const answers = data.answers || {}
+    const autoplay = data.autoplay || []
+    const hint = data.hint || "type 'help'"
+    const localizedUnknown = data.unknown || 'command not found'
+
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    let live = false // visitor control taken
+    let buffer = ''
+    let timers = []
+
+    function paint() {
+      outEl.innerHTML = buffer
+      outEl.scrollTop = outEl.scrollHeight
+    }
+    function println(html) {
+      buffer += html + '\n'
+      paint()
+    }
+    function printOut(text, cls) {
+      // multi-line output keeps its line structure inside one block
+      const lines = String(text).split('\n')
+      for (const line of lines) {
+        println('<span class="' + (cls || '') + '">' + escapeHtml(line) + '</span>')
+      }
+    }
+    function stopAutoplay() {
+      timers.forEach((t) => clearTimeout(t))
+      timers = []
+    }
+    function after(ms, fn) {
+      timers.push(setTimeout(fn, ms))
+    }
+
+    function answer(raw) {
+      const cmd = raw.trim()
+      println('<span class="sh-p">$</span> ' + escapeHtml(cmd))
+      if (!cmd) return
+      if (cmd === 'clear') {
+        buffer = ''
+        paint()
+        return
+      }
+      const key = cmd.replace(/\s+/g, ' ')
+      const hit = answers[key]
+      if (hit) {
+        printOut(hit.out, hit.cls)
+      } else if (key.startsWith('clap ') || key.startsWith('pip ') || key === 'clap' || key === 'pip') {
+        printOut(key.split(' ')[0] + ': ' + localizedUnknown + " — try 'help'", 'sh-err')
+      } else {
+        printOut('sh: ' + key.split(' ')[0] + ': ' + localizedUnknown, 'sh-err')
+      }
+    }
+
+    // ---------- input handling: the shell is genuinely typeable ----------
+    // direct keydown capture on the focusable shell body — no hidden input,
+    // no focus fights. printable characters append, Backspace deletes,
+    // Enter submits. mobile visitors get the autoplay plus the hint line;
+    // the shell is a desktop delight, not a mobile form.
+    let typed = ''
+    const typedEl = echoEl.querySelector('[data-shell-typed]')
+    function takeControl() {
+      if (live) return
+      live = true
+      stopAutoplay()
+      echoEl.hidden = false
+      paint()
+    }
+    const bodyEl = shell.querySelector('.tz-shell-body') || shell
+    if (!bodyEl.hasAttribute('tabindex')) bodyEl.setAttribute('tabindex', '0')
+    shell.addEventListener('pointerdown', (e) => {
+      // focus the shell so keydown reaches it; prevent text-selection focus theft
+      e.preventDefault()
+      takeControl()
+      bodyEl.focus({ preventScroll: true })
+    })
+    bodyEl.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        takeControl()
+        const value = typed
+        typed = ''
+        typedEl.textContent = ''
+        answer(value)
+        return
+      }
+      if (e.key === 'Backspace') {
+        e.preventDefault()
+        takeControl()
+        typed = typed.slice(0, -1)
+        typedEl.textContent = typed
+        return
+      }
+      if (e.key.length === 1) {
+        e.preventDefault()
+        takeControl()
+        typed += e.key
+        typedEl.textContent = typed
+      }
+    })
+
     if (reduced) {
-      linesEl.innerHTML = steps.map((s) => s.cmd
-        ? '<span class="prompt">$</span> ' + escapeHtml(s.cmd)
-        : '<span class="' + (s.cls || '') + '">' + escapeHtml(s.out) + '</span>'
-      ).join('\n')
+      // no autoplay, no typing theatre: print the session, hand over control
+      for (const step of autoplay) {
+        if (step.cmd) println('<span class="sh-p">$</span> ' + escapeHtml(step.cmd))
+        else printOut(step.out, step.cls)
+      }
+      println('<span class="sh-hint">' + escapeHtml(hint) + '</span>')
+      echoEl.hidden = false
       return
     }
-    let timer = null
-    const caret = document.createElement('span')
-    caret.className = 'lx-term-caret'
 
-    function escapeHtml(t) {
-      return t.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    // ---------- autoplay: one pass of the first minute, then the hint ----------
+    let stepIndex = 0
+    let charIndex = 0
+    let typingLine = ''
+    function renderTyping() {
+      paint()
+      // transient typing line lives after the committed buffer
+      outEl.innerHTML = buffer + '<span class="sh-p">$</span> ' + escapeHtml(typingLine) + '<span class="sh-caret"></span>'
+      outEl.scrollTop = outEl.scrollHeight
     }
-
-    let buffer = ''
-    function render(typingText) {
-      linesEl.innerHTML = buffer + (typingText !== null
-        ? '<span class="prompt">$</span> ' + escapeHtml(typingText)
-        : '')
-      linesEl.appendChild(caret)
-    }
-
-    function play(stepIndex, charIndex) {
-      if (stepIndex >= steps.length) {
-        // hold the finished frame, then clear and loop
-        timer = setTimeout(() => { buffer = ''; play(0, 0) }, 5200)
+    function play() {
+      if (live) {
+        // visitor interrupted mid-typing: commit nothing, just stop
+        paint()
         return
       }
-      const step = steps[stepIndex]
+      if (stepIndex >= autoplay.length) {
+        typingLine = ''
+        paint()
+        println('<span class="sh-hint">' + escapeHtml(hint) + '</span>')
+        echoEl.hidden = false
+        return
+      }
+      const step = autoplay[stepIndex]
       if (step.out) {
-        buffer += '<span class="' + (step.cls || '') + '">' + escapeHtml(step.out) + '</span>\n'
-        render(null)
-        timer = setTimeout(() => play(stepIndex + 1, 0), 340)
+        typingLine = ''
+        printOut(step.out, step.cls)
+        after(step.pause || 300, () => { stepIndex += 1; play() })
         return
       }
-      // typing a command
       const text = step.cmd
-      if (charIndex === 0 && stepIndex === 0 && buffer === '') {
-        render('')
-      }
       if (charIndex <= text.length) {
-        render(text.slice(0, charIndex))
-        const jitter = 26 + Math.random() * 46
-        timer = setTimeout(() => play(stepIndex, charIndex + 1), jitter)
+        typingLine = text.slice(0, charIndex)
+        renderTyping()
+        const jitter = 24 + Math.random() * 40
+        after(jitter, () => { charIndex += 1; play() })
       } else {
-        buffer += '<span class="prompt">$</span> ' + escapeHtml(text) + '\n'
-        render(null)
-        timer = setTimeout(() => play(stepIndex + 1, 0), 420)
+        println('<span class="sh-p">$</span> ' + escapeHtml(text))
+        typingLine = ''
+        charIndex = 0
+        after(320, () => { stepIndex += 1; play() })
       }
     }
 
-    // start only when visible — typing offscreen wastes the entrance
     if (!('IntersectionObserver' in window)) {
-      play(0, 0)
+      play()
       return
     }
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
           observer.disconnect()
-          play(0, 0)
+          play()
         }
       })
     }, { threshold: 0.25 })
-    observer.observe(term)
+    observer.observe(shell)
   })
 }
 
@@ -120,11 +229,30 @@ function setupLazyVideos() {
   videos.forEach((v) => { if (!v.src) observer.observe(v) })
 }
 
+// ---------- reveal-on-scroll: sections rise once, never again ----------
+function setupReveals() {
+  const items = document.querySelectorAll('[data-rise]')
+  if (!items.length) return
+  if (!('IntersectionObserver' in window)) {
+    items.forEach((el) => el.classList.add('risen'))
+    return
+  }
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('risen')
+        observer.unobserve(entry.target)
+      }
+    })
+  }, { threshold: 0.12 })
+  items.forEach((el) => { el.classList.add('will-rise'); observer.observe(el) })
+}
+
 export default {
   extends: DefaultTheme,
   enhanceApp({ router }) {
     if (typeof window === 'undefined') return
-    const kick = () => setTimeout(() => { setupLazyVideos(); setupTerminals() }, 50)
+    const kick = () => setTimeout(() => { setupLazyVideos(); setupShells(); setupReveals() }, 50)
     if (router.onAfterRouteChanged) {
       router.onAfterRouteChanged(kick)
     }
