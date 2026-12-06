@@ -1,5 +1,6 @@
 ---
 sidebar: false
+pageClass: lx-landing
 aside: false
 outline: false
 prev: false
