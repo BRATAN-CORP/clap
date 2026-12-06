@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-79 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+80 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -72,7 +72,7 @@ clap add yyjson
 | `wyhash` | wyhash — the fastest non-cryptographic hash in one header, with the wyrand deterministic PRNG inside (commit-pinned) |
 | `xxhash` | xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector |
 
-## graphics and media (19)
+## graphics and media (20)
 
 | pin | description |
 | --- | --- |
@@ -85,6 +85,7 @@ clap add yyjson
 | `nuklear` | immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file |
 | `par-shapes` | par_shapes — procedural mesh generation (spheres, subdivided shapes, parametric surfaces) in one header, verified by a subdivided sphere carrying unit-length normals. Define PAR_SHAPES_IMPLEMENTATION in one .c file. prideout/par tags no releases, so the pin is commit-frozen. |
 | `qoi` | the Quite OK Image format — lossless images in one header, encode/decode with QOI_IMPLEMENTATION, 20-50x faster than png |
+| `raylib` | raylib 5.5 — the beginner-friendly game library (windowing, drawing, textures, audio, models) compiled from source by the pin itself: Windows cross-builds need nothing but zig, Linux builds need the X11/GL dev packages plus the extension headers (libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev) and cannot link statically against musl for the same reason as sokol — windowing libraries are the system's own; macOS is honestly excluded because its Metal/AppKit frameworks are Apple SDK territory; the archive is ~40 MB because it carries the full library source — **platforms: linux, windows** |
 | `sokol` | sokol headers — cross-platform graphics/windowing/audio in single-file C libraries (sokol_gfx, sokol_app, sokol_audio, sokol_time); the pin selects the right backend per platform (D3D11 on Windows, GLCORE on Linux) and links system libraries automatically — Windows cross-builds need nothing but zig, Linux builds need the usual X11/GL/ALSA dev packages and cannot link statically against musl — windowing libraries are the system's own, so zig's self-contained musl mode has nothing to link; define SOKOL_IMPL in exactly one translation unit (commit-pinned) — **platforms: linux, windows** |
 | `stb-connected-components` | incremental grid connectivity for pathfinding — define STB_CONNECTED_COMPONENTS_IMPLEMENTATION in one .c file (pin configures a 1024x1024 max grid) |
 | `stb-dxt` | DXT1/DXT5 texture compression — define STB_DXT_IMPLEMENTATION in one .c file |

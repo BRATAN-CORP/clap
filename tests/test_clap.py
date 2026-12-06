@@ -950,7 +950,7 @@ def test_clap_search_lists_every_pin_and_filters(capsys):
     category, or description; a miss exits non-zero with guidance."""
     assert main(["search"]) == 0
     out = capsys.readouterr().out
-    assert "79 curated pins" in out
+    assert "80 curated pins" in out
     assert "fmt" in out and "sqlite" in out
 
     assert main(["search", "json"]) == 0
@@ -967,7 +967,7 @@ def test_clap_search_lists_every_pin_and_filters(capsys):
 def test_clap_search_json_is_machine_readable(capsys):
     assert main(["search", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["count"] == len(payload["pins"]) == 79
+    assert payload["count"] == len(payload["pins"]) == 80
     linenoise = next(pin for pin in payload["pins"] if pin["name"] == "linenoise")
     assert linenoise["platforms"] == ["linux", "macos"]
 
@@ -1080,6 +1080,17 @@ def test_greatest_template_dev_scopes_and_matches_curated_pin(tmp_path, monkeypa
     assert pin["url"] in text
     assert pin["sha256"] in text
     assert "category" not in text  # registry metadata is not a project-file key
+
+
+def test_extra_includes_flow_through_pin_and_toml():
+    """raylib needs two include roots (src + glfw headers); extra_includes must
+    survive clap add serialization and validate as a list of strings."""
+    from clap_compiler.cli import CURATED_DEPENDENCIES
+
+    pin = CURATED_DEPENDENCIES["raylib"]
+    assert pin["extra_includes"] == ["src/external/glfw/include"]
+    assert "src/rglfw.c" in pin["sources"]
+    assert "PLATFORM_DESKTOP" in pin["defines"]
 
 
 def test_game_template_carries_full_sokol_pin_payload(tmp_path, monkeypatch):

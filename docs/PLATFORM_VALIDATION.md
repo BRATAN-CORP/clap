@@ -289,3 +289,32 @@ Sweep after the 0.98.0 wave (wyhash, libyaml, lua, spdlog — 75 curated pins, 7
 ## 2026-12-06 — game template end-to-end: windowed sokol app scaffolded, cross-compiled, executed on both targets
 
 The `clap init <name> --template game` scaffold — added this wave — was verified beyond compilation of its pieces: the scaffolded project itself was taken through the real user path. `clap sync` vendored the sokol pin, `clap build` produced the native binary, and `clap build --profile windows-x86_64` produced the Windows executable with zero additional setup. Execution proof on both targets: the native binary ran its windowed GL frame loop for the full observation window under xvfb (timeout kill after survival — a crash would have exited early and nonzero), and the Windows executable did the same through wine under xvfb, its D3D11 window genuinely initializing (wine's own dxgi fixme lines are API-emulation noise, not failures). This is the first evidence of a real graphics window — not a headless link-probe — running end-to-end from a scaffolded clap project on both platform families. Linux host as elsewhere in this file; wine remains API emulation rather than real Windows validation.
+
+## 2026-12-06 — raylib pin: the full game library compiled from source
+
+The eightieth pin is the largest proof the registry model carries: raylib 5.5 —
+not a single header but eight translation units including the glfw-in-one-file
+wrapper — compiles from source through `clap add raylib` with zero user flags.
+
+Verified end-to-end on this host (x86_64-linux):
+
+- **native**: `clap run` compiles all eight TUs plus the user program, links
+  against the system X11/GL stack, executes — stdout `raylib=42 len=6`, exit 0.
+- **x86_64-windows-gnu cross**: real PE32+ executable built on the Linux host
+  with nothing but the pinned zig toolchain, executed under wine — same stdout,
+  exit 0 (wine is API emulation, a smoke test, not real Windows validation).
+- **registry contract**: `verify_registry.py raylib` reports compiled+executed
+  on both the native target and `CLAP_REGISTRY_TARGET=x86_64-windows-gnu` —
+  the link step itself is the proof because all windowing symbols must resolve.
+
+Linux system requirements are honest and documented in the pin description: the
+X11/GL dev packages plus the extension headers (libxrandr-dev libxinerama-dev
+libxcursor-dev libxi-dev). musl static linking is impossible for the same reason
+as sokol — windowing libraries are the system's own. macOS is honestly excluded:
+its AppKit/Metal frameworks are Apple SDK territory zig does not carry.
+
+The pin required a real model extension: `extra_includes` — raylib needs both
+`src` (raylib.h) and `src/external/glfw/include` (glfw3.h) on the include path,
+and the registry previously allowed exactly one include root per dependency.
+The key flows through clap.toml validation, `clap add` serialization, scaffold
+rendering, and build include resolution.
