@@ -212,6 +212,13 @@
             "type": "string",
             "description": "Subdirectory inside the vendored tree to add as an include root (default: the tree root)."
           },
+          "extra_includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional include directories inside the dependency tree beyond the single include root — needed when a library's headers live in more than one subtree (raylib: src plus src/external/glfw/include)."
+          },
           "sources": {
             "type": [
               "string",
@@ -284,6 +291,13 @@
           "include": {
             "type": "string",
             "description": "Subdirectory inside the vendored tree to add as an include root (default: the tree root)."
+          },
+          "extra_includes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Additional include directories inside the dependency tree beyond the single include root — needed when a library's headers live in more than one subtree (raylib: src plus src/external/glfw/include)."
           },
           "sources": {
             "type": [
