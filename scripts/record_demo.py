@@ -844,6 +844,23 @@ def scenario_winecross(d, work):
     d.finish(1.6)
 
 
+
+def scenario_game(d, work):
+    """The game template: a windowed sokol app scaffolded, vendored, and
+    cross-compiled to a real Windows executable with zero setup."""
+    d.type_cmd("clap init game --template game && cd game", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap sync", settle=1.0)
+    d.wait_text("in sync", 120)
+    d.wait(0.8)
+    d.type_cmd("clap build --profile windows-x86_64", settle=1.0)
+    d.wait_text("Built", 600)
+    d.wait(1.0)
+    d.type_cmd("file game-windows-x86_64.exe | cut -c1-72", settle=0.8)
+    d.wait(2.0)
+    d.finish(1.6)
+
 def scenario_sanitize(d, work):
     """Sanitizer catches silent memory corruption in release builds."""
     (work / "main.c").write_text(
@@ -1181,6 +1198,7 @@ SCENARIOS = {
     "cmake": scenario_cmake,
     "crossrun": scenario_crossrun,
     "winecross": scenario_winecross,
+    "game": scenario_game,
     "sanitize": scenario_sanitize,
     "add": scenario_add,
     "lifecycle": scenario_lifecycle,
