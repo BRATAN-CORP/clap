@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.114.0
+
+- **Multi-TU builds and `--check` runs now report per-file compile progress.** A raylib-sized dependency compiles for minutes, and the generic heartbeat could not distinguish progress from a hang — now each translation unit reports as it finishes (`[3/9] rcore.c` on stderr), in completion order under parallel compilation with ordered counters. Human mode only; JSON output stays machine-clean. Covers both the threadpool compile path and `clap build --check`.
+
 ## 0.113.0
 
 - **New template: `clap init <name> --template raylib-game` scaffolds a windowed raylib game in one command.** raylib is the library the game-template audience actually starts with, and the scaffold carries the full pin — all eight translation units, extra_includes, per-platform defines and links — so `clap sync && clap run` compiles the entire library from source and opens a bouncing-ball window with zero flags. Verified end-to-end before release: the scaffolded project builds native and cross-compiles to a real Windows executable, and both binaries run their windowed render loops for the full observation window — native under xvfb, the PE under wine (evidence in PLATFORM_VALIDATION). The generated CI is honest exactly like the sokol game template's: no macOS in the matrix, and the ubuntu step installs the X11/GL/ALSA dev packages including the extension headers raylib's glfw requires.
