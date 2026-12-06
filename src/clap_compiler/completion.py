@@ -283,6 +283,67 @@ def generate_fish(commands):
     return "\n".join(lines)
 
 
+def _ps_escape(value):
+    return value.replace("'", "''")
+
+
+def generate_powershell(commands):
+    """Native PowerShell completer driven by the same argparse metadata as
+    the POSIX shells, so the Windows-first audience gets completion that
+    cannot drift out of sync with the CLI surface."""
+    entries = []
+    for name in sorted(commands):
+        command = commands[name]
+        flags = sorted({flag for option in command["options"] for flag in option["flags"]})
+        nested = sorted(command["commands"])
+        positionals = sorted({str(p) for p in command["positional_choices"]})
+        entries.append(
+            "    '"
+            + _ps_escape(name)
+            + "' = @{ flags = @("
+            + ", ".join("'" + _ps_escape(f) + "'" for f in flags)
+            + "); nested = @("
+            + ", ".join("'" + _ps_escape(n) + "'" for n in nested)
+            + "); positionals = @("
+            + ", ".join("'" + _ps_escape(p) + "'" for p in positionals)
+            + ") }"
+        )
+    table = "\n".join(entries)
+    names = ", ".join("'" + _ps_escape(n) + "'" for n in sorted(commands))
+    return (
+        "# powershell completion for clap; generate with: clap completion powershell\n"
+        "# install once: clap completion powershell >> $PROFILE\n"
+        "$script:ClapCommands = @{\n"
+        + table
+        + "\n}\n"
+        + "$script:ClapNames = @(" + names + ")\n"
+        + "Register-ArgumentCompleter -Native -CommandName clap -ScriptBlock {\n"
+        + "    param($wordToComplete, $commandAst, $cursorPosition)\n"
+        + "    $tokens = $commandAst.ToString() -split '\\s+' | Where-Object { $_ -ne '' }\n"
+        + "    $rest = @($tokens | Select-Object -Skip 1)\n"
+        + "    if ($rest.Count -gt 0 -and $rest[-1] -eq $wordToComplete) {\n"
+        + "        if ($rest.Count -gt 1) { $rest = @($rest[0..($rest.Count - 2)]) } else { $rest = @() }\n"
+        + "    }\n"
+        + "    $candidates = @()\n"
+        + "    if ($rest.Count -eq 0) {\n"
+        + "        $candidates = $script:ClapNames\n"
+        + "    } else {\n"
+        + "        $command = $script:ClapCommands[$rest[0]]\n"
+        + "        if ($null -ne $command) {\n"
+        + "            if ($rest.Count -eq 1 -and $command.nested.Count -gt 0) {\n"
+        + "                $candidates = @($command.nested) + @($command.flags)\n"
+        + "            } else {\n"
+        + "                $candidates = @($command.flags) + @($command.positionals)\n"
+        + "            }\n"
+        + "        }\n"
+        + "    }\n"
+        + "    $candidates | Where-Object { $_ -like \"$wordToComplete*\" } | ForEach-Object {\n"
+        + "        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterName', $_)\n"
+        + "    }\n"
+        + "}\n"
+    )
+
+
 def generate_completion(shell, parser, positional_extra=None):
     commands = completion_spec(parser)
     for cmd, extra in (positional_extra or {}).items():
@@ -294,4 +355,6 @@ def generate_completion(shell, parser, positional_extra=None):
         return generate_zsh(commands)
     if shell == "fish":
         return generate_fish(commands)
+    if shell == "powershell":
+        return generate_powershell(commands)
     raise ValueError(f"unsupported shell: {shell}")
