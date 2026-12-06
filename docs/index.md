@@ -44,7 +44,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 <section class="lx-section lx-split">
 <div class="lx-split-copy">
 <h2>Eighty libraries, one command each</h2>
-<p>sqlite, cJSON, quickjs, sokol, fmt — eighty curated pins ship inside the tool, hashes verified against the real downloads. <code>clap add</code> fetches one, verifies the bytes again, and wires it into your build. No flags to learn.</p>
+<p>sqlite, cJSON, quickjs, raylib, sokol, fmt — eighty curated pins ship inside the tool, hashes verified against the real downloads. <code>clap add</code> fetches one, verifies the bytes again, and wires it into your build. No flags to learn.</p>
 <p><a class="lx-link" href="REGISTRY.html">Browse the registry →</a></p>
 </div>
 <div class="lx-frag">
