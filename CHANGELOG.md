@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.113.0
+
+- **New template: `clap init <name> --template raylib-game` scaffolds a windowed raylib game in one command.** raylib is the library the game-template audience actually starts with, and the scaffold carries the full pin — all eight translation units, extra_includes, per-platform defines and links — so `clap sync && clap run` compiles the entire library from source and opens a bouncing-ball window with zero flags. Verified end-to-end before release: the scaffolded project builds native and cross-compiles to a real Windows executable, and both binaries run their windowed render loops for the full observation window — native under xvfb, the PE under wine (evidence in PLATFORM_VALIDATION). The generated CI is honest exactly like the sokol game template's: no macOS in the matrix, and the ubuntu step installs the X11/GL/ALSA dev packages including the extension headers raylib's glfw requires.
+- **The honest comparison now exists in Russian** — the page that answers "why not gcc / CMake / Meson / xmake" was English-only while the publication drafts target the habr audience.
+
 ## 0.112.0
 
 - **raylib joins the curated registry — the eightieth pin, and the largest proof the registry model carries.** raylib 5.5 is the beginner-friendly game library the game-template audience actually asks for, and it is not a single header: eight translation units including the glfw-in-one-file wrapper compile from source through `clap add raylib` with zero user flags. Verified end-to-end before pinning: native `clap run` executes raylib math and text routines through the real compiled objects; the x86_64-windows-gnu cross produces a real PE32+ that executes under wine with the same output; the registry contract passes compiled+executed on both targets because the link step forces resolution of every windowing symbol. Honest boundaries are in the pin description: Linux needs the X11/GL dev packages plus the extension headers (libxrandr/libxinerama/libxcursor/libxi), musl static linking is impossible for the same reason as sokol, and macOS is excluded because its frameworks are Apple SDK territory.
