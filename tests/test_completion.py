@@ -38,12 +38,12 @@ def test_completion_spec_tracks_commands_options_and_nested_actions():
         for flag in option["flags"]
     }
     assert {"--version", "--platform"}.issubset(delete_values)
-    assert spec["completion"]["positional_choices"] == ["bash", "zsh", "fish"]
+    assert spec["completion"]["positional_choices"] == ["bash", "zsh", "fish", "powershell"]
 
 
 def test_completion_generation_is_deterministic_and_covers_all_shells():
     parser = _parser()
-    for shell in ("bash", "zsh", "fish"):
+    for shell in ("bash", "zsh", "fish", "powershell"):
         first = generate_completion(shell, parser)
         second = generate_completion(shell, parser)
         assert first == second
@@ -52,6 +52,7 @@ def test_completion_generation_is_deterministic_and_covers_all_shells():
     assert generate_completion("bash", parser).endswith("complete -F _clap_complete clap\n")
     assert generate_completion("zsh", parser).startswith("#compdef clap\n")
     assert "complete -c clap" in generate_completion("fish", parser)
+    assert "Register-ArgumentCompleter" in generate_completion("powershell", parser)
 
 
 def test_completion_cli_prints_selected_shell(capsys):
@@ -93,7 +94,7 @@ def test_generated_bash_completion_runtime_behavior(tmp_path):
         "prune",
         "delete",
     ]
-    assert complete(["clap", "completion", ""], 2) == ["bash", "zsh", "fish"]
+    assert complete(["clap", "completion", ""], 2) == ["bash", "zsh", "fish", "powershell"]
     assert complete(["clap", "build", "--compiler", ""], 3) == []
 
 
