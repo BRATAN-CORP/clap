@@ -581,6 +581,46 @@ CURATED_DEPENDENCIES = {
         "category": "cli and utilities",
         "description": "QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units, verified by evaluating arithmetic through the real runtime",
     },
+    "raylib": {
+        "url": "https://github.com/raysan5/raylib/archive/refs/tags/5.5.tar.gz",
+        "sha256": "aea98ecf5bc5c5e0b789a76de0083a21a70457050ea4cc2aec7566935f5e258e",
+        "category": "graphics and media",
+        "platforms": ["linux", "windows"],
+        "sources": [
+            "src/rcore.c",
+            "src/rshapes.c",
+            "src/rtextures.c",
+            "src/rtext.c",
+            "src/rmodels.c",
+            "src/raudio.c",
+            "src/utils.c",
+            "src/rglfw.c",
+        ],
+        "include": "src",
+        "extra_includes": ["src/external/glfw/include"],
+        "defines": [
+            "PLATFORM_DESKTOP",
+            "linux:_GLFW_X11",
+            "windows:_GLFW_WIN32",
+        ],
+        "links": [
+            "windows:gdi32",
+            "windows:winmm",
+            "windows:shell32",
+            "windows:user32",
+            "linux:X11",
+            "linux:Xrandr",
+            "linux:Xinerama",
+            "linux:Xcursor",
+            "linux:Xi",
+            "linux:GL",
+            "linux:m",
+            "linux:pthread",
+            "linux:dl",
+            "linux:rt",
+        ],
+        "description": "raylib 5.5 — the beginner-friendly game library (windowing, drawing, textures, audio, models) compiled from source by the pin itself: Windows cross-builds need nothing but zig, Linux builds need the X11/GL dev packages plus the extension headers (libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev) and cannot link statically against musl for the same reason as sokol — windowing libraries are the system's own; macOS is honestly excluded because its Metal/AppKit frameworks are Apple SDK territory; the archive is ~40 MB because it carries the full library source",
+    },
     "sds": {
         "url": "https://github.com/antirez/sds/archive/5347739b1581fcba74fd5cab1fc21d2aef317d71.tar.gz",
         "category": "data structures",
@@ -3180,7 +3220,7 @@ def _curated_pin_block(name: str, table: str = "dependencies") -> str:
     # list-valued keys (sources/defines/links/platforms) must travel with the
     # pin or the scaffolded project cannot build — a pin like sokol is exactly
     # its defines and system library links. Mirrors what `clap add` writes.
-    for key in ("sources", "defines", "links", "platforms"):
+    for key in ("sources", "defines", "links", "platforms", "extra_includes"):
         entries = pin.get(key)
         if entries:
             if not isinstance(entries, list):
@@ -6431,6 +6471,11 @@ def _dependency_include_paths(project, include_dev=False):
             )
         else:
             includes.append(entry["include_root"])
+            dep = _active_dependencies(project, include_dev=True).get(entry["name"]) or _active_dependencies(project).get(entry["name"]) or {}
+            for extra in dep.get("extra_includes") or []:
+                extra_root = (Path(entry["path"]) / extra).resolve()
+                if extra_root.is_dir():
+                    includes.append(str(extra_root))
     return includes, problems
 
 
@@ -6741,6 +6786,10 @@ def _add(args) -> int:
         link_entries = links_value if isinstance(links_value, list) else [links_value]
         quoted_links = ", ".join(_toml_basic_string(entry) for entry in link_entries)
         block += f"links = [{quoted_links}]\n"
+    extra_includes_value = (curated or {}).get("extra_includes")
+    if extra_includes_value:
+        quoted_extra = ", ".join(_toml_basic_string(entry) for entry in extra_includes_value)
+        block += f"extra_includes = [{quoted_extra}]\n"
 
     platforms_value = (curated or {}).get("platforms")
     if platforms_value:
