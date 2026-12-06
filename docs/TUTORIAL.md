@@ -172,6 +172,8 @@ lua and lz4 — none of them needed a single edit.
   Linux (static musl, x86+ARM) and Windows with checksums in one command;
   `clap install` puts the binary into `~/.local/bin`; `clap init --ci`
   projects already release themselves on tag pushes
+- **[GAME_TUTORIAL.md](GAME_TUTORIAL.md)** — your first game in fifteen
+  minutes: a raylib window, keyboard control, a Windows .exe for a friend
 - **[LIBRARY_RECIPES.md](LIBRARY_RECIPES.md)** — verified copy-paste recipes
   for popular libraries
 - **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)** — when something does go wrong
