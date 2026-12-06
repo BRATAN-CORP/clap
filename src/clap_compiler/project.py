@@ -108,7 +108,7 @@ def _parse_dependency_table(data: dict, table_key: str, config_path: Path) -> Di
             )
         if not isinstance(dep, dict):
             raise ProjectError(f"{config_path}: {table_key}.{dep_name} must be a table")
-        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "sources", "file_path", "defines", "links", "github", "platforms"})
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "extra_includes", "sources", "file_path", "defines", "links", "github", "platforms"})
         if unknown_dep_keys:
             raise ProjectError(
                 f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
@@ -132,6 +132,11 @@ def _parse_dependency_table(data: dict, table_key: str, config_path: Path) -> Di
             entry["github"] = _string(dep_github, f"{table_key}.{dep_name}.github")
         if dep_include:
             entry["include"] = dep_include
+        dep_extra_includes = dep.get("extra_includes")
+        if dep_extra_includes is not None:
+            if not isinstance(dep_extra_includes, list) or not all(isinstance(x, str) for x in dep_extra_includes):
+                raise ValueError(f"{table_key}.{dep_name}.extra_includes must be a list of strings")
+            entry["extra_includes"] = list(dep_extra_includes)
         dep_file_path = dep.get("file_path")
         if dep_file_path is not None:
             dep_file_path = _string(dep_file_path, f"{table_key}.{dep_name}.file_path")

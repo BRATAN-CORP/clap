@@ -605,6 +605,21 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "raylib": {
+        "header": "raylib.h",
+        "body": [
+            "/* the pin compiles all eight raylib translation units including rglfw —",
+            "   linking this object forces resolution of every windowing symbol, and",
+            "   execution exercises the compiled library code itself (TextLength and",
+            "   raymath live in the objects, no window needed). */",
+            "int main(void) {",
+            "    Vector2 v = { 21.0f, 2.0f };",
+            "    if ((int)(v.x * v.y) != 42) return 1;",
+            "    if (TextLength(\"raylib\") != 6) return 1;",
+            "    return 0;",
+            "}",
+        ],
+    },
     "sokol": {
         "header": "sokol_glue.h",
         "preamble": [
