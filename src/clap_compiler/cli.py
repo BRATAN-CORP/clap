@@ -1367,7 +1367,7 @@ def _parser() -> argparse.ArgumentParser:
     completion = sub.add_parser(
         "completion", help="print a shell completion script"
     )
-    completion.add_argument("shell", choices=("bash", "zsh", "fish"))
+    completion.add_argument("shell", choices=("bash", "zsh", "fish", "powershell"))
     vendor = sub.add_parser(
         "vendor",
         help="download a pinned, hash-verified single-header library or archive into the project",
@@ -5776,7 +5776,7 @@ def _build_or_run(args, program_args) -> int:
                 cpp_std=args.cpp_std or (project.cpp_std if project else None),
                 cwd=Path.cwd(),
                 jobs=args.jobs or (project.jobs if project else None),
-                progress=_compile_progress_printer(progress_enabled),
+                progress=_compile_progress_printer(progress_enabled) if progress_enabled else None,
             )
     else:
         with _activity(progress_message, slow_hint, progress_enabled):
@@ -5798,7 +5798,7 @@ def _build_or_run(args, program_args) -> int:
                     getattr(args, "object_cache", False)
                     or bool(project and project.object_cache)
                 ),
-                progress=_compile_progress_printer(progress_enabled),
+                progress=_compile_progress_printer(progress_enabled) if progress_enabled else None,
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []
