@@ -97,6 +97,18 @@ def _activity(message: str, slow_hint: str, enabled: bool):
         thread.join(timeout=0.2)
 
 
+def _compile_progress_printer(enabled):
+    """Per-file compile progress for long builds — a raylib-sized dependency
+    compiles for minutes and a bare heartbeat cannot distinguish progress from
+    a hang. Human mode only; JSON mode stays machine-clean."""
+
+    def note(done, total, source):
+        if enabled:
+            print(f"  [{done}/{total}] {Path(source).name}", file=sys.stderr, flush=True)
+
+    return note
+
+
 def _coverage_threshold(value):
     try:
         parsed = float(value)
@@ -5764,6 +5776,7 @@ def _build_or_run(args, program_args) -> int:
                 cpp_std=args.cpp_std or (project.cpp_std if project else None),
                 cwd=Path.cwd(),
                 jobs=args.jobs or (project.jobs if project else None),
+                progress=_compile_progress_printer(progress_enabled),
             )
     else:
         with _activity(progress_message, slow_hint, progress_enabled):
@@ -5785,6 +5798,7 @@ def _build_or_run(args, program_args) -> int:
                     getattr(args, "object_cache", False)
                     or bool(project and project.object_cache)
                 ),
+                progress=_compile_progress_printer(progress_enabled),
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []
