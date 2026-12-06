@@ -1082,6 +1082,47 @@ def test_greatest_template_dev_scopes_and_matches_curated_pin(tmp_path, monkeypa
     assert "category" not in text  # registry metadata is not a project-file key
 
 
+def test_ninja_build_reports_edge_progress(tmp_path):
+    """The default ninja path must stream per-edge progress — ninja is what
+    real builds use, so progress that only covers the fallback is no feature."""
+    import os as _os
+
+    from clap_compiler.builder import build
+    from clap_compiler.models import Toolchain
+
+    zig = str(
+        Path(_os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+        / "clap" / "toolchains" / "0.17.1" / "x86_64-linux" / "zig"
+    )
+    if not Path(zig).is_file():
+        import pytest
+
+        pytest.skip("pinned zig toolchain not bootstrapped on this host")
+    sources = []
+    for i in range(3):
+        src = tmp_path / f"nunit{i}.c"
+        src.write_text(f"int nunit{i}(void) {{ return {i}; }}\n")
+        sources.append(src)
+    (tmp_path / "nmain.c").write_text(
+        "int nunit0(void);int nunit1(void);int nunit2(void);\n"
+        "int main(void) { return nunit0() + nunit1() + nunit2(); }\n"
+    )
+    sources.insert(0, tmp_path / "nmain.c")
+    events = []
+    toolchain = Toolchain("zig", zig, version="0.17.1", source="private")
+    result = build(
+        sources,
+        tmp_path / "nprog",
+        toolchain,
+        progress=lambda done, total, edge: events.append((done, total)),
+    )
+    assert result.success, (result.error or "")[:200]
+    # four compile edges plus the link edge, all counted against one total
+    assert len(events) >= len(sources)
+    assert all(total == events[0][1] for _, total in events)
+    assert events[-1][0] == events[-1][1]
+
+
 def test_compile_progress_reports_each_translation_unit(tmp_path):
     """A minutes-long multi-TU build must show per-file progress, not silence —
     the callback fires once per source with ordered counters."""
