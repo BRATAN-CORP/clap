@@ -862,6 +862,7 @@ def check(
     cpp_std: Optional[str] = None,
     cwd: Optional[Path] = None,
     jobs: Optional[int] = None,
+    progress=None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     missing = [str(path) for path in files if not path.is_file()]
@@ -935,9 +936,27 @@ def check(
         workers = jobs or min(len(files), os.cpu_count() or 1)
         if workers > 1 and len(files) > 1:
             with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
-                results = list(executor.map(check_one, files))
+                total = len(files)
+                done = [0]
+                indexed = {}
+                future_to_index = {
+                    executor.submit(check_one, source): index
+                    for index, source in enumerate(files)
+                }
+                for future in concurrent.futures.as_completed(future_to_index):
+                    index = future_to_index[future]
+                    indexed[index] = future.result()
+                    done[0] += 1
+                    if progress is not None:
+                        progress(done[0], total, files[index])
+                results = [indexed[index] for index in range(len(files))]
         else:
-            results = [check_one(source) for source in files]
+            total = len(files)
+            results = []
+            for done_count, source in enumerate(files, start=1):
+                results.append(check_one(source))
+                if progress is not None:
+                    progress(done_count, total, source)
     finally:
         if check_object_dir is not None:
             shutil.rmtree(check_object_dir, ignore_errors=True)
