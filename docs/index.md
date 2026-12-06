@@ -31,7 +31,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No MinGW
 <h2>What you get</h2>
 <div class="grid">
 <div class="card"><h3>A compiler that just appears</h3><p>No admin rights needed, nothing system-wide. First run downloads and verifies the toolchain once; after that everything works offline.</p></div>
-<div class="card"><h3>Libraries in one word</h3><p><code>clap add sqlite</code> — and it's yours, hash-verified, no flags to learn. Seventy-eight curated pins ship inside the tool: JSON, compression, audio, scripting languages, testing.</p></div>
+<div class="card"><h3>Libraries in one word</h3><p><code>clap add sqlite</code> — and it's yours, hash-verified, no flags to learn. Seventy-nine curated pins ship inside the tool: JSON, compression, audio, scripting languages, testing.</p></div>
 <div class="card"><h3>Tests that run themselves</h3><p>Put a test file in <code>tests/</code> and <code>clap test</code> finds it. Real frameworks like doctest pin as dev-dependencies that never leak into production builds.</p></div>
 <div class="card"><h3>Errors you can actually read</h3><p>When a build fails, the compiler error owns the screen — the line, the caret, the fix hint. No digging through logs on your first day.</p></div>
 <div class="card"><h3>Windows exe from Linux, and back</h3><p>Cross-compilation is a flag, not a project. Static binaries for servers, WebAssembly, per-platform release archives in one command.</p></div>

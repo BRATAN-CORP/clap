@@ -86,7 +86,7 @@ description: Компилируй C и C++ на чистой машине одн
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="TUTORIAL.html">Туториал</a></h3><p>Первые десять минут: от нуля до протестированного проекта.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="../DEMOS.html">Страница доказательств</a></h3><p>Каждая фича как необрезанная запись настоящего запуска.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="../COMMANDS.html">Справочник команд</a></h3><p>Каждая команда, флаг, шаблон, профиль и фича зависимостей.</p></div>
-<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="../REGISTRY.html">Реестр библиотек</a></h3><p>Все семьдесят восемь кураторских пинов по категориям с честными пометками о платформах.</p></div>
+<div class="card"><h3><a style="color:var(--text);text-decoration:none" href="../REGISTRY.html">Реестр библиотек</a></h3><p>Все семьдесят девять кураторских пинов по категориям с честными пометками о платформах.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="../CONFIGURATION.html">Конфигурация</a></h3><p>Каждый ключ clap.toml — неизвестные ключи падают явно, а не игнорируются молча.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="../CROSS_COMPILATION.html">Кросс-компиляция</a></h3><p>Каждая цель из одной установки — проверенные формы артефактов, честные оговорки.</p></div>
 <div class="card"><h3><a style="color:var(--text);text-decoration:none" href="../TROUBLESHOOTING.html">Решение проблем</a></h3><p>Настоящие проблемы с настоящими решениями — каждая воспроизведена до записи.</p></div>
