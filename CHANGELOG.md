@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.115.0
+
+- **The default ninja build path now streams per-edge progress live.** 0.114.0's per-file progress covered only the threadpool fallback — but ninja is what real builds use, so a raylib-sized first build still sat behind a bare heartbeat exactly where it mattered. Human-mode builds now print each edge as ninja starts it (`compiling rcore.c`, `linking game`) with ninja's own `[x/y]` counters, ending at the link edge. JSON mode is byte-identical to before: the streaming reader drains stdout on a thread and captures every line verbatim for diagnostics, so machine consumers see no difference.
+- **Native PowerShell completion.** The Windows-first audience had no completion at all — bash, zsh and fish only. `clap completion powershell` emits a native `Register-ArgumentCompleter` script generated from the same argparse metadata as the POSIX shells, so it cannot drift when the CLI surface changes, and it completes registry pin names the same way: `clap add sq<TAB>` completes `sqlite`. Install is one line — `clap completion powershell >> $PROFILE` — verified against real PowerShell 7.4.6 before release.
+
 ## 0.114.0
 
 - **Multi-TU builds and `--check` runs now report per-file compile progress.** A raylib-sized dependency compiles for minutes, and the generic heartbeat could not distinguish progress from a hang — now each translation unit reports as it finishes (`[3/9] rcore.c` on stderr), in completion order under parallel compilation with ordered counters. Human mode only; JSON output stays machine-clean. Covers both the threadpool compile path and `clap build --check`.
