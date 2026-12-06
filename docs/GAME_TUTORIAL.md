@@ -23,7 +23,7 @@ clap sync   # fetches the pinned raylib source, hash-verified — about 40 MB, i
 clap run    # compiles nine translation units, opens the window
 ```
 
-The first build takes a few minutes because it compiles all of raylib; the object cache makes every later build seconds. A window opens: a ball bouncing in a dark frame. Close it with Esc or the window button.
+The first build takes a few minutes because it compiles all of raylib; the object cache makes every later build seconds. A window opens: a playable paddle game — move with the arrow keys or A/D, keep the ball in play, score for every return. Close it with Esc or the window button.
 
 ## 3. Read the loop (two minutes)
 
@@ -41,35 +41,23 @@ while (!WindowShouldClose()) {   // until Esc or the close button
 CloseWindow();
 ```
 
-The scaffolded ball updates itself: `ball.x += speed.x` every frame, flipping direction at the walls. Drawing is three calls: `ClearBackground`, `DrawCircleV`, `EndDrawing`.
+The scaffolded game is one loop: input moves the paddle (`IsKeyDown` with arrows or A/D), the ball integrates its speed and flips direction at the walls, a paddle hit reverses the ball and steers the bounce by hit position. Drawing is immediate-mode: `ClearBackground`, `DrawRectangleRec`, `DrawCircleV`, `EndDrawing`.
 
-## 4. Make it yours: keyboard control (five minutes)
+## 4. Make it yours: tune the game (five minutes)
 
-Replace the bouncing with input. Change the update part of the loop — delete the two speed lines and the wall checks, and write:
-
-```c
-    Vector2 ball = { 400.0f, 300.0f };
-    const float radius = 24.0f;
-    const float speed = 5.0f;
-
-    while (!WindowShouldClose()) {
-        if (IsKeyDown(KEY_RIGHT)) ball.x += speed;
-        if (IsKeyDown(KEY_LEFT))  ball.x -= speed;
-        if (IsKeyDown(KEY_DOWN))  ball.y += speed;
-        if (IsKeyDown(KEY_UP))    ball.y -= speed;
-```
-
-And the text line, so it stops lying:
+The scaffold already reads input — the paddle is yours to reshape. Try speeding the ball up on every return, so the game tightens as you score. Find the paddle-hit block and add one line after `score += 1;`:
 
 ```c
-        DrawText("move with arrow keys — esc to quit", 20, 20, 20, (Color){ 152, 162, 176, 255 });
+                speed.y *= 1.06f;
 ```
+
+Then:
 
 ```bash
 clap run
 ```
 
-Seconds this time — only `main.c` changed, raylib is already compiled in the cache. The ball now follows your arrow keys. This exact modification was compiled and run before this page was written.
+Seconds this time — only `main.c` changed, raylib is already compiled in the cache. The game now punishes long rallies. This exact modification was compiled and run before this page was written.
 
 ## 5. Ship it to a Windows friend (two minutes)
 

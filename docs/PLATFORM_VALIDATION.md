@@ -321,7 +321,7 @@ rendering, and build include resolution.
 
 ## 2026-12-06 — raylib-game template: windowed game in one command, both targets
 
-`clap init <name> --template raylib-game` scaffolds a bouncing-ball raylib app
+`clap init <name> --template raylib-game` scaffolds a playable paddle-game raylib app
 whose clap.toml carries the full pin. Verified on this host before release:
 
 - scaffold → `clap sync` → `clap build` compiles all eight raylib translation
