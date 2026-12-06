@@ -68,7 +68,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           { text: 'Начать', link: '/ru/TUTORIAL' },
-          { text: 'Команды', link: '/COMMANDS' },
+          { text: 'Команды', link: '/ru/COMMANDS' },
           { text: 'Конфигурация', link: '/CONFIGURATION' },
         ],
         sidebar: [
