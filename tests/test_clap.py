@@ -8589,7 +8589,7 @@ def test_completion_scripts_include_curated_pin_names():
     import subprocess as sp
     import sys as _sys
 
-    for shell in ("bash", "zsh", "fish"):
+    for shell in ("bash", "zsh", "fish", "powershell"):
         result = sp.run(
             [_sys.executable, "-m", "clap_compiler", "completion", shell],
             capture_output=True, text=True, cwd=_REPO_ROOT,
