@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.116.0
+
+- **The raylib game template is now playable out of the box.** `clap init <name> --template raylib-game` previously scaffolded a bouncing ball — a screensaver that demonstrated the render loop but not input, and input is what a game template exists to teach. The scaffold is now a complete paddle game: arrows or A/D move the paddle, hit position steers the bounce, misses cost lives, enter restarts. Verified before release exactly like every template claim: the scaffolded project compiles all of raylib from source and links, the windowed loop survives the full observation window under xvfb, the cross-build produces a real PE32+ Windows executable, and the game tutorial's tune-the-physics exercise compiles and runs as written. Both game tutorials (EN/RU) now teach tuning a working game's physics as the first lesson — a smaller step from a running game than adding input to a bouncing ball.
+
 ## 0.115.0
 
 - **The default ninja build path now streams per-edge progress live.** 0.114.0's per-file progress covered only the threadpool fallback — but ninja is what real builds use, so a raylib-sized first build still sat behind a bare heartbeat exactly where it mattered. Human-mode builds now print each edge as ninja starts it (`compiling rcore.c`, `linking game`) with ninja's own `[x/y]` counters, ending at the link edge. JSON mode is byte-identical to before: the streaming reader drains stdout on a thread and captures every line verbatim for diagnostics, so machine consumers see no difference.
