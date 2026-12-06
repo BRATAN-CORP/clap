@@ -1082,6 +1082,55 @@ def test_greatest_template_dev_scopes_and_matches_curated_pin(tmp_path, monkeypa
     assert "category" not in text  # registry metadata is not a project-file key
 
 
+def test_game_template_carries_full_sokol_pin_payload(tmp_path, monkeypatch):
+    """The game scaffold's sokol pin is generated from the curated registry and
+    must carry the keys the pin IS — defines, links, platforms, include. A
+    scaffold missing them cannot build, so this locks the renderer extension."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "g"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "game"])
+    assert rc == 0
+    text = (target / "clap.toml").read_text()
+    assert "[dependencies.sokol]" in text
+    pin = cli.CURATED_DEPENDENCIES["sokol"]
+    assert pin["url"] in text
+    assert pin["sha256"] in text
+    assert 'include = "."' in text
+    for entry in pin["defines"]:
+        assert entry in text
+    for entry in pin["links"]:
+        assert entry in text
+    for entry in pin["platforms"]:
+        assert entry in text
+    # the scaffold is a real windowed sokol app, not a headless link-probe
+    main_c = (target / "main.c").read_text()
+    assert "sokol_main" in main_c
+    assert "SOKOL_IMPL" in main_c
+    assert "sglue_environment" in main_c
+
+
+def test_game_template_ci_drops_macos_and_installs_x11(tmp_path, monkeypatch):
+    """The generated game CI must reflect the pin's honest platform coverage:
+    no macos in the matrix (Metal needs the Apple SDK) and the X11/GL/ALSA dev
+    packages installed on Linux — shipping out-of-the-box-failing CI would be
+    the exact class of bug the doctest workflow once had."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "gci"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "game", "--ci"])
+    assert rc == 0
+    workflow = (target / ".github" / "workflows" / "ci.yml").read_text()
+    assert "macos-latest" not in workflow
+    assert "ubuntu-latest" in workflow
+    assert "windows-latest" in workflow
+    assert "libx11-dev" in workflow
+    assert "libasound2-dev" in workflow
+    assert "clap sync && clap build ." in workflow
+
+
 def test_deps_human_output_annotates_dev_scope(tmp_path, capsys):
     """clap deps human output marks dev-scoped entries [dev]; production entries
     carry no annotation — scope must be visible without --json."""
