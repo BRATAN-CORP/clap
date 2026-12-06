@@ -153,6 +153,8 @@ include-директории — каноническая форма lib/program
   Linux (статический musl, x86+ARM) и Windows с контрольными суммами одной командой;
   `clap install` кладёт бинарник в `~/.local/bin`; проекты, созданные с `clap init --ci`,
   уже выпускают релизы сами при push тега
+- **[GAME_TUTORIAL.md](GAME_TUTORIAL.md)** — ваша первая игра за пятнадцать
+  минут: окно на raylib, управление с клавиатуры, Windows .exe для друга
 - **[LIBRARY_RECIPES.md](../LIBRARY_RECIPES.md)** — проверенные copy-paste рецепты популярных библиотек
 - **[TROUBLESHOOTING.md](../TROUBLESHOOTING.md)** — когда что-то пошло не так
 
