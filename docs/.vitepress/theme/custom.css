@@ -158,6 +158,24 @@ html { scroll-behavior: smooth; }
 .tz-shell-bar span {
   margin-left: 8px; font-family: var(--tz-mono); font-size: 12px; color: var(--tz-faint);
 }
+/* touch-only invisible input that summons the virtual keyboard — must keep
+   nonzero size and non-zero opacity or mobile browsers refuse to focus it */
+.tz-shell-mobile-input {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  opacity: 0.01;
+  border: 0;
+  padding: 0;
+  font-size: 16px; /* below 16px iOS zooms the page on focus */
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  pointer-events: none;
+}
+
 .tz-shell-body {
   position: relative;
   padding: 18px 18px 14px;
