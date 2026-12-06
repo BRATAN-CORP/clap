@@ -1082,6 +1082,43 @@ def test_greatest_template_dev_scopes_and_matches_curated_pin(tmp_path, monkeypa
     assert "category" not in text  # registry metadata is not a project-file key
 
 
+def test_compile_progress_reports_each_translation_unit(tmp_path):
+    """A minutes-long multi-TU build must show per-file progress, not silence —
+    the callback fires once per source with ordered counters."""
+    from clap_compiler.builder import build
+    from clap_compiler.models import Toolchain
+
+    sources = []
+    for i in range(3):
+        src = tmp_path / f"unit{i}.c"
+        src.write_text(f"int unit{i}(void) {{ return {i}; }}\nint main(void) {{ return unit{i}(); }}\n" if i == 0 else f"int unit{i}(void) {{ return {i}; }}\n")
+        sources.append(src)
+    events = []
+    import os as _os
+
+    zig = str(
+        Path(_os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+        / "clap" / "toolchains" / "0.17.1" / "x86_64-linux" / "zig"
+    )
+    if not Path(zig).is_file():
+        import pytest
+
+        pytest.skip("pinned zig toolchain not bootstrapped on this host")
+    toolchain = Toolchain("zig", zig, version="0.17.1", source="private")
+    result = build(
+        sources,
+        tmp_path / "out",
+        toolchain,
+        use_ninja=False,
+        progress=lambda done, total, source: events.append((done, total)),
+    )
+    assert result.success, (result.error or "")[:200]
+    if result.success:
+        assert len(events) == 3
+        assert all(total == 3 for _, total in events)
+        assert sorted(done for done, _ in events) == [1, 2, 3]
+
+
 def test_extra_includes_flow_through_pin_and_toml():
     """raylib needs two include roots (src + glfw headers); extra_includes must
     survive clap add serialization and validate as a list of strings."""
