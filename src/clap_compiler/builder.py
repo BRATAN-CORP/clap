@@ -1,3 +1,4 @@
+import re
 import concurrent.futures
 import json
 import os
@@ -605,6 +606,7 @@ def _build_with_ninja(
     link_flags: Optional[Sequence[str]] = None,
     jobs: Optional[int] = None,
     object_cache: bool = False,
+    progress=None,
 ) -> BuildResult:
     ninja = find_ninja()
     if not ninja:
@@ -812,7 +814,21 @@ def _build_with_ninja(
         )
         run_environment["CLAP_OBJECT_CACHE_DEFER_PRUNE"] = "1"
     try:
-        completed = _run(command, process_cwd, run_environment)
+        if progress is not None:
+            from clap_compiler.processes import run_captured_streaming
+
+            edge_re = re.compile(r"^\[(\d+)/(\d+)\]\s*(.*)$")
+
+            def note_edge(line):
+                match = edge_re.match(line.strip())
+                if match:
+                    progress(int(match.group(1)), int(match.group(2)), match.group(3))
+
+            completed = run_captured_streaming(
+                command, short_process_cwd(process_cwd), run_environment, note_edge
+            )
+        else:
+            completed = _run(command, process_cwd, run_environment)
     except OSError as exc:
         return _error(str(exc), output, toolchain)
     if object_cache:
@@ -1047,6 +1063,7 @@ def build(
             link_flags,
             jobs,
             object_cache,
+            progress=progress,
         )
 
     if artifact not in {"exe", "object", "static", "shared", "asm", "preprocess"}:
