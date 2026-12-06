@@ -173,7 +173,7 @@ clap install
 
 Матричные сборки применяются только к `clap build`; комбинации `run`/`test` и явного `--target` падают быстро, потому что исполнять несколько кросс-бинарников в одной команде бессмысленно.
 
-На Linux-хостах с установленным qemu-user чужые архитектурные Linux-бинарники не просто собираются, а **исполняются** — `clap run --profile linux-arm64-musl` печатает настоящий вывод ARM64-бинарника на x86_64-машине, прозрачно через binfmt_misc или бинарь qemu. Статические musl-сборки — надёжная форма для этого; см. [гайд по кросс-компиляции](CROSS_COMPILATION.md).
+На Linux-хостах с установленным qemu-user чужые архитектурные Linux-бинарники не просто собираются, а **исполняются** — `clap run --profile linux-arm64-musl` печатает настоящий вывод ARM64-бинарника на x86_64-машине, прозрачно через binfmt_misc или бинарь qemu. Статические musl-сборки — надёжная форма для этого; см. [гайд по кросс-компиляции](../CROSS_COMPILATION.md).
 
 ### Режим наблюдения
 
@@ -307,7 +307,7 @@ clap vendor https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp 
 clap run main.cpp -I vendor
 ```
 
-Проверенные end-to-end рецепты для nlohmann/json, stb_image, cJSON, argparse, doctest и SQLite живут в [docs/LIBRARY_RECIPES.md](LIBRARY_RECIPES.md) — каждый был скачан, hash-проверен, скомпилирован и запущен до документирования.
+Проверенные end-to-end рецепты для nlohmann/json, stb_image, cJSON, argparse, doctest и SQLite живут в [docs/LIBRARY_RECIPES.md](../LIBRARY_RECIPES.md) — каждый был скачан, hash-проверен, скомпилирован и запущен до документирования.
 
 SHA-256 обязателен: несовпадение хэша отказывается писать что-либо, повторный запуск с правильным хэшем идемпотентен, а существующий файл с другим хэшем никогда не перезаписывается молча. Коммитьте `vendor/` как любой другой исходник.
 
@@ -420,7 +420,7 @@ clap build main.c --ninja             # явный opt-in Ninja
 clap build main.c --no-ninja          # наследованные прямые команды
 ```
 
-Это пишет `.clap-ninja/build.ninja`, компилирует каждый исходник один раз, отслеживает зависимости хедеров и переиспользует неизменённые объектники в позднейших сборках. Добавьте `--compile-commands`, чтобы записать базу `compile_commands.json` рядом с выводом для clangd и другой редакторной инструментарии, или `--compile-commands-output path/to/db.json`, чтобы выбрать точное назначение. CMake-сборки экспортируют ту же базу в директорию сборки CMake автоматически. Настройка потребителей и workflow агентов документированы в [docs/COMPILE_COMMANDS.md](COMPILE_COMMANDS.md).
+Это пишет `.clap-ninja/build.ninja`, компилирует каждый исходник один раз, отслеживает зависимости хедеров и переиспользует неизменённые объектники в позднейших сборках. Добавьте `--compile-commands`, чтобы записать базу `compile_commands.json` рядом с выводом для clangd и другой редакторной инструментарии, или `--compile-commands-output path/to/db.json`, чтобы выбрать точное назначение. CMake-сборки экспортируют ту же базу в директорию сборки CMake автоматически. Настройка потребителей и workflow агентов документированы в [docs/COMPILE_COMMANDS.md](../COMPILE_COMMANDS.md).
 
 ## SPDX SBOM
 
@@ -458,7 +458,7 @@ CLAP пинит Zig `0.17.1` по платформам и проверяет к�
 | Linux | да | да | да |
 | macOS | да | да | да |
 
-Автоматический GitHub CI гоняет Linux unit, packaging и Linux-to-Windows smoke проверки. Нативный Windows smoke остаётся доступным как ручной workflow, а мейнтейнеры используют `scripts/ci-local.sh` плюс настоящую Windows/macOS валидацию для платформенно-чувствительных изменений. После установки зависимостей checkout'а через `python -m pip install -e .`, `python scripts/validate_platform.py --output report.json` прогоняет воспроизводимый end-to-end платформенный smoke, покрывающий прямые/CMake сборки, Unicode-пути, терминацию дерева процессов, верификацию тулчейна, покрытие когда инструменты GCC/Clang существуют, и опционально `--deep-path`; `--cold-cache` использует изолированный пустой кэш CLAP для измерения поведения первого бутстрапа. Записанные базовые результаты и точная семантика живут в [docs/PLATFORM_VALIDATION.md](PLATFORM_VALIDATION.md).
+Автоматический GitHub CI гоняет Linux unit, packaging и Linux-to-Windows smoke проверки. Нативный Windows smoke остаётся доступным как ручной workflow, а мейнтейнеры используют `scripts/ci-local.sh` плюс настоящую Windows/macOS валидацию для платформенно-чувствительных изменений. После установки зависимостей checkout'а через `python -m pip install -e .`, `python scripts/validate_platform.py --output report.json` прогоняет воспроизводимый end-to-end платформенный smoke, покрывающий прямые/CMake сборки, Unicode-пути, терминацию дерева процессов, верификацию тулчейна, покрытие когда инструменты GCC/Clang существуют, и опционально `--deep-path`; `--cold-cache` использует изолированный пустой кэш CLAP для измерения поведения первого бутстрапа. Записанные базовые результаты и точная семантика живут в [docs/PLATFORM_VALIDATION.md](../PLATFORM_VALIDATION.md).
 
 ## Почему CLAP вместо CMake, Meson или XMake?
 
@@ -478,7 +478,7 @@ python -m ruff check src tests
 python -m pytest -q
 ```
 
-Активный инженерный план живёт в [ROADMAP.md](ROADMAP.md); локальные измерения производительности живут в [PERFORMANCE.md](PERFORMANCE.md); воспроизведённые платформенные режимы отказа и починки живут в [TROUBLESHOOTING.md](TROUBLESHOOTING.md); потребление покрытия в CI документировано в [COVERAGE.md](COVERAGE.md). Пожалуйста, держите изменения достаточно маленькими, чтобы объяснить в одном сообщении коммита. Сам CLAP тоже должен оставаться маленьким. Релизные заметки живут в [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) и на [странице релизов](https://github.com/BRATAN-CORP/clap/releases).
+Активный инженерный план живёт в [ROADMAP.md](../ROADMAP.md); локальные измерения производительности живут в [PERFORMANCE.md](../PERFORMANCE.md); воспроизведённые платформенные режимы отказа и починки живут в [TROUBLESHOOTING.md](../TROUBLESHOOTING.md); потребление покрытия в CI документировано в [COVERAGE.md](../COVERAGE.md). Пожалуйста, держите изменения достаточно маленькими, чтобы объяснить в одном сообщении коммита. Сам CLAP тоже должен оставаться маленьким. Релизные заметки живут в [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md) и на [странице релизов](https://github.com/BRATAN-CORP/clap/releases).
 
 ## Лицензия
 
