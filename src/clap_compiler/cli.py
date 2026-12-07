@@ -6697,10 +6697,22 @@ def _build_or_run(args, program_args) -> int:
                         print(f"{len(passed)}/{total} browser tests passed")
                     # handled completely here — skip the native run machinery
                     if args.json:
+                        # same per-test case shape as native test runs — agents
+                        # consume one contract regardless of the target kind
+                        case_list = [
+                            {"name": name, "success": True, "stdout": f"PASS {name}"}
+                            for name in passed
+                        ] + [
+                            {"name": ln.rsplit(" ", 1)[-1], "success": False, "error": ln, "stdout": ln}
+                            for ln in failed
+                        ]
                         print(json.dumps({
                             "action": "test",
                             "success": result.success,
-                            "tests": passed + failed,
+                            "total": len(case_list),
+                            "passed": len(passed),
+                            "failed": len(failed),
+                            "tests": case_list,
                             "browser_tests": run_result["browser_tests"],
                         }))
                     return 0 if result.success else 1
