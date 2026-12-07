@@ -176,6 +176,22 @@ CURATED_DEPENDENCIES = {
         "sources": "cJSON.c",
         "description": "ultralightweight JSON parser in C (v1.7.18)",
     },
+    "volk": {
+        "url": "https://github.com/zeux/volk/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz",
+        "category": "graphics and media",
+        "sha256": "1547d8d74395d4048fb3f4a6313da56db626e89b55db238d0d7e8944c8a645f3",
+        "sources": ["volk.c"],
+        "links": ["linux:dl"],
+        "requires": ["vulkan-headers"],
+        "description": "meta-loader for the Vulkan API — loads the driver at runtime, zero link-time setup (vulkan-sdk-1.4.363.0)",
+    },
+    "vulkan-headers": {
+        "url": "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/vulkan-sdk-1.4.363.0.tar.gz",
+        "category": "graphics and media",
+        "sha256": "4a078be12bef21cfebc09d878b77a63cff9d68f899254a0b00d0e37ef73e7f7e",
+        "include": "include",
+        "description": "official Khronos Vulkan API headers, header-only (vulkan-sdk-1.4.363.0)",
+    },
     "cwalk": {
         "url": "https://github.com/likle/cwalk/archive/refs/tags/v1.2.9.tar.gz",
         "category": "cli and utilities",
@@ -7070,6 +7086,33 @@ def _add(args) -> int:
     if platforms_value:
         quoted_platforms = ", ".join(_toml_basic_string(entry) for entry in platforms_value)
         block += f"platforms = [{quoted_platforms}]\n"
+    # curated pins can name companions they cannot compile without (volk needs
+    # the Khronos headers) — add them in the same atomic write so the project
+    # never exists in a state where the pin is present but unusable
+    companion_names = []
+    for required in (curated or {}).get("requires", []):
+        if required == name or f"[{table_key}.{required}]" in text:
+            continue
+        req = CURATED_DEPENDENCIES.get(required)
+        if req is None:
+            continue
+        req_block = f"\n[{table_key}.{required}]\nurl = \"{req['url']}\"\nsha256 = \"{req['sha256']}\"\n"
+        if req.get("include"):
+            req_block += f"include = \"{req['include']}\"\n"
+        if req.get("file_path"):
+            req_block += f"file_path = \"{req['file_path']}\"\n"
+        if req.get("archive_root"):
+            req_block += f"archive_root = \"{req['archive_root']}\"\n"
+        if req.get("hint"):
+            req_block += f"hint = \"{req['hint']}\"\n"
+        for key in ("sources", "defines", "links", "extra_includes", "platforms"):
+            value = req.get(key)
+            if value:
+                entries = value if isinstance(value, list) else [value]
+                quoted = ", ".join(_toml_basic_string(entry) for entry in entries)
+                req_block += f"{key} = [{quoted}]\n"
+        block += req_block
+        companion_names.append(required)
     base = text.rstrip("\n")
     payload = (base + "\n\n" + block) if base.strip() else block
     try:
@@ -7078,7 +7121,12 @@ def _add(args) -> int:
         _print_error(f"cannot write {config_path}: {exc}", args.json)
         return 2
     if not args.json:
-        print(f"pinned {name} in {config_path} (sha256 {sha256[:12]}…)")
+        companion_note = (
+            f" (with {', '.join(companion_names)} — required to compile)"
+            if companion_names
+            else ""
+        )
+        print(f"pinned {name} in {config_path} (sha256 {sha256[:12]}…){companion_note}")
     if args.json:
         # agents need the hint as much as humans do: capture the sync document,
         # augment it with the include hint, and emit exactly one json document
