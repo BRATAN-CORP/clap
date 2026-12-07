@@ -5,6 +5,7 @@ import os
 import platform
 import shutil
 import stat
+import sys
 import subprocess
 import tempfile
 from pathlib import Path
@@ -107,6 +108,13 @@ def _download_archive(
     request = urllib.request.Request(
         url, headers={"User-Agent": f"clap-compiler/{ZIG_VERSION}"}
     )
+    # tens of megabytes over a slow pipe take minutes — silence reads as a
+    # hang. interactive terminals get a carriage-return progress line, logs
+    # (ci, redirected output) get one line per quarter instead of a flood.
+    interactive = sys.stderr.isatty()
+    total_mb = expected_size / (1024 * 1024)
+    next_mark = 0.0
+    last_paint = 0.0
     with (
         urllib.request.urlopen(request, timeout=30) as response,
         destination.open("wb") as output,
@@ -118,6 +126,24 @@ def _download_archive(
             output.write(chunk)
             digest.update(chunk)
             size += len(chunk)
+            fraction = size / expected_size
+            now = time.monotonic()
+            if interactive:
+                if now - last_paint >= 0.25 and size < expected_size:
+                    sys.stderr.write(
+                        f"\rdownloading zig — {size / (1024 * 1024):.0f}/{total_mb:.0f} MB ({fraction * 100:.0f}%)"
+                    )
+                    sys.stderr.flush()
+                    last_paint = now
+            elif fraction >= next_mark:
+                print(
+                    f"downloading zig — {fraction * 100:.0f}% of {total_mb:.0f} MB",
+                    file=sys.stderr,
+                )
+                next_mark += 0.25
+    if interactive:
+        sys.stderr.write("\r" + " " * 60 + "\r")
+        sys.stderr.flush()
     if size != expected_size:
         raise ToolchainError(
             f"downloaded Zig archive has size {size}, expected {expected_size}"
