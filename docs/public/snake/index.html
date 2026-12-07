@@ -52,7 +52,7 @@ function report_score(score) {
   try {
     const best = Math.max(score, parseInt(localStorage.getItem("snake-best") || "0", 10));
     localStorage.setItem("snake-best", String(best));
-    bestLine.textContent = "best length: " + best;
+    bestLine.textContent = "length: " + score + " — best: " + best;
   } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
 }
 report_score(0);
