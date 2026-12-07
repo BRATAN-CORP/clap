@@ -592,6 +592,55 @@ def write_compilation_database(
     return destination
 
 
+def _build_lock(path: Path):
+    """Cross-platform exclusive lock serializing builds that share a ninja
+    build directory. Concurrent clap invocations in one project otherwise
+    rewrite each other's build.ninja mid-run — the first build then links
+    the second's graph (or nothing) while reporting success. POSIX flock
+    and Windows msvcrt both release on process death, so a crashed build
+    can never wedge the project. The file is only the rendezvous point;
+    it is never truncated."""
+    import contextlib
+
+    @contextlib.contextmanager
+    def held():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(str(path), os.O_RDWR | os.O_CREAT, 0o666)
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                while True:
+                    try:
+                        msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                        break
+                    except OSError:
+                        # LK_LOCK gives up after ~10s; keep waiting — a
+                        # raylib-sized build legitimately holds for minutes
+                        continue
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            finally:
+                os.close(fd)
+
+    return held()
+
+
 def _build_with_ninja(
     files: Sequence[Path],
     output: Path,
@@ -800,7 +849,6 @@ def _build_with_ninja(
         ]
     )
     ninja_file = build_dir / "build.ninja"
-    ninja_file.write_text("\n".join(lines), encoding="utf-8")
     command = [ninja, "-f", str(ninja_file)]
     if jobs:
         command.extend(["-j", str(jobs)])
@@ -814,21 +862,27 @@ def _build_with_ninja(
         )
         run_environment["CLAP_OBJECT_CACHE_DEFER_PRUNE"] = "1"
     try:
-        if progress is not None:
-            from clap_compiler.processes import run_captured_streaming
+        # the graph write and the ninja run must be atomic across concurrent
+        # invocations: a second clap rewriting build.ninja mid-run rewires
+        # the graph under the first build — the exact race that once linked
+        # p2 inside a run that then reported "Built p1"
+        with _build_lock(build_dir / ".clap-build.lock"):
+            ninja_file.write_text("\n".join(lines), encoding="utf-8")
+            if progress is not None:
+                from clap_compiler.processes import run_captured_streaming
 
-            edge_re = re.compile(r"^\[(\d+)/(\d+)\]\s*(.*)$")
+                edge_re = re.compile(r"^\[(\d+)/(\d+)\]\s*(.*)$")
 
-            def note_edge(line):
-                match = edge_re.match(line.strip())
-                if match:
-                    progress(int(match.group(1)), int(match.group(2)), match.group(3))
+                def note_edge(line):
+                    match = edge_re.match(line.strip())
+                    if match:
+                        progress(int(match.group(1)), int(match.group(2)), match.group(3))
 
-            completed = run_captured_streaming(
-                command, short_process_cwd(process_cwd), run_environment, note_edge
-            )
-        else:
-            completed = _run(command, process_cwd, run_environment)
+                completed = run_captured_streaming(
+                    command, short_process_cwd(process_cwd), run_environment, note_edge
+                )
+            else:
+                completed = _run(command, process_cwd, run_environment)
     except OSError as exc:
         return _error(str(exc), output, toolchain)
     if object_cache:
@@ -865,6 +919,27 @@ def _build_with_ninja(
     logical_command = logical_commands[-1] if logical_commands else command
     result = _completed_result(completed, logical_command, output, toolchain)
     result.commands = logical_commands
+    # ninja exiting 0 proves a graph ran — not that OUR artifact exists.
+    # a clobbered or stale graph can link something else entirely (or the
+    # linker can drop its output) while ninja still reports success, and a
+    # green result for a missing artifact is the false-confidence failure
+    # class this project exists to eliminate.
+    if result.success and final_command is not None and not output.is_file():
+        missing_diagnostic = Diagnostic(
+            "error",
+            f"build completed but the expected output does not exist: {output}",
+        )
+        result = BuildResult(
+            False,
+            list(logical_command),
+            output,
+            [missing_diagnostic],
+            result.stdout,
+            result.stderr,
+            toolchain=result.toolchain,
+            error=missing_diagnostic.message,
+        )
+        result.commands = logical_commands
     return result
 
 
