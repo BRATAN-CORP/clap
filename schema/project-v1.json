@@ -263,6 +263,14 @@
               ]
             },
             "description": "Platforms the dependency can build for; clap fails honestly when the target is not listed"
+          },
+          "archive_root": {
+            "type": "string",
+            "description": "Top-level directory inside the downloaded archive, when the archive layout does not match the default stripping."
+          },
+          "hint": {
+            "type": "string",
+            "description": "Header path that proves the dependency is usable, written by clap add for editor integration and diagnostics."
           }
         }
       }
@@ -343,6 +351,14 @@
               ]
             },
             "description": "Platforms the dependency can build for; clap fails honestly when the target is not listed"
+          },
+          "archive_root": {
+            "type": "string",
+            "description": "Top-level directory inside the downloaded archive, when the archive layout does not match the default stripping."
+          },
+          "hint": {
+            "type": "string",
+            "description": "Header path that proves the dependency is usable, written by clap add for editor integration and diagnostics."
           }
         }
       }
