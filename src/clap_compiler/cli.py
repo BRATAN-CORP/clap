@@ -4005,6 +4005,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "raylib-game": "clap sync && clap build .",
             "imgui-app": "clap sync && clap build .",
             "opengl-app": "clap sync && clap build .",
+            # browser tests need a chromium-family browser — preinstalled on
+            # every github-hosted runner image, so the scaffolded ci tests
+            # the game for real out of the box
+            "wasm-game": "clap test",
         }.get(template, "clap build .")
         files[".github/workflows/ci.yml"] = (
             "name: ci\n"
