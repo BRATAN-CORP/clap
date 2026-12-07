@@ -944,6 +944,31 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert "not covered by the pin" not in out
 
 
+def test_target_flag_accepts_documented_profile_names(tmp_path, capsys):
+    """--target documents triples, but the only target names users ever learn
+    are the profile names (windows-x86_64, linux-arm64-musl) — zig rejects
+    those with a cryptic 'unknown architecture' error. Accepting the profile
+    spelling here is the friendly surface the docs implicitly promise."""
+    zig = (
+        Path.home()
+        / ".cache"
+        / "clap"
+        / "toolchains"
+        / "0.17.1"
+        / "x86_64-linux"
+        / "zig"
+    )
+    if not zig.is_file():
+        pytest.skip("pinned zig toolchain not bootstrapped on this host")
+    src_file = tmp_path / "main.c"
+    src_file.write_text("int main(void){return 0;}\n")
+    assert main(["build", str(src_file), "--target", "windows-x86_64", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["success"] is True
+    out = Path(payload["output"])
+    assert out.read_bytes()[:2] == b"MZ", "expected a Windows PE artifact"
+
+
 def test_clap_search_lists_every_pin_and_filters(capsys):
     """clap search is the discoverability surface for the registry: with no
     query it prints all pins grouped by category; a query filters by name,
