@@ -6886,14 +6886,17 @@ def _curated_pin_rows(query: str = "") -> list[dict]:
             ).lower()
             if needle not in haystack:
                 continue
-        rows.append(
-            {
-                "name": name,
-                "category": pin.get("category", ""),
-                "description": pin.get("description", ""),
-                "platforms": pin.get("platforms"),
-            }
-        )
+        row = {
+            "name": name,
+            "category": pin.get("category", ""),
+            "description": pin.get("description", ""),
+            "platforms": pin.get("platforms"),
+        }
+        if pin.get("requires"):
+            # companions are part of the pin's honest contract — a user browsing
+            # the registry should see that volk pulls its headers before adding it
+            row["requires"] = pin["requires"]
+        rows.append(row)
     return rows
 
 
@@ -6917,6 +6920,9 @@ def _print_curated_listing(rows: list[dict], query: str = "", platform: str = ""
                 description = description[:85].rstrip() + "..."
             platforms = row.get("platforms")
             note = f"  ({', '.join(platforms)} only)" if platforms else ""
+            requires = row.get("requires")
+            if requires:
+                note += f"  (pulls {', '.join(requires)})"
             print(f"  {row['name']:<18} {description}{note}")
         print()
     print("Anything else on GitHub pins just as easily: clap add owner/repo")
