@@ -1906,6 +1906,27 @@ def test_wasm_game_template_death_frame_renders_score_digits_in_c(tmp_path, monk
     assert death < game.index("put_digit(x0", death) < game.index("sprite2bpp(food_x", death)
 
 
+def test_wasm_game_template_seeds_entropy_through_the_contract(tmp_path, monkeypatch):
+    """Freestanding wasm has no clock and no randomness — without a seed import
+    every session of every user would place food in the same order forever.
+    The scaffold must draw entropy through the contract: the game imports
+    random_seed, the page implements it, and the reset path actually reseeds."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "went"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-game"])
+    assert rc == 0
+    game = (target / "game.c").read_text()
+    page = (target / "index.html").read_text()
+    assert 'import_name("random_seed")' in game
+    assert "random_seed()" in game  # actually called, not just declared
+    assert "random_seed:" in page  # the page implements the import
+    # seeding must happen in reset — a restart reshuffles, not only a reload
+    reset = game.index("static void reset(void)")
+    assert game.index("random_seed()", reset) < game.index("place_food();", reset)
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
