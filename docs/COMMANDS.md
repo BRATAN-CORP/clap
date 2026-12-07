@@ -37,8 +37,8 @@ clap build src/                  # directories expand recursively; globs work ev
 clap run main.c --sanitize undefined  # catch undefined behaviour at runtime
 clap run main.c --system --sanitize address  # AddressSanitizer via system GCC/Clang
 clap test --sanitize undefined       # the primary use case: tests under instrumentation
-clap build main.c --coverage       # write compiler coverage instrumentation
-clap run main.c --coverage-report  # write .gcov files plus text/JSON summaries
+clap build main.c --system --coverage       # write compiler coverage instrumentation
+clap run main.c --system --coverage-report  # write .gcov files plus text/JSON summaries
 clap build main.c --timing         # print phase and executed-edge timings
 clap build main.c --check  # syntax-check without linking
 clap build main.c --warnings --warnings-as-errors  # strict warning hygiene
