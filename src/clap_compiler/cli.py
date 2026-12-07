@@ -1,5 +1,6 @@
 import argparse
 import copy
+import difflib as _difflib
 import glob
 import hashlib
 import contextlib
@@ -843,7 +844,7 @@ CURATED_DEPENDENCIES = {
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _ClapArgumentParser(
         prog="clap",
         description="Build and run C/C++ without manual compiler installation",
     )
@@ -7754,6 +7755,44 @@ def _vendor(args) -> int:
         example = "main.cpp" if destination.suffix.lower() in {".hpp", ".hh", ".hxx", ".h++"} else "main.c"
         print(f"use it with: clap build {example} -I {include_hint}")
     return 0
+
+
+class _ClapArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser that suggests close matches for mistyped flags.
+
+    argparse raises "unrecognized arguments" at the top-level parser after
+    subcommand parsing, so the valid option strings have to be collected
+    recursively from every subparser action.
+    """
+
+    def error(self, message):
+        if "unrecognized arguments:" in message:
+            bad = message.split("unrecognized arguments:", 1)[1].strip().split()
+            suggestions = []
+            for token in bad:
+                if not token.startswith("-"):
+                    continue
+                known = self._all_option_strings()
+                close = _difflib.get_close_matches(token, known, n=1, cutoff=0.72)
+                if close:
+                    suggestions.append(f"did you mean {close[0]}? (instead of {token})")
+            if suggestions:
+                message = message + "\n" + "\n".join(suggestions)
+        super().error(message)
+
+    def _all_option_strings(self, _seen=None):
+        seen = _seen if _seen is not None else set()
+        collected = []
+        if id(self) in seen:
+            return collected
+        seen.add(id(self))
+        for action in self._actions:
+            collected.extend(action.option_strings)
+            if isinstance(action, argparse._SubParsersAction):
+                for subparser in action.choices.values():
+                    if isinstance(subparser, argparse.ArgumentParser):
+                        collected.extend(_ClapArgumentParser._all_option_strings(subparser, seen))
+        return collected
 
 
 def main(argv=None) -> int:
