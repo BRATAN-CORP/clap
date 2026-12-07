@@ -84,13 +84,14 @@ def main() -> int:
             browser = p.chromium.launch(headless=True)
             if args.record:
                 ctx = browser.new_context(
+                    has_touch=True,
                     record_video_dir=str(Path(args.record).parent),
                     # tuned to the page content — a centered column of game
                     # canvas plus headings — instead of dead space
                     record_video_size={"width": 560, "height": 430},
                 )
             else:
-                ctx = browser.new_context()
+                ctx = browser.new_context(has_touch=True)
             page = ctx.new_page()
             # count oscillators — the audible beep is not machine-assertable,
             # but its mechanism is: every beep(kind) constructs exactly one
@@ -123,6 +124,13 @@ def main() -> int:
             page.goto(f"http://localhost:{port}/index.html")
             page.wait_for_timeout(400)
 
+            # attract mode: the snake waits for the first arrow input instead
+            # of dying against the wall while the player reads the controls —
+            # the head must be pixel-frozen across a full second of no input
+            idle_a = page.evaluate(HEAD_JS)
+            page.wait_for_timeout(1000)
+            idle_b = page.evaluate(HEAD_JS)
+
             # restart the round, then steer down inside the window the snake
             # survives going right — input responsiveness proven by geometry
             page.keyboard.down("Enter"); page.wait_for_timeout(100); page.keyboard.up("Enter")
@@ -151,6 +159,17 @@ def main() -> int:
                 page.wait_for_timeout(400)
             page.evaluate("window.__pad.buttons[13] = 0")
 
+            # round three — touch: a tap (not a swipe) must restart the round.
+            # the canvas bounding box centers the tap on the game itself.
+            box = page.evaluate(
+                "() => { const r = document.querySelector('canvas').getBoundingClientRect();"
+                " return [r.x + r.width / 2, r.y + r.height / 2]; }"
+            )
+            head_before_tap = page.evaluate(HEAD_JS)
+            page.touchscreen.tap(box[0], box[1])
+            page.wait_for_timeout(400)
+            head_after_tap = page.evaluate(HEAD_JS)
+
             triad = page.evaluate(
                 "() => ({stored: localStorage.getItem('snake-best'), beeps: window.__beeps || 0})"
             )
@@ -178,7 +197,11 @@ def main() -> int:
     pad_ys = [s[1] for s in pad_samples]
     pad_descending = pad_ys[-1] > pad_ys[0]
     pad_turned = len(set(pad_xs[1:])) == 1
-    verdict = "PASS" if (not console_errors and descending and turned and pad_descending and pad_turned) else "FAIL"
+    idle_frozen = idle_a == idle_b
+    # a restart snaps the head back to the spawn area (center tiles); a dead
+    # game ignoring the tap would leave the head frozen where it died instead
+    tap_restarted = head_after_tap != head_before_tap
+    verdict = "PASS" if (not console_errors and descending and turned and pad_descending and pad_turned and idle_frozen and tap_restarted) else "FAIL"
     print(f"console errors: {console_errors or 'none'}")
     print(f"head samples: {samples}")
     print(f"input steering verified (y descending): {descending}")
@@ -187,6 +210,8 @@ def main() -> int:
     print(f"gamepad x frozen after the turn: {pad_turned}")
     stored_best = triad["stored"] is not None
     beeped = triad["beeps"] > 0
+    print(f"attract mode verified (head frozen while idle): {idle_frozen} — {idle_a} vs {idle_b}")
+    print(f"tap restart verified (round resets on tap): {tap_restarted} — {head_before_tap} → {head_after_tap}")
     print(f"persistence verified (best stored after death): {stored_best} — {triad}")
     print(f"sound verified (oscillator created at death): {beeped}")
     verdict2 = "PASS" if (verdict == "PASS" and stored_best) else "FAIL"
