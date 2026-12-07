@@ -346,3 +346,12 @@ The generated CI is honest in the same way the sokol game template's is: the
 matrix drops macOS and the ubuntu step installs the X11/GL/ALSA dev packages
 including the extension headers raylib's glfw requires (libxrandr-dev,
 libxinerama-dev).
+
+## 2026-12-07 — post-0.118.0 musl execution sweeps: 80/84 on both x86_64 and aarch64, all four failures inherent to windowing/Vulkan
+
+With the graphics wave merged the full execution sweeps re-ran against the 84-pin registry. Result identical across architectures: **80 of 84 pins pass compiled+executed under x86_64-linux-musl, and the same 80 of 84 under aarch64-linux-musl** (the aarch64 contracts executing through qemu-user, so the target architecture genuinely runs them). The four failures are the same set on both architectures and each is inherent rather than a defect:
+
+- **glfw, raylib, sokol** — `GL/gl.h` / `X11/Xlib.h` not found: zig's self-contained musl mode carries no system windowing libraries and none can be linked statically by design. Static binaries have no windowing system to link against; the pin descriptions carry this constraint.
+- **volk** — compiles cleanly but the contract exits 2 at runtime: Vulkan discovery is `dlopen` of the driver at runtime, and a fully static binary has no dynamic loader. Vulkan on musl requires dynamic linking, same as Vulkan anywhere.
+
+Every other pin — including sqlite, quickjs, mbedtls, lua, zstd, the stb family, miniaudio — executes its semantic contract on the musl libc on both architectures. The takeaway for users: fully static dependency-free binaries are real for everything except libraries that are the system's own (windowing) or the driver's own (Vulkan), exactly as the pins document.
