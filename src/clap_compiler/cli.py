@@ -2162,18 +2162,41 @@ def _wasmtime_launcher(target):
     return [wasmtime, "--dir", "."] if wasmtime else None
 
 
-def _serve_browser_module(root: Path, artifact: Path):
-    """Serve a freestanding wasm project statically and open the browser.
+def _make_browser_server(root: Path, artifact: Path):
+    """Bind the dev server for a browser-wasm project.
 
-    A browser module is not an executable: there is no WASI and no entrypoint
-    a runtime could call — the page is the runtime. `clap run` for such a
-    project therefore means exactly what the user would type next anyway: a
-    static file server rooted at the project, pointed at its index page. The
-    server binds 127.0.0.1 on an ephemeral port — binding zero avoids both
-    collisions and the false impression that the port is part of the contract.
+    The handler serves the project statically with two additions: html pages
+    carry an injected live-reload script, and /__clap_reload_token answers a
+    token derived from the artifact — a watch-mode rebuild restarts the server
+    with a new token, the page polls it and reloads itself. Prefer a stable
+    port so the restart keeps the browser tab valid: try the small range,
+    fall back to ephemeral only when all are taken.
     """
     import http.server
-    import webbrowser
+
+    try:
+        artifact_stat = artifact.stat()
+        reload_token = f"{artifact_stat.st_mtime_ns:x}-{artifact_stat.st_size:x}"
+    except OSError:
+        reload_token = ""
+
+    reload_script = (
+        "\n<script>\n"
+        "// clap live reload: a watch-mode rebuild restarts this server with a\n"
+        "// new artifact token — poll it and reload the page when it changes.\n"
+        "(function () {\n"
+        "  var first = null;\n"
+        "  function poll() {\n"
+        "    fetch(\"/__clap_reload_token\").then(function (r) { return r.text(); }).then(function (t) {\n"
+        "      if (first === null) { first = t; }\n"
+        "      else if (t !== first) { location.reload(); return; }\n"
+        "      setTimeout(poll, 800);\n"
+        "    }).catch(function () { setTimeout(poll, 800); });\n"
+        "  }\n"
+        "  poll();\n"
+        "})();\n"
+        "</script>\n"
+    )
 
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def __init__(self, *a, **kw):
@@ -2182,17 +2205,66 @@ def _serve_browser_module(root: Path, artifact: Path):
         def log_message(self, fmt, *fmt_args):
             pass
 
-    # prefer a stable port so a watch-mode restart keeps the browser tab valid:
-    # try the small range, fall back to ephemeral only when all are taken
+        def do_GET(self):
+            clean = self.path.split("?", 1)[0]
+            if clean == "/__clap_reload_token":
+                body = reload_token.encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            html_path = clean + "index.html" if clean.endswith("/") else clean
+            if html_path.endswith(".html"):
+                candidate = (root / html_path.lstrip("/")).resolve()
+                try:
+                    candidate.relative_to(root.resolve())
+                except ValueError:
+                    candidate = None
+                if candidate is not None and candidate.is_file():
+                    try:
+                        html = candidate.read_text(encoding="utf-8")
+                    except (UnicodeDecodeError, OSError):
+                        html = None
+                    if html is not None:
+                        if "</body>" in html:
+                            html = html.replace("</body>", reload_script + "</body>", 1)
+                        else:
+                            html += reload_script
+                        body = html.encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/html; charset=utf-8")
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
+            super().do_GET()
+
     server = None
-    for candidate in range(8000, 8011):
+    for candidate_port in range(8000, 8011):
         try:
-            server = http.server.ThreadingHTTPServer(("127.0.0.1", candidate), QuietHandler)
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", candidate_port), QuietHandler)
             break
         except OSError:
             continue
     if server is None:
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+    return server
+
+
+def _serve_browser_module(root: Path, artifact: Path):
+    """Serve a freestanding wasm project statically and open the browser.
+
+    A browser module is not an executable: there is no WASI and no entrypoint
+    a runtime could call — the page is the runtime. `clap run` for such a
+    project therefore means exactly what the user would type next anyway: a
+    static file server rooted at the project, pointed at its index page.
+    """
+    import webbrowser
+
+    server = _make_browser_server(root, artifact)
     port = server.server_address[1]
     page = "index.html" if (root / "index.html").exists() else ""
     url = f"http://localhost:{port}/{page}"
