@@ -64,6 +64,7 @@ def test_completion_cli_prints_selected_shell(capsys):
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash is unavailable")
+@pytest.mark.xfail(sys.platform == "win32", reason="bash completion runtime probe needs git-bash path translation on windows", strict=True)
 def test_generated_bash_completion_runtime_behavior(tmp_path):
     script = tmp_path / "clap.bash"
     script.write_text(generate_completion("bash", _parser()), encoding="utf-8")
