@@ -35,8 +35,8 @@ clap build src/                  # директории раскрываются
 clap run main.c --sanitize undefined  # поймать неопределённое поведение в рантайме
 clap run main.c --system --sanitize address  # AddressSanitizer через системный GCC/Clang
 clap test --sanitize undefined       # главный юзкейс: тесты под инструментацией
-clap build main.c --coverage       # записать покрытие компилятора
-clap run main.c --coverage-report  # записать .gcov файлы плюс текстовые/JSON сводки
+clap build main.c --system --coverage       # записать покрытие компилятора
+clap run main.c --system --coverage-report  # записать .gcov файлы плюс текстовые/JSON сводки
 clap build main.c --timing         # показать тайминги фаз и исполненных шагов
 clap build main.c --check  # проверка синтаксиса без линковки
 clap build main.c --analyze  # глубокий статический анализ: разыменования null, неинициализированные чтения, утечки
