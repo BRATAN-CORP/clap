@@ -55,7 +55,23 @@ Try these next, each a few lines:
 - add a second food kind worth two lengths
 - make the walls wrap instead of kill — the collision check is one `if`
 
-## 5. Ship it (one minute)
+## 5. Test it (one minute)
+
+The scaffold ships `test_game.c` — real tests for the game logic, compiled into a test variant of the module and executed in a headless browser:
+
+```bash
+clap test
+```
+
+```
+PASS test_food_is_placed
+PASS test_snake_renders_after_init
+2/2 browser tests passed
+```
+
+Every exported `int test_*()` function in a `test_*.c` file next to the game sources becomes a test — return zero to pass, nonzero to fail. Tests run against the same imports contract the game uses, with browser APIs stubbed, so they execute logic without opening windows. `--junit-xml results.xml` emits the standard report CI systems consume.
+
+## 6. Ship it (one minute)
 
 ```bash
 clap dist
