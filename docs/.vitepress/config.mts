@@ -92,6 +92,8 @@ export default defineConfig({
               { text: 'Покрытие в CI', link: '/ru/COVERAGE' },
               { text: 'Редакторы', link: '/ru/EDITORS' },
               { text: 'Сборки реального мира', link: '/ru/REAL_WORLD_BUILDS' },
+              { text: 'Интеграция с IDE', link: '/ru/IDE_INTEGRATION' },
+              { text: 'Производительность', link: '/ru/PERFORMANCE' },
               { text: 'Диагностика проблем', link: '/ru/TROUBLESHOOTING' },
               { text: 'Рецепты библиотек', link: '/ru/LIBRARY_RECIPES' },
             ],
