@@ -944,6 +944,46 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert "not covered by the pin" not in out
 
 
+def test_dependency_schema_accepts_keys_clap_add_writes(tmp_path):
+    """clap add serializes archive_root and hint into clap.toml for pins that
+    carry them (glfw is the first archive_root pin) — the validator rejected
+    its own writer's output, so scaffolded pins were unloadable projects."""
+    from clap_compiler.project import load_project
+
+    zeros = "0" * 64
+    (tmp_path / "clap.toml").write_text(
+        "[project]\nname = \"x\"\nsources = [\"main.c\"]\n"
+        "[dependencies.fake]\n"
+        "url = \"https://example.invalid/fake.tar.gz\"\n"
+        f"sha256 = \"{zeros}\"\n"
+        "archive_root = \"fake-1.0\"\n"
+        "hint = \"fake/fake.h\"\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    project = load_project(tmp_path)
+    assert project.dependencies["fake"]["archive_root"] == "fake-1.0"
+    assert project.dependencies["fake"]["hint"] == "fake/fake.h"
+
+
+def test_imgui_app_template_scaffolds_compilable_project(tmp_path, monkeypatch):
+    """The imgui-app scaffold must carry every piece the build needs: both
+    pins, the backend translation units in imgui's sources, the GL system
+    library per platform, and main.cpp — a missing line is a broken first
+    run for exactly the audience the template serves."""
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "ui", "--template", "imgui-app"]) == 0
+    toml_text = (tmp_path / "ui" / "clap.toml").read_text()
+    assert "[dependencies.glfw]" in toml_text and "[dependencies.imgui]" in toml_text
+    assert "backends/imgui_impl_glfw.cpp" in toml_text
+    assert "backends/imgui_impl_opengl3.cpp" in toml_text
+    assert '"linux:GL"' in toml_text and '"windows:opengl32"' in toml_text
+    assert (tmp_path / "ui" / "main.cpp").is_file()
+    # the project must load — the schema accepting its own writer is the regression
+    from clap_compiler.project import load_project
+    project = load_project(tmp_path / "ui")
+    assert "glfw" in project.dependencies and "imgui" in project.dependencies
+
+
 def test_dependency_sources_platform_prefixes_filter_per_target(tmp_path):
     """glfw-class pins need per-platform source sets — win32_*.c must never
     compile on linux and vice versa. The platform: prefix in sources mirrors
