@@ -193,6 +193,12 @@ async function initProject(): Promise<boolean> {
     { label: "CMake library", description: "cmake-library", template: "cmake-library" },
     { label: "Direct test project", description: "test", template: "test" },
     { label: "doctest test project", description: "doctest", template: "doctest" },
+    { label: "greatest test project", description: "greatest", template: "greatest" },
+    { label: "sokol game", description: "game — windowed sokol graphics, cross-compiles to windows", template: "game" },
+    { label: "raylib game", description: "raylib-game — playable paddle game, full library from source", template: "raylib-game" },
+    { label: "Dear ImGui app", description: "imgui-app — canonical desktop UI stack", template: "imgui-app" },
+    { label: "OpenGL app", description: "opengl-app — glfw + OpenGL 3.3 triangle", template: "opengl-app" },
+    { label: "browser wasm game", description: "wasm-game — snake in the browser, all game logic in C", template: "wasm-game" },
   ];
   const choice = await vscode.window.showQuickPick(choices, {
     title: "Create a CLAP project",
