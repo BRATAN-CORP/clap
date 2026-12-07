@@ -54,6 +54,7 @@
     "onCommand:clap.test",
     "onCommand:clap.coverage",
     "onCommand:clap.inspect",
+    "onCommand:clap.doctor",
     "onCommand:clap.deps",
     "onCommand:clap.sync",
     "onCommand:clap.add",
@@ -123,6 +124,12 @@
         "command": "clap.inspect",
         "title": "Inspect Project",
         "category": "CLAP"
+      },
+      {
+        "command": "clap.doctor",
+        "title": "Doctor (Environment Diagnostics)",
+        "category": "CLAP",
+        "icon": "$(stethoscope)"
       },
       {
         "command": "clap.deps",
