@@ -1309,6 +1309,20 @@ def scenario_wasmgame(d, work):
     d.finish(1.6)
 
 
+def scenario_wasmtest(d, work):
+    """Browser-module testing: test_*.c files compile into a test variant of the
+    module and every exported test_* runs in headless chromium — the page is
+    the runtime, so the browser is where the tests live."""
+    d.type_cmd("clap init snake --template wasm-game && cd snake", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.6)
+    d.type_cmd("head -12 test_game.c", settle=0.8)
+    d.wait(1.8)
+    d.type_cmd("clap test", settle=1.0)
+    d.wait_text("browser tests passed", 240)
+    d.finish(1.8)
+
+
 SCENARIOS = {
     "termui": scenario_termui,
     "quickjs": scenario_quickjs,
@@ -1325,6 +1339,7 @@ SCENARIOS = {
     "imguiapp": scenario_imguiapp,
     "openglapp": scenario_openglapp,
     "wasmgame": scenario_wasmgame,
+    "wasmtest": scenario_wasmtest,
     "volk": scenario_volk,
     "sanitize": scenario_sanitize,
     "analyze": scenario_analyze,
@@ -1372,6 +1387,7 @@ def record(name, out_dir):
         except Exception:
             pass
     out = Path(out_dir) / f"demo-{name}.gif"
+    out.parent.mkdir(parents=True, exist_ok=True)
     n = render_gif(d.frames, out)
     size = out.stat().st_size
     print(f"{name}: {n} frames -> {out} ({size/1024:.0f} KiB)")

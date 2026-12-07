@@ -4198,7 +4198,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
     for name, content in files.items():
         paths[name].parent.mkdir(parents=True, exist_ok=True)
         paths[name].write_text(content, encoding="utf-8")
-    print("Created " + ", ".join(str(paths[name]) for name in files))
+
+    def _display_path(path: Path) -> str:
+        # users think in paths relative to where they stand — absolute paths
+        # wrap across terminal lines and drown the information in noise
+        try:
+            relative = os.path.relpath(path, Path.cwd())
+        except ValueError:
+            return str(path)  # different drive on windows
+        return str(path) if relative.startswith(".." + os.sep) or relative == ".." else relative
+
+    print("Created " + ", ".join(_display_path(paths[name]) for name in files))
     stray = sorted({p.name for p in preexisting if p.name not in files})
     if stray:
         print(
