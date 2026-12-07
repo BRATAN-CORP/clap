@@ -1165,6 +1165,118 @@ def test_concurrent_ninja_builds_in_one_directory_produce_both_outputs(tmp_path)
     assert (tmp_path / "race_p2").is_file()
 
 
+def _zig_toolchain_or_skip():
+    import os as _os
+
+    zig = str(
+        Path(_os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+        / "clap" / "toolchains" / "0.17.1" / "x86_64-linux" / "zig"
+    )
+    if not Path(zig).is_file():
+        import pytest
+
+        pytest.skip("pinned zig toolchain not bootstrapped on this host")
+    return zig
+
+
+def test_analyze_detects_null_dereference(tmp_path):
+    """The analyzer must catch what compilation cannot: a null dereference
+    only visible by following the value through the execution path."""
+    from clap_compiler.builder import analyze
+    from clap_compiler.models import Toolchain
+
+    zig = _zig_toolchain_or_skip()
+    (tmp_path / "bad.c").write_text(
+        "int main(void){char *p = 0; return *p;}\n", encoding="utf-8"
+    )
+    toolchain = Toolchain("zig", zig, version="0.17.1", source="private")
+    result = analyze([tmp_path / "bad.c"], toolchain)
+    assert result.success is False
+    assert "static analysis" in (result.error or "")
+    assert "NullDereference" in result.stderr
+
+
+def test_analyze_clean_file_passes(tmp_path):
+    from clap_compiler.builder import analyze
+    from clap_compiler.models import Toolchain
+
+    zig = _zig_toolchain_or_skip()
+    (tmp_path / "good.c").write_text(
+        "int main(void){int x = 42; return x - 42;}\n", encoding="utf-8"
+    )
+    toolchain = Toolchain("zig", zig, version="0.17.1", source="private")
+    result = analyze([tmp_path / "good.c"], toolchain)
+    assert result.success is True, (result.error or "")[:200]
+
+
+def test_analyze_multi_segment_checker_ids_detected(tmp_path):
+    """checker ids are not all single-segment: core.uninitialized.UndefReturn
+    has two dots, and a regex that assumes one silently passes real findings."""
+    from clap_compiler.builder import analyze
+    from clap_compiler.models import Toolchain
+
+    zig = _zig_toolchain_or_skip()
+    (tmp_path / "uninit.c").write_text(
+        "int main(void){int x; return x;}\n", encoding="utf-8"
+    )
+    toolchain = Toolchain("zig", zig, version="0.17.1", source="private")
+    result = analyze([tmp_path / "uninit.c"], toolchain)
+    assert result.success is False
+    assert "UndefReturn" in result.stderr
+
+
+def test_analyze_is_idempotent_across_runs(tmp_path):
+    """zig's compilation cache does not replay analyzer warnings on cache
+    hits — without cache isolation the second run of the same analysis
+    reports nothing, flipping pass/fail state. both runs must agree."""
+    from clap_compiler.builder import analyze
+    from clap_compiler.models import Toolchain
+
+    zig = _zig_toolchain_or_skip()
+    (tmp_path / "bad.c").write_text(
+        "int main(void){char *p = 0; return *p;}\n", encoding="utf-8"
+    )
+    toolchain = Toolchain("zig", zig, version="0.17.1", source="private")
+    first = analyze([tmp_path / "bad.c"], toolchain)
+    second = analyze([tmp_path / "bad.c"], toolchain)
+    assert first.success is False
+    assert second.success is False
+    assert "NullDereference" in second.stderr
+
+
+def test_analyze_compile_error_still_fails(tmp_path):
+    """a file that does not compile cannot be analyzed — the error must
+    surface as a failure, not hide behind the analyzer noise filtering."""
+    from clap_compiler.builder import analyze
+    from clap_compiler.models import Toolchain
+
+    zig = _zig_toolchain_or_skip()
+    (tmp_path / "broken.c").write_text(
+        "int main(void){return ;; this is not C at all\n", encoding="utf-8"
+    )
+    toolchain = Toolchain("zig", zig, version="0.17.1", source="private")
+    result = analyze([tmp_path / "broken.c"], toolchain)
+    assert result.success is False
+
+
+def test_analyze_ordinary_warnings_do_not_fail(tmp_path):
+    """only path-sensitive findings count: a file with an ordinary warning
+    but no analyzer findings must still pass — otherwise --analyze is
+    unusable on real codebases."""
+    from clap_compiler.builder import analyze
+    from clap_compiler.models import Toolchain
+
+    zig = _zig_toolchain_or_skip()
+    # unused variable: a plain -Wunused warning, no analyzer checker tag
+    (tmp_path / "warny.c").write_text(
+        "int main(void){int unused = 1; (void)unused; return 0;}\n",
+        encoding="utf-8",
+    )
+    toolchain = Toolchain("zig", zig, version="0.17.1", source="private")
+    result = analyze([tmp_path / "warny.c"], toolchain)
+    assert result.success is True, (result.error or "")[:200]
+
+
 def test_ninja_build_reports_edge_progress(tmp_path):
     """The default ninja path must stream per-edge progress — ninja is what
     real builds use, so progress that only covers the fallback is no feature."""

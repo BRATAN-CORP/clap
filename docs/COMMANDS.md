@@ -47,6 +47,8 @@ clap run main.c -- arguments for the program
 
 When no files are passed and no `clap.toml` exists, CLAP conservatively autodiscovers a simple layout: a unique `main.c`/`main.cpp`-style entrypoint plus its sibling source files in the project root or `src/`, or exactly one source file in either location. Ambiguous or recursive multi-directory projects still need explicit files or `clap.toml`; autodiscovery is a zero-config convenience, not a replacement for project configuration.
 
+`--analyze` runs the compiler's deep static analyzer instead of building — the clang static analyzer through zig/clang, GCC's `-fanalyzer` with a system GCC, `/analyze` with MSVC. Where `--check` answers "does this compile", `--analyze` explores execution paths and finds what compilation cannot: null dereferences, uninitialized reads, use-after-free, leaks. Only path-sensitive findings count toward the exit code — ordinary warnings never fail an analysis, so it stays usable on real code — and a nonzero exit means findings exist, which is exactly the CI contract. Nothing extra is installed: the analyzer ships inside the toolchain you already have.
+
 Useful commands:
 
 ```bash
