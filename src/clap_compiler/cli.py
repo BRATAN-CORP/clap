@@ -7654,8 +7654,16 @@ def _print_curated_listing(rows: list[dict], query: str = "", platform: str = ""
         print(f"{category}:")
         for row in groups[category]:
             description = row["description"].split(". ")[0]
+            # the name already leads the row — a redundant "name — " prefix in the
+            # pin's own description just burns the narrow display budget twice
+            for prefix in (row["name"] + " — ", row["name"] + " ", row["name"] + "-"):
+                if description.startswith(prefix):
+                    description = description[len(prefix):]
+                    break
             if len(description) > 88:
-                description = description[:85].rstrip() + "..."
+                # cut at a word boundary: mid-word ellipses read as corruption
+                cut = description[:85].rsplit(" ", 1)[0] if " " in description[:85] else description[:85]
+                description = cut.rstrip(" ,;:-") + "..."
             platforms = row.get("platforms")
             note = f"  ({', '.join(platforms)} only)" if platforms else ""
             requires = row.get("requires")
