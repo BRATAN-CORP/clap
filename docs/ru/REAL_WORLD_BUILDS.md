@@ -1,0 +1,127 @@
+---
+layout: doc
+title: Сборки реального мира
+---
+
+# Сборки реального мира
+
+CLAP — тонкий фронтенд поверх настоящего компиляторного тулчейна, поэтому он компилирует настоящие C/C++ кодобазы без проектно-специфичного портирования. Каждый пример ниже был выполнен end-to-end на чистом checkout — без файлов систем сборки, без конфигурации, без системного компилятора.
+
+## zstd 1.5.7 — ассемблер в дереве, одна честная строка
+
+[zstd](https://github.com/facebook/zstd) — случай сложнее lz4: Huffman-декодер поставляется с рукописным x86-64 ассемблером (`lib/decompress/huf_decompress_amd64.S`), на который ссылается C-сторона — такие проекты были неусваиваемы, пока ассемблерные исходники не стали первоклассными.
+
+```console
+$ curl -sL https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz | tar xz
+$ cd zstd-1.5.7 && clap init --adopt .
+Created clap.toml adopting 57 existing source file(s)
+  …
+derived include directories from the tree's headers: lib — written into includes so quoted includes across directories compile
+$ echo 'exclude_sources = ["zlibWrapper/*.c"]' >> clap.toml
+$ clap build
+Built zstd-1.5.7 with zig (private)
+$ cat lib/common/*.c lib/compress/*.c > big.bin && ./zstd-1.5.7 big.bin
+big.bin              : 21.56%   (   898 KiB =>    193 KiB, big.bin.zst)
+$ ./zstd-1.5.7 -q -d -f big.bin.zst -o out.bin; cmp big.bin out.bin && echo identical
+identical
+$ ./zstd-1.5.7 --version
+*** Zstandard CLI (64-bit) v1.5.7, by Yann Collet ***
+```
+
+Одна строка — честная граница, а не хак: `zlibWrapper/` — опциональная прокладка, оборачивающая *внешний* zlib — ничто в дереве zstd не предоставляет эти символы, потому что они не zstd. Makefile линкует настоящий zlib при сборке gz-enabled CLI; усвоение пишет базовую линию, и один glob-исключение убирает прокладку. Ассемблер потребовал нулевой конфигурации: `.S` файл был обнаружен, скомпилирован без флага стандарта языка и слинкован как любая другая единица.
+
+## lz4 1.10.0 — многокаталоговый продакшн-инструмент, ноль правок
+
+[lz4](https://github.com/lz4/lz4) — канонический C-проект формы lib/programs: библиотека в `lib/`, CLI в `programs/`, склеенные makefile'ом, передающим `-Ilib`. Точно та форма, которую усвоение раньше пропускало.
+
+```console
+$ curl -sL https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz | tar xz
+$ cd lz4-1.10.0 && clap init --adopt .
+Created clap.toml adopting 12 existing source file(s)
+  lib/lz4.c
+  programs/lz4cli.c
+  …
+Review the list, then: clap build .
+$ cat clap.toml | grep includes
+includes = ["lib"]
+$ clap build
+Built lz4-1.10.0 with zig (private)
+$ cat lib/*.c > bigfile.bin && ./lz4-1.10.0 -f bigfile.bin bigfile.lz4
+Compressed 346375 bytes into 123772 bytes ==> 35.73%
+$ ./lz4-1.10.0 -f -d bigfile.lz4 roundtrip.bin
+bigfile.lz4                    : decoded 346375 bytes
+$ cmp bigfile.bin roundtrip.bin && echo identical
+identical
+```
+
+Никакого чтения Makefile, никаких флагов `-I`, никакого списка исходников руками: усвоение рекурсировало дерево, пропустило каталоги tests/examples/bench, не входящие в артефакт, разрешило каждый кавычечный include по заголовкам дерева и вывело `includes = ["lib"]` самостоятельно.
+
+## SQLite — самая развёрнутная база данных в мире
+
+[SQLite amalgamation](https://www.sqlite.org/download.html) — одиночная единица трансляции примерно на 260 000 строк плюс shell. Ноль файлов систем сборки, ноль флагов — `clap init --adopt` обнаруживает оба исходника сам:
+
+```console
+$ unzip sqlite-amalgamation-3510100.zip && cd sqlite-amalgamation-3510100
+$ clap init --adopt .
+Created clap.toml adopting 2 existing source file(s)
+  shell.c
+  sqlite3.c
+Review the list, then: clap build .
+$ clap build
+Checking and building 2 source file(s) with zig...
+Built ./sqlite-amalgamation-3510100 with zig (private)
+```
+
+Около семи секунд на debug-сборку на 8-ядерной Linux VM. Результат — рабочий database shell, проверенный настоящим SQL:
+
+```console
+$ echo 'SELECT sqlite_version(); CREATE TABLE t(x); INSERT INTO t VALUES (42); SELECT x*2 FROM t;' | ./sqlite-amalgamation-3510100
+3.51.1
+84
+```
+
+Никакого `configure`, никакого `Makefile`, никакого Tcl — закреплённый тулчейн уже предоставляет всё, что нужно amalgamation. Явно-файловый вызов тоже работает, когда проект не нужен: `clap build sqlite3.c shell.c -o sqlite3 --profile release`.
+
+## Lua — полный интерпретатор языка
+
+Lua поставляется как простые C89 исходники с рукописным Makefile. CLAP не нужен Makefile:
+
+```console
+$ tar xzf lua-5.4.8.tar.gz && cd lua-5.4.8/src
+$ clap build lapi.c lauxlib.c lbaselib.c lcode.c lcorolib.c lctype.c ldblib.c \
+    ldebug.c ldo.c ldump.c lfunc.c lgc.c linit.c liolib.c llex.c lmathlib.c \
+    lmem.c loadlib.c lobject.c lopcodes.c loslib.c lparser.c lstate.c \
+    lstring.c lstrlib.c ltable.c ltablib.c ltm.c lua.c lundump.c lutf8lib.c \
+    lvm.c lzio.c -o lua --profile release
+Checking and building 34 source file(s) with zig...
+Built ./lua with zig (private)
+```
+
+Около 4 секунд, инкрементальные пересборки почти мгновенны благодаря объектному кэшу. Интерпретатор запускается немедленно:
+
+```console
+$ ./lua -e 'print("lua says: "..(2+3))'
+lua says: 5
+```
+
+Путь усвоения тоже работает — направьте `clap init --adopt` на распакованное релизное дерево, и оно запишет только clap.toml вокруг обнаруженных исходников. Дерево Lua поставляет две точки входа (lua.c для интерпретатора, luac.c для компилятора), а один проект clap линкует один исполняемый файл: начиная с 0.77 adopt оставляет вероятную основную точку входа отдельно и исключает остальные с точными инструкциями по замене — ручная правка не нужна, проект собирается зелёным немедленно. Проверено на lua-5.4.7 end-to-end: 33 исходника, ноль флагов, и результат выполняет настоящий Lua:
+
+```console
+$ clap init --adopt .   # затем удалите src/luac.c из sources
+$ clap build
+Checking and building 33 source file(s) with zig...
+Built ./lua-5.4.7 with zig (private)
+$ ./lua-5.4.7 -e "print('hello from lua', 2^10, string.format('%.3f', math.pi))"
+hello from lua	1024.0	3.142
+$ ./lua-5.4.7 -v
+Lua 5.4.7  Copyright (C) 1994-2024 Lua.org, PUC-Rio
+```
+
+## Что это демонстрирует
+
+- **Никакой по-проектной установки** — если это C или C++, `clap build` компилирует это.
+- **Настоящая оптимизация** — `--profile release` передаёт флаги класса `-O2` закреплённому Clang-based тулчейну; это продакшн-бинари, а не игрушки.
+- **Воспроизводимость** — та же закреплённая версия Zig/Clang собирает эти проекты бит-в-бит одинаково на Windows, Linux и macOS хостах.
+- **Кросс-компиляция** — добавьте `--profile windows-x86_64`, и та же команда производит Windows `.exe` SQLite или Lua с Linux или macOS хоста.
+
+Проекты с их собственными генерируемыми системами сборки (autotools, CMake) всё ещё могут управляться через `clap build --backend cmake` там, где проект поставляет `CMakeLists.txt` — см. [примеры CMake](https://github.com/BRATAN-CORP/clap/tree/main/examples/cmake).
