@@ -8,6 +8,7 @@ test("every public command kind has arguments", () => {
   assert.deepEqual(commandKinds, [
     "bootstrap",
     "build",
+    "analyze",
     "run",
     "test",
     "coverage",
@@ -25,6 +26,12 @@ test("every public command kind has arguments", () => {
     assert.ok(commandArguments(kind, "/workspace").length > 0, kind);
   }
 });
+
+test("analyze drives the deep static analyzer through the build action", () => {
+  assert.deepEqual(commandArguments("analyze", "/workspace"), ["build", "--analyze"]);
+  assert.deepEqual(commandArguments("analyze", "/workspace", "release"), ["build", "--analyze", "--profile", "release"]);
+});
+
 
 test("watchRun reruns the program on source changes", () => {
   assert.deepEqual(commandArguments("watchRun", "/workspace"), ["run", "--watch"]);

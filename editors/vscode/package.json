@@ -48,6 +48,7 @@
     "workspaceContains:**/CMakeLists.txt",
     "onCommand:clap.bootstrap",
     "onCommand:clap.build",
+    "onCommand:clap.analyze",
     "onCommand:clap.run",
     "onCommand:clap.watchRun",
     "onCommand:clap.test",
@@ -89,6 +90,12 @@
         "title": "Build",
         "category": "CLAP",
         "icon": "$(tools)"
+      },
+      {
+        "command": "clap.analyze",
+        "title": "Analyze (deep static analysis)",
+        "category": "CLAP",
+        "icon": "$(microscope)"
       },
       {
         "command": "clap.run",
