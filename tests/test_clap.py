@@ -56,6 +56,13 @@ from clap_compiler.toolchains import (
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
+# Cold-cache first-use on Windows downloads and extracts the pinned zig
+# toolchain (~57 MB) inside whichever command runs first; native validation
+# showed the default 300 s subprocess budget is not enough there on a cold
+# runner. linux/macOS keep the tight budget so hangs still fail fast.
+SUBPROCESS_TIMEOUT = 600 if sys.platform == "win32" else 300
+
+
 def exe_name(base: str) -> str:
     """Artifact filename as the host platform names it: Windows executables
     carry the .exe suffix, everywhere else the bare name."""
@@ -1384,7 +1391,7 @@ def test_dev_dependencies_invisible_to_production_visible_to_tests(tmp_path):
     env = dict(os.environ)
     result = subprocess.run(
         [sys.executable, "-m", "clap_compiler", "build"],
-        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=300,
+        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=SUBPROCESS_TIMEOUT,
     )
     assert result.returncode != 0, "production build must not see dev-dependency headers"
 
@@ -1392,7 +1399,7 @@ def test_dev_dependencies_invisible_to_production_visible_to_tests(tmp_path):
     (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
     result = subprocess.run(
         [sys.executable, "-m", "clap_compiler", "build"],
-        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=300,
+        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=SUBPROCESS_TIMEOUT,
     )
     assert result.returncode == 0, result.stderr[-400:]
 
@@ -1406,7 +1413,7 @@ def test_dev_dependencies_invisible_to_production_visible_to_tests(tmp_path):
     )
     result = subprocess.run(
         [sys.executable, "-m", "clap_compiler", "test"],
-        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=300,
+        cwd=tmp_path, capture_output=True, text=True, env=env, timeout=SUBPROCESS_TIMEOUT,
     )
     assert result.returncode == 0, result.stderr[-400:] + result.stdout[-400:]
     assert "1 passed" in result.stdout
@@ -7496,7 +7503,7 @@ def test_greatest_end_to_end_through_clap_test(tmp_path):
     assert add.returncode == 0, add.stdout + add.stderr
     result = subprocess.run(
         [sys.executable, "-m", "clap_compiler", "test", "tests"],
-        cwd=tmp_path, capture_output=True, text=True, timeout=300,
+        cwd=tmp_path, capture_output=True, text=True, timeout=SUBPROCESS_TIMEOUT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Suite arith" in result.stdout and "1 passed" in result.stdout
@@ -7527,7 +7534,7 @@ def test_greatest_failing_test_fails_clap_test(tmp_path):
     assert add.returncode == 0, add.stdout + add.stderr
     result = subprocess.run(
         [sys.executable, "-m", "clap_compiler", "test", "tests"],
-        cwd=tmp_path, capture_output=True, text=True, timeout=300,
+        cwd=tmp_path, capture_output=True, text=True, timeout=SUBPROCESS_TIMEOUT,
     )
     assert result.returncode != 0, result.stdout + result.stderr
 
@@ -7546,7 +7553,7 @@ def test_init_greatest_template_scaffolds_and_tests_green(tmp_path):
     assert sync.returncode == 0, sync.stdout + sync.stderr
     result = subprocess.run(
         [sys.executable, "-m", "clap_compiler", "test"],
-        cwd=target, capture_output=True, text=True, timeout=300,
+        cwd=target, capture_output=True, text=True, timeout=SUBPROCESS_TIMEOUT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "test_arithmetic" in result.stdout + result.stderr
@@ -7807,7 +7814,7 @@ def test_init_doctest_template_scaffolds_and_runs(tmp_path):
         cwd=target,
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=SUBPROCESS_TIMEOUT,
     )
     assert sync.returncode == 0, sync.stdout + sync.stderr
     result = subprocess.run(
@@ -7815,7 +7822,7 @@ def test_init_doctest_template_scaffolds_and_runs(tmp_path):
         cwd=target,
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=SUBPROCESS_TIMEOUT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "passed" in result.stdout
