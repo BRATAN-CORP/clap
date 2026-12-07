@@ -3753,19 +3753,40 @@ reports which keys are held, and beeps when the game tells it to.
 
 ```bash
 clap run    # builds snake.wasm, serves the project, opens the browser
-            # arrows to play, enter/space restarts — Ctrl+C stops the server
+            # arrows, swipe or a gamepad to play — enter, space or a tap
+            # restarts. Ctrl+C stops the server
+clap test   # compiles test_game.c into a test module and runs every
+            # exported int test_*() in a real browser — 2/2 out of the box
+clap dist   # packs index.html + snake.wasm into a flat zip you upload
+            # to itch.io or any static host as-is
 ```
 
 How the contract works: the C side declares imports and exports with wasm
 attributes — `key_state(code)`, `beep(kind)` and `report_score(n)` are
-provided by the page, `init`/`step`/`framebuffer` are provided by the game. `index.html` is about thirty lines of
-glue and contains zero game logic; read `game.c` first, it is the whole game.
+provided by the page, `init`/`step`/`framebuffer` are provided by the game.
+`index.html` is about thirty lines of glue and contains zero game logic;
+read `game.c` first, it is the whole game.
 
 Sound, persistence and gamepad input are already wired: `beep(kind)` and
 `report_score(n)` show the shape — the game decides WHEN, the page decides
-HOW — and the controller presses the same keys the keyboard does. Where to
-go from here: sprites decoded in C, touch buttons, a second player —
-each is a small addition on the JavaScript side of the same contract. The framebuffer is 160x160 RGBA pixels; bigger games usually want a
+HOW — and the controller presses the same keys the keyboard does. The snake
+waits for the first input before moving (arcade attract mode), speeds up
+every fourth meal, and the page shows the running length next to the best.
+
+## Putting the game on your own site
+
+The zip `clap dist` builds is static files — host them anywhere and the game
+plays. To embed it inside an existing page instead of linking out, an iframe
+pointing at the hosted copy is the whole integration:
+
+```html
+<iframe src="https://your-host.example/snake/index.html"
+        width="480" height="520" style="border:0" title="snake"></iframe>
+```
+
+Where to go from here: sprites decoded in C, a second player, a bigger
+framebuffer — each is a small addition on the JavaScript side of the same
+contract. The framebuffer is 160x160 RGBA pixels; bigger games usually want a
 tilemap and sprites rather than per-pixel logic.
 """
 
