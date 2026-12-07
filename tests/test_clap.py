@@ -5405,7 +5405,6 @@ def test_object_cache_corrupted_object_entry_recovers_with_recompile(tmp_path, m
     assert restored[0].read_bytes() != b"truncated-garbage"
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="windows object-cache relink semantics under triage", strict=True)
 def test_object_cache_noop_does_not_restore_or_relink(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
@@ -5426,7 +5425,7 @@ def test_object_cache_noop_does_not_restore_or_relink(tmp_path, monkeypatch, cap
     ]
     assert main(command) == 0
     capsys.readouterr()
-    object_files = list((project / ".clap-ninja" / "obj").glob("*.o"))
+    object_files = list((project / ".clap-ninja" / "obj").glob("*" + object_file_suffix()))
     assert len(object_files) == 1
     object_mtime = object_files[0].stat().st_mtime_ns
     output_mtime = (project / exe_name("main")).stat().st_mtime_ns
@@ -6226,9 +6225,15 @@ def test_timing_is_reported_in_json_and_human_output(tmp_path, monkeypatch, caps
     assert result["timing"]["toolchain"] >= 0
     assert result["timing"]["compile"] >= 0
     assert result["timing"]["total"] >= result["timing"]["compile"]
-    assert [step["kind"] for step in result["timing_steps"]] == ["compile", "link"]
+    # diagnostics travel with the failure: parsing the ninja log is the kind
+    # of platform-sensitive machinery (path casing, mtime precision) that
+    # cannot be triaged without seeing what the runner actually wrote
+    ninja_log = tmp_path / ".clap-ninja" / ".ninja_log"
+    log_text = ninja_log.read_text(errors="replace") if ninja_log.exists() else "<no ninja log>"
+    assert [step["kind"] for step in result["timing_steps"]] == ["compile", "link"], log_text[-600:]
     assert result["timing_steps"][0]["source"].endswith("main.c")
-    assert result["timing_steps"][-1]["target"].endswith("main")
+    artifact = exe_name("main")
+    assert result["timing_steps"][-1]["target"].endswith(artifact)
     assert all(step["duration_ms"] >= 0 for step in result["timing_steps"])
 
     assert (
