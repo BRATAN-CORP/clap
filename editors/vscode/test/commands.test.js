@@ -9,6 +9,7 @@ test("every public command kind has arguments", () => {
     "bootstrap",
     "build",
     "analyze",
+    "doctor",
     "run",
     "test",
     "coverage",
