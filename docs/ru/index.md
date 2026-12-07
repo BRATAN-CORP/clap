@@ -120,6 +120,18 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 
 <section class="tz-section tz-split">
 <div data-rise>
+<p class="tz-section-tag">браузер — тоже цель</p>
+<h2>Играбельная игра в нескольких килобайтах wasm</h2>
+<p class="tz-lead"><code>clap init snake --template wasm-game</code> скаффолдит полную браузерную игру — ввод, правила и рендеринг целиком на C, скомпилированном в freestanding WebAssembly. Ни игровой логики на JavaScript, ни движка, ни бандлера. <code>clap run</code> собирает, отдаёт и открывает браузер; <code>clap dist</code> пакует zip для загрузки на itch.io.</p>
+<p><a class="tz-link" href="CROSS_COMPILATION.html">Контракт freestanding →</a></p>
+</div>
+<div class="tz-video-wrap" data-rise>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-wasmgame-play-poster.jpg" aria-label="Настоящий геймплей в Chromium: стрелки ведут змейку через wasm-контракт импортов" data-src="/assets/demo-wasmgame-play.mp4"></video>
+</div>
+</section>
+
+<section class="tz-section tz-split">
+<div data-rise>
 <p class="tz-section-tag">доказательства</p>
 <h2>Каждое утверждение записано</h2>
 <p class="tz-lead">Фичи выходят с несмонтированными записями терминала, а реестр верифицируется исполнением, а не компиляцией — 81 из 81 контрактов зелёные нативно, 79 из 79 через wine. Где что-то не работает, документация говорит это прямо.</p>
