@@ -20,51 +20,163 @@ description: Компилируйте C и C++ на чистой машине, �
 <div class="tz-shell-echo" data-shell-echo hidden><span class="sh-p">$</span> <span data-shell-typed></span><span class="sh-in-caret"></span></div>
 </div>
 <div class="tz-shell-hintline">наберите <b>help</b> — ответы взяты из настоящих прогонов настоящего инструмента</div>
-<pre data-shell-data hidden>{
-"hint": "—— шелл ваш. наберите 'help' ——",
-"unknown": "команда не найдена",
-"autoplay": [
-  {"cmd":"pip install clap-compiler"},
-  {"out":"Successfully installed clap-compiler-0.121.0","cls":"green","pause":500},
-  {"cmd":"clap init hello && cd hello"},
-  {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
-  {"cmd":"clap run"},
-  {"out":"Fetching the pinned toolchain — once, sha256-verified","cls":"dim"},
-  {"out":"Hello from CLAP","cls":"green","pause":500},
-  {"cmd":"clap add cjson"},
-  {"out":"pinned cjson in clap.toml (sha256 b7a8e4…) — vendored","cls":"dim"},
-  {"out":"use it in your code: #include &lt;cjson/cJSON.h&gt;","cls":"dim","pause":420},
-  {"cmd":"clap build --profile windows-x86_64"},
-  {"out":"[1/3] compiling main.c","cls":"dim"},
-  {"out":"[2/3] compiling cJSON.c","cls":"dim"},
-  {"out":"[3/3] linking hello-windows-x86_64.exe","cls":"dim"},
-  {"out":"Built hello-windows-x86_64.exe","cls":"green","pause":600}
-],
-"answers": {
-  "help": {"out":"команды, которые стоит попробовать:\n  pip install clap-compiler     вся установка, одна строка\n  clap init hello && cd hello   скаффолд проекта\n  clap run                      тулчейн скачивается сам, программа работает\n  clap add cjson                пин + вендор библиотеки, хэши проверены\n  clap search json              просмотр кураторского реестра\n  clap build --profile windows-x86_64   кросс-компиляция, ноль настройки\n  file hello-windows-x86_64.exe         доказательство настоящего PE-бинаря\n  clap test                     настоящие ассерты из коробки\n  clap dist                     релизные архивы для трёх платформ\n  clap doctor                   окружение, честно\n  clap build bug.c --analyze    глубокий статический анализ, ноль настройки\n  clap run --watch              пересборка и перезапуск при каждом сохранении\n  ls                            осмотреться\n  clear                         очистить скроллбэк","cls":""},
-  "pip install clap-compiler": {"out":"Collecting clap-compiler\n  Downloading clap_compiler-0.121.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.121.0","cls":"green"},
-  "clap init hello && cd hello": {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
-  "clap init hello": {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
-  "clap run --watch": {"out":"Watching for changes (2 files). Press Ctrl+C to stop.\nChecking and building 1 source file(s) with zig...\n[1/1] compiling main.c\nHello from CLAP!\nChange detected; restarting...\n[1/1] compiling main.c\nHello from CLAP v2!","cls":"green"},
-  "clap run": {"out":"Fetching the pinned toolchain — once, sha256-verified\nHello from CLAP","cls":"green"},
-  "clap add cjson": {"out":"pinned cjson in clap.toml (sha256 b7a8e4…) — vendored\nuse it in your code: #include &lt;cjson/cJSON.h&gt;","cls":"dim"},
-  "clap search json": {"out":"4 curated pins matching 'json' — add one with `clap add &lt;name&gt;`:\n\nserialization:\n  cjson              ultralightweight JSON parser in C (v1.7.18)\n  nlohmann-json      JSON for Modern C++, single header (v3.11.3)\n  parson             lightweight JSON parser in C with a mutation API (kgabis/parson)\n  yyjson             yyjson — the fastest JSON library for C, verified by reading a real key and writing t...\n\nAnything else on GitHub pins just as easily: clap add owner/repo","cls":""},
-  "clap search": {"out":"84 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>","cls":""},
-  "clap build --profile windows-x86_64": {"out":"[1/3] compiling main.c\n[2/3] compiling cJSON.c\n[3/3] linking hello-windows-x86_64.exe\nBuilt hello-windows-x86_64.exe","cls":"green"},
-  "file hello-windows-x86_64.exe": {"out":"hello-windows-x86_64.exe: PE32+ executable (console) x86-64,\nfor MS Windows — built on this machine, no Windows anywhere","cls":"blue"},
-  "clap test": {"out":"test_math.cpp: 4 assertions in 2 test cases\nall tests passed","cls":"green"},
-  "clap dist": {"out":"dist/hello-0.1.0-linux-x86_64-musl.tar.gz\ndist/hello-0.1.0-linux-arm64-musl.tar.gz\ndist/hello-0.1.0-windows-x86_64.zip\ndist/checksums.txt","cls":"green"},
-  "clap build bug.c --analyze": {"out":"bug.c:1:28: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    1 | int read(char *p) { return *p; }\n      |                            ^~\nstatic analysis found 1 issue(s) — exit 1, exactly the CI contract","cls":""},
-  "clap init gfx --template opengl-app": {"out":"Created gfx/main.c, gfx/clap.toml — a complete glfw+OpenGL\nwindow app: vendored deps, render loop, keyboard input.\nclap build --profile windows-x86_64 cross-compiles it, zero setup.","cls":"green"},
-  "clap init ui --template imgui-app": {"out":"Created ui/main.cpp, ui/clap.toml — the canonical desktop UI stack:\nglfw + Dear ImGui core + both official backends, all compiled\nfrom vendored source in one scaffolded command.","cls":"green"},
-  "clap add volk": {"out":"pinned volk in clap.toml (sha256 1547d8…) — with vulkan-headers,\nrequired to compile. the driver loads at runtime — no SDK anywhere.","cls":"dim"},
-  "clap init snake --template wasm-game": {"out":"Created snake/game.c, snake/index.html, snake/clap.toml — играбельная\nзмейка, где ввод, правила и рендеринг — весь на C, компилируется в ~10 КБ\nfreestanding WebAssembly, ноль игровой логики на JavaScript.\n`clap run` затем отдаёт его и открывает браузер — стрелки играют.","cls":"green"},
-  "clap run --sanitize undefined": {"out":"main.c:5: runtime panic: signed integer overflow\n— caught exactly where it happened, zero extra installs","cls":""},
-  "clap doctor": {"out":"toolchain   zig 0.17.1 (private, sha256-verified)\ncross-run   qemu-user yes · wasmtime yes · wine yes (API emulation)\ncache       1 toolchain, 0 object entries\nall checks passed","cls":"green"},
-  "ls": {"out":"main.c  clap.toml  vendor/  hello-windows-x86_64.exe","cls":"blue"},
-  "whoami": {"out":"посетитель с хорошим вкусом на тулчейны","cls":"dim"}
+<pre data-shell-data hidden>
+{
+ "hint": "—— шелл ваш. наберите 'help' ——",
+ "unknown": "команда не найдена",
+ "autoplay": [
+  {
+   "cmd": "pip install clap-compiler"
+  },
+  {
+   "out": "Successfully installed clap-compiler-0.121.0",
+   "cls": "green",
+   "pause": 500
+  },
+  {
+   "cmd": "clap init hello && cd hello"
+  },
+  {
+   "out": "Created hello/main.c, hello/clap.toml",
+   "cls": "dim"
+  },
+  {
+   "cmd": "clap run"
+  },
+  {
+   "out": "Fetching the pinned toolchain — once, sha256-verified",
+   "cls": "dim"
+  },
+  {
+   "out": "Hello from CLAP",
+   "cls": "green",
+   "pause": 500
+  },
+  {
+   "cmd": "clap add cjson"
+  },
+  {
+   "out": "pinned cjson in clap.toml (sha256 b7a8e4…) — vendored",
+   "cls": "dim"
+  },
+  {
+   "out": "use it in your code: #include &lt;cjson/cJSON.h&gt;",
+   "cls": "dim",
+   "pause": 420
+  },
+  {
+   "cmd": "clap build --profile windows-x86_64"
+  },
+  {
+   "out": "[1/3] compiling main.c",
+   "cls": "dim"
+  },
+  {
+   "out": "[2/3] compiling cJSON.c",
+   "cls": "dim"
+  },
+  {
+   "out": "[3/3] linking hello-windows-x86_64.exe",
+   "cls": "dim"
+  },
+  {
+   "out": "Built hello-windows-x86_64.exe",
+   "cls": "green",
+   "pause": 600
+  }
+ ],
+ "answers": {
+  "help": {
+   "out": "команды, которые стоит попробовать:\n  pip install clap-compiler     вся установка, одна строка\n  clap init hello && cd hello   скаффолд проекта\n  clap run                      тулчейн скачивается сам, программа работает\n  clap add cjson                пин + вендор библиотеки, хэши проверены\n  clap search json              просмотр кураторского реестра\n  clap build --profile windows-x86_64   кросс-компиляция, ноль настройки\n  file hello-windows-x86_64.exe         доказательство настоящего PE-бинаря\n  clap test                     настоящие ассерты из коробки\n  clap dist                     релизные архивы для трёх платформ\n  clap doctor                   окружение, честно\n  clap build bug.c --analyze    глубокий статический анализ, ноль настройки\n  clap run --watch              пересборка и перезапуск при каждом сохранении\n  clap init snake --template wasm-game    браузерная игра на чистом C\n  ls                            осмотреться\n  clear                         очистить скроллбэк",
+   "cls": ""
+  },
+  "pip install clap-compiler": {
+   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.121.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.121.0",
+   "cls": "green"
+  },
+  "clap init hello && cd hello": {
+   "out": "Created hello/main.c, hello/clap.toml",
+   "cls": "dim"
+  },
+  "clap init hello": {
+   "out": "Created hello/main.c, hello/clap.toml",
+   "cls": "dim"
+  },
+  "clap run --watch": {
+   "out": "Watching for changes (2 files). Press Ctrl+C to stop.\nChecking and building 1 source file(s) with zig...\n[1/1] compiling main.c\nHello from CLAP!\nChange detected; restarting...\n[1/1] compiling main.c\nHello from CLAP v2!",
+   "cls": "green"
+  },
+  "clap run": {
+   "out": "Fetching the pinned toolchain — once, sha256-verified\nHello from CLAP",
+   "cls": "green"
+  },
+  "clap add cjson": {
+   "out": "pinned cjson in clap.toml (sha256 b7a8e4…) — vendored\nuse it in your code: #include &lt;cjson/cJSON.h&gt;",
+   "cls": "dim"
+  },
+  "clap search json": {
+   "out": "4 curated pins matching 'json' — add one with `clap add &lt;name&gt;`:\n\nserialization:\n  cjson              ultralightweight JSON parser in C (v1.7.18)\n  nlohmann-json      JSON for Modern C++, single header (v3.11.3)\n  parson             lightweight JSON parser in C with a mutation API (kgabis/parson)\n  yyjson             the fastest JSON library for C, verified by reading a real key and writing the...\n\nAnything else on GitHub pins just as easily: clap add owner/repo",
+   "cls": ""
+  },
+  "clap search": {
+   "out": "84 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>",
+   "cls": ""
+  },
+  "clap build --profile windows-x86_64": {
+   "out": "[1/3] compiling main.c\n[2/3] compiling cJSON.c\n[3/3] linking hello-windows-x86_64.exe\nBuilt hello-windows-x86_64.exe",
+   "cls": "green"
+  },
+  "file hello-windows-x86_64.exe": {
+   "out": "hello-windows-x86_64.exe: PE32+ executable (console) x86-64,\nfor MS Windows — built on this machine, no Windows anywhere",
+   "cls": "blue"
+  },
+  "clap test": {
+   "out": "test_math.cpp: 4 assertions in 2 test cases\nall tests passed",
+   "cls": "green"
+  },
+  "clap dist": {
+   "out": "dist/hello-0.1.0-linux-x86_64-musl.tar.gz\ndist/hello-0.1.0-linux-arm64-musl.tar.gz\ndist/hello-0.1.0-windows-x86_64.zip\ndist/checksums.txt",
+   "cls": "green"
+  },
+  "clap build bug.c --analyze": {
+   "out": "bug.c:1:28: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    1 | int read(char *p) { return *p; }\n      |                            ^~\nstatic analysis found 1 issue(s) — exit 1, exactly the CI contract",
+   "cls": ""
+  },
+  "clap init gfx --template opengl-app": {
+   "out": "Created gfx/main.c, gfx/clap.toml — a complete glfw+OpenGL\nwindow app: vendored deps, render loop, keyboard input.\nclap build --profile windows-x86_64 cross-compiles it, zero setup.",
+   "cls": "green"
+  },
+  "clap init ui --template imgui-app": {
+   "out": "Created ui/main.cpp, ui/clap.toml — the canonical desktop UI stack:\nglfw + Dear ImGui core + both official backends, all compiled\nfrom vendored source in one scaffolded command.",
+   "cls": "green"
+  },
+  "clap add volk": {
+   "out": "pinned volk in clap.toml (sha256 1547d8…) — with vulkan-headers,\nrequired to compile. the driver loads at runtime — no SDK anywhere.",
+   "cls": "dim"
+  },
+  "clap init snake --template wasm-game": {
+   "out": "Created snake/game.c, snake/test_game.c, snake/index.html, snake/clap.toml — играбельная\nзмейка, где ввод, правила и рендеринг — весь на C, компилируется в ~10 КБ\nfreestanding WebAssembly, ноль игровой логики на JavaScript.\n`clap run` затем отдаёт его и открывает браузер — стрелки играют.",
+   "cls": "green"
+  },
+  "clap run --sanitize undefined": {
+   "out": "main.c:5: runtime panic: signed integer overflow\n— caught exactly where it happened, zero extra installs",
+   "cls": ""
+  },
+  "clap doctor": {
+   "out": "toolchain   zig 0.17.1 (private, sha256-verified)\ncross-run   qemu-user yes · wasmtime yes · wine yes (API emulation)\ncache       1 toolchain, 0 object entries\nall checks passed",
+   "cls": "green"
+  },
+  "ls": {
+   "out": "main.c  clap.toml  vendor/  hello-windows-x86_64.exe",
+   "cls": "blue"
+  },
+  "whoami": {
+   "out": "посетитель с хорошим вкусом на тулчейны",
+   "cls": "dim"
+  }
+ }
 }
-}</pre>
+</pre>
 </div>
 <div class="tz-hero-actions">
 <a class="tz-btn tz-btn-primary" href="TUTORIAL.html">Начать туториал</a>
@@ -98,7 +210,7 @@ serialization:
   <b>cjson</b>              ultralightweight JSON parser in C (v1.7.18)
   <b>nlohmann-json</b>      JSON for Modern C++, single header (v3.11.3)
   <b>parson</b>             lightweight JSON parser in C with a mutation API (kgabis/parson)
-  <b>yyjson</b>             yyjson — the fastest JSON library for C, verified by reading a real key and writing t...
+  <b>yyjson</b>             the fastest JSON library for C, verified by reading a real key and writing the...
 <!-- -->
 <span class="dim">Anything else on GitHub pins just as easily: clap add owner/repo</span></pre>
 </div>
