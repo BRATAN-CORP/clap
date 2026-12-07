@@ -896,6 +896,24 @@ def scenario_imguiapp(d, work):
     d.finish(1.6)
 
 
+def scenario_openglapp(d, work):
+    """The opengl-app template: a complete glfw + OpenGL window application —
+    vendored dependencies, render loop, keyboard input — scaffolded in one
+    command and cross-compiled to a real Windows executable."""
+    d.type_cmd("clap init gfx --template opengl-app && cd gfx", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap sync", settle=1.0)
+    d.wait_text("in sync", 240)
+    d.wait(0.8)
+    d.type_cmd("clap build --profile windows-x86_64", settle=1.0)
+    d.wait_text("Built", 600)
+    d.wait(1.0)
+    d.type_cmd("file gfx-windows-x86_64.exe | cut -c1-72", settle=0.8)
+    d.wait(2.0)
+    d.finish(1.6)
+
+
 def scenario_volk(d, work):
     """Zero-setup vulkan: clap add volk pins the meta-loader AND the khronos
     headers in one atomic edit — the driver loads at runtime, no SDK."""
@@ -1288,6 +1306,7 @@ SCENARIOS = {
     "game": scenario_game,
     "raylib": scenario_raylib,
     "imguiapp": scenario_imguiapp,
+    "openglapp": scenario_openglapp,
     "volk": scenario_volk,
     "sanitize": scenario_sanitize,
     "analyze": scenario_analyze,
