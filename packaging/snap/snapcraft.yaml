@@ -1,6 +1,6 @@
 name: clap-compiler
 base: core24
-version: '0.118.0'
+version: '0.119.0'
 summary: Zero-setup C/C++ compiler frontend
 description: |
   CLAP bootstraps a pinned, checksum-verified compiler toolchain and
@@ -19,9 +19,9 @@ apps:
 parts:
   clap:
     plugin: python
-    source: https://github.com/BRATAN-CORP/clap/releases/download/v0.118.0/clap_compiler-0.118.0.tar.gz
+    source: https://github.com/BRATAN-CORP/clap/releases/download/v0.119.0/clap_compiler-0.119.0.tar.gz
     source-type: tar
-    source-checksum: sha256/4c0fbaa13c05f16acef5478f91c2d369449f41f89edf858d6763b0c4e077ef0c
+    source-checksum: sha256/39d14d37029e27e95fd460bf7690e944c2a9d9bba41fa92b36ef9b99a4bbff00
     build-packages:
       - python3-build
       - python3-setuptools
