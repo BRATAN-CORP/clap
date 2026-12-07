@@ -199,7 +199,7 @@ clap run main.c --watch
 clap test --watch
 ```
 
-The watcher observes every C/C++ source, header, CMake file, and `clap.toml` under the input directories (build output trees excluded) and polls for mtime/size changes — no extra dependencies. While a program is still running, a detected change terminates the whole process tree before the rebuild, matching Ctrl+C interruption semantics. Output files, object caches, and generated Ninja files never trigger restarts. Stop with Ctrl+C.
+The watcher observes every C/C++ source, header, CMake file, and `clap.toml` under the input directories (build output trees excluded) and polls for mtime/size changes — no extra dependencies. While a program is still running, a detected change terminates the whole process tree before the rebuild, matching Ctrl+C interruption semantics. Output files, object caches, and generated Ninja files never trigger restarts. Stop with Ctrl+C. In a browser wasm project the loop closes in the tab itself: each rebuild restarts the dev server with a fresh artifact token, and the page — which polls that token — reloads itself in about a second after you save.
 
 ### Objects and libraries
 
