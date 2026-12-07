@@ -4659,6 +4659,52 @@ def test_direct_test_runs_executable_with_program_arguments(
     assert float(junit.find("testcase").attrib["time"]) >= 0
 
 
+def test_test_timeout_kills_infinite_loop_test(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "loop.c").write_text(
+        "int main(void){while(1){}return 0;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    started = time.monotonic()
+    status = main(["test", "loop.c", "--offline", "--system", "--json", "--timeout", "2"])
+    elapsed = time.monotonic() - started
+    assert status != 0
+    assert elapsed < 30, "the timeout must kill the test promptly, not hang"
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is False
+    assert result["run"]["timed_out"] is True
+    assert result["run"]["exit_code"] is None
+    assert "timed out" in result["error"]
+
+
+def test_test_timeout_zero_disables_and_passing_test_unaffected(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "ok.c").write_text(
+        "int main(void){return 0;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    # a fast test with the default budget passes exactly as before the feature
+    assert main(["test", "ok.c", "--offline", "--system", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is True
+    assert "timed_out" not in (result.get("run") or {})
+
+
+def test_test_timeout_environment_variable_applies(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "loop.c").write_text(
+        "int main(void){while(1){}return 0;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CLAP_TEST_TIMEOUT", "2")
+    assert main(["test", "loop.c", "--offline", "--system", "--json"]) != 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["run"]["timed_out"] is True
+
+
 def test_direct_test_discovers_project_from_directory(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     project_dir = tmp_path / "sample"

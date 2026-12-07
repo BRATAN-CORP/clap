@@ -851,6 +851,14 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="action", required=True)
     for action in ("build", "run"):
         command = sub.add_parser(action, help=f"{action} C/C++ source files")
+        if action == "run":
+            command.add_argument(
+                "--timeout",
+                type=float,
+                default=None,
+                metavar="SECONDS",
+                help="kill the program if it runs longer than this (default: no limit; 0 disables explicitly)",
+            )
         command.add_argument("files", nargs="*", type=Path)
         command.add_argument("-o", "--output", type=Path)
         command.add_argument("--compiler", help="compiler executable or name")
@@ -1163,6 +1171,13 @@ def _parser() -> argparse.ArgumentParser:
         "--jobs",
         type=_positive_int,
         help="parallel CMake build jobs or independent direct test binaries",
+    )
+    test.add_argument(
+        "--timeout",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help="kill a test binary that runs longer than this (default 300; 0 disables; env CLAP_TEST_TIMEOUT overrides)",
     )
     test.add_argument(
         "--build-dir",
@@ -4432,6 +4447,12 @@ def _direct_test_subprocess_command(args, program_args, source: Path, target, su
     ):
         if value:
             command.extend([flag, str(value)])
+    timeout_seconds = _execution_timeout_seconds(args)
+    if timeout_seconds:
+        # the child is `clap run`, whose own default is no limit — the
+        # resolved per-test budget must be forwarded explicitly or parallel
+        # test runs lose the hang protection the sequential path has.
+        command.extend(["--timeout", str(timeout_seconds)])
     if program_args:
         command.extend(["--", *program_args])
     return command
@@ -5526,6 +5547,71 @@ def _dist(args) -> int:
 
 
 
+def _execution_timeout_seconds(args) -> Optional[float]:
+    """Resolve the wall-clock limit for executing a built artifact.
+
+    test defaults to 300 seconds — an infinite-loop test must fail loudly
+    instead of hanging a CI job forever. run defaults to no limit because
+    interactive programs (REPLs, TUIs, windowed apps) legitimately run
+    until the user quits. Either can be overridden per-invocation with
+    --timeout, or for tests environment-wide with CLAP_TEST_TIMEOUT;
+    a zero or negative value disables the limit explicitly.
+    """
+    value = getattr(args, "timeout", None)
+    if value is None and getattr(args, "action", None) == "test":
+        environment_value = os.environ.get("CLAP_TEST_TIMEOUT", "").strip()
+        if environment_value:
+            try:
+                value = float(environment_value)
+            except ValueError:
+                value = None
+    if value is None:
+        value = 300.0 if getattr(args, "action", None) == "test" else 0.0
+    return value if value and value > 0 else None
+
+
+def _execute_test_process(command, executable, cwd, env, capture, timeout):
+    """Execute a test binary enforcing the wall-clock timeout tree-wide.
+
+    subprocess.run(timeout=...) kills only the direct child — under the
+    qemu/wine launchers the real test binary is a grandchild and would
+    survive. The controlled process-group setup plus terminate_process_tree
+    kills the whole tree, so a hanging test can never outlive its verdict.
+    Returns (returncode, stdout, stderr, timed_out); returncode is None
+    when the run was killed rather than exiting.
+    """
+    popen_kwargs = {}
+    if capture:
+        popen_kwargs.update(
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    process = subprocess.Popen(
+        command,
+        executable=executable,
+        cwd=str(cwd),
+        env=env,
+        **_controlled_popen_kwargs(),
+        **popen_kwargs,
+    )
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+        return process.returncode, stdout, stderr, False
+    except subprocess.TimeoutExpired:
+        terminate_process_tree(process)
+        if capture:
+            try:
+                stdout, stderr = process.communicate(timeout=5)
+            except subprocess.SubprocessError:
+                stdout, stderr = "", ""
+        else:
+            stdout, stderr = None, None
+        return None, stdout or "", stderr or "", True
+
+
 def _build_or_run(args, program_args) -> int:
     profiles = getattr(args, "profile", None)
     if isinstance(profiles, list):
@@ -6158,22 +6244,31 @@ def _build_or_run(args, program_args) -> int:
                         # program's own stderr passes through untouched.
                         run_env = dict(os.environ)
                         run_env["WINEDEBUG"] = "-all"
-                completed = subprocess.run(
+                timeout_seconds = _execution_timeout_seconds(args)
+                returncode, stdout, stderr, timed_out = _execute_test_process(
                     command,
-                    executable=executable,
-                    cwd=short_process_cwd(Path.cwd()),
-                    capture_output=True,
-                    text=True, encoding="utf-8", errors="replace",
-                    check=False,
-                    env=run_env,
+                    executable,
+                    short_process_cwd(Path.cwd()),
+                    run_env,
+                    capture=True,
+                    timeout=timeout_seconds,
                 )
                 run_result = {
-                    "exit_code": completed.returncode,
-                    "stdout": completed.stdout,
-                    "stderr": completed.stderr,
+                    "exit_code": returncode,
+                    "stdout": stdout,
+                    "stderr": stderr,
                     "time": round(time.monotonic() - started, 6),
                 }
-                result.success = completed.returncode == 0
+                if timed_out:
+                    run_result["timed_out"] = True
+                    result.error = (
+                        f"test timed out after {timeout_seconds:g} seconds — "
+                        "an infinite-loop or hanging test is a failed test; "
+                        "raise the limit with --timeout or CLAP_TEST_TIMEOUT, or disable it with --timeout 0"
+                        if args.action == "test"
+                        else f"program exceeded --timeout {timeout_seconds:g} seconds"
+                    )
+                result.success = (returncode == 0) and not timed_out
             except OSError as exc:
                 result.success = False
                 result.error = f"Could not execute {result.output}: {exc}"
@@ -6191,33 +6286,53 @@ def _build_or_run(args, program_args) -> int:
                 if run_prefix:
                     command = [*run_prefix, *command]
                 run_started = time.monotonic()
-                completed = subprocess.run(
+                timeout_seconds = _execution_timeout_seconds(args)
+                returncode, _unused_out, _unused_err, timed_out = _execute_test_process(
                     command,
-                    executable=executable,
-                    cwd=short_process_cwd(Path.cwd()),
-                    check=False,
+                    executable,
+                    short_process_cwd(Path.cwd()),
+                    None,
+                    capture=False,
+                    timeout=timeout_seconds,
                 )
                 timing["run"] = round(time.monotonic() - run_started, 6)
                 timing["total"] = round(time.monotonic() - total_started, 6)
+                if timed_out:
+                    # a test binary that never finishes is a failed test —
+                    # the verdict must say so instead of hanging the caller.
+                    if args.action == "test":
+                        test_name = sources[0].stem if sources else result.output.stem
+                        print(
+                            f"FAIL {test_name} — timed out after {timeout_seconds:g} seconds (raise with --timeout or CLAP_TEST_TIMEOUT, disable with --timeout 0)",
+                            file=sys.stderr,
+                        )
+                    else:
+                        print(
+                            f"program exceeded --timeout {timeout_seconds:g} seconds — killed",
+                            file=sys.stderr,
+                        )
+                    returncode = 124
                 if coverage_report:
-                    result.success = completed.returncode == 0
+                    result.success = returncode == 0 and not timed_out
                     run_result = {
-                        "exit_code": completed.returncode,
+                        "exit_code": returncode,
                         "stdout": "",
                         "stderr": "",
                         "time": timing["run"],
                     }
+                    if timed_out:
+                        run_result["timed_out"] = True
                 else:
-                    if args.action == "test":
-                        verdict = "PASS" if completed.returncode == 0 else "FAIL"
+                    if args.action == "test" and not timed_out:
+                        verdict = "PASS" if returncode == 0 else "FAIL"
                         test_name = sources[0].stem if sources else result.output.stem
                         print(
-                            f"{verdict} {test_name} — exit code {completed.returncode}",
+                            f"{verdict} {test_name} — exit code {returncode}",
                             file=sys.stderr,
                         )
                     if getattr(args, "timing", False):
                         _print_timing(timing, timing_steps)
-                    return completed.returncode
+                    return returncode
             except OSError as exc:
                 print(f"Could not execute {result.output}: {exc}", file=sys.stderr)
                 return 1
