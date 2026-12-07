@@ -726,6 +726,8 @@ function taskLabel(kind: CommandKind): string {
       return "CLAP: Bootstrap";
     case "build":
       return "CLAP: Build";
+    case "analyze":
+      return "CLAP: Analyze";
     case "run":
       return "CLAP: Run";
     case "watchRun":
@@ -761,7 +763,7 @@ function createClapTask(kind: CommandKind, folder: vscode.WorkspaceFolder, disam
   const execution = new vscode.ProcessExecution(executablePath(), commandArguments(kind, root, configuredProfile()), {
     cwd: root,
   });
-  const compilerOutput = kind === "build" || kind === "run" || kind === "test" || kind === "coverage" || kind === "dist";
+  const compilerOutput = kind === "build" || kind === "analyze" || kind === "run" || kind === "test" || kind === "coverage" || kind === "dist";
   const label = disambiguate ? `${taskLabel(kind)} (${folder.name})` : taskLabel(kind);
   const task = new vscode.Task(
     definition,
@@ -822,6 +824,7 @@ export function activate(context: vscode.ExtensionContext): void {
     ["clap.initAdopt", "initAdopt"],
     ["clap.bootstrap", "bootstrap"],
     ["clap.build", "build"],
+    ["clap.analyze", "analyze"],
     ["clap.run", "run"],
     ["clap.watchRun", "watchRun"],
     ["clap.test", "test"],

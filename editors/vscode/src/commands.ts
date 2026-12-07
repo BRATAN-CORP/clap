@@ -7,6 +7,7 @@ function profileArguments(profile?: string): string[] {
 export type CommandKind =
   | "bootstrap"
   | "build"
+  | "analyze"
   | "run"
   | "test"
   | "coverage"
@@ -24,6 +25,7 @@ export type CommandKind =
 export const commandKinds: CommandKind[] = [
   "bootstrap",
   "build",
+  "analyze",
   "run",
   "test",
   "coverage",
@@ -49,6 +51,8 @@ export function commandArguments(kind: CommandKind, workspaceRoot: string, profi
         path.join(workspaceRoot, "compile_commands.json"),
         ...profileArguments(profile),
       ];
+    case "analyze":
+      return ["build", "--analyze", ...profileArguments(profile)];
     case "run":
       return ["run", ...profileArguments(profile)];
     case "watchRun":
