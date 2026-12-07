@@ -73,3 +73,4 @@ file mygame-windows-x86_64.exe   # PE32+ executable, for MS Windows
 - raylib знаменито документирован примерами: [raylib.com/examples](https://www.raylib.com/examples.html) — каждый пример компилируется внутри этой формы проекта.
 - Шпаргалка всех функций: [raylib.com/cheatsheet](https://www.raylib.com/cheatsheet/cheatsheet.html).
 - Честные платформенные заметки — в скаффолдном README: на Linux нужны dev-пакеты X11/GL, macOS пином не покрыт (его фреймворки — территория Apple SDK).
+- Браузер — тоже цель: `clap init web --template wasm-game` скаффолдит играбельную змейку, где ввод, правила и рендеринг — весь на C, скомпилированном в freestanding WebAssembly — ни игровой логики на JavaScript, ни движка, несколько килобайт всего. Гид по кросс-компиляции объясняет контракт.
