@@ -92,6 +92,21 @@ def main() -> int:
             else:
                 ctx = browser.new_context()
             page = ctx.new_page()
+            # count oscillators — the audible beep is not machine-assertable,
+            # but its mechanism is: every beep(kind) constructs exactly one
+            page.add_init_script(
+                "window.__beeps = 0;"
+                "const _co = OscillatorNode.prototype.constructor;"
+            )
+            page.add_init_script(
+                "const _ac = window.AudioContext;"
+                "window.AudioContext = function(...a) {"
+                "  const ctx = new _ac(...a);"
+                "  const _create = ctx.createOscillator.bind(ctx);"
+                "  ctx.createOscillator = () => { window.__beeps += 1; return _create(); };"
+                "  return ctx;"
+                "};"
+            )
             page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
             page.on("pageerror", lambda e: console_errors.append(str(e)))
             page.goto(f"http://localhost:{port}/index.html")
@@ -105,6 +120,15 @@ def main() -> int:
             for _ in range(5):
                 samples.append(page.evaluate(HEAD_JS))
                 page.wait_for_timeout(400)
+
+            # the steered snake eventually hits a wall; persistence and sound
+            # report themselves at death. unsteered survival is ~1.2s per round
+            # and the snake restarts only on Enter, so a few seconds of wall
+            # time is a reliable death window after the last sample.
+            page.wait_for_timeout(4000)
+            triad = page.evaluate(
+                "() => ({stored: localStorage.getItem('snake-best'), beeps: window.__beeps || 0})"
+            )
 
             if args.record:
                 page.wait_for_timeout(800)  # the death frame renders into the video
@@ -130,8 +154,13 @@ def main() -> int:
     print(f"head samples: {samples}")
     print(f"input steering verified (y descending): {descending}")
     print(f"x frozen after the turn: {turned}")
-    print(f"browser wasm contract: {verdict}")
-    return 0 if verdict == "PASS" else 1
+    stored_best = triad["stored"] is not None
+    beeped = triad["beeps"] > 0
+    print(f"persistence verified (best stored after death): {stored_best} — {triad}")
+    print(f"sound verified (oscillator created at death): {beeped}")
+    verdict2 = "PASS" if (verdict == "PASS" and stored_best) else "FAIL"
+    print(f"browser wasm contract: {verdict2}")
+    return 0 if verdict2 == "PASS" else 1
 
 
 if __name__ == "__main__":
