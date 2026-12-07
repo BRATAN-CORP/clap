@@ -22,7 +22,7 @@ You get `game.c` (the whole game — about 220 lines of dependency-free C), `ind
 clap run
 ```
 
-No dev server to configure, no port to remember. The build produces a freestanding wasm module, clap serves the folder on localhost and opens your browser. Steer with the arrow keys; Enter restarts after death. On a phone the same page steers by swipes. Ctrl+C stops the server.
+No dev server to configure, no port to remember. The build produces a freestanding wasm module, clap serves the folder on localhost and opens your browser. Steer with the arrow keys; Enter restarts after death. On a phone the same page steers by swipes; a connected gamepad steers too — d-pad or left stick, no setup. Ctrl+C stops the server.
 
 ## 3. The contract, in one minute
 

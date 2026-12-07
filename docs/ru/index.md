@@ -122,7 +122,7 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 <div data-rise>
 <p class="tz-section-tag">браузер — тоже цель</p>
 <h2>Играбельная игра в нескольких килобайтах wasm</h2>
-<p class="tz-lead"><code>clap init snake --template wasm-game</code> скаффолдит полную браузерную игру — ввод, правила и рендеринг целиком на C, скомпилированном в freestanding WebAssembly. Ни игровой логики на JavaScript, ни движка, ни бандлера. Звук, свайп-управление и хранение рекорда едут на том же контракте импортов — игра решает когда, страница решает как. Сохрани game.c в watch-режиме — и вкладка браузера перезагрузится сама примерно через секунду. <code>clap run</code> собирает, отдаёт и открывает браузер; <code>clap dist</code> пакует zip для загрузки на itch.io.</p>
+<p class="tz-lead"><code>clap init snake --template wasm-game</code> скаффолдит полную браузерную игру — ввод, правила и рендеринг целиком на C, скомпилированном в freestanding WebAssembly. Ни игровой логики на JavaScript, ни движка, ни бандлера. Звук, управление свайпом и геймпадом и хранение рекорда едут на том же контракте импортов — игра решает когда, страница решает как. Сохрани game.c в watch-режиме — и вкладка браузера перезагрузится сама примерно через секунду. <code>clap run</code> собирает, отдаёт и открывает браузер; <code>clap dist</code> пакует zip для загрузки на itch.io.</p>
 <p><a class="tz-link" href="CROSS_COMPILATION.html">Контракт freestanding →</a></p>
 </div>
 <div class="tz-video-wrap" data-rise>

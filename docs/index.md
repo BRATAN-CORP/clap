@@ -122,7 +122,7 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 <div data-rise>
 <p class="tz-section-tag">the browser is a target too</p>
 <h2>A playable game in a few kilobytes of wasm</h2>
-<p class="tz-lead"><code>clap init snake --template wasm-game</code> scaffolds a complete browser game — input, rules and rendering all in C, compiled to freestanding WebAssembly. No JavaScript game logic, no engine, no bundler. Sound, swipe controls and high-score persistence ride the same import contract — the game decides when, the page decides how. Save game.c in watch mode and the browser tab reloads itself in about a second. <code>clap run</code> builds, serves and opens the browser; <code>clap dist</code> packs the zip you upload to itch.io.</p>
+<p class="tz-lead"><code>clap init snake --template wasm-game</code> scaffolds a complete browser game — input, rules and rendering all in C, compiled to freestanding WebAssembly. No JavaScript game logic, no engine, no bundler. Sound, swipe and gamepad controls and high-score persistence ride the same import contract — the game decides when, the page decides how. Save game.c in watch mode and the browser tab reloads itself in about a second. <code>clap run</code> builds, serves and opens the browser; <code>clap dist</code> packs the zip you upload to itch.io.</p>
 <p><a class="tz-link" href="CROSS_COMPILATION.html">The freestanding contract →</a></p>
 </div>
 <div class="tz-video-wrap" data-rise>
