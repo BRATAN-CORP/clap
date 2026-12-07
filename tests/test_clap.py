@@ -1259,6 +1259,38 @@ def test_analyze_compile_error_still_fails(tmp_path):
     assert result.success is False
 
 
+def test_analyze_json_exposes_structured_findings(tmp_path, monkeypatch, capsys):
+    """machine consumers must not parse checker tags out of raw text — the
+    JSON contract carries findings as structured objects. pinned because a
+    CI gate is exactly who reads this."""
+    import os as _os
+
+    zig = str(
+        Path(_os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+        / "clap" / "toolchains" / "0.17.1" / "x86_64-linux" / "zig"
+    )
+    if not Path(zig).is_file():
+        import pytest
+
+        pytest.skip("pinned zig toolchain not bootstrapped on this host")
+    (tmp_path / "bad.c").write_text(
+        "int main(void){char *p = 0; return *p;}\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    rc = main(["build", "bad.c", "--analyze", "--offline", "--json"])
+    assert rc == 1
+    result = json.loads(capsys.readouterr().out)
+    analysis = result["analysis"]
+    assert analysis["count"] >= 1
+    finding = analysis["findings"][0]
+    # zig/clang names checkers core.*; gcc names them -Wanalyzer-* — either
+    # proves the structured extraction, and which toolchain resolves is
+    # environment-dependent
+    assert finding["checker"] in {"core.NullDereference", "-Wanalyzer-null-dereference"}
+    assert finding["file"].endswith("bad.c")
+    assert finding["line"] == 1
+
+
 def test_analyze_ordinary_warnings_do_not_fail(tmp_path):
     """only path-sensitive findings count: a file with an ordinary warning
     but no analyzer findings must still pass — otherwise --analyze is
