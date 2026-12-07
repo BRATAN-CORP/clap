@@ -156,6 +156,30 @@ sources = ["sqlite3.c"]
 
 For one-off command-line builds of the amalgamation see [Real-world builds](REAL_WORLD_BUILDS.md), including compile times.
 
+## Vulkan — zero SDK, the driver loads at runtime
+
+The standard objection to Vulkan in a zero-setup world is the SDK: headers here, loader there, validation layers everywhere. The curated answer is **volk** — the meta-loader that resolves the Vulkan driver at runtime through dlopen/LoadLibrary — plus the official Khronos headers, both as curated pins:
+
+```bash
+clap add volk   # pins volk AND vulkan-headers in one atomic edit — the pin knows it cannot compile without them
+clap sync
+```
+
+```c
+#include <volk.h>
+#include <stdio.h>
+
+int main(void) {
+    if (volkInitialize() != VK_SUCCESS) return 1;
+    uint32_t version = 0;
+    vkEnumerateInstanceVersion(&version);
+    printf("vulkan %u.%u\n", VK_VERSION_MAJOR(version), VK_VERSION_MINOR(version));
+    return 0;
+}
+```
+
+No `-I`, no `-lvulkan`, no SDK install — and the same project cross-compiles to a Windows PE that runs under wine, because the wine loader answers the same runtime load. Verified exactly like every recipe on this page: instance version queries executed against a real Vulkan driver natively and through the windows cross chain. For a windowed renderer add the `glfw` pin — `glfwGetRequiredInstanceExtensions` composes with volk directly (compile+link+driver-interaction verified in that composition too).
+
 ## When a library is not single-header
 
 - Libraries shipped as release archives (nlohmann/json, SQLite) vendor directly from `.zip`/`.tar.gz`/`.tar.xz` URLs.
