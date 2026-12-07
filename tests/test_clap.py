@@ -4623,6 +4623,23 @@ def test_project_source_glob_requires_a_match(tmp_path):
         load_project(tmp_path)
 
 
+def test_test_missing_file_reports_file_not_found(tmp_path, capsys, monkeypatch):
+    # a single missing test file used to fall through with an empty file list
+    # and report "No source files" — blaming the user for not passing files
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "missing_test.cpp"]) == 2
+    err = capsys.readouterr().err
+    assert "test source file not found: missing_test.cpp" in err
+    assert "No source files" not in err
+
+
+def test_test_multiple_missing_files_listed(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["test", "a_missing.cpp", "b_missing.cpp"]) == 2
+    err = capsys.readouterr().err
+    assert "a_missing.cpp" in err and "b_missing.cpp" in err
+
+
 def test_direct_test_runs_executable_with_program_arguments(
     tmp_path, monkeypatch, capsys
 ):

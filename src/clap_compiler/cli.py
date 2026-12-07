@@ -7854,6 +7854,13 @@ def _main(argv=None) -> int:
         return _cmake(args, program_args)
     if args.action == "test":
         args.paths = _expand_direct_test_paths(args.paths)
+        missing_test_paths = [str(path) for path in args.paths if not path.is_file() and not path.is_dir()]
+        if missing_test_paths:
+            # a single missing file used to fall through to the build-or-run
+            # flow with an empty file list and report "No source files" —
+            # confusingly blaming the user for not passing files at all.
+            _print_error("test source file not found: " + ", ".join(missing_test_paths), args.json)
+            return 2
         args.directory = args.paths[0] if args.paths else Path(".")
         args.files = [args.directory] if len(args.paths) == 1 and args.directory.is_file() else []
         args.output = None
