@@ -984,6 +984,24 @@ def test_imgui_app_template_scaffolds_compilable_project(tmp_path, monkeypatch):
     assert "glfw" in project.dependencies and "imgui" in project.dependencies
 
 
+def test_opengl_app_template_scaffolds_compilable_project(tmp_path, monkeypatch):
+    """The opengl-app scaffold must carry every piece the build needs: the
+    glfw pin with the GL system library appended per platform, and a main.c
+    that loads core-profile entry points through glfwGetProcAddress — the
+    no-loader-library design is the whole point of the template."""
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "tri", "--template", "opengl-app"]) == 0
+    toml_text = (tmp_path / "tri" / "clap.toml").read_text()
+    assert "[dependencies.glfw]" in toml_text
+    assert '"linux:GL"' in toml_text and '"windows:opengl32"' in toml_text
+    main_c = (tmp_path / "tri" / "main.c").read_text()
+    assert "glfwGetProcAddress" in main_c
+    assert "GLFW_INCLUDE_NONE" in main_c
+    from clap_compiler.project import load_project
+    project = load_project(tmp_path / "tri")
+    assert "glfw" in project.dependencies
+
+
 def test_dependency_sources_platform_prefixes_filter_per_target(tmp_path):
     """glfw-class pins need per-platform source sets — win32_*.c must never
     compile on linux and vice versa. The platform: prefix in sources mirrors

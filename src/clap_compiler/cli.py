@@ -1283,7 +1283,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest", "game", "raylib-game", "imgui-app"],
+        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest", "game", "raylib-game", "imgui-app", "opengl-app"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -3341,6 +3341,33 @@ RAYLIB_TEMPLATE_MAIN_C = '#include "raylib.h"\n\n/* clap init game --template ra
 
 IMGUI_TEMPLATE_MAIN_CPP = '// clap init ui --template imgui-app — a desktop tool window scaffolded on the\n// canonical Dear ImGui stack: glfw for the window, OpenGL3 for rendering,\n// both compiled from vendored source as part of your project.\n#include "imgui.h"\n#include "imgui_impl_glfw.h"\n#include "imgui_impl_opengl3.h"\n#include <GLFW/glfw3.h>\n#include <cstdio>\n\nint main() {\n    if (!glfwInit()) {\n        fprintf(stderr, "glfwInit failed — a display is required (X11 on Linux)\\n");\n        return 1;\n    }\n    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);\n    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);\n    GLFWwindow* window = glfwCreateWindow(960, 600, "CLAP imgui app", nullptr, nullptr);\n    if (!window) {\n        fprintf(stderr, "window creation failed\\n");\n        glfwTerminate();\n        return 1;\n    }\n    glfwMakeContextCurrent(window);\n    glfwSwapInterval(1);\n\n    IMGUI_CHECKVERSION();\n    ImGui::CreateContext();\n    ImGui::StyleColorsDark();\n    ImGui_ImplGlfw_InitForOpenGL(window, true);\n    ImGui_ImplOpenGL3_Init("#version 130");\n\n    int counter = 0;\n    float accent[3] = { 0.25f, 0.55f, 0.85f };\n    bool show_demo = false;\n\n    while (!glfwWindowShouldClose(window)) {\n        glfwPollEvents();\n        ImGui_ImplOpenGL3_NewFrame();\n        ImGui_ImplGlfw_NewFrame();\n        ImGui::NewFrame();\n\n        ImGui::Begin("controls");\n        ImGui::Text("immediate-mode UI, compiled from source");\n        if (ImGui::Button("count++"))\n            counter++;\n        ImGui::SameLine();\n        ImGui::Text("counter = %d", counter);\n        ImGui::ColorEdit3("clear color", accent);\n        ImGui::Checkbox("imgui demo window", &show_demo);\n        ImGui::Text("%.1f fps", ImGui::GetIO().Framerate);\n        ImGui::End();\n\n        if (show_demo)\n            ImGui::ShowDemoWindow();\n\n        ImGui::Render();\n        int width, height;\n        glfwGetFramebufferSize(window, &width, &height);\n        glViewport(0, 0, width, height);\n        glClearColor(accent[0] * 0.3f, accent[1] * 0.3f, accent[2] * 0.3f, 1.0f);\n        glClear(GL_COLOR_BUFFER_BIT);\n        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());\n        glfwSwapBuffers(window);\n    }\n\n    ImGui_ImplOpenGL3_Shutdown();\n    ImGui_ImplGlfw_Shutdown();\n    ImGui::DestroyContext();\n    glfwDestroyWindow(window);\n    glfwTerminate();\n    return 0;\n}\n'
 
+OPENGL_TEMPLATE_README = """# opengl app project
+
+A windowed OpenGL 3.3 core-profile triangle — a rotating shader triangle
+with no loader library: the handful of modern GL entry points load through
+`glfwGetProcAddress`, which is exactly what glfw is for. The full glfw
+windowing library compiles from vendored source as part of your project.
+
+## run it
+
+```
+clap sync   # vendor glfw once
+clap run    # build and open the window
+```
+
+cross-compile to windows with zero extra setup:
+
+```
+clap build --profile windows-x86_64
+```
+
+close the window with ESC. start hacking in `main.c` — the shader sources
+are right there as string literals.
+"""
+
+
+OPENGL_TEMPLATE_MAIN_C = '/* a rotating OpenGL triangle in a glfw window — core profile, no loader\n   library: the handful of 3.3 entry points load through glfwGetProcAddress,\n   which is exactly what glfw is for. close with ESC or the window button. */\n#define GLFW_INCLUDE_NONE\n#include <GLFW/glfw3.h>\n#include <stdio.h>\n#include <math.h>\n\n/* the GL types and the handful of 1.1-era entry points every GL library\n   exports directly (opengl32 on Windows, libGL on X11) — declared here\n   rather than through GL/gl.h because Mesa\'s header declares the modern\n   functions too, which would collide with the loaded pointers below. */\ntypedef unsigned int GLenum;\ntypedef unsigned int GLuint;\ntypedef int GLint;\ntypedef int GLsizei;\ntypedef ptrdiff_t GLsizeiptr;\ntypedef char GLchar;\ntypedef float GLfloat;\ntypedef void GLvoid;\nextern void glClearColor(GLfloat, GLfloat, GLfloat, GLfloat);\nextern void glClear(GLenum);\nextern void glViewport(GLint, GLint, GLsizei, GLsizei);\n\n\n#define GL_ARRAY_BUFFER 0x8892\n#define GL_STATIC_DRAW 0x88E4\n#define GL_FLOAT 0x1406\n#define GL_TRIANGLES 0x0004\n#define GL_COLOR_BUFFER_BIT 0x00004000\n#define GL_VERTEX_SHADER 0x8B31\n#define GL_FRAGMENT_SHADER 0x8B30\n\ntypedef void (*gl_gen_vertex_arrays_t)(GLint, GLuint *);\ntypedef void (*gl_bind_vertex_array_t)(GLuint);\ntypedef void (*gl_gen_buffers_t)(GLint, GLuint *);\ntypedef void (*gl_bind_buffer_t)(GLuint, GLuint);\ntypedef void (*gl_buffer_data_t)(GLuint, GLsizeiptr, const void *, GLuint);\ntypedef GLuint (*gl_create_shader_t)(GLuint);\ntypedef void (*gl_shader_source_t)(GLuint, GLint, const GLchar *const*, const GLint *);\ntypedef void (*gl_compile_shader_t)(GLuint);\ntypedef GLuint (*gl_create_program_t)(void);\ntypedef void (*gl_attach_shader_t)(GLuint, GLuint);\ntypedef void (*gl_link_program_t)(GLuint);\ntypedef void (*gl_use_program_t)(GLuint);\ntypedef void (*gl_vertex_attrib_pointer_t)(GLuint, GLint, GLuint, unsigned char, GLint, const void *);\ntypedef void (*gl_enable_vertex_attrib_array_t)(GLuint);\ntypedef void (*gl_draw_arrays_t)(GLuint, GLint, GLint);\ntypedef void (*gl_uniform1f_t)(GLint, float);\ntypedef GLint (*gl_get_uniform_location_t)(GLuint, const GLchar *);\n\nstatic gl_gen_vertex_arrays_t glGenVertexArrays;\nstatic gl_bind_vertex_array_t glBindVertexArray;\nstatic gl_gen_buffers_t glGenBuffers;\nstatic gl_bind_buffer_t glBindBuffer;\nstatic gl_buffer_data_t glBufferData;\nstatic gl_create_shader_t glCreateShader;\nstatic gl_shader_source_t glShaderSource;\nstatic gl_compile_shader_t glCompileShader;\nstatic gl_create_program_t glCreateProgram;\nstatic gl_attach_shader_t glAttachShader;\nstatic gl_link_program_t glLinkProgram;\nstatic gl_use_program_t glUseProgram;\nstatic gl_vertex_attrib_pointer_t glVertexAttribPointer;\nstatic gl_enable_vertex_attrib_array_t glEnableVertexAttribArray;\nstatic gl_draw_arrays_t glDrawArrays;\nstatic gl_uniform1f_t glUniform1f;\nstatic gl_get_uniform_location_t glGetUniformLocation;\n\nstatic int load_gl(void) {\n    glGenVertexArrays = (gl_gen_vertex_arrays_t)glfwGetProcAddress("glGenVertexArrays");\n    glBindVertexArray = (gl_bind_vertex_array_t)glfwGetProcAddress("glBindVertexArray");\n    glGenBuffers = (gl_gen_buffers_t)glfwGetProcAddress("glGenBuffers");\n    glBindBuffer = (gl_bind_buffer_t)glfwGetProcAddress("glBindBuffer");\n    glBufferData = (gl_buffer_data_t)glfwGetProcAddress("glBufferData");\n    glCreateShader = (gl_create_shader_t)glfwGetProcAddress("glCreateShader");\n    glShaderSource = (gl_shader_source_t)glfwGetProcAddress("glShaderSource");\n    glCompileShader = (gl_compile_shader_t)glfwGetProcAddress("glCompileShader");\n    glCreateProgram = (gl_create_program_t)glfwGetProcAddress("glCreateProgram");\n    glAttachShader = (gl_attach_shader_t)glfwGetProcAddress("glAttachShader");\n    glLinkProgram = (gl_link_program_t)glfwGetProcAddress("glLinkProgram");\n    glUseProgram = (gl_use_program_t)glfwGetProcAddress("glUseProgram");\n    glVertexAttribPointer = (gl_vertex_attrib_pointer_t)glfwGetProcAddress("glVertexAttribPointer");\n    glEnableVertexAttribArray = (gl_enable_vertex_attrib_array_t)glfwGetProcAddress("glEnableVertexAttribArray");\n    glDrawArrays = (gl_draw_arrays_t)glfwGetProcAddress("glDrawArrays");\n    glUniform1f = (gl_uniform1f_t)glfwGetProcAddress("glUniform1f");\n    glGetUniformLocation = (gl_get_uniform_location_t)glfwGetProcAddress("glGetUniformLocation");\n    return glGenVertexArrays && glBindVertexArray && glGenBuffers && glBindBuffer\n        && glBufferData && glCreateShader && glShaderSource && glCompileShader\n        && glCreateProgram && glAttachShader && glLinkProgram && glUseProgram\n        && glVertexAttribPointer && glEnableVertexAttribArray && glDrawArrays\n        && glUniform1f && glGetUniformLocation;\n}\n\nstatic const char *vertex_source =\n    "#version 330 core\\n"\n    "layout(location = 0) in vec2 position;\\n"\n    "uniform float angle;\\n"\n    "void main() {\\n"\n    "    float c = cos(angle), s = sin(angle);\\n"\n    "    gl_Position = vec4(position.x * c - position.y * s, position.x * s + position.y * c, 0.0, 1.0);\\n"\n    "}\\n";\n\nstatic const char *fragment_source =\n    "#version 330 core\\n"\n    "out vec4 color;\\n"\n    "void main() { color = vec4(0.2, 0.9, 0.5, 1.0); }\\n";\n\nint main(void) {\n    if (!glfwInit()) { fprintf(stderr, "glfwInit failed\\n"); return 1; }\n    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);\n    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);\n    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);\n    GLFWwindow *window = glfwCreateWindow(640, 480, "clap opengl triangle", NULL, NULL);\n    if (!window) { fprintf(stderr, "window creation failed (no display?)\\n"); glfwTerminate(); return 1; }\n    glfwMakeContextCurrent(window);\n    glfwSwapInterval(1);\n    if (!load_gl()) { fprintf(stderr, "GL 3.3 entry points unavailable\\n"); return 1; }\n\n    float vertices[] = { -0.6f, -0.5f, 0.6f, -0.5f, 0.0f, 0.7f };\n    GLuint vao, vbo;\n    glGenVertexArrays(1, &vao);\n    glBindVertexArray(vao);\n    glGenBuffers(1, &vbo);\n    glBindBuffer(GL_ARRAY_BUFFER, vbo);\n    glBufferData(GL_ARRAY_BUFFER, sizeof vertices, vertices, GL_STATIC_DRAW);\n\n    GLuint vs = glCreateShader(GL_VERTEX_SHADER);\n    glShaderSource(vs, 1, &vertex_source, NULL);\n    glCompileShader(vs);\n    GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);\n    glShaderSource(fs, 1, &fragment_source, NULL);\n    glCompileShader(fs);\n    GLuint program = glCreateProgram();\n    glAttachShader(program, vs);\n    glAttachShader(program, fs);\n    glLinkProgram(program);\n    glUseProgram(program);\n\n    glVertexAttribPointer(0, 2, GL_FLOAT, 0, 2 * sizeof(float), (void *)0);\n    glEnableVertexAttribArray(0);\n\n    while (!glfwWindowShouldClose(window)) {\n        if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) glfwSetWindowShouldClose(window, 1);\n        glUniform1f(glGetUniformLocation(program, "angle"), (float)glfwGetTime());\n        glClearColor(0.08f, 0.08f, 0.12f, 1.0f);\n        glClear(GL_COLOR_BUFFER_BIT);\n        glDrawArrays(GL_TRIANGLES, 0, 3);\n        glfwSwapBuffers(window);\n        glfwPollEvents();\n    }\n    glfwTerminate();\n    return 0;\n}\n'
+
 IMGUI_TEMPLATE_README = """# imgui app project
 
 A desktop tool window scaffolded on the canonical Dear ImGui stack — glfw opens the
@@ -3556,6 +3583,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n' + _curated_pin_block("raylib"),
             "README.md": RAYLIB_TEMPLATE_README,
         }
+    elif template == "opengl-app":
+        # glfw carries the windowing backends; the app links the system GL —
+        # linux native resolves libGL, the mingw target ships opengl32, and the
+        # handful of core-profile entry points load through glfwGetProcAddress
+        # in main.c itself, so no loader library is needed at all.
+        glfw_block = _curated_pin_block("glfw").rstrip("\n")
+        glfw_block = re.sub(
+            r"links = \[[^\]]*\]",
+            lambda m: m.group(0)[:-1].rstrip() + ', "linux:GL", "windows:opengl32"]',
+            glfw_block,
+            count=1,
+        )
+        files = {
+            "main.c": OPENGL_TEMPLATE_MAIN_C,
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n' + glfw_block + "\n",
+            "README.md": OPENGL_TEMPLATE_README,
+        }
     elif template == "imgui-app":
         # the imgui pin carries the core translation units; the app template adds
         # the official glfw+opengl3 backends and the GL system library — backend
@@ -3615,6 +3659,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "game": "clap sync && clap build .",
             "raylib-game": "clap sync && clap build .",
             "imgui-app": "clap sync && clap build .",
+            "opengl-app": "clap sync && clap build .",
         }.get(template, "clap build .")
         files[".github/workflows/ci.yml"] = (
             "name: ci\n"
@@ -3643,7 +3688,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             f"          version: '{__version__}'\n"
             f"      - run: {verify}\n"
         )
-        if template in {"game", "raylib-game", "imgui-app"}:
+        if template in {"game", "raylib-game", "imgui-app", "opengl-app"}:
             # sokol/raylib are honest about their platforms: the pins cover linux+windows only
             # (macOS Metal needs the Apple SDK), and Linux builds link the system's
             # own X11/GL/ALSA — so the generated matrix drops macos and installs the
