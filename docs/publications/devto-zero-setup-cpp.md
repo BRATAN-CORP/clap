@@ -93,6 +93,10 @@ While curating the registry I hit something no tool warns you about. zig is not 
 
 In 0.69.0 clap compiles with `-fwrapv` by default: wrapping overflow semantics like everywhere else, while zig's other checks (bounds, alignment) keep working. That, in one paragraph, is what a frontend is for: a single place where ecosystem reality gets absorbed once, instead of in every project separately.
 
+## The static analyzer you never have to install
+
+Every C++ developer has the same relationship with static analyzers: the clang analyzer is powerful, but the path to it runs through installing LLVM, scan-build, and the right environment variables — so nobody uses it. In CLAP the analyzer is already inside: `clap build --analyze` runs clang's path-sensitive analysis (or GCC's `-fanalyzer`, MSVC's `/analyze` — whatever is present) with zero additional installation. It catches what warnings cannot: null dereferences, uninitialized reads, use-after-free — with the exact checker and line, `core.NullDereference` instead of "crashes sometimes". And one decision makes it useful on real projects: vendored dependencies are excluded from analysis, the same way compilers stay silent about system headers — a finding in pinned third-party code cannot be fixed, only upgraded. On an imgui project that is the difference between twenty un-actionable findings and a clean signal. JSON mode emits findings as structured data, so a CI gate never has to parse text.
+
 ## Tests that outgrew the toy stage
 
 An honest dogfooding story. While the test model was "every test is a self-contained executable", everything looked cute in demos. Then I wrote a test for a real project — and it failed the link with undefined symbols, because the test did not link against the project code. Tests that cannot call the code under test are not tests.
@@ -106,6 +110,7 @@ And right there lay a quiet trap I had set myself. While only the `[dependencies
 
 - **Real test assertions**: `#include <doctest/doctest.h>` just builds — the pinned single header bootstraps itself, hash-verified.
 - **Watch mode**: `clap run --watch` rebuilds on save and kills the hung process tree.
+- **Test timeouts**: a test stuck in an infinite loop is a failed test, not a CI job hanging forever — every test binary runs under a wall-clock budget (300s default, `--timeout`/`CLAP_TEST_TIMEOUT`), enforced tree-wide so the qemu/wine cross launchers cannot hide grandchildren.
 - **Coverage**: compiler-instrumented, Cobertura XML for CI, HTML reports, hard thresholds.
 - **UBSan out of the box**: `--sanitize undefined` crashes UB with the exact line.
 - **CMake projects**: `clap cmake .` drives your existing CMakeLists with zero host tooling.
