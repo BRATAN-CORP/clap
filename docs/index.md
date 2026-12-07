@@ -25,7 +25,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 "unknown": "command not found",
 "autoplay": [
   {"cmd":"pip install clap-compiler"},
-  {"out":"Successfully installed clap-compiler-0.115.0","cls":"green","pause":500},
+  {"out":"Successfully installed clap-compiler-0.116.0","cls":"green","pause":500},
   {"cmd":"clap init hello && cd hello"},
   {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
   {"cmd":"clap run"},
@@ -42,12 +42,12 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 ],
 "answers": {
   "help": {"out":"commands worth typing:\n  pip install clap-compiler     the whole install, one line\n  clap init hello && cd hello   scaffold a project\n  clap run                      toolchain fetches itself, program runs\n  clap add cjson                pin + vendor a library, hashes verified\n  clap search json              browse the curated registry\n  clap build --profile windows-x86_64   cross-compile, zero setup\n  file hello-windows-x86_64.exe         proof it is a real PE binary\n  clap test                     real assertions out of the box\n  clap dist                     release archives for three platforms\n  clap doctor                   the environment, honestly\n  ls                            look around\n  clear                         wipe the scrollback","cls":""},
-  "pip install clap-compiler": {"out":"Collecting clap-compiler\n  Downloading clap_compiler-0.114.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.115.0","cls":"green"},
+  "pip install clap-compiler": {"out":"Collecting clap-compiler\n  Downloading clap_compiler-0.114.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.116.0","cls":"green"},
   "clap init hello && cd hello": {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
   "clap init hello": {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
   "clap run": {"out":"Fetching the pinned toolchain — once, sha256-verified\nHello from CLAP","cls":"green"},
   "clap add cjson": {"out":"pinned cjson in clap.toml (sha256 b7a8e4…) — vendored\nuse it in your code: #include &lt;cjson/cJSON.h&gt;","cls":"dim"},
-  "clap search json": {"out":"4 curated pins matching 'json'\n\ncjson          ultralightweight JSON parser in C\nnlohmann-json  JSON for Modern C++, single header\nparson         lightweight JSON parser, mutation API\nyyjson         the fastest JSON library for C","cls":""},
+  "clap search json": {"out":"4 curated pins matching 'json' — add one with `clap add &lt;name&gt;`:\n\nserialization:\n  cjson              ultralightweight JSON parser in C (v1.7.18)\n  nlohmann-json      JSON for Modern C++, single header (v3.11.3)\n  parson             lightweight JSON parser in C with a mutation API (kgabis/parson)\n  yyjson             yyjson — the fastest JSON library for C, verified by reading a real key and writing t...\n\nAnything else on GitHub pins just as easily: clap add owner/repo","cls":""},
   "clap search": {"out":"eighty curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>","cls":""},
   "clap build --profile windows-x86_64": {"out":"[1/3] compiling main.c\n[2/3] compiling cJSON.c\n[3/3] linking hello-windows-x86_64.exe\nBuilt hello-windows-x86_64.exe","cls":"green"},
   "file hello-windows-x86_64.exe": {"out":"hello-windows-x86_64.exe: PE32+ executable (console) x86-64,\nfor MS Windows — built on this machine, no Windows anywhere","cls":"blue"},
@@ -85,12 +85,15 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 </div>
 <div class="tz-frag" data-rise>
 <div class="tz-frag-bar"><span class="p">$</span> clap search json</div>
-<pre class="tz-frag-body"><span class="dim">4 curated pins matching 'json'</span>
+<pre class="tz-frag-body"><span class="dim">4 curated pins matching 'json' — add one with `clap add &lt;name&gt;`:</span>
 <!-- -->
-<b>cjson</b>          ultralightweight JSON parser in C
-<b>nlohmann-json</b>  JSON for Modern C++, single header
-<b>parson</b>        lightweight JSON parser, mutation API
-<b>yyjson</b>        the fastest JSON library for C</pre>
+serialization:
+  <b>cjson</b>              ultralightweight JSON parser in C (v1.7.18)
+  <b>nlohmann-json</b>      JSON for Modern C++, single header (v3.11.3)
+  <b>parson</b>             lightweight JSON parser in C with a mutation API (kgabis/parson)
+  <b>yyjson</b>             yyjson — the fastest JSON library for C, verified by reading a real key and writing t...
+<!-- -->
+<span class="dim">Anything else on GitHub pins just as easily: clap add owner/repo</span></pre>
 </div>
 </section>
 
