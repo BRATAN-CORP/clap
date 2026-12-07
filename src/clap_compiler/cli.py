@@ -2254,6 +2254,139 @@ def _make_browser_server(root: Path, artifact: Path):
     return server
 
 
+_BROWSER_TEST_HTML = """<!doctype html>
+<html><head><meta charset="utf-8"><title>clap-tests-loading</title></head>
+<body><pre id="clap-test-results"></pre>
+<script>
+// clap browser test harness: instantiate the module with auto-stubbed imports
+// (a Proxy answers every host function the game imports), then run every
+// exported test_* function and write the verdicts into the DOM — the driver
+// reads them back out of the serialized page.
+async function main() {
+  const out = document.getElementById("clap-test-results");
+  const lines = [];
+  try {
+    const bytes = await fetch("ARTIFACT_NAME").then((r) => r.arrayBuffer());
+    const stub = new Proxy({}, { get: () => () => 0 });
+    const imports = { env: stub, wasi_snapshot_preview1: stub };
+    const mod = await WebAssembly.instantiate(bytes, imports);
+    const exports = mod.instance.exports;
+    const names = Object.keys(exports).filter(
+      (n) => n.startsWith("test_") && typeof exports[n] === "function"
+    );
+    if (names.length === 0) lines.push("NO_TESTS");
+    for (const name of names.sort()) {
+      let verdict = "PASS";
+      try {
+        const rc = exports[name]();
+        if (rc !== 0) verdict = "FAIL rc=" + rc;
+      } catch (e) {
+        verdict = "FAIL threw " + (e && e.message ? e.message : e);
+      }
+      lines.push(verdict.split(" ")[0] === "PASS" ? "PASS " + name : verdict + " " + name);
+    }
+  } catch (e) {
+    lines.push("HARNESS_ERROR " + (e && e.message ? e.message : e));
+  }
+  out.textContent = lines.join("\\n");
+  document.title = "clap-tests-done";
+}
+main();
+</script></body></html>
+"""
+
+
+def _find_headless_browser():
+    """A chromium-family binary able to --dump-dom, or None.
+
+    The browser-test path deliberately gates on a browser the user already
+    has: bundling one would make the install anything but zero-setup. Any
+    chromium-family binary works — they all speak the same headless flags.
+    """
+    for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome", "msedge"):
+        found = shutil.which(name)
+        if found:
+            return found
+    if sys.platform == "darwin":
+        for candidate in (
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        ):
+            if os.path.exists(candidate):
+                return candidate
+    if sys.platform == "win32":
+        for candidate in (
+            os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+            os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+            os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+            os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        ):
+            if os.path.exists(candidate):
+                return candidate
+    return None
+
+
+def _discover_browser_test_files(root: Path, project_sources):
+    """test_*.c/test_*.cpp files in the project root that are not themselves
+    project sources — the black-box test contract for browser modules."""
+    found = []
+    for pattern in ("test_*.c", "test_*.cpp", "test_*.cc", "test_*.cxx"):
+        for candidate in sorted(root.glob(pattern)):
+            if candidate.name not in project_sources and candidate not in found:
+                found.append(candidate)
+    return found
+
+
+def _run_browser_tests(args, project, result, test_sources, module_path):
+    """Compile a browser-module test variant, drive it in headless chromium,
+    parse the verdicts out of the serialized DOM.
+
+    Returns (success, human_lines, json_payload) or None when the path cannot
+    run at all (no browser) — the caller then keeps the honest guidance error.
+    """
+    browser = _find_headless_browser()
+    if browser is None:
+        return None
+
+    # harness page next to the module so the fetch is same-directory
+    workdir = module_path.parent
+    html = _BROWSER_TEST_HTML.replace("ARTIFACT_NAME", module_path.name)
+    harness = workdir / "__clap_test_harness.html"
+    harness.write_text(html)
+
+    server = _make_browser_server(workdir, module_path)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{port}/__clap_test_harness.html"
+    lines = []
+    try:
+        proc = subprocess.run(
+            [browser, "--headless=new", "--disable-gpu", "--no-sandbox",
+             "--virtual-time-budget=8000", "--dump-dom", url],
+            capture_output=True, text=True, timeout=90,
+        )
+        dom = proc.stdout
+        match = re.search(
+            r'<pre id="clap-test-results">(.*?)</pre>', dom, re.DOTALL
+        )
+        if match:
+            import html as html_module
+            body = html_module.unescape(match.group(1)).strip()
+            lines = [ln for ln in body.splitlines() if ln.strip()]
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        lines = [f"HARNESS_ERROR browser did not answer: {exc}"]
+    finally:
+        server.server_close()
+    try:
+        harness.unlink()
+    except OSError:
+        pass
+
+    failures = [ln for ln in lines if ln.startswith("FAIL") or ln.startswith("HARNESS_ERROR") or ln.startswith("NO_TESTS")]
+    success = bool(lines) and not failures
+    return success, lines
+
+
 def _serve_browser_module(root: Path, artifact: Path):
     """Serve a freestanding wasm project statically and open the browser.
 
@@ -3530,6 +3663,9 @@ OPENGL_TEMPLATE_MAIN_C = '/* a rotating OpenGL triangle in a glfw window — cor
 
 WASM_TEMPLATE_GAME_C = '/* clap wasm-game: snake in freestanding webassembly — no libc, no JavaScript\n   game logic. the whole game is this file: input, rules, rendering. the\n   browser only copies the framebuffer onto a canvas and reports keys. */\ntypedef unsigned char u8;\ntypedef unsigned int u32;\n\n#define GRID 20\n#define CELL 8\n#define W (GRID * CELL)\n#define H (GRID * CELL)\n\nstatic u8 fb[W * H * 4];\n\n/* the browser reports key states through this import — key codes are the\n   DOM keyCode values for the arrow keys (37..40) */\n__attribute__((import_module("env"), import_name("key_state")))\nextern int key_state(int code);\n\n/* sound is the same shape as input: the page implements it with WebAudio\n   oscillator blips — the game decides WHEN, the browser decides HOW */\n__attribute__((import_module("env"), import_name("beep")))\nextern void beep(int kind);\n\n/* persistence is the third shape of the same contract: the game reports the\n   score it computed, the page decides how long it lives (localStorage) */\n__attribute__((import_module("env"), import_name("report_score")))\nextern void report_score(int score);\n\n__attribute__((export_name("framebuffer")))\nu8 *framebuffer(void) { return fb; }\n\n#define MAXLEN (GRID * GRID)\nstatic u8 sx[MAXLEN], sy[MAXLEN];\nstatic int len, dir_x, dir_y, next_x, next_y;\nstatic int food_x, food_y;\nstatic int tick, alive, won;\nstatic u32 rng = 987654321u;\n\nstatic u32 rand_below(u32 n) {\n    rng = rng * 1664525u + 1013904223u;\n    return (rng >> 8) % n;\n}\n\nstatic int occupied(int x, int y) {\n    for (int i = 0; i < len; i++)\n        if (sx[i] == x && sy[i] == y) return 1;\n    return 0;\n}\n\nstatic void place_food(void) {\n    do {\n        food_x = (int)rand_below(GRID);\n        food_y = (int)rand_below(GRID);\n    } while (occupied(food_x, food_y));\n}\n\nstatic void reset(void) {\n    len = 3;\n    sx[0] = GRID / 2; sy[0] = GRID / 2;\n    sx[1] = GRID / 2 - 1; sy[1] = GRID / 2;\n    sx[2] = GRID / 2 - 2; sy[2] = GRID / 2;\n    dir_x = 1; dir_y = 0;\n    next_x = 1; next_y = 0;\n    alive = 1;\n    won = 0;\n    tick = 0;\n    place_food();\n}\n\n__attribute__((export_name("init")))\nvoid init(void) { reset(); }\n\nstatic void pixel(int x, int y, u8 r, u8 g, u8 b) {\n    int i = (y * W + x) * 4;\n    fb[i] = r; fb[i + 1] = g; fb[i + 2] = b; fb[i + 3] = 255;\n}\n\nstatic void cell_rect(int cx, int cy, u8 r, u8 g, u8 b) {\n    for (int y = 0; y < CELL; y++)\n        for (int x = 0; x < CELL; x++)\n            pixel(cx * CELL + x, cy * CELL + y, r, g, b);\n}\n\nstatic void game_step(void) {\n    /* input: arrows; forbid reversing into yourself */\n    if (key_state(37) && dir_x != 1)  { next_x = -1; next_y = 0; }\n    if (key_state(39) && dir_x != -1) { next_x = 1;  next_y = 0; }\n    if (key_state(38) && dir_y != 1)  { next_x = 0;  next_y = -1; }\n    if (key_state(40) && dir_y != -1) { next_x = 0;  next_y = 1; }\n    dir_x = next_x; dir_y = next_y;\n\n    int hx = sx[0] + dir_x;\n    int hy = sy[0] + dir_y;\n    if (hx < 0 || hy < 0 || hx >= GRID || hy >= GRID || occupied(hx, hy)) {\n        alive = 0;\n        beep(1);\n        report_score(len);\n        return;\n    }\n    int ate = (hx == food_x && hy == food_y);\n    if (!ate) {\n        /* shift body backwards, dropping the tail */\n        for (int i = len - 1; i > 0; i--) {\n            sx[i] = sx[i - 1];\n            sy[i] = sy[i - 1];\n        }\n    } else {\n        for (int i = len; i > 0; i--) {\n            sx[i] = sx[i - 1];\n            sy[i] = sy[i - 1];\n        }\n        len += 1;\n        beep(0);\n        if (len >= MAXLEN) { won = 1; alive = 0; beep(2); report_score(len); }\n        else place_food();\n    }\n    sx[0] = (u8)hx;\n    sy[0] = (u8)hy;\n}\n\n/* one call per browser animation frame; the game logic ticks at 8 fps */\n__attribute__((export_name("step")))\nvoid step(void) {\n    if (!alive) {\n        if (key_state(13) || key_state(32)) reset();\n    } else {\n        tick += 1;\n        if (tick >= 7) {\n            tick = 0;\n            game_step();\n        }\n    }\n\n    /* background: deep green-black grid */\n    for (int y = 0; y < H; y++)\n        for (int x = 0; x < W; x++) {\n            int checker = ((x / CELL) + (y / CELL)) % 2;\n            pixel(x, y, checker ? 14 : 11, checker ? 26 : 21, checker ? 18 : 14);\n        }\n\n    if (!alive) {\n        /* death frame: red flash border, or gold if you actually won */\n        u8 r = won ? 230 : 200, g = won ? 180 : 40, b = 40;\n        for (int x = 0; x < W; x++) {\n            pixel(x, 0, r, g, b); pixel(x, H - 1, r, g, b);\n        }\n        for (int y = 0; y < H; y++) {\n            pixel(0, y, r, g, b); pixel(W - 1, y, r, g, b);\n        }\n    }\n\n    cell_rect(food_x, food_y, 229, 90, 60);\n    for (int i = 0; i < len; i++) {\n        u8 fade = (u8)(255 - (i * 140 / (len > 1 ? len : 1)));\n        cell_rect(sx[i], sy[i], 40, fade, 90);\n    }\n    /* eyes on the head so direction reads at a glance */\n    int hx = sx[0] * CELL, hy = sy[0] * CELL;\n    pixel(hx + 2 + dir_x, hy + 2 + dir_y, 10, 20, 10);\n    pixel(hx + 5 + dir_x, hy + 5 + dir_y, 10, 20, 10);\n}\n'
 
+WASM_TEMPLATE_TEST_C = '/* black-box tests through the module\'s real exported surface: the same\n   contract the page plays the game through. exported test_* entry points\n   return 0 for pass, nonzero for fail. */\ntypedef unsigned char u8;\n\n__attribute__((import_module("env"), import_name("key_state")))\nextern int key_state(int code);\n__attribute__((import_module("env"), import_name("beep")))\nextern void beep(int kind);\n__attribute__((import_module("env"), import_name("report_score")))\nextern void report_score(int score);\n\nextern void init(void);\nextern void step(void);\nextern u8 *framebuffer(void);\n\n#define W 160\n#define H 160\n\nstatic int count_color(u8 r_target) {\n    u8 *fb = framebuffer();\n    int found = 0;\n    for (int i = 0; i < W * H * 4; i += 4)\n        if (fb[i] == r_target && fb[i + 3] == 255) found += 1;\n    return found;\n}\n\n__attribute__((export_name("test_snake_renders_after_init")))\nint test_snake_renders_after_init(void) {\n    init();\n    step();\n    /* snake cells are green-heavy: red channel 40 — at least the head cell\n       must be present after one step */\n    return count_color(40) > 0 ? 0 : 1;\n}\n\n__attribute__((export_name("test_food_is_placed")))\nint test_food_is_placed(void) {\n    init();\n    step();\n    /* food is rgb(229,90,60) — red channel 229 must appear somewhere */\n    return count_color(229) > 0 ? 0 : 2;\n}\n'
+
+
 WASM_TEMPLATE_INDEX_HTML = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>snake — built with clap</title>\n<style>\n  body { background: #0b0f0c; color: #3fb950; font-family: ui-monospace, monospace;\n         display: flex; flex-direction: column; align-items: center; margin: 2em 0; }\n  canvas { width: 480px; height: 480px; image-rendering: pixelated;\n           border: 1px solid #1f4428; border-radius: 4px; }\n  p { color: #2a6b3a; }\n</style>\n</head>\n<body>\n<h3>snake — C compiled to a few kilobytes of WebAssembly</h3>\n<canvas id="c" width="160" height="160"></canvas>\n<p id="best"></p>\n<p>arrow keys or swipe to play — enter or space restarts. no JavaScript game logic:<br>\nthe browser only copies the framebuffer, reports keys, and beeps.</p>\n<script>\n/* the whole host side of the contract: two imports (key state, sound) and two\n   exports (step the game, read the framebuffer). every rule of the game —\n   including WHEN sound happens — lives in C. */\n\n/* two oscillator blips, no audio assets. the AudioContext unlocks on the\n   first keypress — browsers gate sound behind a user gesture. */\nlet audio = null;\nfunction beep(kind) {\n  try {\n    audio = audio || new (window.AudioContext || window.webkitAudioContext)();\n    if (audio.state === "suspended") audio.resume();\n    const osc = audio.createOscillator();\n    const gain = audio.createGain();\n    osc.frequency.value = kind === 0 ? 660 : kind === 2 ? 880 : 160;\n    const len = kind === 2 ? 0.4 : 0.12;\n    gain.gain.setValueAtTime(0.08, audio.currentTime);\n    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);\n    osc.connect(gain).connect(audio.destination);\n    osc.start();\n    osc.stop(audio.currentTime + len);\n  } catch (e) { /* sound is a bonus, never a crash */ }\n}\n\n/* persistence: the game reports scores, the page keeps the best one. shown\n   in plain DOM — the canvas belongs to the game, the page chrome to the page. */\nconst bestLine = document.getElementById("best");\nfunction report_score(score) {\n  try {\n    const best = Math.max(score, parseInt(localStorage.getItem("snake-best") || "0", 10));\n    localStorage.setItem("snake-best", String(best));\n    bestLine.textContent = "best length: " + best;\n  } catch (e) { /* storage can be disabled — a bonus, never a crash */ }\n}\nreport_score(0);\nconst keys = {};\naddEventListener("keydown", (e) => {\n  keys[e.keyCode] = 1;\n  if ([32, 37, 38, 39, 40].includes(e.keyCode)) e.preventDefault();\n});\naddEventListener("keyup", (e) => {\n  /* a tap shorter than one game tick would be invisible to input that is\n   sampled once per tick — hold every key a beat past its release */\n  const code = e.keyCode;\n  setTimeout(() => { keys[code] = 0; }, 130);\n});\n\n/* touch: a swipe presses the matching arrow briefly — the game reads input\n   through the same key_state import, however the key was produced. long\n   enough to cover several game ticks, short enough to not double-turn. */\nlet touchX = 0, touchY = 0;\naddEventListener("touchstart", (e) => {\n  touchX = e.touches[0].clientX;\n  touchY = e.touches[0].clientY;\n}, { passive: true });\naddEventListener("touchend", (e) => {\n  const dx = e.changedTouches[0].clientX - touchX;\n  const dy = e.changedTouches[0].clientY - touchY;\n  if (Math.abs(dx) < 24 && Math.abs(dy) < 24) return;\n  const code = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 39 : 37) : (dy > 0 ? 40 : 38);\n  keys[code] = 1;\n  setTimeout(() => { keys[code] = 0; }, 400);\n}, { passive: true });\n\nWebAssembly.instantiateStreaming(fetch("snake.wasm"), {\n  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, report_score },\n}).then((result) => {\n  const { init, step, framebuffer, memory } = result.instance.exports;\n  init();\n  const canvas = document.getElementById("c");\n  const ctx = canvas.getContext("2d");\n  const img = ctx.createImageData(canvas.width, canvas.height);\n  function loop() {\n    step();\n    img.data.set(new Uint8Array(memory.buffer, framebuffer(), canvas.width * canvas.height * 4));\n    ctx.putImageData(img, 0, 0);\n    requestAnimationFrame(loop);\n  }\n  loop();\n}).catch((error) => {\n  document.querySelector("p").textContent = "failed to load snake.wasm — build it first: clap build";\n  console.error(error);\n});\n</script>\n</body>\n</html>\n'
 
 WASM_TEMPLATE_README = """# snake — a browser game in C, compiled to WebAssembly
@@ -3821,6 +3957,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         html = WASM_TEMPLATE_INDEX_HTML.replace("snake.wasm", project_name + ".wasm")
         files = {
             "game.c": WASM_TEMPLATE_GAME_C,
+            "test_game.c": WASM_TEMPLATE_TEST_C,
             "index.html": html,
             "clap.toml": (
                 f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n'
@@ -6455,13 +6592,94 @@ def _build_or_run(args, program_args) -> int:
         _serve_browser_module(serve_root, result.output)
         return 0
     if freestanding_browser and args.action == "test":
-        result.success = False
-        result.error = (
-            "browser wasm modules cannot execute in wasmtime — they import host functions only a page can provide. "
-            "Test the game logic with a native build, or run the project and play it in the browser."
-        )
-        run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
+        # browser-module testing: the page is the runtime, so the tests run in
+        # a real browser — test_*.c files compile into a test variant of the
+        # module, a generated harness page drives every exported test_*
+        # function, and headless chromium serializes the verdicts back out.
         cannot_run = False
+        test_root = project.root if project else Path.cwd()
+        project_source_names = {Path(s).name for s in sources}
+        test_files = _discover_browser_test_files(test_root, project_source_names)
+        browser = _find_headless_browser()
+        if not test_files:
+            _print_error(
+                "no test files found — browser-module tests are test_*.c files in the project root, "
+                "each exporting int test_*() entry points (0 = pass) with __attribute__((export_name(...)))",
+                args.json,
+            )
+            return 2
+        elif browser is None:
+            result.success = False
+            result.error = (
+                "browser-module tests run in a real browser, and none was found — install chromium or chrome "
+                "(any chromium-family binary works; nothing is bundled, keeping the install zero-setup)"
+            )
+            run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
+        else:
+            test_output = result.output.parent / ("test-" + result.output.name)
+            test_build = build(
+                [*sources, *[str(f) for f in test_files]],
+                test_output,
+                toolchain,
+                flags,
+                target=target,
+                std=args.std or (project.std if project else None),
+                c_std=args.c_std or (project.c_std if project else None),
+                cpp_std=args.cpp_std or (project.cpp_std if project else None),
+                use_ninja=ninja_setting,
+                artifact=artifact,
+                link_flags=link_flags,
+                jobs=args.jobs or (project.jobs if project else None),
+                dry_run=False,
+                object_cache=(
+                    getattr(args, "object_cache", False)
+                    or bool(project and project.object_cache)
+                ),
+            )
+            if not test_build.success:
+                result.success = False
+                result.error = test_build.error
+                run_result = {"exit_code": None, "stdout": "", "stderr": test_build.error or ""}
+            else:
+                outcome = _run_browser_tests(args, project, result, test_files, test_build.output)
+                if outcome is None:
+                    result.success = False
+                    result.error = "no chromium-family browser found"
+                    run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
+                else:
+                    test_success, test_lines = outcome
+                    passed = sorted(ln[5:] for ln in test_lines if ln.startswith("PASS "))
+                    failed = sorted(ln for ln in test_lines if ln.startswith("FAIL"))
+                    harness_errors = [ln for ln in test_lines if ln.startswith("HARNESS_ERROR") or ln.startswith("NO_TESTS")]
+                    stdout_text = "\n".join(test_lines)
+                    result.success = test_success and not harness_errors
+                    if not result.success:
+                        result.error = "; ".join(failed + harness_errors) or "browser tests failed"
+                    run_result = {
+                        "exit_code": 0 if result.success else 1,
+                        "stdout": stdout_text,
+                        "stderr": "",
+                        "browser_tests": {
+                            "passed": passed,
+                            "failed": failed,
+                            "harness_errors": harness_errors,
+                            "browser": browser,
+                        },
+                    }
+                    if not args.json and not getattr(args, "junit_xml", None):
+                        for ln in test_lines:
+                            print(ln)
+                        total = len(passed) + len(failed)
+                        print(f"{len(passed)}/{total} browser tests passed")
+                    # handled completely here — skip the native run machinery
+                    if args.json:
+                        print(json.dumps({
+                            "action": "test",
+                            "success": result.success,
+                            "tests": passed + failed,
+                            "browser_tests": run_result["browser_tests"],
+                        }))
+                    return 0 if result.success else 1
     if cannot_run and not freestanding_browser:
         run_prefix = _qemu_launcher(target)
         if run_prefix is None:
