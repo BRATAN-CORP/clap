@@ -54,6 +54,10 @@ description: Компилируйте C и C++ на чистой машине, �
   "clap test": {"out":"test_math.cpp: 4 assertions in 2 test cases\nall tests passed","cls":"green"},
   "clap dist": {"out":"dist/hello-0.1.0-linux-x86_64-musl.tar.gz\ndist/hello-0.1.0-linux-arm64-musl.tar.gz\ndist/hello-0.1.0-windows-x86_64.zip\ndist/checksums.txt","cls":"green"},
   "clap build bug.c --analyze": {"out":"bug.c:1:28: warning: Dereference of null pointer (loaded from variable 'p') [core.NullDereference]\n    1 | int read(char *p) { return *p; }\n      |                            ^~\nstatic analysis found 1 issue(s) — exit 1, exactly the CI contract","cls":""},
+  "clap init gfx --template opengl-app": {"out":"Created gfx/main.c, gfx/clap.toml — a complete glfw+OpenGL\nwindow app: vendored deps, render loop, keyboard input.\nclap build --profile windows-x86_64 cross-compiles it, zero setup.","cls":"green"},
+  "clap init ui --template imgui-app": {"out":"Created ui/main.cpp, ui/clap.toml — the canonical desktop UI stack:\nglfw + Dear ImGui core + both official backends, all compiled\nfrom vendored source in one scaffolded command.","cls":"green"},
+  "clap add volk": {"out":"pinned volk in clap.toml (sha256 1547d8…) — with vulkan-headers,\nrequired to compile. the driver loads at runtime — no SDK anywhere.","cls":"dim"},
+  "clap run --sanitize undefined": {"out":"main.c:5: runtime panic: signed integer overflow\n— caught exactly where it happened, zero extra installs","cls":""},
   "clap doctor": {"out":"toolchain   zig 0.17.1 (private, sha256-verified)\ncross-run   qemu-user yes · wasmtime yes · wine yes (API emulation)\ncache       1 toolchain, 0 object entries\nall checks passed","cls":"green"},
   "ls": {"out":"main.c  clap.toml  vendor/  hello-windows-x86_64.exe","cls":"blue"},
   "whoami": {"out":"посетитель с хорошим вкусом на тулчейны","cls":"dim"}
@@ -75,12 +79,12 @@ description: Компилируйте C и C++ на чистой машине, �
 <section class="tz-section tz-split">
 <div data-rise>
 <p class="tz-section-tag">реестр</p>
-<h2>Восемьдесят библиотек, по одной команде на каждую</h2>
+<h2>Восемьдесят четыре библиотеки, по одной команде на каждую</h2>
 <p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — восемьдесят четыре кураторских пина встроено в инструмент, хэши проверены по настоящим загрузкам. <code>clap add</code> скачивает одну, проверяет байты ещё раз и подключает к сборке. Никаких флагов учить.</p>
 <p><a class="tz-link" href="REGISTRY.html">Смотреть реестр →</a></p>
 <div class="tz-stats">
 <div class="tz-stat"><div class="tz-stat-n">84</div><div class="tz-stat-l">кураторских пинов<br/>в реестре</div></div>
-<div class="tz-stat"><div class="tz-stat-n">81/81</div><div class="tz-stat-l">контрактов проходят<br/>исполнением</div></div>
+<div class="tz-stat"><div class="tz-stat-n">84/84</div><div class="tz-stat-l">контрактов проходят<br/>исполнением</div></div>
 <div class="tz-stat"><div class="tz-stat-n">79</div><div class="tz-stat-l">кросс-компилируются<br/>в Windows</div></div>
 </div>
 </div>
