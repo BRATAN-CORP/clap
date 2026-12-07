@@ -6,6 +6,7 @@ const enSidebar = [
     items: [
       { text: 'Tutorial', link: '/TUTORIAL' },
       { text: 'Game tutorial', link: '/GAME_TUTORIAL' },
+      { text: 'Browser game tutorial', link: '/WASM_GAME_TUTORIAL' },
       { text: 'Proof page', link: '/DEMOS' },
       { text: 'Overview', link: '/README' },
       { text: 'Comparison', link: '/COMPARISON' },
@@ -77,6 +78,7 @@ export default defineConfig({
             items: [
               { text: 'Туториал', link: '/ru/TUTORIAL' },
               { text: 'Игровой туториал', link: '/ru/GAME_TUTORIAL' },
+              { text: 'Браузерная игра', link: '/ru/WASM_GAME_TUTORIAL' },
               { text: 'Доказательства', link: '/ru/DEMOS' },
               { text: 'Обзор (EN)', link: '/README' },
               { text: 'Сравнение', link: '/ru/COMPARISON' },
