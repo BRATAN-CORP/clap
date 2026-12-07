@@ -151,7 +151,7 @@ Goal: make the project easy to evaluate without marketing claims.
 Goal: grow the core workflows that make CLAP feel like a complete toolchain rather than a bootstrapper.
 
 - Snap artifact attachment in the release workflow was evaluated and deferred: managed LXD snap builds are too slow and fragile for the tag-triggered release path; the validated local build flow in `packaging/snap/` remains the supported way to produce the artifact.
-- Browser-module testing is the honest open gap: `clap test` in a freestanding project currently fails with guidance because the page is the runtime. A browser-driven test path (headless Chromium instantiating the module and running exported test entry points) is the shape being evaluated — it must stay dependency-free at install time, so it likely gates on a locally present browser rather than bundling one.
+- Browser-module testing landed: `clap test` in a freestanding project compiles `test_*.c` files into a test variant of the module and runs every exported `int test_*()` in headless chromium, gating on a locally present browser rather than bundling one — the install stays zero-setup.
 - The wasm-game template's remaining unexplored contract shapes — gamepad input, sprites decoded in C — are documented as exercises in the scaffold itself; they stay exercises until real users ask for them.
 
 ## Explicit non-goals

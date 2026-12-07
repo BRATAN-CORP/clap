@@ -1009,6 +1009,45 @@ def test_opengl_app_template_scaffolds_compilable_project(tmp_path, monkeypatch)
     assert "glfw" in project.dependencies
 
 
+def test_wasm_browser_tests_run_in_headless_browser(tmp_path, monkeypatch):
+    """browser-module testing: test_*.c files compile into a test variant of the
+    module and a headless chromium runs every exported test_* entry point. The
+    scaffold ships a real test file, so the contract proves itself out of the box."""
+    from clap_compiler.cli import _find_headless_browser
+    if _find_headless_browser() is None:
+        pytest.skip("no chromium-family browser on this host")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "snake", "--template", "wasm-game"]) == 0
+    monkeypatch.chdir(tmp_path / "snake")
+    assert main(["test"]) == 0
+
+
+def test_wasm_browser_tests_fail_with_nonzero_exit(tmp_path, monkeypatch):
+    """a failing exported test flips the exit code to 1."""
+    from clap_compiler.cli import _find_headless_browser
+    if _find_headless_browser() is None:
+        pytest.skip("no chromium-family browser on this host")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "snake", "--template", "wasm-game"]) == 0
+    bad = tmp_path / "snake" / "test_game.c"
+    bad.write_text(bad.read_text() + """
+__attribute__((export_name("test_deliberately_failing")))
+int test_deliberately_failing(void) { return 1; }
+""")
+    monkeypatch.chdir(tmp_path / "snake")
+    assert main(["test"]) == 1
+
+
+def test_wasm_browser_tests_guide_when_no_test_files(tmp_path, monkeypatch):
+    """without test_*.c files the error teaches the contract instead of the
+    old wasmtime refusal."""
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "snake", "--template", "wasm-game"]) == 0
+    (tmp_path / "snake" / "test_game.c").unlink()
+    monkeypatch.chdir(tmp_path / "snake")
+    assert main(["test"]) == 2
+
+
 def test_wasm_game_template_scaffolds_and_builds_browser_wasm(tmp_path, monkeypatch):
     """The wasm-game scaffold must be a complete browser-game contract: game.c
     carrying input/rules/rendering with wasm import/export attributes, the
