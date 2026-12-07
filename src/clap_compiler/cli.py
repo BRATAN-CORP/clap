@@ -2467,7 +2467,12 @@ def _serve_browser_module(root: Path, artifact: Path):
     url = f"http://localhost:{port}/{page}"
     print(f"Serving {root.name}/ at {url} — Ctrl+C to stop", file=sys.stderr)
     print(f"(the game logic is all in {artifact.name}; the page only blits pixels and reports keys)", file=sys.stderr)
-    threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    if os.environ.get("CLAP_WATCH_RESTART") != "1":
+        # first serve only: in watch mode every rebuild respawns this server,
+        # and webbrowser.open never reuses a tab — without the gate every save
+        # opens another copy of the game. restarts rely on the live-reload
+        # token instead, which is exactly what it exists for.
+        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -7128,9 +7133,14 @@ def _watch_mode(args, argv) -> int:
     except OSError:
         paths = set()
     print(f"Watching for changes ({len(paths)} files). Press Ctrl+C to stop.", file=sys.stderr)
+    spawn_count = 0
     while True:
         snapshot = _watch_snapshot(paths)
-        child = subprocess.Popen(invocation, **_controlled_popen_kwargs())
+        child_env = dict(os.environ)
+        if spawn_count:
+            child_env["CLAP_WATCH_RESTART"] = "1"
+        child = subprocess.Popen(invocation, env=child_env, **_controlled_popen_kwargs())
+        spawn_count += 1
         restart = False
         try:
             while child.poll() is None:
