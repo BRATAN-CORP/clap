@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-80 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+81 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -72,7 +72,7 @@ clap add yyjson
 | `wyhash` | wyhash — the fastest non-cryptographic hash in one header, with the wyrand deterministic PRNG inside (commit-pinned) |
 | `xxhash` | xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector |
 
-## graphics and media (20)
+## graphics and media (21)
 
 | pin | description |
 | --- | --- |
@@ -82,6 +82,7 @@ clap add yyjson
 | `fast-obj` | fast_obj — the fast Wavefront OBJ loader in one header, verified by loading a real cube and counting positions and faces. Define FAST_OBJ_IMPLEMENTATION in one .c file. thisistherk/fast_obj tags no releases, so the pin is commit-frozen. |
 | `fastnoiselite` | procedural noise generation for C++, header-only |
 | `handmademath` | HandmadeMath — the standard game-math library for C++ (vectors, matrices, quaternions) in one header — verified by dot product and matrix translation (commit-pinned) |
+| `imgui` | Dear ImGui 1.93.1 — the industry-standard immediate-mode UI for tools, editors and game engines — compiled from source by the pin itself, verified by rendering real frames headless and checking the emitted vertex geometry; the pin carries only the backend-free core (bring your own renderer backend or pair it with raylib/sokol projects), the demo translation unit included so the demo window is one call away — **platforms: linux, macos, windows** |
 | `nuklear` | immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file |
 | `par-shapes` | par_shapes — procedural mesh generation (spheres, subdivided shapes, parametric surfaces) in one header, verified by a subdivided sphere carrying unit-length normals. Define PAR_SHAPES_IMPLEMENTATION in one .c file. prideout/par tags no releases, so the pin is commit-frozen. |
 | `qoi` | the Quite OK Image format — lossless images in one header, encode/decode with QOI_IMPLEMENTATION, 20-50x faster than png |
