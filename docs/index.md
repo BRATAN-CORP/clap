@@ -87,7 +87,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 <div class="tz-stats">
 <div class="tz-stat"><div class="tz-stat-n">84</div><div class="tz-stat-l">curated pins<br/>in the registry</div></div>
 <div class="tz-stat"><div class="tz-stat-n">84/84</div><div class="tz-stat-l">contracts pass<br/>by execution</div></div>
-<div class="tz-stat"><div class="tz-stat-n">79</div><div class="tz-stat-l">cross-compile<br/>to Windows</div></div>
+<div class="tz-stat"><div class="tz-stat-n">82/82</div><div class="tz-stat-l">cross-compile<br/>to Windows</div></div>
 </div>
 </div>
 <div class="tz-frag" data-rise>
