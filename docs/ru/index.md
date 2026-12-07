@@ -75,7 +75,7 @@ description: Компилируйте C и C++ на чистой машине, �
 <div data-rise>
 <p class="tz-section-tag">реестр</p>
 <h2>Восемьдесят библиотек, по одной команде на каждую</h2>
-<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — 81 кураторский пин встроен в инструмент, хэши проверены по настоящим загрузкам. <code>clap add</code> скачивает одну, проверяет байты ещё раз и подключает к сборке. Никаких флагов учить.</p>
+<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — восемьдесят один кураторский пин встроен в инструмент, хэши проверены по настоящим загрузкам. <code>clap add</code> скачивает одну, проверяет байты ещё раз и подключает к сборке. Никаких флагов учить.</p>
 <p><a class="tz-link" href="REGISTRY.html">Смотреть реестр →</a></p>
 <div class="tz-stats">
 <div class="tz-stat"><div class="tz-stat-n">81</div><div class="tz-stat-l">кураторских пинов<br/>в реестре</div></div>
