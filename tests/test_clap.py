@@ -1927,6 +1927,49 @@ def test_wasm_game_template_seeds_entropy_through_the_contract(tmp_path, monkeyp
     assert game.index("random_seed()", reset) < game.index("place_food();", reset)
 
 
+
+
+def test_init_prints_the_next_command_aimed_at_the_template(tmp_path, monkeypatch, capsys):
+    """The scaffold is a means, not the end: the output must name the command
+    that produces the magic moment — run for apps and games, test for test
+    templates — with a cd prefix when the target is not the working directory."""
+    import clap_compiler.cli as cli
+
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", "arcade", "--template", "wasm-game"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "next: cd arcade && clap run" in out
+
+    rc = cli.main(["init", "tdd", "--template", "doctest"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "next: cd tdd && clap test" in out
+
+    inside = tmp_path / "inside"
+    inside.mkdir()
+    monkeypatch.chdir(inside)
+    rc = cli.main(["init", "."])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "next: clap run" in out
+    assert "cd ." not in out
+def test_wasm_game_template_namespaces_the_best_score_per_project(tmp_path, monkeypatch):
+    """localStorage is per-origin, and itch.io hosts the games of an account
+    together — two games scaffolded from the same template must not share one
+    high score. the storage key carries the project name like the wasm
+    filename already did."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "wstore"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-game"])
+    assert rc == 0
+    html = (target / "index.html").read_text()
+    assert '"wstore-best"' in html
+    assert '"snake-best"' not in html
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web

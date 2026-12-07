@@ -4057,6 +4057,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # so it is rewritten to the project name — which is also what the build
         # derives the output filename from, keeping the two in agreement.
         html = WASM_TEMPLATE_INDEX_HTML.replace("snake.wasm", project_name + ".wasm")
+        # the best-score key names the project too: two games scaffolded from the
+        # same template and served from one origin (itch.io hosts the games of an
+        # account together) must not share one high score
+        html = html.replace('"snake-best"', '"' + project_name + '-best"')
         files = {
             "game.c": WASM_TEMPLATE_GAME_C,
             "test_game.c": WASM_TEMPLATE_TEST_C,
