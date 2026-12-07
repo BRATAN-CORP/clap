@@ -1139,7 +1139,6 @@ def test_dist_packs_browser_game_as_static_web_zip(tmp_path):
     """clap dist on a freestanding wasm project ships the itch.io shape:
     index.html at the zip root next to the wasm — not native tarballs of a
     libc-less module that could never run as a desktop executable."""
-    import json as json_mod
     import zipfile
 
     project = tmp_path / "shipgame"
