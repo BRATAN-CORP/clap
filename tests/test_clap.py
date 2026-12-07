@@ -8077,6 +8077,10 @@ def test_init_scaffolds_gitignore(tmp_path):
     gitignore = (target / ".gitignore").read_text()
     assert "vendor/" in gitignore
     assert ".clap-ninja/" in gitignore
+    # cross-compilation artifacts land next to the project as <name>-<profile>
+    # and must never end up committed — neither must windows debug info
+    assert f"{target.name}-windows-*" in gitignore
+    assert "*.pdb" in gitignore
     assert "proj.exe" in gitignore
 
 
