@@ -2309,6 +2309,9 @@ async function main() {
   }
   out.textContent = lines.join("\\n");
   document.title = "clap-tests-done";
+  // the deterministic channel: post the verdicts back to the driver — no
+  // virtual-time guessing, the driver simply waits for this request
+  fetch("/__clap_test_results", { method: "POST", body: lines.join("\\n") }).catch(() => {});
 }
 main();
 </script></body></html>
@@ -2358,7 +2361,8 @@ def _discover_browser_test_files(root: Path, project_sources):
 
 def _run_browser_tests(args, project, result, test_sources, module_path):
     """Compile a browser-module test variant, drive it in headless chromium,
-    parse the verdicts out of the serialized DOM.
+    collect the verdicts the harness POSTs back.
+
 
     Returns (success, human_lines, json_payload) or None when the path cannot
     run at all (no browser) — the caller then keeps the honest guidance error.
@@ -2373,28 +2377,69 @@ def _run_browser_tests(args, project, result, test_sources, module_path):
     harness = workdir / "__clap_test_harness.html"
     harness.write_text(html)
 
-    server = _make_browser_server(workdir, module_path)
+    # deterministic result channel: the harness POSTs its verdicts back to
+    # this server and the driver simply waits for the request. the previous
+    # design guessed at timing with --virtual-time-budget + --dump-dom, and
+    # under parallel CI load the budget expired before the module finished
+    # instantiating — the dump then held an empty results element and a green
+    # suite read as 0/0. waiting on the POST has no timing assumption at all.
+    import http.server
+
+    posted: list[str] = []
+    done = threading.Event()
+
+    class TestHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=str(workdir), **kw)
+
+        def log_message(self, fmt, *fmt_args):
+            pass
+
+        def do_POST(self):
+            if self.path.split("?", 1)[0] == "/__clap_test_results":
+                length = int(self.headers.get("Content-Length") or 0)
+                posted.append(self.rfile.read(length).decode("utf-8", "replace"))
+                self.send_response(204)
+                self.end_headers()
+                done.set()
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), TestHandler)
     port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{port}/__clap_test_harness.html"
     lines = []
+    proc = None
     try:
-        proc = subprocess.run(
-            [browser, "--headless=new", "--disable-gpu", "--no-sandbox",
-             "--virtual-time-budget=8000", "--dump-dom", url],
-            capture_output=True, text=True, timeout=90,
+        proc = subprocess.Popen(
+            [browser, "--headless=new", "--disable-gpu", "--no-sandbox", url],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        dom = proc.stdout
-        match = re.search(
-            r'<pre id="clap-test-results">(.*?)</pre>', dom, re.DOTALL
-        )
-        if match:
-            import html as html_module
-            body = html_module.unescape(match.group(1)).strip()
-            lines = [ln for ln in body.splitlines() if ln.strip()]
-    except (subprocess.TimeoutExpired, OSError) as exc:
+        deadline = time.monotonic() + 90
+        while not done.is_set() and time.monotonic() < deadline:
+            if proc.poll() is not None:
+                break
+            done.wait(0.2)
+        if posted:
+            lines = [ln for ln in posted[0].splitlines() if ln.strip()]
+        elif proc.poll() is not None:
+            lines = ["HARNESS_ERROR browser exited before reporting results"]
+        else:
+            lines = ["HARNESS_ERROR browser did not report results within 90s"]
+    except OSError as exc:
         lines = [f"HARNESS_ERROR browser did not answer: {exc}"]
     finally:
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except (subprocess.TimeoutExpired, OSError):
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
         server.server_close()
     try:
         harness.unlink()
