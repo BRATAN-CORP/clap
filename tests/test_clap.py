@@ -1927,6 +1927,62 @@ def test_wasm_game_template_seeds_entropy_through_the_contract(tmp_path, monkeyp
     assert game.index("random_seed()", reset) < game.index("place_food();", reset)
 
 
+
+
+def test_init_prints_the_next_command_aimed_at_the_template(tmp_path, monkeypatch, capsys):
+    """The scaffold is a means, not the end: the output must name the command
+    that produces the magic moment — run for apps and games, test for test
+    templates — with a cd prefix when the target is not the working directory."""
+    import clap_compiler.cli as cli
+
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", "arcade", "--template", "wasm-game"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "next: cd arcade && clap run" in out
+
+    rc = cli.main(["init", "tdd", "--template", "doctest"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "next: cd tdd && clap test" in out
+
+    inside = tmp_path / "inside"
+    inside.mkdir()
+    monkeypatch.chdir(inside)
+    rc = cli.main(["init", "."])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "next: clap run" in out
+    assert "cd ." not in out
+def test_browser_server_lan_binding_is_opt_in_and_honest(tmp_path):
+    """The dev server must never expose the project to the network by default —
+    a dev server serving the whole project directory is a real attack surface.
+    The lan binding exists for phone playtests of the touch controls, is
+    strictly opt-in, and actually binds the external interface when asked."""
+    import clap_compiler.cli as cli
+
+    artifact = tmp_path / "g.wasm"
+    artifact.write_bytes(b"wasm")
+    default_server = cli._make_browser_server(tmp_path, artifact)
+    try:
+        assert default_server.server_address[0] == "127.0.0.1"
+    finally:
+        default_server.server_close()
+    lan_server = cli._make_browser_server(tmp_path, artifact, bind_host="0.0.0.0")
+    try:
+        assert lan_server.server_address[0] == "0.0.0.0"
+    finally:
+        lan_server.server_close()
+def test_run_parser_accepts_host_lan_for_browser_projects():
+    import clap_compiler.cli as cli
+
+    parser = cli._parser()
+    args = parser.parse_args(["run", "game.c"])
+    assert args.host == "localhost"
+    args = parser.parse_args(["run", "game.c", "--host", "lan"])
+    assert args.host == "lan"
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
