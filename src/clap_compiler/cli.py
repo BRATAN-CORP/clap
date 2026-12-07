@@ -1495,6 +1495,34 @@ def _print_timing(timing, steps=None):
         )
 
 
+def _analysis_json(result):
+    """Structured static-analysis findings for machine consumers.
+
+    The analyzer's findings are already inside result.diagnostics as
+    warnings, but a CI gate consuming JSON should not have to know that
+    checker tags look like [core.NullDereference] or [-Wanalyzer-*] — the
+    analysis field separates path-sensitive findings from compile noise.
+    """
+    import re as _re
+
+    tag = _re.compile(r"\[([a-z][a-zA-Z0-9]*(?:\.[A-Za-z0-9]+)+|-Wanalyzer-[a-z0-9-]+)\]")
+    findings = []
+    for diagnostic in result.diagnostics or []:
+        match = tag.search(diagnostic.message or "")
+        if not match:
+            continue
+        findings.append(
+            {
+                "file": diagnostic.file,
+                "line": diagnostic.line,
+                "column": diagnostic.column,
+                "checker": match.group(1),
+                "message": diagnostic.message,
+            }
+        )
+    return {"findings": findings, "count": len(findings)}
+
+
 def _result_json(
     result,
     warning=None,
@@ -1506,6 +1534,7 @@ def _result_json(
     timing=None,
     timing_steps=None,
     coverage_report=None,
+    analysis=None,
 ):
     return json.dumps(
         {
@@ -1529,6 +1558,7 @@ def _result_json(
             "timing": timing,
             "timing_steps": timing_steps,
             "coverage_report": str(coverage_report) if coverage_report else None,
+            "analysis": analysis,
         },
         ensure_ascii=False,
         indent=2,
@@ -4042,6 +4072,9 @@ def _cmake(args, program_args=None) -> int:
                 junit_xml=junit_path,
                 timing=timing,
                 coverage_report=coverage_report_path,
+                analysis=(
+                    _analysis_json(result) if getattr(args, "analyze", False) else None
+                ),
             )
         )
     else:
@@ -6039,6 +6072,9 @@ def _build_or_run(args, program_args) -> int:
                 timing=timing,
                 timing_steps=timing_steps,
                 coverage_report=coverage_report_path,
+                analysis=(
+                    _analysis_json(result) if getattr(args, "analyze", False) else None
+                ),
             )
         )
     else:
