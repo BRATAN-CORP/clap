@@ -157,6 +157,7 @@ checksums.txt                           # sha256 of every archive
 - A target that fails to build does not block the rest — failures are listed at the end and the exit code is nonzero, but every successful target is still packed.
 - Works for direct source files too: `clap dist main.c` (version falls back to `0.1.0`).
 - `--outdir` relocates the output directory; `--json` prints machine-readable artifact metadata.
+- Browser wasm projects (`wasm32-freestanding`) do not cross-compile to native targets — a libc-less module has no desktop meaning. `clap dist` in such a project ships the artifact the target actually has: `index.html` flat at the zip root next to the `.wasm`, the exact upload format itch.io and static hosts expect.
 
 ## `clap update` — refresh stale curated pins
 
