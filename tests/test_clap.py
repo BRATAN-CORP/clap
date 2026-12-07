@@ -4812,6 +4812,7 @@ def test_vscode_extension_scaffold_manifest_is_consistent():
         "initAdopt",
         "bootstrap",
         "build",
+        "analyze",
         "run",
         "watchRun",
         "test",
