@@ -395,3 +395,27 @@ html { scroll-behavior: smooth; }
 .faq summary { cursor: pointer; font-weight: 500; padding: 8px 0; }
 .faq summary::before { content: "+"; color: var(--tz-green-bright); font-weight: 700; margin-right: 10px; display: inline-block; width: 14px; }
 .faq[open] summary::before { content: "–"; }
+
+/* playable snake embed */
+.tz-snake-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.tz-snake-tag {
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+  margin: 0 auto;
+  max-width: 480px;
+  text-align: center;
+}
+.tz-snake-frame {
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 480 / 520;
+  border: 1px solid #1f4428;
+  border-radius: 10px;
+  background: #0b0f0c;
+  display: block;
+}
