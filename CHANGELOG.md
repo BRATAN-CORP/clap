@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.120.0
+
+- **The browser is now a compilation target.** `clap init game --template wasm-game` scaffolds a complete browser game whose entire logic — input, rules, rendering — is C compiled to freestanding WebAssembly: a playable snake in about 220 lines of dependency-free C drawing its own framebuffer, paired with thirty lines of JavaScript glue that blits pixels onto a canvas and reports which keys are held. No libc, no WASI, no JavaScript game logic, no bundler, no frameworks. The contract is plain wasm attributes — imports for what the page provides, exports for what it calls — so the same shape extends to sound, persistence, and gamepads one small import at a time. Verified end-to-end in real Chromium: held arrow keys steer the snake exactly as the C rules say (evidence in PLATFORM_VALIDATION).
+- **`clap run` knows what running a browser module means.** A freestanding wasm module is not an executable — no WASI, no entrypoint a runtime could call; the page is the runtime. Previously `clap run` in such a project fell through to wasmtime and died inside import resolution with a low-level error. Now it does exactly what you would type next: builds, serves the project on an ephemeral localhost port, and opens the browser — Ctrl+C stops the server. `clap test` on a freestanding project fails honestly with actionable guidance instead of the same raw error, and the wasmtime launcher never claims browser modules.
+
 ## 0.119.0
 
 - **Misspelled flags now suggest the right spelling.** `clap build main.c --santiize undefined` used to die with a bare `unrecognized arguments` — a dead end one character away from a real flag. The error now offers the closest match (`did you mean --sanitize?`) scoped to the subcommand you actually invoked: suggestions only come from the flags that command accepts, so a build-only flag is never suggested inside `clap test` output. Garbage input with no close match keeps the plain error — the suggestion appears only when it is genuinely helpful.
