@@ -22,6 +22,7 @@ clap run
 # clap init app --template raylib-game  # windowed raylib game — the full library compiles from source
 # clap init app --template imgui-app  # desktop Dear ImGui tool window — glfw+OpenGL3 backends compile from source
 # clap init app --template opengl-app  # windowed OpenGL 3.3 triangle — no loader library, entry points resolve through glfwGetProcAddress
+# clap init app --template wasm-game   # snake in the browser — the whole game is C compiled to freestanding WebAssembly, zero JavaScript game logic
 # clap init app --ci   # also generate a GitHub Actions CI workflow
 # clap init --adopt .  # existing code? write only clap.toml adopting your sources
 ```

@@ -60,6 +60,18 @@ clap build main.c --profile linux-x86_64-musl
 
 `--profile wasm` targets wasm32-wasi and names the artifact `.wasm` — verified end-to-end beyond compilation: modules built through the profile execute in wasmtime and produce their computed output (see PLATFORM_VALIDATION). When wasmtime is installed, `clap run --profile wasm` and `clap test --profile wasm` execute transparently, the same contract qemu-user provides for foreign Linux architectures; `clap doctor` reports the runtime's availability on the cross-run lines. Any WASI runtime (wasmtime, wasmer, Node.js `WASI` API) runs the module — C to the browser edge with the same one-command install. Transparent execution preopens the working directory (`wasmtime --dir .`): WASI's default sandbox denies all filesystem access, so programs reading their own data files would otherwise fail for reasons invisible in the source — the grant matches what native execution already means.
 
+## Browser WebAssembly: freestanding wasm and the wasm-game template
+
+The `wasm` profile targets wasm32-wasi — sandboxed system interfaces for server and CLI runtimes. Browsers are a different target: `wasm32-freestanding` — no libc, no WASI, the module is a bare compute kernel the page wires to the DOM itself. `clap init game --template wasm-game` scaffolds the complete contract: `game.c` is the whole game (input, rules, rendering — a playable snake), compiled to a few kilobytes of WebAssembly with zero JavaScript game logic; `index.html` is about thirty lines of glue that copies the framebuffer onto a canvas and reports which keys are held. Build and serve statically:
+
+```bash
+clap init game --template wasm-game && cd game
+clap build                    # produces <name>.wasm
+python3 -m http.server 8000   # any static file server — open localhost:8000
+```
+
+The mechanism is plain wasm attributes, no frameworks: C declares `__attribute__((import_module("env"), import_name("key_state")))` for functions the page provides, and `__attribute__((export_name("step")))` for functions the page calls — memory is exported automatically, so the page reads the framebuffer straight out of the module's linear memory. Verified end-to-end in a real browser: keyboard input drives the game, the framebuffer animates, wall collisions end the round exactly as the C rules say (see PLATFORM_VALIDATION). The same shape extends to sound (one import calling WebAudio), persistence (one import calling localStorage), gamepads — each a small addition on the JavaScript side of the contract.
+
 ## Beyond the presets: other zig targets
 
 The profiles are conveniences — `--target` accepts any zig target triple. Targets zig cannot fully support (missing libc pieces) fail with zig's own diagnostics; the honest boundary is zig's target support matrix, not CLAP's.
