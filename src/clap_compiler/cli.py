@@ -1390,6 +1390,11 @@ def _parser() -> argparse.ArgumentParser:
         "inspect", help="print stable machine-readable project and toolchain metadata"
     )
     inspect_cmd.add_argument("directory", nargs="?", type=Path, default=Path("."))
+    inspect_cmd.add_argument(
+        "--json",
+        action="store_true",
+        help="accepted for interface uniformity — inspect output is always machine-readable JSON",
+    )
     vscode = sub.add_parser(
         "vscode", help="write VS Code tasks and IntelliSense configuration"
     )
