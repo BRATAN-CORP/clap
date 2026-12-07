@@ -915,7 +915,7 @@ def scenario_analyze(d, work):
     d.type_cmd("clap build bug.c --analyze", settle=1.0)
     d.wait_text("null pointer", 120)
     d.wait(2.2)
-    d.type_cmd("sed -i 's/int \*config = 0;/int value = 7; int *config = \&value;/' bug.c", settle=0.8)
+    d.type_cmd(r"sed -i 's/int \*config = 0;/int value = 7; int *config = \&value;/' bug.c", settle=0.8)
     d.wait(0.8)
     d.type_cmd("clap build bug.c --analyze", settle=1.0)
     d.wait_text("no findings", 120)
