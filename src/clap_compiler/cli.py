@@ -5637,6 +5637,59 @@ def _dist(args) -> int:
             args.json,
         )
         return 2
+    if (
+        project is not None and project.target
+        and "wasm" in project.target.lower() and "freestanding" in project.target.lower()
+    ):
+        # a browser game ships as a static zip: index.html at the root next
+        # to the wasm — exactly what itch.io and any static host expect
+        name = project.name
+        version = project.version
+        root = project.root
+        outdir = (args.outdir or (root / "dist")).resolve()
+        outdir.mkdir(parents=True, exist_ok=True)
+        if not args.json:
+            print("=== dist: web (browser wasm) ===")
+        rc = main(["build", str(root), "--release"])
+        artifact_file = root / f"{name}.wasm"
+        index_file = root / "index.html"
+        if rc != 0 or not artifact_file.is_file():
+            _print_error("build failed — fix the build before packing", args.json)
+            return 1
+        if not index_file.is_file():
+            _print_error(
+                "no index.html next to the project — a browser module ships as a page plus its wasm",
+                args.json,
+            )
+            return 2
+        archive_path = outdir / f"{name}-{version}-web.zip"
+        extras = []
+        for extra in ("LICENSE", "LICENSE.md", "LICENSE.txt", "README.md"):
+            candidate = root / extra
+            if candidate.is_file():
+                extras.append(candidate)
+        import zipfile as _zipfile
+        with _zipfile.ZipFile(archive_path, "w", _zipfile.ZIP_DEFLATED) as zf:
+            zf.write(index_file, "index.html")
+            zf.write(artifact_file, artifact_file.name)
+            for extra in extras:
+                zf.write(extra, extra.name)
+        import hashlib as _hashlib
+        digest = _hashlib.sha256(archive_path.read_bytes()).hexdigest()
+        checksums = outdir / "checksums.txt"
+        with open(checksums, "a", encoding="utf-8") as fh:
+            fh.write(f"{digest}  {archive_path.name}\n")
+        if args.json:
+            print(json.dumps({
+                "success": True,
+                "archives": [str(archive_path)],
+                "checksums": str(checksums),
+            }))
+        else:
+            print(f"packed {archive_path.name} — upload it to itch.io or any static host as-is", file=sys.stderr)
+            print(f"checksums: {checksums}")
+        return 0
+
     if project is not None and project.artifact != "exe":
         _print_error(
             f"clap dist packages executables; this project's artifact is '{project.artifact}'",

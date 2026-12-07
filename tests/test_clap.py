@@ -1134,6 +1134,34 @@ def test_browser_module_server_token_changes_with_artifact(tmp_path):
     assert served_token(b"v1") != served_token(b"v1-rebuilt-longer")
 
 
+||||||| parent of ffe130f (dist: browser games pack as static web zips — the itch.io shape)
+def test_dist_packs_browser_game_as_static_web_zip(tmp_path):
+    """clap dist on a freestanding wasm project ships the itch.io shape:
+    index.html at the zip root next to the wasm — not native tarballs of a
+    libc-less module that could never run as a desktop executable."""
+    import json as json_mod
+    import zipfile
+
+    project = tmp_path / "shipgame"
+    rc = main(["init", str(project), "--template", "wasm-game"])
+    assert rc == 0
+    outdir = project / "dist"
+    rc = main(["dist", str(project), "--json"])
+    assert rc == 0
+    archives = sorted(outdir.glob("*-web.zip"))
+    assert len(archives) == 1, f"expected one web zip, got: {list(outdir.iterdir())}"
+    with zipfile.ZipFile(archives[0]) as zf:
+        names = zf.namelist()
+        assert "index.html" in names
+        assert "shipgame.wasm" in names
+        # flat layout — static hosts and itch.io expect no wrapping directory
+        assert all("/" not in n for n in names)
+        html = zf.read("index.html").decode()
+        assert "shipgame.wasm" in html
+    checksums = (outdir / "checksums.txt").read_text()
+    assert archives[0].name in checksums
+
+
 def test_wasmtime_launcher_never_claims_freestanding_modules():
     """wasmtime cannot instantiate a browser module — it imports host functions
     only a page provides — so the launcher must not offer it for freestanding
