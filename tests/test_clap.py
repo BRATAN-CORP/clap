@@ -7086,7 +7086,7 @@ def test_doctest_end_to_end_run(tmp_path):
         cwd=tmp_path,
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=900 if sys.platform == "win32" else 300,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Status: SUCCESS" in result.stdout
