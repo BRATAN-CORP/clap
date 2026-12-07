@@ -4663,6 +4663,21 @@ def test_run_missing_file_errors_before_progress_line(tmp_path, capsys, monkeypa
     assert "Checking and building" not in combined
 
 
+def test_misspelled_flag_suggests_close_match(capsys):
+    with pytest.raises(SystemExit):
+        main(["build", "main.c", "--santiize", "undefined"])
+    err = capsys.readouterr().err
+    assert "did you mean --sanitize?" in err
+
+
+def test_misspelled_flag_without_close_match_stays_plain(capsys):
+    with pytest.raises(SystemExit):
+        main(["build", "main.c", "--zzzzzzzzz"])
+    err = capsys.readouterr().err
+    assert "unrecognized arguments" in err
+    assert "did you mean" not in err
+
+
 def test_direct_test_runs_executable_with_program_arguments(
     tmp_path, monkeypatch, capsys
 ):
