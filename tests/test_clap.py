@@ -1886,6 +1886,26 @@ def test_wasm_game_template_food_is_a_sprite_decoded_in_c(tmp_path, monkeypatch)
     assert "if (idx)" in game
 
 
+def test_wasm_game_template_death_frame_renders_score_digits_in_c(tmp_path, monkeypatch):
+    """The death frame carries the final length in the framebuffer itself —
+    a 3x5 bit-packed font decoded and scaled in C — so the game's own output
+    tells the whole story even where the dom line is absent (embeds, itch.io
+    fullscreen, future non-browser runtimes)."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "wfont"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-game"])
+    assert rc == 0
+    game = (target / "game.c").read_text()
+    assert "static const u8 DIGITS[10][5]" in game
+    assert "put_digit" in game
+    # the death branch is where the score is drawn — guarded by the same
+    # alive flag as the border flash, not painted over live play
+    death = game.index("if (!alive) {")
+    assert death < game.index("put_digit(x0", death) < game.index("sprite2bpp(food_x", death)
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
