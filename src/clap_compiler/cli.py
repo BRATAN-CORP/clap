@@ -3545,13 +3545,13 @@ clap run    # builds snake.wasm, serves the project, opens the browser
 ```
 
 How the contract works: the C side declares imports and exports with wasm
-attributes — `key_state(code)` and `beep(kind)` are provided by the page,
-`init`/`step`/`framebuffer` are provided by the game. `index.html` is about thirty lines of
+attributes — `key_state(code)`, `beep(kind)` and `report_score(n)` are
+provided by the page, `init`/`step`/`framebuffer` are provided by the game. `index.html` is about thirty lines of
 glue and contains zero game logic; read `game.c` first, it is the whole game.
 
-Sound is already wired: `beep(kind)` shows the shape — the game decides WHEN,
-the page decides HOW. Where to go from here: a persistent high score through
-one import calling `localStorage`, gamepad input through the Gamepad API —
+Sound and persistence are already wired: `beep(kind)` and `report_score(n)`
+show the shape — the game decides WHEN, the page decides HOW. Where to go
+from here: gamepad input through the Gamepad API, touch buttons, sprites —
 each is a small addition on the JavaScript side of the same contract. The framebuffer is 160x160 RGBA pixels; bigger games usually want a
 tilemap and sprites rather than per-pixel logic.
 """
