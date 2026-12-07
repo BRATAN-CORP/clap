@@ -1,6 +1,7 @@
 import shlex
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -66,7 +67,12 @@ def test_completion_cli_prints_selected_shell(capsys):
 def test_generated_bash_completion_runtime_behavior(tmp_path):
     script = tmp_path / "clap.bash"
     script.write_text(generate_completion("bash", _parser()), encoding="utf-8")
-    subprocess.run(["bash", "-n", str(script)], check=True)
+    # git-bash on windows cannot parse a native path — backslashes are escape
+    # characters in shell words; the posix spelling reaches the same file
+    script_arg = str(script)
+    if sys.platform == "win32":
+        script_arg = script_arg.replace("\\", "/")
+    subprocess.run(["bash", "-n", script_arg], check=True)
 
     def complete(words, cword):
         array = "(" + " ".join(shlex.quote(word) for word in words) + ")"

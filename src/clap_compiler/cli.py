@@ -3481,7 +3481,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         for path in discovered:
             try:
                 if main_pattern.search(path.read_text(encoding="utf-8", errors="ignore")):
-                    main_carriers.append(str(path.relative_to(directory)))
+                    main_carriers.append(path.relative_to(directory).as_posix())
             except OSError:
                 continue
         excluded_mains = []
@@ -3500,9 +3500,9 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             excluded_mains = main_carriers[1:]
         excluded_set = set(excluded_mains)
         sources = sorted(
-            str(path.relative_to(directory))
+            path.relative_to(directory).as_posix()
             for path in discovered
-            if str(path.relative_to(directory)) not in excluded_set
+            if path.relative_to(directory).as_posix() not in excluded_set
         )
         quoted = ", ".join(f'"{name}"' for name in sources)
         include_dirs = []
@@ -3519,7 +3519,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for header in directory.rglob(pattern):
                 if any(part in skip_dirs for part in header.parts):
                     continue
-                header_index.setdefault(header.name, str(header.parent.relative_to(directory)))
+                header_index.setdefault(header.name, header.parent.relative_to(directory).as_posix())
         include_pattern = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
         needed = set()
         for rel in sources:
@@ -7331,7 +7331,10 @@ def _add(args) -> int:
                 if not any(part in junk for part in p.relative_to(vendored).parts[:-1])
             )
             if orphan_c:
-                shown = ", ".join(str(p.relative_to(vendored)) for p in orphan_c[:4])
+                # posix separators even on windows: project-relative paths are valid
+                # in every compiler there, and forward slashes are what the user
+                # copies into clap.toml — the file itself is posix
+                shown = ", ".join(p.relative_to(vendored).as_posix() for p in orphan_c[:4])
                 more = f" and {len(orphan_c) - 4} more" if len(orphan_c) > 4 else ""
                 print(f"note: vendor/{entry['name']} ships compilable sources not covered by the pin ({shown}{more}) — add them as sources = [...] in the [dependencies.{entry['name']}] block of clap.toml to compile and link them")
             break
@@ -7830,7 +7833,14 @@ def main(argv=None) -> int:
 def _main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
-            stream.reconfigure(errors="replace")
+            if sys.platform == "win32":
+                # the windows console codepage (cp1252) cannot encode the
+                # punctuation clap emits — diagnostics, registry descriptions,
+                # progress. python's own direction (PEP 686) is utf-8-everywhere;
+                # modern terminals render it and redirected output stays exact.
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            else:
+                stream.reconfigure(errors="replace")
         except (AttributeError, OSError, ValueError):
             pass
     argv = list(sys.argv[1:] if argv is None else argv)
