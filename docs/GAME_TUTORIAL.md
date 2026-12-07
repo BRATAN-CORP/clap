@@ -73,3 +73,4 @@ A real Windows executable, built on your Linux or Mac machine with zero addition
 - raylib is famously documented by examples: [raylib.com/examples](https://www.raylib.com/examples.html) — every example compiles inside this project shape.
 - Cheatsheet of every function: [raylib.com/cheatsheet](https://www.raylib.com/cheatsheet/cheatsheet.html).
 - Honest platform notes are in the scaffolded README: Linux needs the X11/GL dev packages, macOS is not covered by the pin (its frameworks are Apple SDK territory).
+- The browser is a target too: `clap init web --template wasm-game` scaffolds a playable snake whose input, rules and rendering are all C compiled to freestanding WebAssembly — no JavaScript game logic, no engine, a few kilobytes total. The cross-compilation guide explains the contract.
