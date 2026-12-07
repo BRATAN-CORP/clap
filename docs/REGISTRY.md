@@ -5,7 +5,7 @@ title: Pin registry
 
 # The curated pin registry
 
-82 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
+84 libraries ship inside the CLI itself, each pinned to exact bytes and re-verified against its hash on every download. One word adds any of them to a project:
 
 ```bash
 clap add yyjson
@@ -72,7 +72,7 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `wyhash` | wyhash — the fastest non-cryptographic hash in one header, with the wyrand deterministic PRNG inside (commit-pinned) |
 | `xxhash` | xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector |
 
-## graphics and media (22)
+## graphics and media (24)
 
 | pin | description |
 | --- | --- |
@@ -98,6 +98,8 @@ Bare `clap add` prints this same list. Every pin was evaluated live before inclu
 | `stb-rect-pack` | rectangle packer for font atlases and sprite sheets — define STB_RECT_PACK_IMPLEMENTATION in one .c file |
 | `stb-truetype` | font rasterization — define STB_TRUETYPE_IMPLEMENTATION in one .c file |
 | `tinyobjloader` | Wavefront OBJ loading in one .cc — verified by parsing real geometry and counting vertices — **platforms: linux, macos, windows** |
+| `volk` | meta-loader for the Vulkan API — loads the driver at runtime, zero link-time setup (vulkan-sdk-1.4.363.0) — **platforms: linux, windows** |
+| `vulkan-headers` | official Khronos Vulkan API headers, header-only (vulkan-sdk-1.4.363.0) — **platforms: linux, windows** |
 
 ## networking (3)
 

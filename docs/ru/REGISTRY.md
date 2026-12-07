@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-82 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+84 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -72,7 +72,7 @@ clap add yyjson
 | `wyhash` | wyhash — the fastest non-cryptographic hash in one header, with the wyrand deterministic PRNG inside (commit-pinned) |
 | `xxhash` | xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector |
 
-## graphics and media (22)
+## graphics and media (24)
 
 | pin | description |
 | --- | --- |
@@ -98,6 +98,8 @@ clap add yyjson
 | `stb-rect-pack` | rectangle packer for font atlases and sprite sheets — define STB_RECT_PACK_IMPLEMENTATION in one .c file |
 | `stb-truetype` | font rasterization — define STB_TRUETYPE_IMPLEMENTATION in one .c file |
 | `tinyobjloader` | Wavefront OBJ loading in one .cc — verified by parsing real geometry and counting vertices — **platforms: linux, macos, windows** |
+| `volk` | meta-loader for the Vulkan API — loads the driver at runtime, zero link-time setup (vulkan-sdk-1.4.363.0) — **platforms: linux, windows** |
+| `vulkan-headers` | official Khronos Vulkan API headers, header-only (vulkan-sdk-1.4.363.0) — **platforms: linux, windows** |
 
 ## networking (3)
 
