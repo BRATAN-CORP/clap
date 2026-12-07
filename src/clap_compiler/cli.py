@@ -860,6 +860,14 @@ def _parser() -> argparse.ArgumentParser:
                 metavar="SECONDS",
                 help="kill the program if it runs longer than this (default: no limit; 0 disables explicitly)",
             )
+            command.add_argument(
+                "--host",
+                choices=("localhost", "lan"),
+                default="localhost",
+                help="browser-wasm projects only: bind the dev server to the LAN too, so a phone on the "
+                "same network can playtest the touch controls (default: localhost — the project is not "
+                "exposed to the network unless asked)",
+            )
         command.add_argument("files", nargs="*", type=Path)
         command.add_argument("-o", "--output", type=Path)
         command.add_argument("--compiler", help="compiler executable or name")
@@ -2162,7 +2170,7 @@ def _wasmtime_launcher(target):
     return [wasmtime, "--dir", "."] if wasmtime else None
 
 
-def _make_browser_server(root: Path, artifact: Path):
+def _make_browser_server(root: Path, artifact: Path, bind_host: str = "127.0.0.1"):
     """Bind the dev server for a browser-wasm project.
 
     The handler serves the project statically with two additions: html pages
@@ -2245,12 +2253,12 @@ def _make_browser_server(root: Path, artifact: Path):
     server = None
     for candidate_port in range(8000, 8011):
         try:
-            server = http.server.ThreadingHTTPServer(("127.0.0.1", candidate_port), QuietHandler)
+            server = http.server.ThreadingHTTPServer((bind_host, candidate_port), QuietHandler)
             break
         except OSError:
             continue
     if server is None:
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+        server = http.server.ThreadingHTTPServer((bind_host, 0), QuietHandler)
     return server
 
 
@@ -2481,7 +2489,26 @@ def _run_browser_tests(args, project, result, test_sources, module_path):
     return success, lines
 
 
-def _serve_browser_module(root: Path, artifact: Path):
+def _lan_ipv4() -> Optional[str]:
+    """The address a phone on the same network would use to reach this machine.
+
+    The udp-connect trick never sends a packet — it only asks the routing
+    table which interface would carry the traffic, which is exactly the
+    interface the lan sees. Honest None when there is no route at all.
+    """
+    import socket
+
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(("192.0.2.1", 80))
+        return probe.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        probe.close()
+
+
+def _serve_browser_module(root: Path, artifact: Path, host: str = "localhost"):
     """Serve a freestanding wasm project statically and open the browser.
 
     A browser module is not an executable: there is no WASI and no entrypoint
@@ -2491,11 +2518,18 @@ def _serve_browser_module(root: Path, artifact: Path):
     """
     import webbrowser
 
-    server = _make_browser_server(root, artifact)
+    lan = host == "lan"
+    server = _make_browser_server(root, artifact, bind_host="0.0.0.0" if lan else "127.0.0.1")
     port = server.server_address[1]
     page = "index.html" if (root / "index.html").exists() else ""
     url = f"http://localhost:{port}/{page}"
     print(f"Serving {root.name}/ at {url} — Ctrl+C to stop", file=sys.stderr)
+    if lan:
+        lan_ip = _lan_ipv4()
+        if lan_ip:
+            print(f"phone playtest: open http://{lan_ip}:{port}/{page} on a device in the same network", file=sys.stderr)
+        else:
+            print("phone playtest: no lan route found — the server is reachable on this machine only", file=sys.stderr)
     print(f"(the game logic is all in {artifact.name}; the page only blits pixels and reports keys)", file=sys.stderr)
     if os.environ.get("CLAP_WATCH_RESTART") != "1":
         # first serve only: in watch mode every rebuild respawns this server,
@@ -6788,7 +6822,7 @@ def _build_or_run(args, program_args) -> int:
     )
     if freestanding_browser and result.success and args.action == "run" and not args.json and not getattr(args, "junit_xml", None):
         serve_root = project.root if project else Path.cwd()
-        _serve_browser_module(serve_root, result.output)
+        _serve_browser_module(serve_root, result.output, host=getattr(args, "host", "localhost"))
         return 0
     if freestanding_browser and args.action == "test":
         # browser-module testing: the page is the runtime, so the tests run in
