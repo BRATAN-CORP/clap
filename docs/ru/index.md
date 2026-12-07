@@ -25,7 +25,7 @@ description: Компилируйте C и C++ на чистой машине, �
 "unknown": "команда не найдена",
 "autoplay": [
   {"cmd":"pip install clap-compiler"},
-  {"out":"Successfully installed clap-compiler-0.120.0","cls":"green","pause":500},
+  {"out":"Successfully installed clap-compiler-0.121.0","cls":"green","pause":500},
   {"cmd":"clap init hello && cd hello"},
   {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
   {"cmd":"clap run"},
@@ -42,7 +42,7 @@ description: Компилируйте C и C++ на чистой машине, �
 ],
 "answers": {
   "help": {"out":"команды, которые стоит попробовать:\n  pip install clap-compiler     вся установка, одна строка\n  clap init hello && cd hello   скаффолд проекта\n  clap run                      тулчейн скачивается сам, программа работает\n  clap add cjson                пин + вендор библиотеки, хэши проверены\n  clap search json              просмотр кураторского реестра\n  clap build --profile windows-x86_64   кросс-компиляция, ноль настройки\n  file hello-windows-x86_64.exe         доказательство настоящего PE-бинаря\n  clap test                     настоящие ассерты из коробки\n  clap dist                     релизные архивы для трёх платформ\n  clap doctor                   окружение, честно\n  clap build bug.c --analyze    глубокий статический анализ, ноль настройки\n  clap run --watch              пересборка и перезапуск при каждом сохранении\n  ls                            осмотреться\n  clear                         очистить скроллбэк","cls":""},
-  "pip install clap-compiler": {"out":"Collecting clap-compiler\n  Downloading clap_compiler-0.120.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.120.0","cls":"green"},
+  "pip install clap-compiler": {"out":"Collecting clap-compiler\n  Downloading clap_compiler-0.121.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.121.0","cls":"green"},
   "clap init hello && cd hello": {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
   "clap init hello": {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
   "clap run --watch": {"out":"Watching for changes (2 files). Press Ctrl+C to stop.\nChecking and building 1 source file(s) with zig...\n[1/1] compiling main.c\nHello from CLAP!\nChange detected; restarting...\n[1/1] compiling main.c\nHello from CLAP v2!","cls":"green"},
