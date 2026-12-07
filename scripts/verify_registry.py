@@ -634,6 +634,33 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "volk": {
+        "header": "volk.h",
+        "body": [
+            "/* the pin compiles volk.c and links it — execution loads the real",
+            "   Vulkan driver at runtime (or proves its absence gracefully, but CI",
+            "   hosts carry lavapipe) and queries the instance version. */",
+            "int main(void) {",
+            "    if (volkInitialize() != VK_SUCCESS) return 2;",
+            "    uint32_t version = 0;",
+            "    if (vkEnumerateInstanceVersion(&version) != VK_SUCCESS || version == 0) return 3;",
+            "    return 0;",
+            "}",
+        ],
+    },
+    "vulkan-headers": {
+        "header": "vulkan/vulkan_core.h",
+        "body": [
+            "/* header-only contract: the official Khronos types must compile and",
+            "   their constants must carry the values the specification pins. */",
+            "int main(void) {",
+            "    VkApplicationInfo info;",
+            "    info.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;",
+            "    info.apiVersion = VK_API_VERSION_1_3;",
+            "    return (info.sType == VK_STRUCTURE_TYPE_APPLICATION_INFO && info.apiVersion != 0) ? 0 : 2;",
+            "}",
+        ],
+    },
     "imgui": {
         "cpp": True,
         "header": "imgui.h",
