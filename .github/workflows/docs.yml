@@ -12,6 +12,7 @@ on:
     paths:
       - 'docs/**'
       - 'scripts/verify_docs_examples.py'
+      - 'scripts/check_doc_parity.py'
       - '.github/workflows/docs.yml'
 
 concurrency:
@@ -51,4 +52,5 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -e '.[dev]'
       - run: python scripts/verify_docs_examples.py
+      - run: python scripts/check_doc_parity.py
 

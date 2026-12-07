@@ -41,6 +41,7 @@ clap build main.c --system --coverage       # write compiler coverage instrument
 clap run main.c --system --coverage-report  # write .gcov files plus text/JSON summaries
 clap build main.c --timing         # print phase and executed-edge timings
 clap build main.c --check  # syntax-check without linking
+clap build main.c --analyze  # deep static analysis: null dereferences, uninitialized reads, leaks
 clap build main.c --warnings --warnings-as-errors  # strict warning hygiene
 clap build main.c --verbose  # show exact compiler and linker commands
 clap build main.c --dry-run  # inspect the build plan without artifacts
