@@ -1134,7 +1134,6 @@ def test_browser_module_server_token_changes_with_artifact(tmp_path):
     assert served_token(b"v1") != served_token(b"v1-rebuilt-longer")
 
 
-||||||| parent of ffe130f (dist: browser games pack as static web zips — the itch.io shape)
 def test_dist_packs_browser_game_as_static_web_zip(tmp_path):
     """clap dist on a freestanding wasm project ships the itch.io shape:
     index.html at the zip root next to the wasm — not native tarballs of a
