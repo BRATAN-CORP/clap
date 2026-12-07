@@ -4623,6 +4623,21 @@ def test_project_source_glob_requires_a_match(tmp_path):
         load_project(tmp_path)
 
 
+def test_misspelled_flag_suggests_close_match(capsys):
+    with pytest.raises(SystemExit):
+        main(["build", "main.c", "--santiize", "undefined"])
+    err = capsys.readouterr().err
+    assert "did you mean --sanitize?" in err
+
+
+def test_misspelled_flag_without_close_match_stays_plain(capsys):
+    with pytest.raises(SystemExit):
+        main(["build", "main.c", "--zzzzzzzzz"])
+    err = capsys.readouterr().err
+    assert "unrecognized arguments" in err
+    assert "did you mean" not in err
+
+
 def test_direct_test_runs_executable_with_program_arguments(
     tmp_path, monkeypatch, capsys
 ):
