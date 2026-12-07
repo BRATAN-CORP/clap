@@ -899,6 +899,29 @@ def scenario_sanitize(d, work):
     d.finish(1.6)
 
 
+def scenario_analyze(d, work):
+    """--analyze: the static analyzer catches a null dereference without running."""
+    (work / "bug.c").write_text(
+        '#include <stdio.h>\n'
+        'static int read_value(int *p) { return *p; }\n'
+        'int main(void) {\n'
+        '    int *config = 0;\n'
+        '    printf("%d\\n", read_value(config));\n'
+        '    return 0;\n'
+        '}\n'
+    )
+    d.type_cmd("cat bug.c", settle=0.8)
+    d.wait(1.4)
+    d.type_cmd("clap build bug.c --analyze", settle=1.0)
+    d.wait_text("null pointer", 120)
+    d.wait(2.2)
+    d.type_cmd("sed -i 's/int \*config = 0;/int value = 7; int *config = \&value;/' bug.c", settle=0.8)
+    d.wait(0.8)
+    d.type_cmd("clap build bug.c --analyze", settle=1.0)
+    d.wait_text("no findings", 120)
+    d.finish(1.8)
+
+
 def scenario_wasm(d, work):
     """--profile wasm: C compiles to WebAssembly and runs in wasmtime."""
     (work / "main.c").write_text(
@@ -1218,6 +1241,7 @@ SCENARIOS = {
     "game": scenario_game,
     "raylib": scenario_raylib,
     "sanitize": scenario_sanitize,
+    "analyze": scenario_analyze,
     "add": scenario_add,
     "lifecycle": scenario_lifecycle,
     "compiled-deps": scenario_compiled_deps,
