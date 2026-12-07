@@ -5590,7 +5590,9 @@ def _install(args) -> int:
         return 1
     binary = produced[0]
     binary_name = binary.name
-    target_is_windows = bool(args.profile and "windows" in args.profile)
+    # windows executables need the .exe suffix to be runnable at all —
+    # native windows builds are windows targets exactly like cross ones
+    target_is_windows = bool(args.profile and "windows" in args.profile) or os.name == "nt"
     if target_is_windows and not binary_name.lower().endswith(".exe"):
         binary_name += ".exe"
     destination = bin_dir / binary_name
