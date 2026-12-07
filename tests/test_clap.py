@@ -1018,6 +1018,7 @@ def test_wasm_game_template_scaffolds_and_builds_browser_wasm(tmp_path, monkeypa
     assert "-nostdlib" in toml_text
     game_c = (root / "game.c").read_text()
     assert 'import_module("env"), import_name("key_state")' in game_c
+    assert 'import_module("env"), import_name("beep")' in game_c
     assert 'export_name("framebuffer")' in game_c
     assert 'export_name("step")' in game_c
     html = (root / "index.html").read_text()
@@ -1045,7 +1046,7 @@ def test_wasm_game_template_wasm_binary_carries_the_contract(tmp_path, monkeypat
     assert artifacts, "no wasm artifact produced"
     blob = artifacts[0].read_bytes()
     assert blob[:4] == b"\0asm", "not a wasm binary"
-    for name in (b"key_state", b"framebuffer", b"step", b"init", b"memory"):
+    for name in (b"key_state", b"beep", b"framebuffer", b"step", b"init", b"memory"):
         assert name in blob, f"{name} missing from the wasm binary — the js contract would break"
 
 
