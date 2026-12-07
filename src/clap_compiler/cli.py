@@ -4273,6 +4273,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         return str(path) if relative.startswith(".." + os.sep) or relative == ".." else relative
 
     print("Created " + ", ".join(_display_path(paths[name]) for name in files))
+    # the first-run hint: naming the command is the difference between a user
+    # who is playing their game in thirty seconds and one reading the readme
+    # to find out what a scaffold is for. test templates test, everything else runs
+    try:
+        target_rel = os.path.relpath(directory, Path.cwd())
+    except ValueError:
+        target_rel = str(directory)
+    next_command = "clap test" if template in {"test", "doctest", "greatest"} else "clap run"
+    if target_rel in (".", ""):
+        print(f"next: {next_command}")
+    else:
+        # outside the working directory the relative path is a dot-dot maze —
+        # the absolute one is shorter and always correct
+        shown = target_rel if not target_rel.startswith("..") else str(directory)
+        print(f"next: cd {shown} && {next_command}")
     stray = sorted({p.name for p in preexisting if p.name not in files})
     if stray:
         print(
