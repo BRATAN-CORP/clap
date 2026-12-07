@@ -87,6 +87,12 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Windows platform validation recorded on video: init/run/watch on a machine with no Visual Studio or MinGW, embedded in the site.
 - Per-doctest-case VS Code Test Explorer granularity (extension 0.2.9) with assertion-level failure details; Test Results no longer exposes raw doctest XML (0.2.10).
 - Object-cache population without per-translation-unit Python wrappers — misses compile directly and are stored once per build in-process, with validate-only hits avoiding pointless relinks.
+- Deep static analysis without extra installs: `--analyze` through the pinned toolchain's clang analyzer / gcc -fanalyzer / MSVC analyze, structured findings in the JSON contract, vendored dependency sources excluded like system headers (0.117–0.118).
+- The game-development arc: raylib/opengl/imgui pins and templates compiling whole libraries from source as part of the project, glfw as the first per-platform-source-set pin, zero-setup Vulkan through volk companions, a playable paddle game template replacing the bouncing-ball scaffolder (0.115–0.118).
+- The browser as a compilation target: `wasm32-freestanding` browser modules, the wasm-game template (a playable snake whose input, rules and rendering are all C), `clap run` serving and opening the browser, sound/touch/persistence riding the import contract, live reload closing the edit loop in the tab, and `clap dist` packing upload-as-is web zips (0.120–0.121).
+- Registry growth to 84 curated pins, all execution-verified: 84/84 native, 82/82 portable pins through wine, with the sweeps re-run on every growth.
+- Native platform validation at suite scale: full pytest green on native macOS aarch64 and the first full-suite native Windows pass with real product fixes shipped out of its triage (0.118–0.121).
+- Terminal UX: per-file compile progress streaming in both ninja and fallback paths, PowerShell completion joining bash/zsh/fish, did-you-mean suggestions for misspelled flags, missing-file errors reported before any progress output (0.114–0.119).
 
 ## Active engineering priorities
 
@@ -145,6 +151,8 @@ Goal: make the project easy to evaluate without marketing claims.
 Goal: grow the core workflows that make CLAP feel like a complete toolchain rather than a bootstrapper.
 
 - Snap artifact attachment in the release workflow was evaluated and deferred: managed LXD snap builds are too slow and fragile for the tag-triggered release path; the validated local build flow in `packaging/snap/` remains the supported way to produce the artifact.
+- Browser-module testing is the honest open gap: `clap test` in a freestanding project currently fails with guidance because the page is the runtime. A browser-driven test path (headless Chromium instantiating the module and running exported test entry points) is the shape being evaluated — it must stay dependency-free at install time, so it likely gates on a locally present browser rather than bundling one.
+- The wasm-game template's remaining unexplored contract shapes — gamepad input, sprites decoded in C — are documented as exercises in the scaffold itself; they stay exercises until real users ask for them.
 
 ## Explicit non-goals
 
