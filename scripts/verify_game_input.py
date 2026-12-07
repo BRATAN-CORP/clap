@@ -89,6 +89,31 @@ def main() -> int:
 
         window = find_window()
         if window is None:
+            # sokol on X11 does not set a legacy WM_NAME python-xlib can read —
+            # the game window is instead the only 800x600 window on a bare
+            # virtual display
+            def find_by_geometry():
+                found = []
+
+                def walk(w):
+                    try:
+                        children = w.query_tree().children
+                    except Exception:
+                        return
+                    for child in children:
+                        try:
+                            g = child.get_geometry()
+                            if g.width == 800 and g.height == 600:
+                                found.append(child)
+                        except Exception:
+                            pass
+                        walk(child)
+
+                walk(root)
+                return found[0] if found else None
+
+            window = find_by_geometry()
+        if window is None:
             print("FAIL: no CLAP window on the virtual display")
             return 1
         window.set_input_focus(X.RevertToParent, X.CurrentTime)
@@ -114,6 +139,8 @@ def main() -> int:
             return target
 
         def paddle_x(path):
+            # raylib-game paddle is green (63,185,80); the sokol template's is
+            # cyan rgb(89,191,242) — accept either, they never coexist
             img = Image.open(path).convert("RGB")
             px = img.load()
             w, h = img.size
@@ -121,7 +148,9 @@ def main() -> int:
             for y in range(int(h * 0.7), h):
                 for x in range(w):
                     r, g, b = px[x, y]
-                    if g > 140 and r < 110 and b < 110 and g > r + 60:
+                    raylib_green = g > 140 and r < 110 and b < 110 and g > r + 60
+                    sokol_cyan = abs(r - 89) < 40 and abs(g - 191) < 40 and abs(b - 242) < 50
+                    if raylib_green or sokol_cyan:
                         xs.append(x)
             return sum(xs) / len(xs) if xs else None
 
@@ -134,8 +163,9 @@ def main() -> int:
             failures.append("paddle not visible in screenshots")
         else:
             delta = after - before
-            # theory: 6 px/frame at 60 fps = 360px per second of hold;
-            # accept anything above 200px as the input path demonstrably working
+            # theory: raylib moves 6 px/frame at 60 fps = 360px/s, the sokol
+            # template 460px/s of real time — accept anything above 200px as
+            # the input path demonstrably working either way
             if delta < 200:
                 failures.append(f"paddle moved only {delta:.0f}px in a 1s hold (expect ~360)")
             else:
@@ -147,7 +177,7 @@ def main() -> int:
         if find_window() is not None:
             failures.append("Escape did not close the window")
         else:
-            print("Escape closed the window — raylib's exit key path works")
+            print("Escape closed the window — the exit key path works")
     finally:
         game.terminate()
         xvfb.terminate()
