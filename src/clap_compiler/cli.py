@@ -183,6 +183,7 @@ CURATED_DEPENDENCIES = {
         "sources": ["volk.c"],
         "links": ["linux:dl"],
         "requires": ["vulkan-headers"],
+        "platforms": ["linux", "windows"],
         "description": "meta-loader for the Vulkan API — loads the driver at runtime, zero link-time setup (vulkan-sdk-1.4.363.0)",
     },
     "vulkan-headers": {
@@ -190,6 +191,7 @@ CURATED_DEPENDENCIES = {
         "category": "graphics and media",
         "sha256": "4a078be12bef21cfebc09d878b77a63cff9d68f899254a0b00d0e37ef73e7f7e",
         "include": "include",
+        "platforms": ["linux", "windows"],
         "description": "official Khronos Vulkan API headers, header-only (vulkan-sdk-1.4.363.0)",
     },
     "cwalk": {
