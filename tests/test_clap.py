@@ -1884,6 +1884,36 @@ def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     assert "clap test" in workflow
 
 
+def test_wasm_game_template_ci_deploys_to_github_pages_on_main(tmp_path, monkeypatch):
+    """The scaffolded browser game's shipping story is not complete when the
+    zip exists — a player needs a URL. The generated workflow must publish the
+    exact dist artifact to GitHub Pages on every push to main, unpacked at the
+    site root so index.html and the wasm sit side by side, with the one-time
+    setup documented where the failure would surface."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "wpages"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-game", "--ci"])
+    assert rc == 0
+    workflow = (target / ".github" / "workflows" / "ci.yml").read_text()
+    assert "pages:" in workflow
+    assert "actions/deploy-pages@v4" in workflow
+    assert "actions/upload-pages-artifact@v3" in workflow
+    assert "unzip ../dist/*-web.zip" in workflow
+    assert "path: _site" in workflow
+    assert "github.ref == 'refs/heads/main'" in workflow
+    # the honest caveats: the one-time settings toggle, and the free-plan
+    # limitation that makes private-repo pages a paid feature
+    assert "Source: GitHub Actions" in workflow
+    assert "private repos need a paid github plan" in workflow
+    # non-wasm templates must not grow the job — a native binary is not a site
+    other = tmp_path / "npages"
+    rc = cli.main(["init", str(other), "--ci"])
+    assert rc == 0
+    assert "deploy-pages" not in (other / ".github" / "workflows" / "ci.yml").read_text()
+
+
 def test_game_template_ci_also_covers_x11_extensions(tmp_path, monkeypatch):
     """The widened apt line serves both windowed templates — sokol's glfw-less
     build did not need the extension headers, but installing them is correct and
