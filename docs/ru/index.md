@@ -87,7 +87,7 @@ description: Компилируйте C и C++ на чистой машине, �
 <div class="tz-stats">
 <div class="tz-stat"><div class="tz-stat-n">84</div><div class="tz-stat-l">кураторских пинов<br/>в реестре</div></div>
 <div class="tz-stat"><div class="tz-stat-n">84/84</div><div class="tz-stat-l">контрактов проходят<br/>исполнением</div></div>
-<div class="tz-stat"><div class="tz-stat-n">79</div><div class="tz-stat-l">кросс-компилируются<br/>в Windows</div></div>
+<div class="tz-stat"><div class="tz-stat-n">82/82</div><div class="tz-stat-l">кросс-компилируются<br/>в Windows</div></div>
 </div>
 </div>
 <div class="tz-frag" data-rise>
