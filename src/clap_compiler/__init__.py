@@ -1,3 +1,3 @@
 """CLAP, a predictable C/C++ build entry point."""
 
-__version__ = "0.116.0"
+__version__ = "0.117.0"
