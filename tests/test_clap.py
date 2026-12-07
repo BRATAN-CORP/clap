@@ -944,6 +944,45 @@ def test_add_curated_pin_with_sources_does_not_orphan_warn(tmp_path, monkeypatch
     assert "not covered by the pin" not in out
 
 
+def test_dependency_sources_platform_prefixes_filter_per_target(tmp_path):
+    """glfw-class pins need per-platform source sets — win32_*.c must never
+    compile on linux and vice versa. The platform: prefix in sources mirrors
+    the long-standing syntax of defines and links."""
+    import sys as _sys
+    from clap_compiler.cli import _dependency_source_paths
+
+    dep_dir = tmp_path / "vendor" / "fake"
+    dep_dir.mkdir(parents=True)
+    for name in ("common.c", "lin.c", "win.c"):
+        (dep_dir / name).write_text("int x;\n")
+    (tmp_path / "clap.toml").write_text(
+        "[project]\nname = \"x\"\nsources = [\"main.c\"]\n"
+        "[dependencies.fake]\n"
+        "url = \"https://example.invalid/fake.tar.gz\"\n"
+        "sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\n"
+        "sources = [\"common.c\", \"linux:lin.c\", \"windows:win.c\"]\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    from clap_compiler.project import load_project
+    project = load_project(tmp_path)
+    # no fetch happened in the test, so the dependency reports unsynced and the
+    # resolver would skip it — patch the status probe; the filter logic under
+    # test runs after it
+    import clap_compiler.cli as cli_mod
+    orig = cli_mod._dependency_status
+    cli_mod._dependency_status = lambda *a, **k: [{"name": "fake", "status": "synced"}]
+    try:
+        paths_windows, _ = _dependency_source_paths(project, target="x86_64-windows-gnu")
+        paths_linux, _ = _dependency_source_paths(project, target="x86_64-linux-musl")
+    finally:
+        cli_mod._dependency_status = orig
+    names_w = {p.name for p in paths_windows}
+    names_l = {p.name for p in paths_linux}
+    assert "win.c" in names_w and "lin.c" not in names_w
+    assert "lin.c" in names_l and "win.c" not in names_l
+    assert "common.c" in names_w and "common.c" in names_l
+
+
 def test_target_flag_accepts_documented_profile_names(tmp_path, capsys):
     """--target documents triples, but the only target names users ever learn
     are the profile names (windows-x86_64, linux-arm64-musl) — zig rejects
@@ -975,7 +1014,7 @@ def test_clap_search_lists_every_pin_and_filters(capsys):
     category, or description; a miss exits non-zero with guidance."""
     assert main(["search"]) == 0
     out = capsys.readouterr().out
-    assert "81 curated pins" in out
+    assert "82 curated pins" in out
     assert "fmt" in out and "sqlite" in out
 
     assert main(["search", "json"]) == 0
@@ -992,7 +1031,7 @@ def test_clap_search_lists_every_pin_and_filters(capsys):
 def test_clap_search_json_is_machine_readable(capsys):
     assert main(["search", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["count"] == len(payload["pins"]) == 81
+    assert payload["count"] == len(payload["pins"]) == 82
     linenoise = next(pin for pin in payload["pins"] if pin["name"] == "linenoise")
     assert linenoise["platforms"] == ["linux", "macos"]
 
@@ -8772,6 +8811,7 @@ def test_site_pin_count_matches_registry():
         79: "seventy-nine",
         80: "eighty",
         81: "eighty-one",
+        82: "eighty-two",
     }
     words_ru = {
         10: "десять", 11: "одиннадцать", 12: "двенадцать", 13: "тринадцать",
@@ -8821,6 +8861,7 @@ def test_site_pin_count_matches_registry():
         79: "семьдесят девять",
         80: "восемьдесят",
         81: "восемьдесят один",
+        82: "восемьдесят два",
     }
     count = len(CURATED_DEPENDENCIES)
     en = (Path(__file__).parent.parent / "docs" / "index.md").read_text(encoding="utf-8")

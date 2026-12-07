@@ -40,7 +40,7 @@ Alternatives: self-contained [portable zip](https://github.com/BRATAN-CORP/clap/
 - **`clap run` immediacy** — compile and run in one command; `--watch` rebuilds and restarts as you type
 - **Tests out of the box** — doctest bootstraps itself: write `TEST_CASE`, run `clap test`, get filtered/parallel/JUnit runs
 - **Libraries in one word** — `clap add sqlite` vendors it hash-pinned, compiled with zero flags — up to raylib, whose eight translation units build from source as part of your project; `clap add owner/repo` pins any GitHub repository at its exact HEAD commit; `clap update` refreshes both as upstreams move
-- **Cross-compile as a non-event** — Windows `.exe` from Linux, dependency-free static musl binaries, even WebAssembly; `clap dist` packs per-platform release archives + checksums in one command. And it is not a paper claim: all 79 portable pins in the curated registry compile-and-execute-verify for `x86_64-windows` from a Linux host under wine
+- **Cross-compile as a non-event** — Windows `.exe` from Linux, dependency-free static musl binaries, even WebAssembly; `clap dist` packs per-platform release archives + checksums in one command. And it is not a paper claim: all 80 portable pins in the curated registry compile-and-execute-verify for `x86_64-windows` from a Linux host under wine
 - **Editor integration** — VS Code extension with native Test Explorer and F5 debugging; `compile_commands.json` for clangd/neovim/CLion
 - **Honest output** — human-readable by default, stable `--json` for scripts and agents
 
