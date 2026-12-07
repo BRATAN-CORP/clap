@@ -1050,6 +1050,83 @@ def test_wasm_game_template_wasm_binary_carries_the_contract(tmp_path, monkeypat
         assert name in blob, f"{name} missing from the wasm binary — the js contract would break"
 
 
+def _serving_server(tmp_path):
+    """start the browser-module dev server in a thread; yield (port, server)."""
+    import threading as _threading
+    from clap_compiler.cli import _make_browser_server
+
+    artifact = tmp_path / "game.wasm"
+    artifact.write_bytes(b"\x00asm-fake")
+    (tmp_path / "index.html").write_text("<html><body><canvas></canvas></body></html>", encoding="utf-8")
+    server = _make_browser_server(tmp_path, artifact)
+    thread = _threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server
+
+
+def test_browser_module_server_answers_reload_token(tmp_path):
+    """the token endpoint answers a token derived from the artifact —
+    the browser page polls it to detect watch-mode rebuilds."""
+    import urllib.request
+
+    server = _serving_server(tmp_path)
+    try:
+        port = server.server_address[1]
+        body = urllib.request.urlopen(f"http://127.0.0.1:{port}/__clap_reload_token", timeout=5).read().decode()
+        artifact = tmp_path / "game.wasm"
+        stat = artifact.stat()
+        assert body == f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_browser_module_server_injects_live_reload_into_html(tmp_path):
+    """html responses carry the live-reload script; binary artifacts pass
+    through byte-identical — injection must never touch the wasm itself."""
+    import urllib.request
+
+    server = _serving_server(tmp_path)
+    try:
+        port = server.server_address[1]
+        html = urllib.request.urlopen(f"http://127.0.0.1:{port}/index.html", timeout=5).read().decode()
+        assert "__clap_reload_token" in html
+        assert "location.reload()" in html
+        wasm = urllib.request.urlopen(f"http://127.0.0.1:{port}/game.wasm", timeout=5).read()
+        assert wasm == b"\x00asm-fake"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_browser_module_server_token_changes_with_artifact(tmp_path):
+    """a rebuilt artifact yields a different token — the comparison the
+    page's reload logic depends on. watch mode restarts the whole server,
+    so this is two server instances over the same directory."""
+    import threading as _threading
+    import urllib.request
+
+    from clap_compiler.cli import _make_browser_server
+
+    artifact = tmp_path / "game.wasm"
+    artifact.write_bytes(b"v1")
+    (tmp_path / "index.html").write_text("<html></html>", encoding="utf-8")
+
+    def served_token(art_bytes):
+        artifact.write_bytes(art_bytes)
+        server = _make_browser_server(tmp_path, artifact)
+        thread = _threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            port = server.server_address[1]
+            return urllib.request.urlopen(f"http://127.0.0.1:{port}/__clap_reload_token", timeout=5).read().decode()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    assert served_token(b"v1") != served_token(b"v1-rebuilt-longer")
+
+
 def test_wasmtime_launcher_never_claims_freestanding_modules():
     """wasmtime cannot instantiate a browser module — it imports host functions
     only a page provides — so the launcher must not offer it for freestanding
