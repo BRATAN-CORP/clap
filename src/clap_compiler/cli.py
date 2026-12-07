@@ -4154,6 +4154,44 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 "      - run: clap sync && clap build .",
             )
             files[".github/workflows/ci.yml"] = workflow
+        # wasm-game gets the shipping half of the story for free: every push to
+        # main publishes the game to GitHub Pages — the exact artifact clap dist
+        # packs, unpacked at the site root. one-time setup is honest: pages must
+        # be switched to "GitHub Actions" in the repo settings once, the job
+        # comments say so where the failure would surface.
+        if template == "wasm-game":
+            files[".github/workflows/ci.yml"] += (
+                "\n"
+                "  pages:\n"
+                "    # push to main → the game live at https://<you>.github.io/<repo>/\n"
+                "    # one-time setup: repo Settings → Pages → Source: GitHub Actions. pages is\n"
+                "    # free for public repos; private repos need a paid github plan.\n"
+                "    if: github.ref == 'refs/heads/main'\n"
+                "    runs-on: ubuntu-latest\n"
+                "    permissions:\n"
+                "      pages: write\n"
+                "      id-token: write\n"
+                "    concurrency:\n"
+                "      group: pages\n"
+                "      cancel-in-progress: true\n"
+                "    environment:\n"
+                "      name: github-pages\n"
+                "      url: ${{ steps.deployment.outputs.page_url }}\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@v4\n"
+                f"      - uses: BRATAN-CORP/clap/.github/actions/setup-clap@v{__version__}\n"
+                "        with:\n"
+                f"          version: '{__version__}'\n"
+                "      - run: clap dist\n"
+                "      - name: Unpack the web zip at the site root\n"
+                "        run: mkdir _site && cd _site && unzip ../dist/*-web.zip\n"
+                "      - uses: actions/configure-pages@v5\n"
+                "      - uses: actions/upload-pages-artifact@v3\n"
+                "        with:\n"
+                "          path: _site\n"
+                "      - id: deployment\n"
+                "        uses: actions/deploy-pages@v4\n"
+            )
         # wasm-game joins the release automation: `clap dist` in a freestanding
         # project packs the upload-as-is web zip, so tagging a release publishes
         # the exact artifact a player downloads — the itch.io shape with zero
