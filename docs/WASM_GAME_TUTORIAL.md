@@ -1,0 +1,68 @@
+---
+layout: doc
+title: Your first browser game in ten minutes
+---
+
+# Your first browser game in ten minutes
+
+From an empty folder to a playable browser game — written entirely in C, running as a ~10 KB WebAssembly module — and a zip you can upload to itch.io exactly as it is. No Node, no bundler, no JavaScript game logic, nothing to install but clap itself. Every command below was run exactly as written before this page was published.
+
+## 1. Scaffold (thirty seconds)
+
+```bash
+clap init snake --template wasm-game
+cd snake
+```
+
+You get `game.c` (the whole game — about 220 lines of dependency-free C), `index.html` (thirty lines of JavaScript glue), and `clap.toml` targeting `wasm32-freestanding`. The split is the point: input, rules and rendering all live in C; the page is only a blitter and a keyboard.
+
+## 2. Play it (one minute)
+
+```bash
+clap run
+```
+
+No dev server to configure, no port to remember. The build produces a freestanding wasm module, clap serves the folder on localhost and opens your browser. Steer with the arrow keys; Enter restarts after death. On a phone the same page steers by swipes. Ctrl+C stops the server.
+
+## 3. The contract, in one minute
+
+Open `game.c` and `index.html` side by side. The entire interface between them is plain wasm imports and exports:
+
+- the page provides `key_state(code)`, `beep(kind)` and `report_score(n)` — input, sound and persistence, the three shapes of the browser contract
+- the game exports `init`, `step`, and the `framebuffer` it renders into
+
+The page knows nothing about snakes; the game knows nothing about the DOM. `beep` is the shape to copy when you want more: the game decides *when* (it calls `beep(0)` when eating), the page decides *how* (two oscillator blips, zero audio assets). `report_score` is why your best length survives a reload — the game reports the score, the page keeps it in `localStorage`.
+
+## 4. The edit-reload loop (the rest of the minutes)
+
+```bash
+clap run --watch
+```
+
+Leave the browser tab open. Now edit `game.c` — find the tick constant and make the snake faster:
+
+```c
+// the browser calls step() once per animation frame;
+// the game logic advances every 7th frame — the snake's speed
+if (tick >= 7) {
+```
+
+Change `7` to `3` and save. The tab reloads itself in about a second — watch mode rebuilds, the dev server restarts with a fresh artifact token, and the page's polling script sees the change. No refresh key, no manual step. This is the loop web developers have with vite, except your game logic never leaves C.
+
+Try these next, each a few lines:
+
+- invert the colors — the framebuffer is one byte per channel per cell — `fb[i] = r; fb[i+1] = g; fb[i+2] = b` — and the palette lives in a handful of `set` calls
+- add a second food kind worth two lengths
+- make the walls wrap instead of kill — the collision check is one `if`
+
+## 5. Ship it (one minute)
+
+```bash
+clap dist
+```
+
+Browser games do not ship as native executables, so `dist` does the honest thing for a freestanding project: it packs `index.html` flat at the zip root next to the `.wasm` — exactly the upload format itch.io and static hosts expect — plus a sha256 checksum line. Upload `snake-0.1.0-web.zip` to itch.io as an HTML project, or unpack it onto any static hosting. It plays as-is; this was verified by unzipping the archive and serving it untouched.
+
+## Where next
+
+The cross-compilation guide covers the other targets — the same project shape compiles for Windows, Linux and macOS desktops with the native game templates. The game tutorial walks the raylib template if you want a windowed game with sprites and real-time input. And the pin registry has everything a growing game reaches for — audio, images, serialization — each one word away.
