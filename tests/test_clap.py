@@ -3101,6 +3101,18 @@ def test_inspect_reports_stable_project_metadata(tmp_path, capsys, monkeypatch):
     jsonschema.validate(result, schema)
 
 
+def test_inspect_accepts_json_flag_for_interface_uniformity(tmp_path, capsys, monkeypatch):
+    # AGENTS.md instructs programmatic callers to always pass --json; inspect
+    # output is JSON-always by design, so the flag must be accepted as a no-op
+    # rather than erroring out the agents that follow the instruction.
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    toolchain = Toolchain("gcc", "/usr/bin/gcc", version="test", source="system")
+    monkeypatch.setattr(cli, "discover", lambda *args, **kwargs: (toolchain, None))
+    assert main(["inspect", str(tmp_path), "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["schema_version"] == 1
+
+
 def test_inspect_reports_object_cache_settings_and_usage(tmp_path, capsys, monkeypatch):
     cache = tmp_path / "cache"
     monkeypatch.setenv("CLAP_CACHE", str(cache))
