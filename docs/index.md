@@ -75,7 +75,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 <div data-rise>
 <p class="tz-section-tag">registry</p>
 <h2>Eighty libraries, one command each</h2>
-<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — 81 curated pins ship inside the tool, hashes verified against the real downloads. <code>clap add</code> fetches one, verifies the bytes again, and wires it into your build. No flags to learn.</p>
+<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — eighty-one curated pins ship inside the tool, hashes verified against the real downloads. <code>clap add</code> fetches one, verifies the bytes again, and wires it into your build. No flags to learn.</p>
 <p><a class="tz-link" href="REGISTRY.html">Browse the registry →</a></p>
 <div class="tz-stats">
 <div class="tz-stat"><div class="tz-stat-n">81</div><div class="tz-stat-l">curated pins<br/>in the registry</div></div>
