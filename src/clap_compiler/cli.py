@@ -3733,9 +3733,9 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
     elif template == "wasm-game":
         # freestanding wasm32: no libc, no JavaScript game logic — the C program
         # owns input, rules and rendering; the page only blits the framebuffer
-        # and reports key states. the artifact name is stable (snake.wasm)
-        # because the loader page hardcodes it, so the project output is pinned
-        # in clap.toml rather than derived from the directory name.
+        # and reports key states. the loader page fetches the artifact by name,
+        # so it is rewritten to the project name — which is also what the build
+        # derives the output filename from, keeping the two in agreement.
         html = WASM_TEMPLATE_INDEX_HTML.replace("snake.wasm", project_name + ".wasm")
         files = {
             "game.c": WASM_TEMPLATE_GAME_C,
