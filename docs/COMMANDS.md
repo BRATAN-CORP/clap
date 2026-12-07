@@ -20,6 +20,7 @@ clap run
 # clap init app --template greatest  # C unit-testing project with real assertions
 # clap init app --template game     # windowed sokol graphics app, cross-compiles to Windows with zero setup
 # clap init app --template raylib-game  # windowed raylib game — the full library compiles from source
+# clap init app --template imgui-app  # desktop Dear ImGui tool window — glfw+OpenGL3 backends compile from source
 # clap init app --ci   # also generate a GitHub Actions CI workflow
 # clap init --adopt .  # existing code? write only clap.toml adopting your sources
 ```
