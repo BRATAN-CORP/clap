@@ -11,11 +11,21 @@ jobs:
   unit:
     runs-on: windows-latest
     timeout-minutes: 120
+    env:
+      CLAP_CACHE: C:\clap-cache
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+      # the pinned zig toolchain download is minutes of every iteration;
+      # the cache key is the version constant so a bump invalidates naturally.
+      # CLAP_CACHE pins the cache location so the path is identical across
+      # runner image changes.
+      - uses: actions/cache@0400d5f644dc74513175e3cd8d07132ddcf08058 # v4.2.4
+        with:
+          path: C:\clap-cache
+          key: clap-toolchain-${{ runner.os }}-${{ hashFiles('src/clap_compiler/toolchains.py') }}
       - run: python -m pip install -e '.[dev]'
       - run: python -m ruff check src tests
       - run: python -m pytest -q -n auto --durations=30 --timeout=600 --junitxml=junit.xml
