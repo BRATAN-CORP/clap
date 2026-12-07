@@ -1872,7 +1872,9 @@ def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     workflow = (target / ".github" / "workflows" / "ci.yml").read_text()
     assert "clap dist" in workflow
     assert "gh release create" in workflow
-    assert "clap build ." in workflow
+    # the verify step is `clap test` — it compiles the module itself as part
+    # of building the test variant, so a separate build step would be waste
+    assert "clap test" in workflow
 
 
 def test_game_template_ci_also_covers_x11_extensions(tmp_path, monkeypatch):
