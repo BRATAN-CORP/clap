@@ -1082,6 +1082,235 @@ def check(
     )
 
 
+_ANALYZER_TAG_CLANG = re.compile(r"\[[a-z][a-zA-Z0-9]*(?:\.[A-Za-z0-9]+)+\]")
+_ANALYZER_TAG_GCC = re.compile(r"\[-Wanalyzer-[a-z0-9-]+\]")
+
+
+def _analyzer_findings(stderr: str, toolchain_name: str) -> List[str]:
+    """Static-analysis findings carry checker tags ordinary warnings never
+    have: clang emits [core.NullDereference]-style ids, gcc names its
+    analyzer warnings -Wanalyzer-*. Counting every warning as a finding
+    would make --analyze unusable on real code — the contract is exactly
+    the path-sensitive findings, nothing else."""
+    findings = []
+    for line in stderr.splitlines():
+        if _ANALYZER_TAG_CLANG.search(line) or _ANALYZER_TAG_GCC.search(line):
+            findings.append(line.strip())
+    return findings
+
+
+def analyze(
+    files: Sequence[Path],
+    toolchain: Toolchain,
+    flags: Optional[Sequence[str]] = None,
+    target: Optional[str] = None,
+    std: Optional[str] = None,
+    c_std: Optional[str] = None,
+    cpp_std: Optional[str] = None,
+    cwd: Optional[Path] = None,
+    jobs: Optional[int] = None,
+    progress=None,
+) -> BuildResult:
+    """Run the compiler's deep static analyzer over every translation unit.
+
+    Unlike check() — which answers "does this compile" — analyze runs the
+    path-sensitive analyzer (clang static analyzer through zig/clang, GCC's
+    -fanalyzer, MSVC /analyze): the pass that finds null dereferences,
+    uninitialized reads, use-after-free and leaks by exploring execution
+    paths rather than syntax. The toolchain the user already has is enough;
+    there is nothing extra to install, which is the entire point.
+    """
+    files = [Path(file).resolve() for file in files]
+    missing = [str(path) for path in files if not path.is_file()]
+    if missing:
+        return BuildResult(
+            False,
+            diagnostics=[
+                Diagnostic("error", "source file not found: " + ", ".join(missing))
+            ],
+            toolchain=toolchain,
+            error="source file not found: " + ", ".join(missing),
+        )
+    cwd = Path.cwd() if cwd is None else Path(cwd)
+    flags = normalize_search_path_flags(list(flags or []), cwd)
+    # gcc's analyzer only runs during real compilation — -fsyntax-only
+    # suppresses it — so gcc needs throwaway object outputs; clang-family
+    # --analyze never writes objects at all.
+    needs_objects = toolchain.name in {"gcc", "msvc"}
+    object_dir = None
+    if needs_objects:
+        object_dir = Path(tempfile.mkdtemp(prefix="clap-analyze-"))
+    zig_cache_dir = None
+    if toolchain.name == "zig":
+        zig_cache_dir = Path(tempfile.mkdtemp(prefix="clap-analyze-zig-cache-"))
+    object_outputs = (
+        {
+            source: object_dir / f"{index}-{source.stem}{object_file_suffix(target)}"
+            for index, source in enumerate(files)
+        }
+        if object_dir is not None
+        else {}
+    )
+
+    try:
+        def command_for(source: Path) -> List[str]:
+            cpp = is_cpp_file(source)
+            command = _base_command(toolchain, cpp, target)
+            language_std = language_standard(std, c_std, cpp_std, cpp)
+            if toolchain.name == "msvc":
+                return [
+                    *command,
+                    str(source),
+                    "/Zs",
+                    "/analyze",
+                    *_std_flag(toolchain, language_std),
+                    *flags,
+                ]
+            if toolchain.name == "gcc":
+                return [
+                    *command,
+                    *_std_flag(toolchain, language_std),
+                    str(source),
+                    "-fanalyzer",
+                    "-c",
+                    "-o",
+                    str(object_outputs[source]),
+                    *flags,
+                ]
+            # zig and clang share the clang static analyzer frontend.
+            # zig's driver mis-pipelines --analyze: it treats the analyzer's
+            # plist output as a compiled object and attempts a link step that
+            # can never succeed. The analysis itself runs correctly first and
+            # reports findings on stderr — the link noise is filtered in
+            # analyze_one below.
+            return [
+                *command,
+                *_std_flag(toolchain, language_std),
+                "--analyze",
+                str(source),
+                *flags,
+            ]
+
+        def analyze_one(source: Path):
+            try:
+                command = command_for(source)
+            except ValueError as exc:
+                return None, str(exc), [], "", ""
+            environment = toolchain.environment
+            if toolchain.name == "zig":
+                # zig's compilation cache does not replay analyzer warnings on
+                # cache hits — a second analyze run would report nothing. Each
+                # run gets a throwaway cache so findings are always emitted.
+                environment = (
+                    toolchain.environment.copy()
+                    if toolchain.environment is not None
+                    else os.environ.copy()
+                )
+                environment["ZIG_GLOBAL_CACHE_DIR"] = str(
+                    zig_cache_dir or object_dir or cwd
+                )
+                environment["ZIG_LOCAL_CACHE_DIR"] = str(
+                    zig_cache_dir or object_dir or cwd
+                )
+            try:
+                completed = _run(command, cwd, environment)
+            except OSError as exc:
+                return None, str(exc), [], "", ""
+            stderr = completed.stderr or ""
+            returncode = completed.returncode
+            if toolchain.name == "zig":
+                # zig exits nonzero on every analysis because its driver tries
+                # to link the analyzer's plist output as if it were an object.
+                # Strip exactly that noise — the ld.lld error line, its >>>
+                # context lines, and the -c-unused warning — then recompute
+                # success from what remains: analysis findings are warnings,
+                # genuine compile errors still surface as error diagnostics.
+                kept = []
+                for line in stderr.splitlines():
+                    if line.startswith("ld.lld: error:"):
+                        continue
+                    if line.startswith(">>>"):
+                        continue
+                    if "argument unused during compilation" in line:
+                        continue
+                    kept.append(line)
+                stderr = "\n".join(kept) + ("\n" if kept else "")
+                has_compile_error = any(
+                    ": error:" in line for line in stderr.splitlines()
+                )
+                returncode = 1 if has_compile_error else 0
+                completed = subprocess.CompletedProcess(
+                    completed.args, returncode, completed.stdout, stderr
+                )
+            result = _completed_result(completed, command, source, toolchain)
+            return result, None, result.diagnostics, result.stdout, stderr
+
+        workers = jobs or min(len(files), os.cpu_count() or 1)
+        if workers > 1 and len(files) > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+                total = len(files)
+                done = [0]
+                indexed = {}
+                future_to_index = {
+                    executor.submit(analyze_one, source): index
+                    for index, source in enumerate(files)
+                }
+                for future in concurrent.futures.as_completed(future_to_index):
+                    index = future_to_index[future]
+                    indexed[index] = future.result()
+                    done[0] += 1
+                    if progress is not None:
+                        progress(done[0], total, files[index])
+                results = [indexed[index] for index in range(len(files))]
+        else:
+            total = len(files)
+            results = []
+            for done_count, source in enumerate(files, start=1):
+                results.append(analyze_one(source))
+                if progress is not None:
+                    progress(done_count, total, source)
+    finally:
+        if object_dir is not None:
+            shutil.rmtree(object_dir, ignore_errors=True)
+        if zig_cache_dir is not None:
+            shutil.rmtree(zig_cache_dir, ignore_errors=True)
+
+    diagnostics = []
+    stdout_parts = []
+    stderr_parts = []
+    commands = []
+    errors = []
+    findings = []
+    compile_failed = False
+    for result, error, result_diagnostics, stdout, stderr in results:
+        diagnostics.extend(result_diagnostics)
+        stdout_parts.append(stdout)
+        stderr_parts.append(stderr)
+        if error:
+            errors.append(error)
+            compile_failed = True
+        elif result is not None:
+            commands.append(list(result.command))
+            findings.extend(_analyzer_findings(stderr, toolchain.name))
+            if not result.success:
+                compile_failed = True
+    success = not compile_failed and not findings
+    error_text = "; ".join(errors) if errors else None
+    if error_text is None and findings:
+        error_text = f"static analysis found {len(findings)} issue(s)"
+    return BuildResult(
+        success,
+        commands[-1] if commands else [],
+        None,
+        diagnostics,
+        "".join(stdout_parts),
+        "".join(stderr_parts),
+        toolchain,
+        error_text,
+        commands,
+    )
+
+
 def build(
     files: Sequence[Path],
     output: Path,
