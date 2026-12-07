@@ -878,6 +878,53 @@ def scenario_raylib(d, work):
     d.finish(1.6)
 
 
+def scenario_imguiapp(d, work):
+    """The imgui-app template: the canonical desktop UI stack — glfw windowing,
+    imgui core, both official backends — compiled from vendored source in one
+    scaffolded command, cross-compiled to a real Windows executable."""
+    d.type_cmd("clap init ui --template imgui-app && cd ui", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap sync", settle=1.0)
+    d.wait_text("in sync", 240)
+    d.wait(0.8)
+    d.type_cmd("clap build --profile windows-x86_64", settle=1.0)
+    d.wait_text("Built", 600)
+    d.wait(1.0)
+    d.type_cmd("file ui-windows-x86_64.exe | cut -c1-72", settle=0.8)
+    d.wait(2.0)
+    d.finish(1.6)
+
+
+def scenario_volk(d, work):
+    """Zero-setup vulkan: clap add volk pins the meta-loader AND the khronos
+    headers in one atomic edit — the driver loads at runtime, no SDK."""
+    (work / "main.c").write_text(
+        "#include <volk.h>\n"
+        "#include <stdio.h>\n"
+        "int main(void) {\n"
+        "    if (volkInitialize() != VK_SUCCESS) return 1;\n"
+        "    uint32_t v = 0;\n"
+        "    vkEnumerateInstanceVersion(&v);\n"
+        '    printf("vulkan %u.%u ready\\n", VK_VERSION_MAJOR(v), VK_VERSION_MINOR(v));\n'
+        "    return 0;\n"
+        "}\n"
+    )
+    d.type_cmd("clap init vkdemo && cd vkdemo", settle=1.0)
+    d.wait_text("Created", 30)
+    d.shell.sendline("cp ../main.c main.c")
+    d.wait(0.4)
+    d.type_cmd("cat main.c | head -8", settle=0.8)
+    d.wait(1.4)
+    d.type_cmd("clap add volk", settle=1.0)
+    d.wait_text("vulkan-headers", 120)
+    d.wait(1.0)
+    d.type_cmd("clap sync && clap run", settle=1.0)
+    d.wait_text("vulkan", 300)
+    d.wait(1.2)
+    d.finish(1.6)
+
+
 def scenario_sanitize(d, work):
     """Sanitizer catches silent memory corruption in release builds."""
     (work / "main.c").write_text(
@@ -1240,6 +1287,8 @@ SCENARIOS = {
     "winecross": scenario_winecross,
     "game": scenario_game,
     "raylib": scenario_raylib,
+    "imguiapp": scenario_imguiapp,
+    "volk": scenario_volk,
     "sanitize": scenario_sanitize,
     "analyze": scenario_analyze,
     "add": scenario_add,
