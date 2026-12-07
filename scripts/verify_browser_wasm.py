@@ -107,6 +107,17 @@ def main() -> int:
                 "  return ctx;"
                 "};"
             )
+            # a fake standard-mapping gamepad the test drives by mutating
+            # window.__pad — verifies the page glue without physical hardware
+            page.add_init_script(
+                "window.__pad = {buttons: {}, axes: [0, 0]};"
+                "navigator.getGamepads = () => {"
+                "  const bs = [];"
+                "  for (let i = 0; i < 17; i++) bs.push({pressed: !!window.__pad.buttons[i], value: window.__pad.buttons[i] ? 1 : 0});"
+                "  return [{connected: true, id: 'verify-fake-pad', index: 0, mapping: 'standard',"
+                "           axes: [window.__pad.axes[0], window.__pad.axes[1], 0, 0], buttons: bs}];"
+                "};"
+            )
             page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
             page.on("pageerror", lambda e: console_errors.append(str(e)))
             page.goto(f"http://localhost:{port}/index.html")
@@ -126,6 +137,20 @@ def main() -> int:
             # and the snake restarts only on Enter, so a few seconds of wall
             # time is a reliable death window after the last sample.
             page.wait_for_timeout(4000)
+
+            # round two — gamepad steering: restart, then hold dpad-down on
+            # the fake pad and prove the snake turns exactly as it did for
+            # the keyboard. the game cannot tell the difference, which is
+            # the point of the contract.
+            page.keyboard.down("Enter"); page.wait_for_timeout(100); page.keyboard.up("Enter")
+            page.wait_for_timeout(250)
+            page.evaluate("window.__pad.buttons[13] = 1")
+            pad_samples = []
+            for _ in range(5):
+                pad_samples.append(page.evaluate(HEAD_JS))
+                page.wait_for_timeout(400)
+            page.evaluate("window.__pad.buttons[13] = 0")
+
             triad = page.evaluate(
                 "() => ({stored: localStorage.getItem('snake-best'), beeps: window.__beeps || 0})"
             )
@@ -149,11 +174,17 @@ def main() -> int:
     ys = [s[1] for s in samples]
     descending = ys[-1] > ys[0]
     turned = len(set(xs[1:])) == 1
-    verdict = "PASS" if (not console_errors and descending and turned) else "FAIL"
+    pad_xs = [s[0] for s in pad_samples]
+    pad_ys = [s[1] for s in pad_samples]
+    pad_descending = pad_ys[-1] > pad_ys[0]
+    pad_turned = len(set(pad_xs[1:])) == 1
+    verdict = "PASS" if (not console_errors and descending and turned and pad_descending and pad_turned) else "FAIL"
     print(f"console errors: {console_errors or 'none'}")
     print(f"head samples: {samples}")
     print(f"input steering verified (y descending): {descending}")
     print(f"x frozen after the turn: {turned}")
+    print(f"gamepad steering verified (y descending): {pad_descending} — {pad_samples}")
+    print(f"gamepad x frozen after the turn: {pad_turned}")
     stored_best = triad["stored"] is not None
     beeped = triad["beeps"] > 0
     print(f"persistence verified (best stored after death): {stored_best} — {triad}")
