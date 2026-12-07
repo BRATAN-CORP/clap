@@ -1999,6 +1999,37 @@ def test_wasm_game_template_pauses_on_space_edge_triggered(tmp_path, monkeypatch
     assert "space pauses" in page  # players cannot use what they are not told
 
 
+def test_browser_server_lan_binding_is_opt_in_and_honest(tmp_path):
+    """The dev server must never expose the project to the network by default —
+    a dev server serving the whole project directory is a real attack surface.
+    The lan binding exists for phone playtests of the touch controls, is
+    strictly opt-in, and actually binds the external interface when asked."""
+    import clap_compiler.cli as cli
+
+    artifact = tmp_path / "g.wasm"
+    artifact.write_bytes(b"wasm")
+    default_server = cli._make_browser_server(tmp_path, artifact)
+    try:
+        assert default_server.server_address[0] == "127.0.0.1"
+    finally:
+        default_server.server_close()
+    lan_server = cli._make_browser_server(tmp_path, artifact, bind_host="0.0.0.0")
+    try:
+        assert lan_server.server_address[0] == "0.0.0.0"
+    finally:
+        lan_server.server_close()
+
+
+def test_run_parser_accepts_host_lan_for_browser_projects():
+    import clap_compiler.cli as cli
+
+    parser = cli._parser()
+    args = parser.parse_args(["run", "game.c"])
+    assert args.host == "localhost"
+    args = parser.parse_args(["run", "game.c", "--host", "lan"])
+    assert args.host == "lan"
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
