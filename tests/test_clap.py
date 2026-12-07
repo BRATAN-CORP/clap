@@ -1814,6 +1814,22 @@ def test_raylib_game_template_ci_drops_macos_and_installs_x11_extensions(tmp_pat
     assert "clap sync && clap build ." in workflow
 
 
+def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
+    """A browser game tagged in CI must publish the artifact a player actually
+    downloads: clap dist in a freestanding project packs the upload-as-is web
+    zip, so the generated release job applies unchanged — and it must exist."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "wci"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-game", "--ci"])
+    assert rc == 0
+    workflow = (target / ".github" / "workflows" / "ci.yml").read_text()
+    assert "clap dist" in workflow
+    assert "gh release create" in workflow
+    assert "clap build ." in workflow
+
+
 def test_game_template_ci_also_covers_x11_extensions(tmp_path, monkeypatch):
     """The widened apt line serves both windowed templates — sokol's glfw-less
     build did not need the extension headers, but installing them is correct and

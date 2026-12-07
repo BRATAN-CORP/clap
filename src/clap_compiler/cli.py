@@ -3915,11 +3915,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 "      - run: clap sync && clap build .",
             )
             files[".github/workflows/ci.yml"] = workflow
-        if template in {"c", "cpp", "mixed"}:
+        # wasm-game joins the release automation: `clap dist` in a freestanding
+        # project packs the upload-as-is web zip, so tagging a release publishes
+        # the exact artifact a player downloads — the itch.io shape with zero
+        # extra wiring.
+        if template in {"c", "cpp", "mixed", "wasm-game"}:
             files[".github/workflows/ci.yml"] += (
                 "\n"
                 "  release:\n"
-                "    # tag push → cross-compiled release archives attached to the GitHub release\n"
+                "    # tag push → clap dist archives attached to the GitHub release\n"
                 "    if: startsWith(github.ref, 'refs/tags/v')\n"
                 "    runs-on: ubuntu-latest\n"
                 "    permissions:\n"
