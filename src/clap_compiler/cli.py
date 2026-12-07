@@ -28,6 +28,7 @@ from typing import Optional
 
 from . import __version__
 from .builder import (
+    analyze as analyze_sources,
     build,
     check as check_sources,
     define_flag,
@@ -954,6 +955,11 @@ def _parser() -> argparse.ArgumentParser:
                 "--check",
                 action="store_true",
                 help="compile sources without linking or writing artifacts",
+            )
+            command.add_argument(
+                "--analyze",
+                action="store_true",
+                help="run the deep static analyzer (clang static analyzer / GCC -fanalyzer / MSVC /analyze) instead of building",
             )
             command.add_argument(
                 "--artifact",
@@ -5759,7 +5765,27 @@ def _build_or_run(args, program_args) -> int:
 
     compile_wall_started = time.time()
     compile_started = time.monotonic()
-    if getattr(args, "check", False):
+    if getattr(args, "analyze", False):
+        if getattr(args, "check", False) or args.ninja or artifact != "exe":
+            _print_error(
+                "--analyze cannot be combined with --check, --ninja or --artifact",
+                args.json,
+            )
+            return 2
+        with _activity(progress_message, slow_hint, progress_enabled):
+            result = analyze_sources(
+                sources,
+                toolchain,
+                flags,
+                target=target,
+                std=args.std or (project.std if project else None),
+                c_std=args.c_std or (project.c_std if project else None),
+                cpp_std=args.cpp_std or (project.cpp_std if project else None),
+                cwd=Path.cwd(),
+                jobs=args.jobs or (project.jobs if project else None),
+                progress=_compile_progress_printer(progress_enabled) if progress_enabled else None,
+            )
+    elif getattr(args, "check", False):
         if args.ninja or artifact != "exe":
             _print_error(
                 "--check cannot be combined with --ninja or --artifact", args.json
@@ -6024,7 +6050,11 @@ def _build_or_run(args, program_args) -> int:
             ):
                 print("Command: " + shlex.join(map(str, executed)))
         if result.success:
-            if getattr(args, "check", False):
+            if getattr(args, "analyze", False):
+                print(
+                    f"Analyzed {len(sources)} source(s) with {toolchain.name} ({toolchain.source}) — no findings"
+                )
+            elif getattr(args, "check", False):
                 print(
                     f"Checked {len(sources)} source(s) with {toolchain.name} ({toolchain.source})"
                 )
