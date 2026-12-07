@@ -6670,6 +6670,26 @@ def _build_or_run(args, program_args) -> int:
                             "browser": browser,
                         },
                     }
+                    if getattr(args, "junit_xml", None):
+                        cases = [
+                            {"name": name, "success": True, "stdout": f"PASS {name}"}
+                            for name in passed
+                        ] + [
+                            {
+                                "name": ln.rsplit(" ", 1)[-1],
+                                "success": False,
+                                "error": ln,
+                                "stdout": ln,
+                            }
+                            for ln in failed
+                        ]
+                        if harness_errors:
+                            cases.append({
+                                "name": "browser_harness",
+                                "success": False,
+                                "error": "; ".join(harness_errors),
+                            })
+                        _write_junit_xml_cases(Path(args.junit_xml), cases)
                     if not args.json and not getattr(args, "junit_xml", None):
                         for ln in test_lines:
                             print(ln)
