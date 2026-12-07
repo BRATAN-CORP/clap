@@ -1538,6 +1538,19 @@ def _print_timing(timing, steps=None):
             file=sys.stderr,
         )
 
+def _is_vendored_source(source, root):
+    """True when *source* lives under the project's own vendor/ tree.
+
+    Vendored dependency code is not the user's code — they cannot fix
+    findings in it, only upgrade the pin — so the analyzer stays quiet
+    about it exactly like compilers stay quiet about system headers.
+    """
+    try:
+        rel = Path(source).resolve().relative_to(Path(root).resolve())
+    except (ValueError, OSError):
+        return False
+    return rel.parts[:1] == ("vendor",)
+
 
 def _analysis_json(result):
     """Structured static-analysis findings for machine consumers.
@@ -5909,9 +5922,19 @@ def _build_or_run(args, program_args) -> int:
                 args.json,
             )
             return 2
+        analysis_sources = [
+            source for source in sources if not _is_vendored_source(source, Path.cwd())
+        ]
+        vendored_skipped = len(sources) - len(analysis_sources)
+        if not analysis_sources:
+            _print_error(
+                "nothing to analyze: every source is vendored dependency code",
+                args.json,
+            )
+            return 2
         with _activity(progress_message, slow_hint, progress_enabled):
             result = analyze_sources(
-                sources,
+                analysis_sources,
                 toolchain,
                 flags,
                 target=target,
@@ -6191,8 +6214,13 @@ def _build_or_run(args, program_args) -> int:
                 print("Command: " + shlex.join(map(str, executed)))
         if result.success:
             if getattr(args, "analyze", False):
+                skipped_note = (
+                    f" — {vendored_skipped} vendored source(s) skipped"
+                    if vendored_skipped
+                    else ""
+                )
                 print(
-                    f"Analyzed {len(sources)} source(s) with {toolchain.name} ({toolchain.source}) — no findings"
+                    f"Analyzed {len(analysis_sources)} source(s) with {toolchain.name} ({toolchain.source}) — no findings{skipped_note}"
                 )
             elif getattr(args, "check", False):
                 print(

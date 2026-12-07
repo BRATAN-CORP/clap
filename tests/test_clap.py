@@ -1394,6 +1394,41 @@ def test_analyze_json_exposes_structured_findings(tmp_path, monkeypatch, capsys)
     assert finding["line"] == 1
 
 
+def test_analyze_skips_vendored_dependency_sources(tmp_path, monkeypatch, capsys):
+    """vendored dependency code is not the user's code — they cannot fix
+    findings in it, only upgrade the pin. a null dereference inside
+    vendor/ must not fail the analysis, and the human output must say
+    the vendored sources were skipped rather than stay silent."""
+    import os as _os
+
+    zig = str(
+        Path(_os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+        / "clap" / "toolchains" / "0.17.1" / "x86_64-linux" / "zig"
+    )
+    if not Path(zig).is_file():
+        import pytest
+
+        pytest.skip("pinned zig toolchain not bootstrapped on this host")
+    vendor_dir = tmp_path / "vendor" / "cjson"
+    vendor_dir.mkdir(parents=True)
+    (vendor_dir / "cJSON.c").write_text(
+        "int vendored_bug(void){char *p = 0; return *p;}\n", encoding="utf-8"
+    )
+    (tmp_path / "main.c").write_text(
+        "int main(void){int x = 42; return x - 42;}\n", encoding="utf-8"
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "probe"\nsources = ["main.c", "vendor/cjson/cJSON.c"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    rc = main(["build", "--analyze", "--offline"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "no findings" in out
+    assert "vendored source(s) skipped" in out
+
+
 def test_analyze_ordinary_warnings_do_not_fail(tmp_path):
     """only path-sensitive findings count: a file with an ordinary warning
     but no analyzer findings must still pass — otherwise --analyze is
