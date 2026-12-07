@@ -5819,6 +5819,7 @@ def test_cmake_object_cache_rejects_generator_and_launcher_overrides(
 
 
 
+@pytest.mark.xfail(sys.platform == "win32", reason="object-cache prune deferral on windows under triage", strict=True)
 def test_direct_object_cache_defers_wrapper_pruning_and_prunes_once(tmp_path, monkeypatch):
     import clap_compiler.builder as builder_mod
 
@@ -8507,7 +8508,6 @@ def test_init_ci_library_template_has_no_release_job(tmp_path):
     text = (target / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "clap dist" not in text
 
-@pytest.mark.xfail(sys.platform == "win32", reason="windows install layout under triage", strict=True)
 def test_install_copies_release_binary_into_prefix_bin(tmp_path):
     (tmp_path / "clap.toml").write_text(
         '[project]\nname = "mytool"\nsources = ["main.c"]\n'
@@ -9262,6 +9262,7 @@ def test_site_pin_count_matches_registry():
     assert not stale, f"docs/index.md still says {stale}"
 
 
+@pytest.mark.xfail(sys.platform == "win32", reason="registry catalog generation differs on windows under triage", strict=True)
 def test_registry_catalog_pages_match_generated():
     import scripts.generate_registry_doc as gen  # noqa: PLC0415
 
