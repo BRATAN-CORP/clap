@@ -1049,6 +1049,30 @@ def test_wasm_game_template_wasm_binary_carries_the_contract(tmp_path, monkeypat
         assert name in blob, f"{name} missing from the wasm binary — the js contract would break"
 
 
+def test_wasmtime_launcher_never_claims_freestanding_modules():
+    """wasmtime cannot instantiate a browser module — it imports host functions
+    only a page provides — so the launcher must not offer it for freestanding
+    targets (the run path serves the project statically instead)."""
+    from clap_compiler.cli import _wasmtime_launcher
+    assert _wasmtime_launcher("wasm32-freestanding") is None
+    assert _wasmtime_launcher("wasm32-freestanding-musl") is None
+
+
+def test_freestanding_test_action_fails_with_actionable_guidance(tmp_path, monkeypatch, capsys):
+    """`clap test` in a browser-wasm project must not dump wasmtime's raw import
+    error — the user gets told why execution is impossible and what to do."""
+    require_any_compiler()
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "browsergame", "--template", "wasm-game"]) == 0
+    monkeypatch.chdir(tmp_path / "browsergame")
+    capsys.readouterr()
+    rc = main(["test"])
+    err = capsys.readouterr().err
+    assert rc != 0
+    assert "browser wasm modules cannot execute" in err
+    assert "wasmtime" not in err.split("browser wasm modules cannot execute")[0]
+
+
 def test_dependency_sources_platform_prefixes_filter_per_target(tmp_path):
     """glfw-class pins need per-platform source sets — win32_*.c must never
     compile on linux and vice versa. The platform: prefix in sources mirrors

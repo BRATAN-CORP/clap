@@ -2154,8 +2154,47 @@ def _wasmtime_launcher(target):
     """
     if not target or "wasm" not in target.lower():
         return None
+    if "freestanding" in target.lower():
+        # browser modules import host functions only a page can provide —
+        # wasmtime would fail inside import resolution with a low-level error
+        return None
     wasmtime = shutil.which("wasmtime")
     return [wasmtime, "--dir", "."] if wasmtime else None
+
+
+def _serve_browser_module(root: Path, artifact: Path):
+    """Serve a freestanding wasm project statically and open the browser.
+
+    A browser module is not an executable: there is no WASI and no entrypoint
+    a runtime could call — the page is the runtime. `clap run` for such a
+    project therefore means exactly what the user would type next anyway: a
+    static file server rooted at the project, pointed at its index page. The
+    server binds 127.0.0.1 on an ephemeral port — binding zero avoids both
+    collisions and the false impression that the port is part of the contract.
+    """
+    import http.server
+    import webbrowser
+
+    class QuietHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=str(root), **kw)
+
+        def log_message(self, fmt, *fmt_args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+    port = server.server_address[1]
+    page = "index.html" if (root / "index.html").exists() else ""
+    url = f"http://localhost:{port}/{page}"
+    print(f"Serving {root.name}/ at {url} — Ctrl+C to stop", file=sys.stderr)
+    print(f"(the game logic is all in {artifact.name}; the page only blits pixels and reports keys)", file=sys.stderr)
+    threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
 
 
 def _wine_launcher(target):
@@ -3419,9 +3458,8 @@ frameworks, no bundler: the browser only copies the framebuffer onto a canvas
 and reports which keys are held.
 
 ```bash
-clap build                    # produces snake.wasm
-python3 -m http.server 8000   # any static file server works
-# open http://localhost:8000 — arrows to play, enter/space restarts
+clap run    # builds snake.wasm, serves the project, opens the browser
+            # arrows to play, enter/space restarts — Ctrl+C stops the server
 ```
 
 How the contract works: the C side declares imports and exports with wasm
@@ -6265,7 +6303,25 @@ def _build_or_run(args, program_args) -> int:
         and result.success
         and not _target_matches_host(target)
     )
-    if cannot_run:
+    freestanding_browser = (
+        cannot_run
+        and bool(target)
+        and "wasm" in target.lower()
+        and "freestanding" in target.lower()
+    )
+    if freestanding_browser and result.success and args.action == "run" and not args.json and not getattr(args, "junit_xml", None):
+        serve_root = project.root if project else Path.cwd()
+        _serve_browser_module(serve_root, result.output)
+        return 0
+    if freestanding_browser and args.action == "test":
+        result.success = False
+        result.error = (
+            "browser wasm modules cannot execute in wasmtime — they import host functions only a page can provide. "
+            "Test the game logic with a native build, or run the project and play it in the browser."
+        )
+        run_result = {"exit_code": None, "stdout": "", "stderr": result.error}
+        cannot_run = False
+    if cannot_run and not freestanding_browser:
         run_prefix = _qemu_launcher(target)
         if run_prefix is None:
             run_prefix = _wasmtime_launcher(target)
