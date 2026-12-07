@@ -14,6 +14,7 @@ intentionally exist only in English and are not mirrored; everything else in
 docs/*.md that has a docs/ru/ counterpart is checked.
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -37,6 +38,24 @@ def card_count(text: str) -> int:
 
 def shell_keys(text: str) -> list[str]:
     return sorted(SHELL_KEY_RE.findall(text))
+
+
+SHELL_DATA_RE = re.compile(r"<pre data-shell-data hidden>\n?(.*?)</pre>", re.S)
+
+
+def shell_json_error(text: str) -> str | None:
+    """The hero shell's script is data in the page: a JSON document inside a
+    hidden pre. JSON.parse failing there kills the landing centerpiece
+    silently — the shell renders empty and the catch swallows the error.
+    A raw newline inside a string literal is the classic cause."""
+    match = SHELL_DATA_RE.search(text)
+    if not match:
+        return None
+    try:
+        json.loads(match.group(1))
+        return None
+    except json.JSONDecodeError as exc:
+        return f"invalid JSON ({exc.msg} at line {exc.lineno})"
 
 
 COMMAND_LINE_RE = re.compile(r"^\s*(?:\$\s+)?(clap\s+[^\n]+|pip\s+install\s+[^\n]+|curl\s+[^\n]+)$", re.M)
@@ -92,6 +111,12 @@ def main() -> int:
                 if only_ru:
                     detail.append("extra in ru: " + ", ".join(only_ru))
                 problems.append(f"{pair}: shell answer keys differ ({'; '.join(detail)})")
+
+
+        for label, text in (("en", en), ("ru", ru)):
+            err = shell_json_error(text)
+            if err:
+                problems.append(f"{pair} ({label}): hero shell data is {err}")
 
         en_cards, ru_cards = card_count(en), card_count(ru)
         if en_cards != ru_cards:

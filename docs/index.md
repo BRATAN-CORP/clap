@@ -58,9 +58,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
   "clap init gfx --template opengl-app": {"out":"Created gfx/main.c, gfx/clap.toml — a complete glfw+OpenGL\nwindow app: vendored deps, render loop, keyboard input.\nclap build --profile windows-x86_64 cross-compiles it, zero setup.","cls":"green"},
   "clap init ui --template imgui-app": {"out":"Created ui/main.cpp, ui/clap.toml — the canonical desktop UI stack:\nglfw + Dear ImGui core + both official backends, all compiled\nfrom vendored source in one scaffolded command.","cls":"green"},
   "clap add volk": {"out":"pinned volk in clap.toml (sha256 1547d8…) — with vulkan-headers,\nrequired to compile. the driver loads at runtime — no SDK anywhere.","cls":"dim"},
-  "clap init snake --template wasm-game": {"out":"Created snake/game.c, snake/index.html, snake/clap.toml — a playable
-snake where input, rules and rendering are all C, compiled to ~10 KB
-of freestanding WebAssembly, zero JavaScript game logic.\n`clap run` then serves it and opens the browser — arrows to play.","cls":"green"},
+  "clap init snake --template wasm-game": {"out":"Created snake/game.c, snake/index.html, snake/clap.toml — a playable\nsnake where input, rules and rendering are all C, compiled to ~10 KB\nof freestanding WebAssembly, zero JavaScript game logic.\n`clap run` then serves it and opens the browser — arrows to play.","cls":"green"},
   "clap run --sanitize undefined": {"out":"main.c:5: runtime panic: signed integer overflow\n— caught exactly where it happened, zero extra installs","cls":""},
   "clap doctor": {"out":"toolchain   zig 0.17.1 (private, sha256-verified)\ncross-run   qemu-user yes · wasmtime yes · wine yes (API emulation)\ncache       1 toolchain, 0 object entries\nall checks passed","cls":"green"},
   "ls": {"out":"main.c  clap.toml  vendor/  hello-windows-x86_64.exe","cls":"blue"},
