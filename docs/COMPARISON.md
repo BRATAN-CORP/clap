@@ -26,6 +26,10 @@ xmake is impressive and further along in years: lua-based, its own package manag
 
 Different universe: correctness-at-scale monorepos, remote caching, correctness-hermetic builds. If you need them you already know. CLAP is the opposite end: zero-setup immediacy for small-to-medium projects and learning environments.
 
+## vs emscripten
+
+emscripten is the serious tool for porting existing C/C++ software to the web: a full SDK with its own clang, a libc and POSIX emulation layer, SDL/OpenGL ports — hundreds of megabytes of toolchain you install and activate, and in return large real codebases (games, engines, whole desktop applications) can cross over. CLAP's browser target is the opposite trade: zero setup beyond the pip install you already have, output measured in kilobytes — but freestanding, no libc, no POSIX. You write against a small explicit import contract (the page provides key state, sound, persistence; the module provides the game), which is exactly the right shape for a small new game or an interactive page module, and exactly the wrong shape for porting a large existing codebase. If you are porting, use emscripten. If you are writing something new and small, `clap init snake --template wasm-game` is one command and the first frame is already playable.
+
 ## The one-paragraph version
 
 CLAP is not trying to replace your build system. It is trying to delete the first hour: no compiler install, no flags archaeology, no dependency ritual, no CI yaml archaeology — with an off-ramp to the real tools (CMake interop, compile_commands.json, compiler-of-choice) when the project outgrows the simple path.
