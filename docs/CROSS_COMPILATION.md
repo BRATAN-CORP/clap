@@ -66,9 +66,10 @@ The `wasm` profile targets wasm32-wasi — sandboxed system interfaces for serve
 
 ```bash
 clap init game --template wasm-game && cd game
-clap build                    # produces <name>.wasm
-python3 -m http.server 8000   # any static file server — open localhost:8000
+clap run   # builds <name>.wasm, serves the project statically, opens the browser
 ```
+
+`clap run` means something specific for a browser module: there is no WASI and no entrypoint a runtime could call — the page *is* the runtime — so run is exactly what you would type next anyway: a local static server plus your browser. `clap test` on a freestanding project fails honestly instead of dumping wasmtime's raw import error: browser modules cannot execute outside a page, test the logic with a native build.
 
 The mechanism is plain wasm attributes, no frameworks: C declares `__attribute__((import_module("env"), import_name("key_state")))` for functions the page provides, and `__attribute__((export_name("step")))` for functions the page calls — memory is exported automatically, so the page reads the framebuffer straight out of the module's linear memory. Verified end-to-end in a real browser: keyboard input drives the game, the framebuffer animates, wall collisions end the round exactly as the C rules say (see PLATFORM_VALIDATION). The same shape extends to sound (one import calling WebAudio), persistence (one import calling localStorage), gamepads — each a small addition on the JavaScript side of the contract.
 

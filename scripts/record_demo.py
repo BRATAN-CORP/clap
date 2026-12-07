@@ -1292,6 +1292,23 @@ def scenario_termui(d, work):
     d.finish(1.8)
 
 
+def scenario_wasmgame(d, work):
+    """The wasm-game template: a complete browser game — input, rules, rendering
+    all in C — compiled to freestanding WebAssembly with zero JavaScript game
+    logic, scaffolded in one command."""
+    d.type_cmd("clap init snake --template wasm-game && cd snake", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.8)
+    d.type_cmd("clap build", settle=1.0)
+    d.wait_text("Built", 240)
+    d.wait(1.0)
+    d.type_cmd("ls -la snake.wasm | awk '{print $5, $9}'", settle=0.8)
+    d.wait(1.6)
+    d.type_cmd("grep -a -o -E 'key_state|framebuffer|step|init' snake.wasm | sort -u", settle=0.8)
+    d.wait(2.0)
+    d.finish(1.6)
+
+
 SCENARIOS = {
     "termui": scenario_termui,
     "quickjs": scenario_quickjs,
@@ -1307,6 +1324,7 @@ SCENARIOS = {
     "raylib": scenario_raylib,
     "imguiapp": scenario_imguiapp,
     "openglapp": scenario_openglapp,
+    "wasmgame": scenario_wasmgame,
     "volk": scenario_volk,
     "sanitize": scenario_sanitize,
     "analyze": scenario_analyze,
