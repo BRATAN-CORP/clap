@@ -4472,7 +4472,6 @@ def test_ninja_normalizes_relative_raw_include_flags(tmp_path, monkeypatch, caps
     assert result["success"] is True
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="ninja forwarding on windows under triage", strict=True)
 def test_jobs_are_forwarded_to_ninja_and_cmake(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     pytest.importorskip("cmake")
@@ -4486,7 +4485,7 @@ def test_jobs_are_forwarded_to_ninja_and_cmake(tmp_path, monkeypatch, capsys):
     def fake_run(command, cwd, environment=None, dry_run=False):
         ninja_commands.append(list(command))
         # a successful ninja run produces the artifact — the fake must too
-        (tmp_path / "main").touch()
+        (tmp_path / exe_name("main")).touch()
         return subprocess.CompletedProcess(list(command), 0, "", "")
 
     monkeypatch.setattr(builder_module, "_run", fake_run)
@@ -5152,7 +5151,6 @@ def test_direct_tests_fail_fast_rejects_parallel_mode(tmp_path, monkeypatch, cap
     assert "--fail-fast cannot be combined" in result["error"]
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="coverage path normalization on windows under triage", strict=True)
 def test_multiple_direct_tests_write_aggregate_coverage_report(
     tmp_path, monkeypatch, capsys
 ):
@@ -5200,8 +5198,11 @@ def test_multiple_direct_tests_write_aggregate_coverage_report(
     assert summary["branch_rate"] > 0
     assert "independent test binaries" in summary["aggregation"]
     files = {item["file"] for item in summary["files"]}
-    assert str(tmp_path / "test_one.c") in files
-    assert str(tmp_path / "test_two.c") in files
+    # gcov emits posix-style paths everywhere including windows; compare in
+    # the same normalized spelling instead of the host-native one
+    normalized = {f.replace("\\", "/") for f in files}
+    assert (tmp_path / "test_one.c").as_posix() in normalized
+    assert (tmp_path / "test_two.c").as_posix() in normalized
     text = (report_dir / "summary.txt").read_text(encoding="utf-8")
     assert "instrumented line instances" in text
 
@@ -5664,7 +5665,7 @@ def test_direct_object_cache_defers_wrapper_pruning_and_prunes_once(tmp_path, mo
     def fake_run(command, cwd, environment=None, dry_run=False):
         captured["environment"] = environment
         # a successful ninja run produces the artifact — the fake must too
-        (tmp_path / "main").touch()
+        (tmp_path / exe_name("main")).touch()
         return subprocess.CompletedProcess(command, 0, "", "")
 
     pruned = []
