@@ -1209,18 +1209,24 @@ def test_wasmtime_launcher_never_claims_freestanding_modules():
 
 
 def test_freestanding_test_action_fails_with_actionable_guidance(tmp_path, monkeypatch, capsys):
-    """`clap test` in a browser-wasm project must not dump wasmtime's raw import
-    error — the user gets told why execution is impossible and what to do."""
+    """`clap test` in a browser-wasm project without test files must not dump
+    wasmtime's raw import error — the user gets told the test contract instead.
+    (With test files and a browser present the tests genuinely run — covered by
+    the wasm_browser tests above.)"""
     require_any_compiler()
     monkeypatch.chdir(tmp_path)
     assert main(["init", "browsergame", "--template", "wasm-game"]) == 0
     monkeypatch.chdir(tmp_path / "browsergame")
+    # the scaffold ships a real test file — remove it to reach the guidance path
+    test_file = tmp_path / "browsergame" / "test_game.c"
+    if test_file.exists():
+        test_file.unlink()
     capsys.readouterr()
     rc = main(["test"])
     err = capsys.readouterr().err
     assert rc != 0
-    assert "browser wasm modules cannot execute" in err
-    assert "wasmtime" not in err.split("browser wasm modules cannot execute")[0]
+    assert "test_*.c" in err
+    assert "wasmtime" not in err
 
 
 def test_dependency_sources_platform_prefixes_filter_per_target(tmp_path):
