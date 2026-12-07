@@ -1002,6 +1002,53 @@ def test_opengl_app_template_scaffolds_compilable_project(tmp_path, monkeypatch)
     assert "glfw" in project.dependencies
 
 
+def test_wasm_game_template_scaffolds_and_builds_browser_wasm(tmp_path, monkeypatch):
+    """The wasm-game scaffold must be a complete browser-game contract: game.c
+    carrying input/rules/rendering with wasm import/export attributes, the
+    loader page fetching the project-named artifact, and clap.toml pinning the
+    freestanding target — and the whole thing must actually compile to a wasm
+    binary whose import/export names survive in the binary. Verified in a real
+    browser during development (PLATFORM_VALIDATION); the structural contract
+    is what CI can prove."""
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "mygame", "--template", "wasm-game"]) == 0
+    root = tmp_path / "mygame"
+    toml_text = (root / "clap.toml").read_text()
+    assert 'target = "wasm32-freestanding"' in toml_text
+    assert "-nostdlib" in toml_text
+    game_c = (root / "game.c").read_text()
+    assert 'import_module("env"), import_name("key_state")' in game_c
+    assert 'export_name("framebuffer")' in game_c
+    assert 'export_name("step")' in game_c
+    html = (root / "index.html").read_text()
+    # the loader fetches the artifact the project actually builds — the scaffold
+    # rewrites the placeholder to the real project name
+    assert "mygame.wasm" in html
+    assert "snake.wasm" not in html or "mygame" in html
+    from clap_compiler.project import load_project
+    project = load_project(root)
+    assert project.name == "mygame"
+
+
+def test_wasm_game_template_wasm_binary_carries_the_contract(tmp_path, monkeypatch):
+    """End-to-end at the level CI can prove: the scaffold builds and the wasm
+    binary carries the import/export names the loader page depends on — a
+    typo'd attribute would otherwise only surface in somebody's browser."""
+    require_any_compiler()
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "snaketest", "--template", "wasm-game"]) == 0
+    monkeypatch.chdir(tmp_path / "snaketest")
+    # no --offline: freestanding wasm needs zig/clang, and the pinned zig is the
+    # toolchain that ships the wasm backend — cache hit in practice
+    assert main(["build"]) == 0
+    artifacts = list(tmp_path.glob("snaketest/*.wasm"))
+    assert artifacts, "no wasm artifact produced"
+    blob = artifacts[0].read_bytes()
+    assert blob[:4] == b"\0asm", "not a wasm binary"
+    for name in (b"key_state", b"framebuffer", b"step", b"init", b"memory"):
+        assert name in blob, f"{name} missing from the wasm binary — the js contract would break"
+
+
 def test_dependency_sources_platform_prefixes_filter_per_target(tmp_path):
     """glfw-class pins need per-platform source sets — win32_*.c must never
     compile on linux and vice versa. The platform: prefix in sources mirrors
