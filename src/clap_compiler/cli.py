@@ -2182,7 +2182,17 @@ def _serve_browser_module(root: Path, artifact: Path):
         def log_message(self, fmt, *fmt_args):
             pass
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
+    # prefer a stable port so a watch-mode restart keeps the browser tab valid:
+    # try the small range, fall back to ephemeral only when all are taken
+    server = None
+    for candidate in range(8000, 8011):
+        try:
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", candidate), QuietHandler)
+            break
+        except OSError:
+            continue
+    if server is None:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
     port = server.server_address[1]
     page = "index.html" if (root / "index.html").exists() else ""
     url = f"http://localhost:{port}/{page}"
