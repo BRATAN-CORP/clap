@@ -4623,6 +4623,17 @@ def test_project_source_glob_requires_a_match(tmp_path):
         load_project(tmp_path)
 
 
+def test_run_missing_file_errors_before_progress_line(tmp_path, capsys, monkeypatch):
+    # the missing-file report must not be preceded by a "Checking and building"
+    # progress line that reads as if the build started and lost files mid-way
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "missing.c"]) == 2
+    captured = capsys.readouterr()
+    combined = captured.out + captured.err
+    assert "source file not found" in combined
+    assert "Checking and building" not in combined
+
+
 def test_direct_test_runs_executable_with_program_arguments(
     tmp_path, monkeypatch, capsys
 ):

@@ -6052,6 +6052,14 @@ def _build_or_run(args, program_args) -> int:
         )
         return 2
 
+    missing_sources = [str(path) for path in sources if not Path(path).is_file()]
+    if missing_sources:
+        # the builder would catch these too — but only after the human-facing
+        # "Checking and building N source file(s)" line already printed, which
+        # reads as if the build started and then lost the files mid-way.
+        _print_error("source file not found: " + ", ".join(missing_sources), args.json)
+        return 2
+
     progress_enabled = not args.json and not getattr(args, "dry_run", False)
     progress_message = (
         f"Checking and building {len(sources)} source file(s) with {toolchain.name}..."
