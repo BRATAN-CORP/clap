@@ -5480,6 +5480,12 @@ def _build_or_run(args, program_args) -> int:
     profile_name = getattr(args, "profile", None)
     profile = BUILD_PROFILES.get(profile_name or "", {})
     target = args.target or profile.get("target") or (project.target if project else None)
+    if args.target and args.target in BUILD_PROFILES and "target" in BUILD_PROFILES[args.target]:
+        # the documented profile names (windows-x86_64, linux-arm64-musl, …) are
+        # not triples — zig rejects them with a cryptic "unknown architecture".
+        # Users reach for them here because they are the only target names the
+        # docs teach, so accept them and translate to the real triple.
+        target = BUILD_PROFILES[args.target]["target"]
     scoped_dependencies = _active_dependencies(project, include_dev=args.action == "test") if project is not None else {}
     if project is not None and scoped_dependencies:
         platform_problems = []
