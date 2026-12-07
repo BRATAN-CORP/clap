@@ -25,7 +25,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 "unknown": "command not found",
 "autoplay": [
   {"cmd":"pip install clap-compiler"},
-  {"out":"Successfully installed clap-compiler-0.116.0","cls":"green","pause":500},
+  {"out":"Successfully installed clap-compiler-0.117.0","cls":"green","pause":500},
   {"cmd":"clap init hello && cd hello"},
   {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
   {"cmd":"clap run"},
@@ -42,7 +42,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 ],
 "answers": {
   "help": {"out":"commands worth typing:\n  pip install clap-compiler     the whole install, one line\n  clap init hello && cd hello   scaffold a project\n  clap run                      toolchain fetches itself, program runs\n  clap add cjson                pin + vendor a library, hashes verified\n  clap search json              browse the curated registry\n  clap build --profile windows-x86_64   cross-compile, zero setup\n  file hello-windows-x86_64.exe         proof it is a real PE binary\n  clap test                     real assertions out of the box\n  clap dist                     release archives for three platforms\n  clap doctor                   the environment, honestly\n  ls                            look around\n  clear                         wipe the scrollback","cls":""},
-  "pip install clap-compiler": {"out":"Collecting clap-compiler\n  Downloading clap_compiler-0.114.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.116.0","cls":"green"},
+  "pip install clap-compiler": {"out":"Collecting clap-compiler\n  Downloading clap_compiler-0.114.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.117.0","cls":"green"},
   "clap init hello && cd hello": {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
   "clap init hello": {"out":"Created hello/main.c, hello/clap.toml","cls":"dim"},
   "clap run": {"out":"Fetching the pinned toolchain — once, sha256-verified\nHello from CLAP","cls":"green"},
