@@ -136,7 +136,7 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 <div data-rise>
 <p class="tz-section-tag">evidence</p>
 <h2>Every claim is recorded</h2>
-<p class="tz-lead">Features ship with unedited terminal recordings, and the registry is verified by execution, not compilation — all 81 contracts run green natively, 79 of 79 through wine. Where something does not work, the documentation says so plainly.</p>
+<p class="tz-lead">Features ship with unedited terminal recordings, and the registry is verified by execution, not compilation — all 84 contracts run green natively, 82 of 82 portable ones through wine. Where something does not work, the documentation says so plainly.</p>
 <p><a class="tz-link" href="DEMOS.html">Watch the recordings →</a></p>
 </div>
 <div class="tz-video-wrap" data-rise>
