@@ -94,6 +94,7 @@ export default defineConfig({
               { text: 'Сборки реального мира', link: '/ru/REAL_WORLD_BUILDS' },
               { text: 'Интеграция с IDE', link: '/ru/IDE_INTEGRATION' },
               { text: 'Производительность', link: '/ru/PERFORMANCE' },
+              { text: 'Compilation databases', link: '/ru/COMPILE_COMMANDS' },
               { text: 'Диагностика проблем', link: '/ru/TROUBLESHOOTING' },
               { text: 'Рецепты библиотек', link: '/ru/LIBRARY_RECIPES' },
             ],
