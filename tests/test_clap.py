@@ -23,12 +23,6 @@ from pathlib import Path
 import pytest
 
 
-def exe_name(base: str) -> str:
-    """Artifact filename as the host platform names it: Windows executables
-    carry the .exe suffix, everywhere else the bare name."""
-    return base + ".exe" if sys.platform == "win32" else base
-
-
 import clap_compiler.cli as cli
 import clap_compiler.cmake_backend as cmake_backend
 from clap_compiler import __version__
@@ -60,6 +54,11 @@ from clap_compiler.toolchains import (
 )
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+
+def exe_name(base: str) -> str:
+    """Artifact filename as the host platform names it: Windows executables
+    carry the .exe suffix, everywhere else the bare name."""
+    return base + ".exe" if sys.platform == "win32" else base
 
 
 @pytest.fixture(autouse=True)
