@@ -7752,20 +7752,44 @@ class _ClapArgumentParser(argparse.ArgumentParser):
     recursively from every subparser action.
     """
 
+    def parse_args(self, args=None, namespace=None):
+        self._clap_invoked_argv = args if args is not None else sys.argv[1:]
+        return super().parse_args(args, namespace)
+
     def error(self, message):
         if "unrecognized arguments:" in message:
             bad = message.split("unrecognized arguments:", 1)[1].strip().split()
+            # unrecognized extras bubble up to the top-level parser, whose
+            # option set spans every subcommand — suggesting a flag that only
+            # exists on a DIFFERENT subcommand would send the user in circles.
+            # Scope the candidates to the actually-invoked subcommand instead.
+            known = self._scoped_option_strings()
             suggestions = []
             for token in bad:
                 if not token.startswith("-"):
                     continue
-                known = self._all_option_strings()
                 close = _difflib.get_close_matches(token, known, n=1, cutoff=0.72)
                 if close:
                     suggestions.append(f"did you mean {close[0]}? (instead of {token})")
             if suggestions:
                 message = message + "\n" + "\n".join(suggestions)
         super().error(message)
+
+    def _scoped_option_strings(self):
+        invoked = None
+        for token in getattr(self, "_clap_invoked_argv", sys.argv[1:]):
+            if not token.startswith("-"):
+                invoked = token
+                break
+        subparsers_action = next(
+            (action for action in self._actions if isinstance(action, argparse._SubParsersAction)),
+            None,
+        )
+        if subparsers_action is not None and invoked in subparsers_action.choices:
+            target = subparsers_action.choices[invoked]
+            if isinstance(target, argparse.ArgumentParser):
+                return _ClapArgumentParser._all_option_strings(target)
+        return self._all_option_strings()
 
     def _all_option_strings(self, _seen=None):
         seen = _seen if _seen is not None else set()
