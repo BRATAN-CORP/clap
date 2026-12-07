@@ -14,3 +14,9 @@ editors/vscode/.vscode-test/
 docs/node_modules/
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+
+# build artifacts from in-repo smoke builds — never commit these
+.clap-ninja/
+*.exe
+*.pdb
+*.wasm
