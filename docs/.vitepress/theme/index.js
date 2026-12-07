@@ -263,6 +263,28 @@ function setupLazyVideos() {
   videos.forEach((v) => { if (!v.src) observer.observe(v) })
 }
 
+// ---------- playable snake embed: load the game only when visible ----------
+function setupSnakeEmbed() {
+  const frames = document.querySelectorAll('iframe[data-snake-src]')
+  if (!frames.length) return
+  const load = (frame) => {
+    if (frame.src) return
+    frame.src = resolveVideoSrc(frame.dataset.snakeSrc)
+  }
+  if (!('IntersectionObserver' in window)) {
+    frames.forEach(load)
+    return
+  }
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return
+      load(entry.target)
+      observer.unobserve(entry.target)
+    })
+  }, { threshold: 0.2 })
+  frames.forEach((f) => observer.observe(f))
+}
+
 // ---------- reveal-on-scroll: sections rise once, never again ----------
 function setupReveals() {
   const items = document.querySelectorAll('[data-rise]')
@@ -286,7 +308,7 @@ export default {
   extends: DefaultTheme,
   enhanceApp({ router }) {
     if (typeof window === 'undefined') return
-    const kick = () => setTimeout(() => { setupLazyVideos(); setupShells(); setupReveals() }, 50)
+    const kick = () => setTimeout(() => { setupLazyVideos(); setupShells(); setupReveals(); setupSnakeEmbed() }, 50)
     if (router.onAfterRouteChanged) {
       router.onAfterRouteChanged(kick)
     }
