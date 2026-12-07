@@ -21,6 +21,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import re
 
 import clap_compiler.cli as cli
 import clap_compiler.cmake_backend as cmake_backend
@@ -4974,6 +4975,22 @@ def test_coverage_build_forwards_compiler_and_linker_flags(tmp_path, monkeypatch
         for command in result["commands"]
     ]
     assert coverage_counts == [1, 1]
+
+
+def test_vscode_template_choices_match_cli_templates():
+    """The extension's init quick-pick must offer exactly the templates the CLI
+    accepts — a template added to the CLI without the extension (or vice
+    versa) strands users of one surface. The lock reads both sources."""
+    cli_source = (Path(__file__).parents[1] / "src" / "clap_compiler" / "cli.py").read_text(encoding="utf-8")
+    match = re.search(r"choices=\[([^\]]*opengl-app[^\]]*)\]", cli_source)
+    assert match, "could not locate the template choices in the CLI parser"
+    cli_templates = set(re.findall(r'"([a-z][a-z0-9-]+)"', match.group(1)))
+    extension_source = (Path(__file__).parents[1] / "editors" / "vscode" / "src" / "extension.ts").read_text(encoding="utf-8")
+    extension_templates = set(re.findall(r'template: "([a-z][a-z0-9-]+)"', extension_source))
+    assert extension_templates == cli_templates, (
+        f"template drift — cli only: {sorted(cli_templates - extension_templates)}, "
+        f"extension only: {sorted(extension_templates - cli_templates)}"
+    )
 
 
 def test_vscode_extension_scaffold_manifest_is_consistent():
