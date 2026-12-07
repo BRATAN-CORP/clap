@@ -108,7 +108,7 @@ def _parse_dependency_table(data: dict, table_key: str, config_path: Path) -> Di
             )
         if not isinstance(dep, dict):
             raise ProjectError(f"{config_path}: {table_key}.{dep_name} must be a table")
-        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "extra_includes", "sources", "file_path", "defines", "links", "github", "platforms"})
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "extra_includes", "sources", "file_path", "defines", "links", "github", "platforms", "archive_root", "hint"})
         if unknown_dep_keys:
             raise ProjectError(
                 f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)

@@ -1283,7 +1283,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest", "game", "raylib-game"],
+        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest", "game", "raylib-game", "imgui-app"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -3326,6 +3326,36 @@ GAME_TEMPLATE_MAIN_C = '#define SOKOL_IMPL\n#include "sokol_app.h"\n#include "so
 
 RAYLIB_TEMPLATE_MAIN_C = '#include "raylib.h"\n\n/* clap init game --template raylib-game — a playable paddle game:\n   move with arrow keys or A/D, keep the ball in play, score for returns. */\n\nint main(void) {\n    InitWindow(800, 600, "CLAP raylib game");\n    SetTargetFPS(60);\n\n    const float paddle_width = 110.0f;\n    const float paddle_height = 14.0f;\n    Rectangle paddle = { 345.0f, 560.0f, paddle_width, paddle_height };\n    Vector2 ball = { 400.0f, 300.0f };\n    Vector2 speed = { 3.6f, -3.2f };\n    const float radius = 12.0f;\n    int score = 0;\n    int lives = 3;\n    bool over = false;\n\n    while (!WindowShouldClose()) {\n        if (!over) {\n            if (IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_A)) paddle.x -= 6.0f;\n            if (IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_D)) paddle.x += 6.0f;\n            if (paddle.x < 0.0f) paddle.x = 0.0f;\n            if (paddle.x > 800.0f - paddle_width) paddle.x = 800.0f - paddle_width;\n\n            ball.x += speed.x;\n            ball.y += speed.y;\n            if (ball.x < radius || ball.x > 800.0f - radius) speed.x = -speed.x;\n            if (ball.y < radius) speed.y = -speed.y;\n\n            if (speed.y > 0.0f &&\n                ball.y + radius >= paddle.y &&\n                ball.y + radius <= paddle.y + paddle_height + 8.0f &&\n                ball.x >= paddle.x && ball.x <= paddle.x + paddle_width) {\n                speed.y = -speed.y;\n                /* english: hit position steers the bounce */\n                float offset = (ball.x - (paddle.x + paddle_width / 2.0f)) / (paddle_width / 2.0f);\n                speed.x = 4.0f * offset;\n                if (speed.x < 1.2f && speed.x > -1.2f) speed.x = speed.x < 0.0f ? -1.2f : 1.2f;\n                score += 1;\n            }\n\n            if (ball.y > 600.0f + radius) {\n                lives -= 1;\n                ball = (Vector2){ 400.0f, 300.0f };\n                speed = (Vector2){ 3.6f, -3.2f };\n                if (lives <= 0) over = true;\n            }\n        } else if (IsKeyPressed(KEY_ENTER)) {\n            score = 0;\n            lives = 3;\n            over = false;\n        }\n\n        BeginDrawing();\n        ClearBackground((Color){ 16, 20, 26, 255 });\n        DrawRectangleRec(paddle, (Color){ 63, 185, 80, 255 });\n        DrawCircleV(ball, radius, (Color){ 229, 192, 123, 255 });\n        DrawText(TextFormat("score %d   lives %d", score, lives), 20, 16, 22, (Color){ 215, 222, 229, 255 });\n        DrawText("arrows / A D to move — built with clap + raylib", 20, 44, 14, (Color){ 139, 152, 165, 255 });\n        if (over) {\n            DrawText("game over — enter to restart", 250, 290, 24, (Color){ 248, 81, 73, 255 });\n        }\n        EndDrawing();\n    }\n\n    CloseWindow();\n    return 0;\n}\n'
 
+IMGUI_TEMPLATE_MAIN_CPP = '// clap init ui --template imgui-app — a desktop tool window scaffolded on the\n// canonical Dear ImGui stack: glfw for the window, OpenGL3 for rendering,\n// both compiled from vendored source as part of your project.\n#include "imgui.h"\n#include "imgui_impl_glfw.h"\n#include "imgui_impl_opengl3.h"\n#include <GLFW/glfw3.h>\n#include <cstdio>\n\nint main() {\n    if (!glfwInit()) {\n        fprintf(stderr, "glfwInit failed — a display is required (X11 on Linux)\\n");\n        return 1;\n    }\n    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);\n    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);\n    GLFWwindow* window = glfwCreateWindow(960, 600, "CLAP imgui app", nullptr, nullptr);\n    if (!window) {\n        fprintf(stderr, "window creation failed\\n");\n        glfwTerminate();\n        return 1;\n    }\n    glfwMakeContextCurrent(window);\n    glfwSwapInterval(1);\n\n    IMGUI_CHECKVERSION();\n    ImGui::CreateContext();\n    ImGui::StyleColorsDark();\n    ImGui_ImplGlfw_InitForOpenGL(window, true);\n    ImGui_ImplOpenGL3_Init("#version 130");\n\n    int counter = 0;\n    float accent[3] = { 0.25f, 0.55f, 0.85f };\n    bool show_demo = false;\n\n    while (!glfwWindowShouldClose(window)) {\n        glfwPollEvents();\n        ImGui_ImplOpenGL3_NewFrame();\n        ImGui_ImplGlfw_NewFrame();\n        ImGui::NewFrame();\n\n        ImGui::Begin("controls");\n        ImGui::Text("immediate-mode UI, compiled from source");\n        if (ImGui::Button("count++"))\n            counter++;\n        ImGui::SameLine();\n        ImGui::Text("counter = %d", counter);\n        ImGui::ColorEdit3("clear color", accent);\n        ImGui::Checkbox("imgui demo window", &show_demo);\n        ImGui::Text("%.1f fps", ImGui::GetIO().Framerate);\n        ImGui::End();\n\n        if (show_demo)\n            ImGui::ShowDemoWindow();\n\n        ImGui::Render();\n        int width, height;\n        glfwGetFramebufferSize(window, &width, &height);\n        glViewport(0, 0, width, height);\n        glClearColor(accent[0] * 0.3f, accent[1] * 0.3f, accent[2] * 0.3f, 1.0f);\n        glClear(GL_COLOR_BUFFER_BIT);\n        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());\n        glfwSwapBuffers(window);\n    }\n\n    ImGui_ImplOpenGL3_Shutdown();\n    ImGui_ImplGlfw_Shutdown();\n    ImGui::DestroyContext();\n    glfwDestroyWindow(window);\n    glfwTerminate();\n    return 0;\n}\n'
+
+IMGUI_TEMPLATE_README = """# imgui app project
+
+A desktop tool window scaffolded on the canonical Dear ImGui stack — glfw opens the
+window, OpenGL3 renders, and every piece compiles from vendored source as part of your
+project: the imgui core, the official glfw/opengl3 backends, and glfw itself per platform.
+
+```bash
+clap sync    # fetch the pinned imgui + glfw archives once
+clap run     # build everything, open the window
+```
+
+Cross-compile a Windows .exe from this machine with zero extra setup:
+
+```bash
+clap build --profile windows-x86_64
+```
+
+Honest platform notes: Linux builds need the X11 and OpenGL dev packages
+(libx11-dev libgl-dev on Debian/Ubuntu) — windowing libraries are the system's own.
+macOS is not covered: the Cocoa backend is Apple SDK territory the downloaded toolchain
+cannot carry. The OpenGL3 backend uses the system GL headers on Linux and the mingw
+ones on Windows — no third-party loader library needed.
+
+Where to go from here: windows and widgets are immediate-mode — emit them every frame
+inside the loop; the full widget catalog lives in the demo window (checkbox in the
+scaffold). Docs and examples: github.com/ocornut/imgui.
+"""
+
 GAME_TEMPLATE_README = "# sokol game project\n\nA windowed graphics app scaffolded on the curated sokol pin — sokol_app opens the window,\nsokol_gfx clears the frame with an animated pulse. Everything is wired already: the pin\ncarries the right backend per platform (D3D11 on Windows, GLCORE on Linux) and links the\nsystem libraries itself.\n\n```bash\nclap sync    # fetch the pinned sokol headers once\nclap run     # build and open the window\n```\n\nCross-compile a Windows .exe from this machine with zero extra setup:\n\n```bash\nclap build --profile windows-x86_64\n```\n\nHonest platform notes: Linux builds need the usual X11/GL/ALSA dev packages\n(libx11-dev libxi-dev libxcursor-dev libgl-dev libasound2-dev on Debian/Ubuntu) —\nwindowing libraries are the system's own. macOS is not covered by the pin: the Metal\nbackend needs the Apple SDK, which the downloaded toolchain cannot carry.\n\nWhere to go from here: draw shapes with sokol_gfx pipelines, play sound with sokol_audio,\nread input in the event_cb callback — the sokol headers in vendor/ carry usage examples\nin their header comments.\n"
 
 RAYLIB_TEMPLATE_README = "# raylib game project\n\nA windowed game scaffolded on the curated raylib pin — the full library (windowing,\ndrawing, audio, input) compiles from source as part of your project. Everything is wired\nalready: the pin carries the right defines per platform and links the system libraries\nitself.\n\n```bash\nclap sync    # fetch the pinned raylib source once (~40 MB — it is the whole library)\nclap run     # build all eight raylib modules plus your game, open the window\n```\n\nCross-compile a Windows .exe from this machine with zero extra setup:\n\n```bash\nclap build --profile windows-x86_64\n```\n\nHonest platform notes: Linux builds need the X11/GL dev packages plus the extension\nheaders (libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libgl-dev\nlibasound2-dev on Debian/Ubuntu) — windowing libraries are the system's own. macOS is\nnot covered by the pin: its frameworks are Apple SDK territory the downloaded toolchain\ncannot carry.\n\nWhere to go from here: sprites with DrawTexture, sound with LoadSound/PlaySound, gamepad\ninput with GetGamepadAxisMovement — raylib cheatsheet at raylib.com/cheatsheet.\n"
@@ -3513,6 +3543,29 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.c"]\n{warning_flags}\n' + _curated_pin_block("raylib"),
             "README.md": RAYLIB_TEMPLATE_README,
         }
+    elif template == "imgui-app":
+        # the imgui pin carries the core translation units; the app template adds
+        # the official glfw+opengl3 backends and the GL system library — backend
+        # choice belongs to the app, which is exactly why the pin does not pick one
+        imgui_block = _curated_pin_block("imgui")
+        core_sources = CURATED_DEPENDENCIES["imgui"]["sources"]
+        app_sources = list(core_sources) + [
+            "backends/imgui_impl_glfw.cpp",
+            "backends/imgui_impl_opengl3.cpp",
+        ]
+        quoted = ", ".join(_toml_basic_string(entry) for entry in app_sources)
+        imgui_block = re.sub(
+            r"sources = \[[^\]]*\]",
+            f"sources = [{quoted}]",
+            imgui_block,
+            count=1,
+        )
+        imgui_block = imgui_block.rstrip("\n") + '\nextra_includes = ["backends"]\nlinks = ["linux:GL", "windows:opengl32"]\n'
+        files = {
+            "main.cpp": IMGUI_TEMPLATE_MAIN_CPP,
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["main.cpp"]\n{warning_flags}\n' + _curated_pin_block("glfw") + imgui_block,
+            "README.md": IMGUI_TEMPLATE_README,
+        }
     elif template == "cmake":
         cmake_name = (
             re.sub(r"[^A-Za-z0-9_.+-]", "-", project_name).strip("-.") or "clap-app"
@@ -3548,6 +3601,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "greatest": "clap sync && clap test",
             "game": "clap sync && clap build .",
             "raylib-game": "clap sync && clap build .",
+            "imgui-app": "clap sync && clap build .",
         }.get(template, "clap build .")
         files[".github/workflows/ci.yml"] = (
             "name: ci\n"
@@ -3576,7 +3630,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             f"          version: '{__version__}'\n"
             f"      - run: {verify}\n"
         )
-        if template in {"game", "raylib-game"}:
+        if template in {"game", "raylib-game", "imgui-app"}:
             # sokol/raylib are honest about their platforms: the pins cover linux+windows only
             # (macOS Metal needs the Apple SDK), and Linux builds link the system's
             # own X11/GL/ALSA — so the generated matrix drops macos and installs the
