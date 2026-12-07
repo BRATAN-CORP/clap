@@ -1866,6 +1866,26 @@ def test_raylib_game_template_ci_drops_macos_and_installs_x11_extensions(tmp_pat
     assert "clap sync && clap build ." in workflow
 
 
+def test_wasm_game_template_food_is_a_sprite_decoded_in_c(tmp_path, monkeypatch):
+    """The scaffold demonstrates the sprite pattern for real, not as homework:
+    bit-packed 2bpp data decoded in C at draw time, and the food render goes
+    through the decoder — a user learning game graphics copies a working
+    example instead of inventing the format alone."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "wspr"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-game"])
+    assert rc == 0
+    game = (target / "game.c").read_text()
+    assert "sprite2bpp" in game
+    assert "static const u16 APPLE[8]" in game
+    assert "sprite2bpp(food_x, food_y, APPLE, APPLE_PAL);" in game
+    # the transparent index must actually be skipped, or the sprite would
+    # stamp a solid square no better than the rect it replaced
+    assert "if (idx)" in game
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
