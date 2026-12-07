@@ -18,6 +18,7 @@ clap run
 # clap init app --template greatest  # проект юнит-тестирования на C с настоящими ассертами
 # clap init app --template game     # оконное графическое приложение на sokol, кросс-компилируется в Windows с нулём настройки
 # clap init app --template raylib-game  # оконная игра на raylib — вся библиотека компилируется из исходников
+# clap init app --template imgui-app  # десктопное окно на Dear ImGui — glfw+OpenGL3 бэкенды собираются из исходников
 # clap init app --ci   # дополнительно сгенерировать workflow GitHub Actions
 # clap init --adopt .  # уже есть код? записывает только clap.toml, принимая ваши исходники
 ```
