@@ -69,7 +69,7 @@ export default defineConfig({
         nav: [
           { text: 'Начать', link: '/ru/TUTORIAL' },
           { text: 'Команды', link: '/ru/COMMANDS' },
-          { text: 'Конфигурация', link: '/CONFIGURATION' },
+          { text: 'Конфигурация', link: '/ru/CONFIGURATION' },
         ],
         sidebar: [
           {
@@ -83,12 +83,12 @@ export default defineConfig({
             ],
           },
           {
-            text: 'Руководства (EN)',
+            text: 'Руководства',
             items: [
-              { text: 'Commands', link: '/COMMANDS' },
+              { text: 'Команды', link: '/ru/COMMANDS' },
               { text: 'Реестр пинов', link: '/ru/REGISTRY' },
-              { text: 'Configuration', link: '/CONFIGURATION' },
-              { text: 'Cross-compilation', link: '/CROSS_COMPILATION' },
+              { text: 'Конфигурация', link: '/ru/CONFIGURATION' },
+              { text: 'Кросс-компиляция', link: '/ru/CROSS_COMPILATION' },
             ],
           },
         ] as never,
