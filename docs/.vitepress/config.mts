@@ -89,6 +89,8 @@ export default defineConfig({
               { text: 'Реестр пинов', link: '/ru/REGISTRY' },
               { text: 'Конфигурация', link: '/ru/CONFIGURATION' },
               { text: 'Кросс-компиляция', link: '/ru/CROSS_COMPILATION' },
+              { text: 'Покрытие в CI', link: '/ru/COVERAGE' },
+              { text: 'Редакторы', link: '/ru/EDITORS' },
               { text: 'Диагностика проблем', link: '/ru/TROUBLESHOOTING' },
             ],
           },
