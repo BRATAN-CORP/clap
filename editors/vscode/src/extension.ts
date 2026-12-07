@@ -376,6 +376,7 @@ async function addDependency(): Promise<boolean> {
     { label: "quickjs", description: "QuickJS-NG embeddable JavaScript engine — ES2023 in five translation units" },
     { label: "sds", description: "dynamic strings for C" },
     { label: "raylib", description: "raylib 5.5 — the beginner-friendly game library compiled from source by the pin" },
+    { label: "glfw", description: "GLFW 3.4 — multi-platform window/input library compiled from source per platform" },
     { label: "imgui", description: "Dear ImGui 1.93.1 — immediate-mode UI core compiled from source by the pin" },
     { label: "sokol", description: "sokol headers — cross-platform graphics/windowing/audio in single-file C libraries" },
     { label: "sokol-time", description: "cross-platform monotonic timing in one header" },

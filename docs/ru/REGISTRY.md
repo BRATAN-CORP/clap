@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-81 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+82 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -72,7 +72,7 @@ clap add yyjson
 | `wyhash` | wyhash — the fastest non-cryptographic hash in one header, with the wyrand deterministic PRNG inside (commit-pinned) |
 | `xxhash` | xxHash extremely fast hash — XXH64/XXH3, single translation unit, verified against the published abc test vector |
 
-## graphics and media (21)
+## graphics and media (22)
 
 | pin | description |
 | --- | --- |
@@ -81,6 +81,7 @@ clap add yyjson
 | `cute-c2` | cute_c2 — 2D collision detection in one header (circles, AABBs, capsules, polys) — define CUTE_C2_IMPLEMENTATION in one .c file (commit-pinned) |
 | `fast-obj` | fast_obj — the fast Wavefront OBJ loader in one header, verified by loading a real cube and counting positions and faces. Define FAST_OBJ_IMPLEMENTATION in one .c file. thisistherk/fast_obj tags no releases, so the pin is commit-frozen. |
 | `fastnoiselite` | procedural noise generation for C++, header-only |
+| `glfw` | multi-platform window and input library for OpenGL/Vulkan — compiled from source per platform (v3.4). Linux needs the X11 dev package; macOS excluded (Cocoa backend is Apple SDK territory). — **platforms: linux, windows** |
 | `handmademath` | HandmadeMath — the standard game-math library for C++ (vectors, matrices, quaternions) in one header — verified by dot product and matrix translation (commit-pinned) |
 | `imgui` | Dear ImGui 1.93.1 — the industry-standard immediate-mode UI for tools, editors and game engines — compiled from source by the pin itself, verified by rendering real frames headless and checking the emitted vertex geometry; the pin carries only the backend-free core (bring your own renderer backend or pair it with raylib/sokol projects), the demo translation unit included so the demo window is one call away — **platforms: linux, macos, windows** |
 | `nuklear` | immediate-mode GUI in one header, backend-agnostic — define NK_IMPLEMENTATION in one .c file |

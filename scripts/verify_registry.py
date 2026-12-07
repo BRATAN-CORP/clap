@@ -620,6 +620,20 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "glfw": {
+        "header": "GLFW/glfw3.h",
+        "body": [
+            "/* the pin compiles glfw's real platform backends — linking forces",
+            "   resolution of every windowing symbol; execution proves the version",
+            "   API without needing a display (headless CI has none). */",
+            "int main(void) {",
+            "    const char* version = glfwGetVersionString();",
+            "    if (!version || version[0] != '3') return 2;",
+            "    (void)version;",
+            "    return 0;",
+            "}",
+        ],
+    },
     "imgui": {
         "cpp": True,
         "header": "imgui.h",
