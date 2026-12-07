@@ -90,6 +90,7 @@ export default defineConfig({
               { text: 'Конфигурация', link: '/ru/CONFIGURATION' },
               { text: 'Кросс-компиляция', link: '/ru/CROSS_COMPILATION' },
               { text: 'Диагностика проблем', link: '/ru/TROUBLESHOOTING' },
+              { text: 'Рецепты библиотек', link: '/ru/LIBRARY_RECIPES' },
             ],
           },
         ] as never,
