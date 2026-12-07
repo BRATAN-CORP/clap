@@ -22,7 +22,7 @@ You get `game.c` (the whole game — about 220 lines of dependency-free C), `ind
 clap run
 ```
 
-No dev server to configure, no port to remember. The build produces a freestanding wasm module, clap serves the folder on localhost and opens your browser. Steer with the arrow keys; Enter restarts after death. On a phone the same page steers by swipes; a connected gamepad steers too — d-pad or left stick, no setup. Ctrl+C stops the server.
+No dev server to configure, no port to remember. The build produces a freestanding wasm module, clap serves the folder on localhost and opens your browser. Steer with the arrow keys; Enter or Space restarts after death. On a phone the same page steers by swipes and a tap restarts — there is no enter key on a touchscreen. A connected gamepad steers too — d-pad or left stick, no setup. The snake waits for your first input before moving, so take your time. Ctrl+C stops the server.
 
 ## 3. The contract, in one minute
 
@@ -39,15 +39,15 @@ The page knows nothing about snakes; the game knows nothing about the DOM. `beep
 clap run --watch
 ```
 
-Leave the browser tab open. Now edit `game.c` — find the tick constant and make the snake faster:
+Leave the browser tab open. Now edit `game.c` — find the throttle and make the snake faster:
 
 ```c
-// the browser calls step() once per animation frame;
-// the game logic advances every 7th frame — the snake's speed
-if (tick >= 7) {
+// the browser calls step() once per animation frame; the game logic
+// ticks every `throttle` frames — and the throttle tightens as you grow
+int throttle = 7 - (len - 3) / 4;
 ```
 
-Change `7` to `3` and save. The tab reloads itself in about a second — watch mode rebuilds, the dev server restarts with a fresh artifact token, and the page's polling script sees the change. No refresh key, no manual step. This is the loop web developers have with vite, except your game logic never leaves C.
+Change the base `7` to `3` and save. The tab reloads itself in about a second — watch mode rebuilds, the dev server restarts with a fresh artifact token, and the page's polling script sees the change. No refresh key, no manual step. This is the loop web developers have with vite, except your game logic never leaves C.
 
 Try these next, each a few lines:
 
