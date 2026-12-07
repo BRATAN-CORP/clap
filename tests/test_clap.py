@@ -1082,6 +1082,89 @@ def test_greatest_template_dev_scopes_and_matches_curated_pin(tmp_path, monkeypa
     assert "category" not in text  # registry metadata is not a project-file key
 
 
+def test_ninja_success_without_output_artifact_is_reported_as_failure(
+    tmp_path, monkeypatch
+):
+    """ninja exiting 0 proves a graph ran — not that the artifact exists.
+    A green result for a missing artifact is the worst lie a build tool can
+    tell, so the builder must verify the output after every successful run."""
+    import clap_compiler.builder as builder_mod
+
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+
+    def fake_run(command, cwd, environment=None, dry_run=False):
+        # simulates ninja exiting 0 WITHOUT producing the artifact — the
+        # exact signature of the clobbered-graph race
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(builder_mod, "_run", fake_run)
+    monkeypatch.setattr(builder_mod, "find_ninja", lambda: "ninja")
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    result = builder_mod.build(
+        [tmp_path / "main.c"], tmp_path / "main", toolchain, use_ninja=True
+    )
+    assert result.success is False
+    assert "expected output does not exist" in (result.error or "")
+
+
+def test_concurrent_ninja_builds_in_one_directory_produce_both_outputs(tmp_path):
+    """Two clap invocations racing in one project used to clobber each other's
+    build.ninja mid-run: the first build silently linked the second's graph
+    and reported "Built p1" for an artifact that never existed. The build
+    lock plus artifact verification must make both outputs real."""
+    import os as _os
+    import subprocess as sp
+    import sys
+
+    zig = str(
+        Path(_os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+        / "clap" / "toolchains" / "0.17.1" / "x86_64-linux" / "zig"
+    )
+    if not Path(zig).is_file():
+        import pytest
+
+        pytest.skip("pinned zig toolchain not bootstrapped on this host")
+    import pytest
+
+    if not any("clap_compiler" in p or "src" in p for p in sys.path):
+        pytest.skip("requires importable in-tree clap_compiler")
+    for index, name in enumerate(("a.c", "b.c", "c.c")):
+        (tmp_path / name).write_text(f"int unused{index}(void){{return 0;}}\n")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    files = [str(tmp_path / n) for n in ("main.c", "a.c", "b.c", "c.c")]
+
+    def run_build(out):
+        return sp.Popen(
+            [
+                sys.executable,
+                "-m",
+                "clap_compiler",
+                "build",
+                *files,
+                "-o",
+                str(tmp_path / out),
+                "--json",
+            ],
+            stdout=sp.PIPE,
+            stderr=sp.PIPE,
+            cwd=tmp_path,
+        )
+
+    first = run_build("race_p1")
+    second = run_build("race_p2")
+    out1, _ = first.communicate(timeout=180)
+    out2, _ = second.communicate(timeout=180)
+    import json
+
+    result1 = json.loads(out1.decode())
+    result2 = json.loads(out2.decode())
+    assert result1["success"] is True
+    assert result2["success"] is True
+    # the core regression: BOTH artifacts must exist — not just be reported
+    assert (tmp_path / "race_p1").is_file()
+    assert (tmp_path / "race_p2").is_file()
+
+
 def test_ninja_build_reports_edge_progress(tmp_path):
     """The default ninja path must stream per-edge progress — ninja is what
     real builds use, so progress that only covers the fallback is no feature."""
@@ -2434,6 +2517,9 @@ def test_ninja_long_path_manifest_uses_absolute_paths(tmp_path, monkeypatch):
     def fake_run(command, cwd, environment):
         captured["command"] = list(command)
         captured["cwd"] = cwd
+        # a successful ninja run produces the artifact — the fake must too,
+        # or it simulates the exact false-green the builder now rejects
+        (project / "main").touch()
         return subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(builder_mod, "_run", fake_run)
@@ -4077,6 +4163,8 @@ def test_jobs_are_forwarded_to_ninja_and_cmake(tmp_path, monkeypatch, capsys):
 
     def fake_run(command, cwd, environment=None, dry_run=False):
         ninja_commands.append(list(command))
+        # a successful ninja run produces the artifact — the fake must too
+        (tmp_path / "main").touch()
         return subprocess.CompletedProcess(list(command), 0, "", "")
 
     monkeypatch.setattr(builder_module, "_run", fake_run)
@@ -5159,6 +5247,8 @@ def test_direct_object_cache_defers_wrapper_pruning_and_prunes_once(tmp_path, mo
 
     def fake_run(command, cwd, environment=None, dry_run=False):
         captured["environment"] = environment
+        # a successful ninja run produces the artifact — the fake must too
+        (tmp_path / "main").touch()
         return subprocess.CompletedProcess(command, 0, "", "")
 
     pruned = []
