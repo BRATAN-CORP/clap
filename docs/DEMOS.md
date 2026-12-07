@@ -97,7 +97,7 @@ Cross-compilation and release packing as flags, not projects.
 Editors and CI.
 
 <div class="proof-grid">
-<div class="card proof-card"><p>The VS Code extension: project scaffolding, tests in the native Test Explorer.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="" aria-label="The VS Code extension: project scaffolding, tests in the native Test Explorer." data-src="/assets/demo-vscode.mp4"></video></div>
+<div class="card proof-card"><p>The VS Code extension: project scaffolding, tests in the native Test Explorer.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-vscode-poster.png" aria-label="The VS Code extension: project scaffolding, tests in the native Test Explorer." data-src="/assets/demo-vscode.mp4"></video></div>
 <div class="card proof-card"><p>clap init --ci scaffolds the project with a working cross-platform GitHub Actions workflow.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-init-ci-poster.jpg" aria-label="clap init --ci scaffolds the project with a working cross-platform GitHub Actions workflow." data-src="/assets/demo-init-ci.mp4"></video></div>
 <div class="card proof-card"><p>clap cmake drives an existing CMake project with the private toolchain — no host cmake needed.</p><video class="lazy-video proof-video" muted loop playsinline preload="metadata" poster="/assets/demo-cmake-poster.jpg" aria-label="clap cmake drives an existing CMake project with the private toolchain — no host cmake needed." data-src="/assets/demo-cmake.mp4"></video></div>
 </div>

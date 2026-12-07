@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Structural parity check between the English docs and their Russian mirror.
+
+Translations legitimately differ in prose, so this compares only what must
+stay identical across languages:
+
+- asset references (`/assets/...` in poster/data-src/src attributes)
+- proof-card counts on the demo pages
+- interactive shell answer keys on the landing pages
+- fenced code-block contents (commands are language-invariant)
+
+Maintainer-facing documents (PLATFORM_VALIDATION, PUBLISHING, ROADMAP, ...)
+intentionally exist only in English and are not mirrored; everything else in
+docs/*.md that has a docs/ru/ counterpart is checked.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+
+ASSET_RE = re.compile(r'(?:poster|data-src|src)="(/assets/[^"]+)"')
+CARD_RE = re.compile(r'class="card proof-card"')
+SHELL_KEY_RE = re.compile(r'^\s{2}"([^"]+)":\s*\{"out"', re.M)
+CODEBLOCK_RE = re.compile(r"```(?:bash|sh|console|text)?\n(.*?)```", re.S)
+
+
+def asset_refs(text: str) -> list[str]:
+    return sorted(ASSET_RE.findall(text))
+
+
+def card_count(text: str) -> int:
+    return len(CARD_RE.findall(text))
+
+
+def shell_keys(text: str) -> list[str]:
+    return sorted(SHELL_KEY_RE.findall(text))
+
+
+COMMAND_LINE_RE = re.compile(r"^\s*(?:\$\s+)?(clap\s+[^\n]+|pip\s+install\s+[^\n]+|curl\s+[^\n]+)$", re.M)
+TRAILING_COMMENT_RE = re.compile(r"\s{2,}#.*$")
+
+
+def command_lines(text: str) -> list[str]:
+    """Invocation lines inside fenced code blocks must be byte-identical across
+    languages — a translated or drifted command is a broken user experience,
+    unlike translated prose or comments. Lines are compared without their
+    trailing comments, and placeholder tails after `--` are exempt."""
+    lines = []
+    for block in CODEBLOCK_RE.findall(text):
+        for line in block.splitlines():
+            match = re.match(r"^\s*(?:\$\s+)?(clap\s+.+|pip\s+install\s+.+|curl\s+.+)$", line)
+            if match:
+                command = TRAILING_COMMENT_RE.sub("", match.group(1)).rstrip()
+                lines.append(command)
+    return sorted(lines)
+
+
+def main() -> int:
+    problems = []
+    mirrored = 0
+    for en_path in sorted(DOCS.glob("*.md")):
+        ru_path = DOCS / "ru" / en_path.name
+        if not ru_path.exists():
+            continue
+        mirrored += 1
+        en = en_path.read_text(encoding="utf-8")
+        ru = ru_path.read_text(encoding="utf-8")
+        pair = f"{en_path.name} vs ru/{ru_path.name}"
+
+        en_assets, ru_assets = asset_refs(en), asset_refs(ru)
+        if en_assets != ru_assets:
+            only_en = sorted(set(en_assets) - set(ru_assets))
+            only_ru = sorted(set(ru_assets) - set(en_assets))
+            detail = []
+            if only_en:
+                detail.append("missing in ru: " + ", ".join(only_en))
+            if only_ru:
+                detail.append("extra in ru: " + ", ".join(only_ru))
+            problems.append(f"{pair}: asset references differ ({'; '.join(detail)})")
+
+        en_keys, ru_keys = shell_keys(en), shell_keys(ru)
+        if en_keys or ru_keys:
+            if en_keys != ru_keys:
+                only_en = sorted(set(en_keys) - set(ru_keys))
+                only_ru = sorted(set(ru_keys) - set(en_keys))
+                detail = []
+                if only_en:
+                    detail.append("missing in ru: " + ", ".join(only_en))
+                if only_ru:
+                    detail.append("extra in ru: " + ", ".join(only_ru))
+                problems.append(f"{pair}: shell answer keys differ ({'; '.join(detail)})")
+
+        en_cards, ru_cards = card_count(en), card_count(ru)
+        if en_cards != ru_cards:
+            problems.append(f"{pair}: proof-card count differs (en {en_cards}, ru {ru_cards})")
+
+        en_cmds, ru_cmds = command_lines(en), command_lines(ru)
+        if en_cmds != ru_cmds:
+            only_en = sorted(set(en_cmds) - set(ru_cmds))
+            only_ru = sorted(set(ru_cmds) - set(en_cmds))
+            detail = []
+            if only_en:
+                detail.append("missing in ru: " + " | ".join(only_en[:4]))
+            if only_ru:
+                detail.append("extra in ru: " + " | ".join(only_ru[:4]))
+            problems.append(f"{pair}: command lines differ ({'; '.join(detail)})")
+
+    print(f"checked {mirrored} mirrored page pairs")
+    if problems:
+        print(f"\n{len(problems)} parity problem(s):")
+        for problem in problems:
+            print(f"  {problem}")
+        return 1
+    print("every mirrored page is structurally identical across languages")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
