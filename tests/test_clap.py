@@ -2030,6 +2030,22 @@ def test_run_parser_accepts_host_lan_for_browser_projects():
     assert args.host == "lan"
 
 
+def test_wasm_game_template_namespaces_the_best_score_per_project(tmp_path, monkeypatch):
+    """localStorage is per-origin, and itch.io hosts the games of an account
+    together — two games scaffolded from the same template must not share one
+    high score. the storage key carries the project name like the wasm
+    filename already did."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "wstore"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-game"])
+    assert rc == 0
+    html = (target / "index.html").read_text()
+    assert '"wstore-best"' in html
+    assert '"snake-best"' not in html
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
