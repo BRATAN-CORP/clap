@@ -122,6 +122,18 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 
 <section class="tz-section tz-split">
 <div data-rise>
+<p class="tz-section-tag">the browser is a target too</p>
+<h2>A playable game in a few kilobytes of wasm</h2>
+<p class="tz-lead"><code>clap init snake --template wasm-game</code> scaffolds a complete browser game — input, rules and rendering all in C, compiled to freestanding WebAssembly. No JavaScript game logic, no engine, no bundler. <code>clap run</code> builds, serves and opens the browser; <code>clap dist</code> packs the zip you upload to itch.io.</p>
+<p><a class="tz-link" href="CROSS_COMPILATION.html">The freestanding contract →</a></p>
+</div>
+<div class="tz-video-wrap" data-rise>
+<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-wasmgame-play-poster.jpg" aria-label="Real gameplay in Chromium: arrow keys steer the snake through the wasm import contract" data-src="/assets/demo-wasmgame-play.mp4"></video>
+</div>
+</section>
+
+<section class="tz-section tz-split">
+<div data-rise>
 <p class="tz-section-tag">evidence</p>
 <h2>Every claim is recorded</h2>
 <p class="tz-lead">Features ship with unedited terminal recordings, and the registry is verified by execution, not compilation — all 81 contracts run green natively, 79 of 79 through wine. Where something does not work, the documentation says so plainly.</p>
