@@ -738,6 +738,8 @@ function taskLabel(kind: CommandKind): string {
       return "CLAP: Test";
     case "coverage":
       return "CLAP: Test Coverage Report";
+    case "doctor":
+      return "CLAP: Doctor";
     case "inspect":
       return "CLAP: Inspect";
     case "deps":
@@ -831,6 +833,7 @@ export function activate(context: vscode.ExtensionContext): void {
     ["clap.watchRun", "watchRun"],
     ["clap.test", "test"],
     ["clap.coverage", "coverage"],
+    ["clap.doctor", "doctor"],
     ["clap.inspect", "inspect"],
     ["clap.deps", "deps"],
     ["clap.sync", "sync"],
