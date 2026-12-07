@@ -2764,6 +2764,12 @@ def _doctor_json(probe=False):
         "pkg_config": shutil.which("pkg-config"),
     }
     data["cross_run"] = _cross_run_info()
+    browser = _find_headless_browser()
+    data["browser_tests"] = (
+        f"chromium-family browser at {browser}"
+        if browser
+        else "unavailable — install chromium or chrome for browser-module tests"
+    )
     data.update(_object_cache_info())
     data["pkg_config_version"] = _command_version(data["pkg_config"])
     data["cmake_version"] = _command_version(data["cmake"])
@@ -2832,6 +2838,8 @@ def _doctor(use_json, probe=False) -> int:
         else:
             for arch, state in cross.items():
                 print(f"cross-run {arch}: {state}")
+        if data.get("browser_tests"):
+            print(f"browser tests: {data['browser_tests']}")
         if data.get("probe"):
             for language in ("c", "cpp"):
                 probe_result = data["probe"][language]
