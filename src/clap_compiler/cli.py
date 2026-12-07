@@ -3761,9 +3761,10 @@ attributes — `key_state(code)`, `beep(kind)` and `report_score(n)` are
 provided by the page, `init`/`step`/`framebuffer` are provided by the game. `index.html` is about thirty lines of
 glue and contains zero game logic; read `game.c` first, it is the whole game.
 
-Sound and persistence are already wired: `beep(kind)` and `report_score(n)`
-show the shape — the game decides WHEN, the page decides HOW. Where to go
-from here: gamepad input through the Gamepad API, touch buttons, sprites —
+Sound, persistence and gamepad input are already wired: `beep(kind)` and
+`report_score(n)` show the shape — the game decides WHEN, the page decides
+HOW — and the controller presses the same keys the keyboard does. Where to
+go from here: sprites decoded in C, touch buttons, a second player —
 each is a small addition on the JavaScript side of the same contract. The framebuffer is 160x160 RGBA pixels; bigger games usually want a
 tilemap and sprites rather than per-pixel logic.
 """
