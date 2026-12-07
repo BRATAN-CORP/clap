@@ -634,6 +634,21 @@ CURATED_DEPENDENCIES = {
         ],
         "description": "raylib 5.5 — the beginner-friendly game library (windowing, drawing, textures, audio, models) compiled from source by the pin itself: Windows cross-builds need nothing but zig, Linux builds need the X11/GL dev packages plus the extension headers (libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev) and cannot link statically against musl for the same reason as sokol — windowing libraries are the system's own; macOS is honestly excluded because its Metal/AppKit frameworks are Apple SDK territory; the archive is ~40 MB because it carries the full library source",
     },
+    "imgui": {
+        "url": "https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz",
+        "sha256": "ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af",
+        "category": "graphics and media",
+        "platforms": ["linux", "macos", "windows"],
+        "sources": [
+            "imgui.cpp",
+            "imgui_draw.cpp",
+            "imgui_tables.cpp",
+            "imgui_widgets.cpp",
+            "imgui_demo.cpp",
+        ],
+        "include": ".",
+        "description": "Dear ImGui 1.93.1 — the industry-standard immediate-mode UI for tools, editors and game engines — compiled from source by the pin itself, verified by rendering real frames headless and checking the emitted vertex geometry; the pin carries only the backend-free core (bring your own renderer backend or pair it with raylib/sokol projects), the demo translation unit included so the demo window is one call away",
+    },
     "sds": {
         "url": "https://github.com/antirez/sds/archive/5347739b1581fcba74fd5cab1fc21d2aef317d71.tar.gz",
         "category": "data structures",
