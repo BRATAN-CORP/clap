@@ -948,7 +948,6 @@ def test_dependency_sources_platform_prefixes_filter_per_target(tmp_path):
     """glfw-class pins need per-platform source sets — win32_*.c must never
     compile on linux and vice versa. The platform: prefix in sources mirrors
     the long-standing syntax of defines and links."""
-    import sys as _sys
     from clap_compiler.cli import _dependency_source_paths
 
     dep_dir = tmp_path / "vendor" / "fake"
