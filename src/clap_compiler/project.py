@@ -132,6 +132,9 @@ def _parse_dependency_table(data: dict, table_key: str, config_path: Path) -> Di
             entry["github"] = _string(dep_github, f"{table_key}.{dep_name}.github")
         if dep_include:
             entry["include"] = dep_include
+        for passthrough in ("archive_root", "hint"):
+            if dep.get(passthrough) is not None:
+                entry[passthrough] = _string(dep[passthrough], f"{table_key}.{dep_name}.{passthrough}")
         dep_extra_includes = dep.get("extra_includes")
         if dep_extra_includes is not None:
             if not isinstance(dep_extra_includes, list) or not all(isinstance(x, str) for x in dep_extra_includes):
