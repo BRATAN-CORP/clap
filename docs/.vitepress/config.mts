@@ -91,6 +91,7 @@ export default defineConfig({
               { text: 'Кросс-компиляция', link: '/ru/CROSS_COMPILATION' },
               { text: 'Покрытие в CI', link: '/ru/COVERAGE' },
               { text: 'Редакторы', link: '/ru/EDITORS' },
+              { text: 'Сборки реального мира', link: '/ru/REAL_WORLD_BUILDS' },
               { text: 'Диагностика проблем', link: '/ru/TROUBLESHOOTING' },
               { text: 'Рецепты библиотек', link: '/ru/LIBRARY_RECIPES' },
             ],
