@@ -48,7 +48,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
   "clap run": {"out":"Fetching the pinned toolchain — once, sha256-verified\nHello from CLAP","cls":"green"},
   "clap add cjson": {"out":"pinned cjson in clap.toml (sha256 b7a8e4…) — vendored\nuse it in your code: #include &lt;cjson/cJSON.h&gt;","cls":"dim"},
   "clap search json": {"out":"4 curated pins matching 'json' — add one with `clap add &lt;name&gt;`:\n\nserialization:\n  cjson              ultralightweight JSON parser in C (v1.7.18)\n  nlohmann-json      JSON for Modern C++, single header (v3.11.3)\n  parson             lightweight JSON parser in C with a mutation API (kgabis/parson)\n  yyjson             yyjson — the fastest JSON library for C, verified by reading a real key and writing t...\n\nAnything else on GitHub pins just as easily: clap add owner/repo","cls":""},
-  "clap search": {"out":"81 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>","cls":""},
+  "clap search": {"out":"82 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>","cls":""},
   "clap build --profile windows-x86_64": {"out":"[1/3] compiling main.c\n[2/3] compiling cJSON.c\n[3/3] linking hello-windows-x86_64.exe\nBuilt hello-windows-x86_64.exe","cls":"green"},
   "file hello-windows-x86_64.exe": {"out":"hello-windows-x86_64.exe: PE32+ executable (console) x86-64,\nfor MS Windows — built on this machine, no Windows anywhere","cls":"blue"},
   "clap test": {"out":"test_math.cpp: 4 assertions in 2 test cases\nall tests passed","cls":"green"},
@@ -75,10 +75,10 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 <div data-rise>
 <p class="tz-section-tag">registry</p>
 <h2>Eighty libraries, one command each</h2>
-<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — eighty-one curated pins ship inside the tool, hashes verified against the real downloads. <code>clap add</code> fetches one, verifies the bytes again, and wires it into your build. No flags to learn.</p>
+<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — eighty-two curated pins ship inside the tool, hashes verified against the real downloads. <code>clap add</code> fetches one, verifies the bytes again, and wires it into your build. No flags to learn.</p>
 <p><a class="tz-link" href="REGISTRY.html">Browse the registry →</a></p>
 <div class="tz-stats">
-<div class="tz-stat"><div class="tz-stat-n">81</div><div class="tz-stat-l">curated pins<br/>in the registry</div></div>
+<div class="tz-stat"><div class="tz-stat-n">82</div><div class="tz-stat-l">curated pins<br/>in the registry</div></div>
 <div class="tz-stat"><div class="tz-stat-n">81/81</div><div class="tz-stat-l">contracts pass<br/>by execution</div></div>
 <div class="tz-stat"><div class="tz-stat-n">79</div><div class="tz-stat-l">cross-compile<br/>to Windows</div></div>
 </div>

@@ -48,7 +48,7 @@ description: Компилируйте C и C++ на чистой машине, �
   "clap run": {"out":"Fetching the pinned toolchain — once, sha256-verified\nHello from CLAP","cls":"green"},
   "clap add cjson": {"out":"pinned cjson in clap.toml (sha256 b7a8e4…) — vendored\nuse it in your code: #include &lt;cjson/cJSON.h&gt;","cls":"dim"},
   "clap search json": {"out":"4 curated pins matching 'json' — add one with `clap add &lt;name&gt;`:\n\nserialization:\n  cjson              ultralightweight JSON parser in C (v1.7.18)\n  nlohmann-json      JSON for Modern C++, single header (v3.11.3)\n  parson             lightweight JSON parser in C with a mutation API (kgabis/parson)\n  yyjson             yyjson — the fastest JSON library for C, verified by reading a real key and writing t...\n\nAnything else on GitHub pins just as easily: clap add owner/repo","cls":""},
-  "clap search": {"out":"81 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>","cls":""},
+  "clap search": {"out":"82 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>","cls":""},
   "clap build --profile windows-x86_64": {"out":"[1/3] compiling main.c\n[2/3] compiling cJSON.c\n[3/3] linking hello-windows-x86_64.exe\nBuilt hello-windows-x86_64.exe","cls":"green"},
   "file hello-windows-x86_64.exe": {"out":"hello-windows-x86_64.exe: PE32+ executable (console) x86-64,\nfor MS Windows — built on this machine, no Windows anywhere","cls":"blue"},
   "clap test": {"out":"test_math.cpp: 4 assertions in 2 test cases\nall tests passed","cls":"green"},
@@ -75,10 +75,10 @@ description: Компилируйте C и C++ на чистой машине, �
 <div data-rise>
 <p class="tz-section-tag">реестр</p>
 <h2>Восемьдесят библиотек, по одной команде на каждую</h2>
-<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — восемьдесят один кураторский пин встроен в инструмент, хэши проверены по настоящим загрузкам. <code>clap add</code> скачивает одну, проверяет байты ещё раз и подключает к сборке. Никаких флагов учить.</p>
+<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — восемьдесят два кураторских пина встроено в инструмент, хэши проверены по настоящим загрузкам. <code>clap add</code> скачивает одну, проверяет байты ещё раз и подключает к сборке. Никаких флагов учить.</p>
 <p><a class="tz-link" href="REGISTRY.html">Смотреть реестр →</a></p>
 <div class="tz-stats">
-<div class="tz-stat"><div class="tz-stat-n">81</div><div class="tz-stat-l">кураторских пинов<br/>в реестре</div></div>
+<div class="tz-stat"><div class="tz-stat-n">82</div><div class="tz-stat-l">кураторских пинов<br/>в реестре</div></div>
 <div class="tz-stat"><div class="tz-stat-n">81/81</div><div class="tz-stat-l">контрактов проходят<br/>исполнением</div></div>
 <div class="tz-stat"><div class="tz-stat-n">79</div><div class="tz-stat-l">кросс-компилируются<br/>в Windows</div></div>
 </div>

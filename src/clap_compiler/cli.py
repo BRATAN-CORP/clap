@@ -634,6 +634,35 @@ CURATED_DEPENDENCIES = {
         ],
         "description": "raylib 5.5 — the beginner-friendly game library (windowing, drawing, textures, audio, models) compiled from source by the pin itself: Windows cross-builds need nothing but zig, Linux builds need the X11/GL dev packages plus the extension headers (libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev) and cannot link statically against musl for the same reason as sokol — windowing libraries are the system's own; macOS is honestly excluded because its Metal/AppKit frameworks are Apple SDK territory; the archive is ~40 MB because it carries the full library source",
     },
+    "glfw": {
+        "url": "https://github.com/glfw/glfw/releases/download/3.4/glfw-3.4.zip",
+        "sha256": "b5ec004b2712fd08e8861dc271428f048775200a2df719ccf575143ba749a3e9",
+        "category": "graphics and media",
+        "platforms": ["linux", "windows"],
+        "archive_root": "glfw-3.4",
+        "sources": [
+            "src/context.c", "src/init.c", "src/input.c", "src/monitor.c",
+            "src/platform.c", "src/vulkan.c", "src/window.c",
+            "src/egl_context.c", "src/osmesa_context.c",
+            "src/null_init.c", "src/null_monitor.c", "src/null_window.c",
+            "src/null_joystick.c",
+            "linux:src/posix_module.c", "linux:src/posix_time.c",
+            "linux:src/posix_thread.c", "linux:src/posix_poll.c",
+            "linux:src/x11_init.c", "linux:src/x11_monitor.c",
+            "linux:src/x11_window.c", "linux:src/xkb_unicode.c",
+            "linux:src/glx_context.c", "linux:src/linux_joystick.c",
+            "windows:src/win32_module.c", "windows:src/win32_time.c",
+            "windows:src/win32_thread.c", "windows:src/win32_init.c",
+            "windows:src/win32_joystick.c", "windows:src/win32_monitor.c",
+            "windows:src/win32_window.c", "windows:src/wgl_context.c",
+        ],
+        "extra_includes": ["src"],
+        "defines": ["linux:_GLFW_X11", "windows:_GLFW_WIN32"],
+        "links": ["linux:X11", "windows:gdi32", "windows:user32", "windows:shell32"],
+        "include": "include",
+        "hint": "GLFW/glfw3.h",
+        "description": "multi-platform window and input library for OpenGL/Vulkan — compiled from source per platform (v3.4). Linux needs the X11 dev package; macOS excluded (Cocoa backend is Apple SDK territory).",
+    },
     "imgui": {
         "url": "https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz",
         "sha256": "ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af",
@@ -5431,8 +5460,17 @@ def _build_or_run(args, program_args) -> int:
         if positional_files
         else (project.sources if project else [])
     )
+    profile_name = getattr(args, "profile", None)
+    profile = BUILD_PROFILES.get(profile_name or "", {})
+    target = args.target or profile.get("target") or (project.target if project else None)
+    if args.target and args.target in BUILD_PROFILES and "target" in BUILD_PROFILES[args.target]:
+        # the documented profile names (windows-x86_64, linux-arm64-musl, …) are
+        # not triples — zig rejects them with a cryptic "unknown architecture".
+        # Users reach for them here because they are the only target names the
+        # docs teach, so accept them and translate to the real triple.
+        target = BUILD_PROFILES[args.target]["target"]
     if project is not None and (not positional_files or files_are_all_directories) and (project.dependencies or project.dev_dependencies):
-        dependency_sources, dependency_source_problems = _dependency_source_paths(project, include_dev=args.action == "test")
+        dependency_sources, dependency_source_problems = _dependency_source_paths(project, include_dev=args.action == "test", target=target)
         if dependency_source_problems:
             _print_error("; ".join(dependency_source_problems), args.json)
             return 2
@@ -5477,15 +5515,6 @@ def _build_or_run(args, program_args) -> int:
             args.json,
         )
         return 2
-    profile_name = getattr(args, "profile", None)
-    profile = BUILD_PROFILES.get(profile_name or "", {})
-    target = args.target or profile.get("target") or (project.target if project else None)
-    if args.target and args.target in BUILD_PROFILES and "target" in BUILD_PROFILES[args.target]:
-        # the documented profile names (windows-x86_64, linux-arm64-musl, …) are
-        # not triples — zig rejects them with a cryptic "unknown architecture".
-        # Users reach for them here because they are the only target names the
-        # docs teach, so accept them and translate to the real triple.
-        target = BUILD_PROFILES[args.target]["target"]
     scoped_dependencies = _active_dependencies(project, include_dev=args.action == "test") if project is not None else {}
     if project is not None and scoped_dependencies:
         platform_problems = []
@@ -7043,7 +7072,7 @@ def _dependency_link_libraries(project, target=None, include_dev=False):
     return libraries
 
 
-def _dependency_source_paths(project, include_dev=False):
+def _dependency_source_paths(project, include_dev=False, target=None):
     """Compilable sources contributed by declared dependencies.
 
     `sources` entries in a dependency table name files inside the vendored tree
@@ -7055,7 +7084,13 @@ def _dependency_source_paths(project, include_dev=False):
     for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
         dep = _active_dependencies(project, include_dev)[entry["name"]]
         vendor_root = (project.root / "vendor" / entry["name"]).resolve()
+        platform_name = _target_platform(target)
         for relative in dep.get("sources", []):
+            if ":" in relative:
+                prefix, value = relative.split(":", 1)
+                if prefix != platform_name:
+                    continue
+                relative = value
             if entry["status"] != "synced":
                 # the missing/drifted problem is already reported by the include
                 # contract — do not double-report here
