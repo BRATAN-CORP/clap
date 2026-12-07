@@ -35,6 +35,18 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e '.[dev]'
+      - uses: actions/cache@2cdf405574d6ef1f33a21d8b17e4b56ed2e1a4d7 # v4.2.4
+        with:
+          # the pinned zig toolchain download is the single biggest cold-start
+          # cost of every test here (~57MB from ziglang.org); without the cache
+          # the first network-touching test in each xdist worker eats it inside
+          # its own subprocess timeout, which is exactly the flaky-timeout shape
+          # the suite kept tripping on. keyed on the pin so toolchain bumps
+          # re-download exactly once.
+          path: |
+            ~/.cache/clap/toolchains
+            ~/.cache/clap/doctest
+          key: zig-toolchain-${{ hashFiles('src/clap_compiler/toolchains.py') }}
       - run: python -m ruff check src tests
       - run: python -m pytest -q -n 2
 
