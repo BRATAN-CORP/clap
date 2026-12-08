@@ -40,13 +40,15 @@ Alternatives: self-contained [portable zip](https://github.com/BRATAN-CORP/clap/
 - **`clap run` immediacy** — compile and run in one command; `--watch` rebuilds and restarts as you type
 - **Tests out of the box** — doctest bootstraps itself: write `TEST_CASE`, run `clap test`, get filtered/parallel/JUnit runs
 - **Libraries in one word** — `clap add sqlite` vendors it hash-pinned, compiled with zero flags — up to raylib, whose eight translation units build from source as part of your project; `clap add owner/repo` pins any GitHub repository at its exact HEAD commit; `clap update` refreshes both as upstreams move
-- **Cross-compile as a non-event** — Windows `.exe` from Linux, dependency-free static musl binaries, WebAssembly both ways: wasm32-wasi modules that run in wasmtime, and `wasm32-freestanding` browser modules — `clap init game --template wasm-game` scaffolds a playable snake whose input, rules and rendering are all C, zero JavaScript game logic — and the family has since grown: wasm-pong and wasm-breakout ship the same contract; `clap dist` packs per-platform release archives + checksums in one command. And it is not a paper claim: all 82 portable pins in the curated registry compile-and-execute-verify for `x86_64-windows` from a Linux host under wine
+- **Cross-compile as a non-event** — Windows `.exe` from Linux, dependency-free static musl binaries, WebAssembly both ways: wasm32-wasi modules that run in wasmtime, and `wasm32-freestanding` browser modules — `clap init game --template wasm-game` scaffolds a playable snake whose input, rules and rendering are all C, zero JavaScript game logic — and the family is a full arcade now — wasm-pong, wasm-breakout, wasm-tetris, wasm-invaders and wasm-asteroids ship the same contract, six machines in pure C; `clap dist` packs per-platform release archives + checksums in one command. And it is not a paper claim: all 82 portable pins in the curated registry compile-and-execute-verify for `x86_64-windows` from a Linux host under wine
 - **Editor integration** — VS Code extension with native Test Explorer and F5 debugging; `compile_commands.json` for clangd/neovim/CLion
 - **Honest output** — human-readable by default, stable `--json` for scripts and agents
 
 ## Why not just `gcc main.c`?
 
 Fair question — if gcc is already installed, one file genuinely is that simple, and you don't need CLAP for it. But a fresh machine has no gcc (Windows never shipped one), and one file is where the questions start, not where they end: the second file, the first test, the first library, the static binary for a server. CLAP is for everything after `gcc main.c` stops being the whole story. Already happy with your CMake/Meson setup? Keep it — `clap cmake .` drives existing CMake projects with the pinned toolchain.
+
+![The browser arcade — vector asteroids in freestanding wasm, autopilot hunting](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/public/assets/demo-asteroids.gif)
 
 ![First build failure — the compiler error owns the screen](https://raw.githubusercontent.com/BRATAN-CORP/clap/main/docs/public/assets/demo-firstfail.gif)
 
