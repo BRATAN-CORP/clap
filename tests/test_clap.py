@@ -110,8 +110,6 @@ def isolated_cache(tmp_path, monkeypatch, shared_zig_toolchain):
         import clap_compiler.cli as cli_module
         import clap_compiler.toolchains as toolchains_module
 
-        real_download = toolchains_module.download_zig
-
         def fast_download():
             """Same install layout as a real bootstrap, linked in instantly
             from the session-shared copy instead of hitting the network."""
