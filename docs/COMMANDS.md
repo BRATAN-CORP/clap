@@ -26,6 +26,7 @@ clap run
 # clap init app --template wasm-pong   # pong in the browser — continuous fixed-point physics, paddle english, an ai opponent, attract mode
 # clap init app --template wasm-breakout   # breakout in the browser — the tile map as data, brick collision, lives and score in fixed-point C
 # clap init app --template wasm-tetris   # tetris in the browser — pieces as rotation bitmaps, the seven-bag randomizer, scanline clears
+# clap init app --template wasm-invaders # space invaders in the browser — the grid as one organism, destructible shields, one bullet at a time
 # clap init app --ci   # also generate a GitHub Actions CI workflow
 # clap init --adopt .  # existing code? write only clap.toml adopting your sources
 ```
