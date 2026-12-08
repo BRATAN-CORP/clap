@@ -183,6 +183,8 @@ Builds the project in release mode and copies the binary into `~/.local/bin` (ov
 
 `clap init --ci` (executable templates) writes a workflow whose `release` job runs exactly this pipeline: a `v*` tag push builds the matrix with `clap dist` and attaches the archives to the GitHub release. To cut a release of your project: `git tag v1.0.0 && git push --tags` — nothing else to configure.
 
+Browser games ship a second artifact shape: a wasm-game project's generated workflow also carries a `pages` job that publishes the exact dist zip — unpacked at the site root — to GitHub Pages on every push to main, so the game is playable at `https://<you>.github.io/<repo>/` continuously, not only on tags. One-time setup (documented in the generated workflow comments): repo Settings → Pages → Source: GitHub Actions. Pages is free for public repos; private repos need a paid GitHub plan.
+
 Matrix builds apply to `clap build` only; `run`/`test` and explicit `--target` combinations fail fast because executing several cross binaries in one command would be meaningless.
 
 On Linux hosts with qemu-user installed, foreign-architecture Linux binaries are not just built but **executed** — `clap run --profile linux-arm64-musl` prints real output from an ARM64 binary on an x86_64 machine, transparently through binfmt_misc or the qemu binary. Static musl builds are the reliable shape for this; see [the cross-compilation guide](CROSS_COMPILATION.md).
@@ -199,7 +201,7 @@ clap run main.c --watch
 clap test --watch
 ```
 
-The watcher observes every C/C++ source, header, CMake file, and `clap.toml` under the input directories (build output trees excluded) and polls for mtime/size changes — no extra dependencies. While a program is still running, a detected change terminates the whole process tree before the rebuild, matching Ctrl+C interruption semantics. Output files, object caches, and generated Ninja files never trigger restarts. Stop with Ctrl+C. In a browser wasm project the loop closes in the tab itself: each rebuild restarts the dev server with a fresh artifact token, and the page — which polls that token — reloads itself in about a second after you save.
+The watcher observes every C/C++ source, header, CMake file, and `clap.toml` under the input directories (build output trees excluded) and polls for mtime/size changes — no extra dependencies. While a program is still running, a detected change terminates the whole process tree before the rebuild, matching Ctrl+C interruption semantics. Output files, object caches, and generated Ninja files never trigger restarts. Stop with Ctrl+C. In a browser wasm project the loop closes in the tab itself: each rebuild restarts the dev server with a fresh artifact token, and the page — which polls that token — reloads itself in about a second after you save. The dev server binds localhost only — `clap run --host lan` exposes it to the local network instead and prints the lan url, so a phone on the same wifi can playtest the touch controls against the real build.
 
 ### Objects and libraries
 
