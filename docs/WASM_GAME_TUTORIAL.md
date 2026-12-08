@@ -28,10 +28,10 @@ No dev server to configure, no port to remember. The build produces a freestandi
 
 Open `game.c` and `index.html` side by side. The entire interface between them is plain wasm imports and exports:
 
-- the page provides `key_state(code)`, `beep(kind)`, `report_score(n)` and `random_seed()` — input, sound, persistence and entropy, the four shapes of the browser contract
+- the page provides `key_state(code)`, `beep(kind)`, `report_score(n)`, `random_seed()` and `print(ptr, len)` — input, sound, persistence, entropy and a console channel, the five shapes of the browser contract
 - the game exports `init`, `step`, and the `framebuffer` it renders into
 
-The page knows nothing about snakes; the game knows nothing about the DOM. `beep` is the shape to copy when you want more: the game decides *when* (it calls `beep(0)` when eating), the page decides *how* (two oscillator blips, zero audio assets). `report_score` is why your best length survives a reload — the game reports the score, the page keeps it in `localStorage`. And `random_seed` exists because freestanding wasm has no clock and no randomness of its own: the page supplies one seed per round, the game stretches it into every random decision — without it every session would place food in the same order forever.
+The page knows nothing about snakes; the game knows nothing about the DOM. `beep` is the shape to copy when you want more: the game decides *when* (it calls `beep(0)` when eating), the page decides *how* (two oscillator blips, zero audio assets). `report_score` is why your best length survives a reload — the game reports the score, the page keeps it in `localStorage`. And `random_seed` exists because freestanding wasm has no clock and no randomness of its own: the page supplies one seed per round, the game stretches it into every random decision — without it every session would place food in the same order forever. And `print` is the debugging loop: the game writes bytes, the page relays them to the browser console — watch for `[game] snake ready` in devtools on your first load, then use the same `log()` helper anywhere you need to see what the game sees.
 
 ## 4. The edit-reload loop (the rest of the minutes)
 
