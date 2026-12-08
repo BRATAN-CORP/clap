@@ -80,17 +80,59 @@ def run_captured(
         env=environment,
         **_controlled_popen_kwargs(),
     )
+    # drain both pipes on daemon threads and wait only for the DIRECT child's
+    # exit — never for pipe EOF. communicate() cannot make that distinction:
+    # grandchildren (compiler driver workers, cache helpers) inherit the build
+    # tool's stdout/stderr, and if any of them outlives the build the pipes
+    # never reach EOF and communicate() hangs forever even though the build
+    # itself finished. everything the build had to say is written before it
+    # exits, so once the direct child is dead the remaining drain is bounded.
+    import threading
+
+    stdout_parts: list = []
+    stderr_parts: list = []
+
+    def drain(stream, parts):
+        # os.read, not stream.read: TextIOWrapper.read(n) blocks until it has
+        # n characters or EOF — and EOF may never come when a grandchild holds
+        # the pipe — while os.read returns whatever the kernel already has.
+        # decoding is incremental so a multibyte character split across two
+        # reads still decodes correctly.
+        import codecs
+
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        fd = stream.fileno()
+        try:
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                parts.append(decoder.decode(chunk))
+        except (OSError, ValueError):
+            pass
+
+    out_thread = threading.Thread(target=drain, args=(process.stdout, stdout_parts), daemon=True)
+    err_thread = threading.Thread(target=drain, args=(process.stderr, stderr_parts), daemon=True)
+    out_thread.start()
+    err_thread.start()
     try:
         while True:
             try:
-                stdout, stderr = process.communicate(timeout=0.2)
+                process.wait(timeout=0.2)
                 break
             except subprocess.TimeoutExpired:
                 continue
     except BaseException:
         terminate_process_tree(process)
-        process.communicate()
+        process.wait()
         raise
+    # the child is dead: its writes are all in the pipe already, so the
+    # drainers finish as soon as the os delivers the buffered bytes — bounded,
+    # unlike waiting for grandchildren to close their inherited copies.
+    out_thread.join(timeout=2)
+    err_thread.join(timeout=2)
+    stdout = "".join(stdout_parts)
+    stderr = "".join(stderr_parts)
     return subprocess.CompletedProcess(list(command), process.returncode, stdout, stderr)
 
 def run_captured_streaming(
