@@ -280,8 +280,11 @@ function setupSnakeEmbed() {
       const frame = wrap.querySelector('iframe[data-snake-src]')
       wrap.querySelectorAll('[data-arcade-pick]').forEach((b) => b.classList.toggle('tz-arcade-active', b === btn))
       frame.dataset.snakeSrc = btn.dataset.arcadePick
-      frame.removeAttribute('src')  // unload the other game — the cabinet plays one machine at a time
-      load(frame)
+      // assigning src directly navigates the frame; removing the attribute
+      // first and re-setting it in the same task is a no-op in chromium —
+      // the cabinet went blank. the cabinet plays one machine at a time
+      // because the new document replaces the old one, no unload dance needed
+      frame.src = resolveVideoSrc(btn.dataset.arcadePick)
     })
   })
   if (!('IntersectionObserver' in window)) {
