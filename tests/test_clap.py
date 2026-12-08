@@ -102,10 +102,38 @@ def shared_zig_toolchain(tmp_path_factory):
     return toolchains_dir if toolchains_dir.is_dir() else None
 
 
+@pytest.fixture(scope="session")
+def shared_doctest_header(tmp_path_factory):
+    """One doctest bootstrap per test session, same reasoning as zig: the
+    pinned header is an immutable content-addressed input, and forcing every
+    doctest-needing test to re-hit raw.githubusercontent multiplied network
+    flake exposure — on a throttled mirror the 30-second socket timeout does
+    not save a test whose whole build budget is spent waiting. Tests that
+    exercise the bootstrap itself pass explicit paths and are unaffected."""
+    shared = tmp_path_factory.mktemp("shared-doctest") / "cache"
+    try:
+        from clap_compiler.doctest_dev import doctest_include_dir
+
+        root = doctest_include_dir(shared)
+    except Exception:
+        return None
+    if root is None:
+        return None
+    header = root / "doctest" / "doctest.h"
+    return header if header.is_file() else None
+
+
 @pytest.fixture(autouse=True)
-def isolated_cache(tmp_path, monkeypatch, shared_zig_toolchain):
+def isolated_cache(tmp_path, monkeypatch, shared_zig_toolchain, shared_doctest_header):
     cache = tmp_path / "cache"
     monkeypatch.setenv("CLAP_CACHE", str(cache))
+    if shared_doctest_header is not None:
+        from clap_compiler.doctest_dev import DOCTEST_VERSION
+
+        dest = cache / "doctest" / DOCTEST_VERSION / "doctest" / "doctest.h"
+        if not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(shared_doctest_header, dest)
     if shared_zig_toolchain is not None:
         import clap_compiler.cli as cli_module
         import clap_compiler.toolchains as toolchains_module
@@ -3569,12 +3597,12 @@ def test_play_scaffolds_builds_and_serves_from_cache(tmp_path, monkeypatch, caps
 
     monkeypatch.setattr(cli_module, "_serve_browser_module", fake_serve)
     monkeypatch.chdir(tmp_path)
-    before = set(tmp_path.iterdir())
-    rc = main(["play", "tetris"])
-    assert rc == 0
     # zero files in the working directory — that is the whole point of the command.
     # (the cache directory here is the test harness's own isolated CLAP_CACHE,
-    # not anything the command wrote)
+    # not anything the command wrote — and the doctest shim seeds it at setup)
+    before = {p for p in tmp_path.iterdir() if p.name != "cache"}
+    rc = main(["play", "tetris"])
+    assert rc == 0
     after = {p for p in tmp_path.iterdir() if p.name != "cache"}
     assert after == before, "clap play must not write into the cwd"
     artifact = served.get("artifact")
