@@ -14,7 +14,7 @@ clap init snake --template wasm-game
 cd snake
 ```
 
-You get `game.c` (the whole game — about 220 lines of dependency-free C), `index.html` (thirty lines of JavaScript glue), and `clap.toml` targeting `wasm32-freestanding`. The split is the point: input, rules and rendering all live in C; the page is only a blitter and a keyboard.
+You get `game.c` (the whole game — about 250 lines of dependency-free C), `index.html` (thirty lines of JavaScript glue), and `clap.toml` targeting `wasm32-freestanding`. The split is the point: input, rules and rendering all live in C; the page is only a blitter and a keyboard.
 
 ## 2. Play it (one minute)
 
@@ -22,16 +22,16 @@ You get `game.c` (the whole game — about 220 lines of dependency-free C), `ind
 clap run
 ```
 
-No dev server to configure, no port to remember. The build produces a freestanding wasm module, clap serves the folder on localhost and opens your browser. Steer with the arrow keys; Enter or Space restarts after death. On a phone the same page steers by swipes and a tap restarts — there is no enter key on a touchscreen. A connected gamepad steers too — d-pad or left stick, no setup. The snake waits for your first input before moving, so take your time. Ctrl+C stops the server.
+No dev server to configure, no port to remember. The build produces a freestanding wasm module, clap serves the folder on localhost and opens your browser. Steer with the arrow keys; Enter or Space restarts after death. On a phone the same page steers by swipes and a tap restarts — there is no enter key on a touchscreen. To try it on a real phone: `clap run --host lan` prints a lan url any device on the same network can open. A connected gamepad steers too — d-pad or left stick, no setup. The snake waits for your first input before moving, so take your time. Ctrl+C stops the server.
 
 ## 3. The contract, in one minute
 
 Open `game.c` and `index.html` side by side. The entire interface between them is plain wasm imports and exports:
 
-- the page provides `key_state(code)`, `beep(kind)` and `report_score(n)` — input, sound and persistence, the three shapes of the browser contract
+- the page provides `key_state(code)`, `beep(kind)`, `report_score(n)` and `random_seed()` — input, sound, persistence and entropy, the four shapes of the browser contract
 - the game exports `init`, `step`, and the `framebuffer` it renders into
 
-The page knows nothing about snakes; the game knows nothing about the DOM. `beep` is the shape to copy when you want more: the game decides *when* (it calls `beep(0)` when eating), the page decides *how* (two oscillator blips, zero audio assets). `report_score` is why your best length survives a reload — the game reports the score, the page keeps it in `localStorage`.
+The page knows nothing about snakes; the game knows nothing about the DOM. `beep` is the shape to copy when you want more: the game decides *when* (it calls `beep(0)` when eating), the page decides *how* (two oscillator blips, zero audio assets). `report_score` is why your best length survives a reload — the game reports the score, the page keeps it in `localStorage`. And `random_seed` exists because freestanding wasm has no clock and no randomness of its own: the page supplies one seed per round, the game stretches it into every random decision — without it every session would place food in the same order forever.
 
 ## 4. The edit-reload loop (the rest of the minutes)
 
@@ -51,7 +51,8 @@ Change the base `7` to `3` and save. The tab reloads itself in about a second �
 
 Try these next, each a few lines:
 
-- invert the colors — the framebuffer is one byte per channel per cell — `fb[i] = r; fb[i+1] = g; fb[i+2] = b` — and the palette lives in a handful of `set` calls
+- redraw the apple — it is a bit-packed 2-bits-per-pixel sprite in `APPLE`, sixteen bytes for the whole bitmap, decoded through the `APPLE_PAL` palette by `sprite2bpp`; the scaffold's own test suite verifies the decode pixel-count-exact, so your edits are testable graphics, not pixel-by-eye guessing
+- invert the colors — the framebuffer is one byte per channel per cell (`fb[i] = r; fb[i+1] = g; fb[i+2] = b`) and the palette lives in the `cell_rect` calls and the `APPLE_PAL` table
 - add a second food kind worth two lengths
 - make the walls wrap instead of kill — the collision check is one `if`
 
@@ -64,9 +65,10 @@ clap test
 ```
 
 ```
+PASS test_apple_sprite_decodes
 PASS test_food_is_placed
 PASS test_snake_renders_after_init
-2/2 browser tests passed
+3/3 browser tests passed
 ```
 
 Every exported `int test_*()` function in a `test_*.c` file next to the game sources becomes a test — return zero to pass, nonzero to fail. Tests run against the same imports contract the game uses, with browser APIs stubbed, so they execute logic without opening windows. `--junit-xml results.xml` emits the standard report CI systems consume.
