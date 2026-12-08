@@ -1,4 +1,18 @@
 # Changelog
+## 0.125.0
+
+**The fourth machine, scan-to-play, and the console comes to the page.**
+
+**wasm-tetris — the arcade is complete.** `clap init game --template wasm-tetris` scaffolds tetris in freestanding WebAssembly: pieces as 4×4 rotation bitmaps in data, the seven-bag randomizer of the modern guideline, scanline clear detection and compaction, wall kicks, a next-piece preview, scoring that rewards the riskier clears, levels that accelerate the fall — and an attract mode whose autopilot evaluates placements the way a chess engine evaluates positions, in eighty lines of plain C. Verified end to end in real browsers: brick settling frame over frame, score digits in the framebuffer, touch drags and hard drops through CDP emulation, gamepad steering through the same key contract as everything else.
+
+**print(ptr, len) joins the game contract — the machines speak.** A fifth import shape alongside keys, beep, score and entropy: the game passes a pointer and a length, the page prints. Every machine now announces itself — `snake ready`, `pong ready`, `breakout ready`, `tetris ready` — and the page is the console: the last few prints linger in a small corner overlay and fade, because printf debugging should not require opening a second tool. Verified live in Chromium: the line appears at full opacity on load and is gone again seconds later.
+
+**`clap run --host lan` prints a scan-to-play QR code.** Phone playtesting was one flag away; now it is one scan away. Typing an ip on a touchscreen keyboard was the last friction in the lan loop — the server prints a QR alongside the lan url, point the phone camera at the terminal and the game opens. The encoder is in-tree pure python (~300 lines, byte mode, error-correction level M): zero-setup means the QR costs no install. Verified against a real decoder before shipping; the suite pins it with structural checks, a zigzag roundtrip back to the exact codewords, the spec format-bit table, and frozen reed-solomon vectors from an independent implementation. Details that matter: the QR encodes the shorter root url because every byte is matrix size, and the terminal cells carry explicit ansi colors so the polarity is correct on dark and light themes alike — an inverted QR is one half the scanners refuse.
+
+**The landing arcade seats four.** The cabinet switcher gains its tetris button, and every machine on the page is byte-identical to what the current templates scaffold — verified live before shipping: attract modes moving with zero input, console lines printing, input answering. The commands reference lists all four templates in both languages.
+
+**Fixes with teeth.** The breakout gamepad never actually moved the paddle — the wiring existed for snake and pong but the breakout shell read the wrong buttons; found by playing it, fixed, verified. The vscode extension picks up all four arcade templates — the template-drift lock in CI caught the missing one, exactly the job it exists for.
+
 ## 0.124.0
 
 **The browser arcade: three machines, one contract.**
