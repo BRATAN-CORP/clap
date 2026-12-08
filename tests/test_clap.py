@@ -62,6 +62,14 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 # runner. linux/macOS keep the tight budget so hangs still fail fast.
 SUBPROCESS_TIMEOUT = 600 if sys.platform == "win32" else 300
 
+# zig c++ compiles the c++ stdlib it ships per translation unit — a doctest
+# hello-world is ~40 cpu-seconds of template work even at -O0, internally
+# parallelized across cores. under -n4 xdist on a 4-vcpu runner that is a
+# 16-way core oversubscription plus memory pressure, and the wall clock
+# stretches an order of magnitude beyond the uncontended number. the budget
+# below is the honest shape of that reality, not a sign of a hang.
+HEAVY_COMPILE_TIMEOUT = 600
+
 
 def exe_name(base: str) -> str:
     """Artifact filename as the host platform names it: Windows executables
@@ -7611,7 +7619,7 @@ def test_doctest_end_to_end_run(tmp_path):
         cwd=tmp_path,
         capture_output=True,
         text=True,
-        timeout=900 if sys.platform == "win32" else 300,
+        timeout=900 if sys.platform == "win32" else HEAVY_COMPILE_TIMEOUT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Status: SUCCESS" in result.stdout
@@ -8242,7 +8250,7 @@ def test_init_doctest_template_scaffolds_and_runs(tmp_path):
         cwd=target,
         capture_output=True,
         text=True,
-        timeout=SUBPROCESS_TIMEOUT,
+        timeout=HEAVY_COMPILE_TIMEOUT,
     )
     assert sync.returncode == 0, sync.stdout + sync.stderr
     result = subprocess.run(
@@ -8250,7 +8258,7 @@ def test_init_doctest_template_scaffolds_and_runs(tmp_path):
         cwd=target,
         capture_output=True,
         text=True,
-        timeout=SUBPROCESS_TIMEOUT,
+        timeout=HEAVY_COMPILE_TIMEOUT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "passed" in result.stdout
