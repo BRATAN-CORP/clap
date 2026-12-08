@@ -1967,6 +1967,16 @@ def test_wasm_game_template_samples_input_every_frame_not_per_tick():
     assert sampling < gate, "input sampling must happen before the throttle gate, every frame"
 
 
+def test_wasm_game_template_attract_mode_plays_itself_until_a_human_grabs_the_machine():
+    from clap_compiler.cli import WASM_TEMPLATE_GAME_C
+    assert "static void autopilot(void)" in WASM_TEMPLATE_GAME_C
+    assert "if (attract) autopilot();" in WASM_TEMPLATE_GAME_C
+    # arcade rules: the first direction key ends the demo forever
+    assert "attract = 0;" in WASM_TEMPLATE_GAME_C
+    # and every round still waits for the first keypress before moving
+    assert "if (!started) return;" in WASM_TEMPLATE_GAME_C
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
