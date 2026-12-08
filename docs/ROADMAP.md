@@ -9,7 +9,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 ## Recently completed
 
-- The browser arcade is complete at four machines: wasm-tetris joins snake, pong and breakout — rotation bitmaps as data, the seven-bag randomizer, scanline clears and an attract autopilot evaluating placements in pure C. print(ptr, len) rides the contract as a fifth import shape and the page is the console: prints linger in a corner overlay. `clap run --host lan` prints a scan-to-play qr code — the encoder in-tree pure python, zero dependencies, verified against a real decoder.
+- The browser arcade is complete at six machines: wasm-tetris, wasm-invaders and wasm-asteroids join snake, pong and breakout — the moving-armada lesson (the grid as one organism, destructible shields, one bullet at a time) and the vector lesson (bresenham lines, inertia, a torus world, rocks that split like 1979) — rotation bitmaps as data, the seven-bag randomizer, scanline clears and an attract autopilot evaluating placements in pure C. print(ptr, len) rides the contract as a fifth import shape and the page is the console: prints linger in a corner overlay. `clap run --host lan` prints a scan-to-play qr code — the encoder in-tree pure python, zero dependencies, verified against a real decoder.
 - Incremental Ninja direct builds with dependency-file tracking.
 - `clap bootstrap --warmup` for cold-start preparation.
 - Build profiles, `pkg-config` support, `clap.lock.json` dependency locking, and `clap deps` introspection.
