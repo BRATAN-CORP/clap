@@ -1339,6 +1339,21 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="write only clap.toml adopting the directory's existing sources, without scaffolding over them",
     )
+    play = sub.add_parser(
+        "play",
+        help="play an arcade machine instantly — zero files in your directory",
+    )
+    play.add_argument(
+        "machine",
+        choices=["snake", "pong", "breakout", "tetris", "invaders", "asteroids"],
+        help="which cabinet to roll up",
+    )
+    play.add_argument(
+        "--host",
+        choices=["localhost", "lan"],
+        default="localhost",
+        help="lan serves on the network and prints the scan-to-play qr code",
+    )
     lock = sub.add_parser(
         "lock", help="record resolved pkg-config dependency versions and flags"
     )
@@ -2506,6 +2521,94 @@ def _lan_ipv4() -> Optional[str]:
         return None
     finally:
         probe.close()
+
+
+def _wasm_template_materials(template):
+    """The machine shop: game, tests, shell, readme, artifact name, and the
+    localStorage best-key — one source for both `clap init` scaffolding and
+    `clap play` instant arcade."""
+    if template == "wasm-pong":
+        return (WASM_PONG_GAME_C, WASM_PONG_TEST_C, WASM_PONG_INDEX_HTML, WASM_PONG_README), "pong.wasm", '"pong-best"'
+    if template == "wasm-breakout":
+        return (WASM_BREAKOUT_GAME_C, WASM_BREAKOUT_TEST_C, WASM_BREAKOUT_INDEX_HTML, WASM_BREAKOUT_README), "breakout.wasm", '"breakout-best"'
+    if template == "wasm-tetris":
+        return (WASM_TETRIS_GAME_C, WASM_TETRIS_TEST_C, WASM_TETRIS_INDEX_HTML, WASM_TETRIS_README), "tetris.wasm", '"tetris-best"'
+    if template == "wasm-invaders":
+        return (WASM_INVADERS_GAME_C, WASM_INVADERS_TEST_C, WASM_INVADERS_INDEX_HTML, WASM_INVADERS_README), "invaders.wasm", '"invaders-best"'
+    if template == "wasm-asteroids":
+        return (WASM_ASTEROIDS_GAME_C, WASM_ASTEROIDS_TEST_C, WASM_ASTEROIDS_INDEX_HTML, WASM_ASTEROIDS_README), "asteroids.wasm", '"asteroids-best"'
+    return (WASM_TEMPLATE_GAME_C, WASM_TEMPLATE_TEST_C, WASM_TEMPLATE_INDEX_HTML, WASM_TEMPLATE_README), "snake.wasm", '"snake-best"'
+
+
+WASM_MACHINE_TEMPLATES = {
+    "snake": "wasm-game",
+    "pong": "wasm-pong",
+    "breakout": "wasm-breakout",
+    "tetris": "wasm-tetris",
+    "invaders": "wasm-invaders",
+    "asteroids": "wasm-asteroids",
+}
+
+
+def _scaffold_wasm_machine(directory: Path, machine: str) -> Path:
+    """Write one arcade machine into a directory. Shared by clap play; mirrors
+    the naming rewrite init performs so the loader page fetches the artifact
+    the build actually produces."""
+    template = WASM_MACHINE_TEMPLATES[machine]
+    (game_c, test_c, base_html, readme), artifact, best_key = _wasm_template_materials(template)
+    html = base_html.replace(artifact, machine + ".wasm")
+    html = html.replace(best_key, '"' + machine + '-best"')
+    files = {
+        "game.c": game_c,
+        "test_game.c": test_c,
+        "index.html": html,
+        "clap.toml": (
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{machine}"\n'
+            'sources = ["game.c"]\n'
+            'target = "wasm32-freestanding"\n'
+            'flags = ["-nostdlib", "-O2"]\n'
+            'link_flags = ["-nostdlib", "-Wl,--no-entry"]\n'
+        ),
+        "README.md": readme,
+    }
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        (directory / name).write_text(content, encoding="utf-8")
+    return directory
+
+
+def _cmd_play(args) -> int:
+    """clap play — the arcade without the scaffolding. Zero files appear in
+    the working directory: the machine materializes inside the clap cache,
+    compiles once, and the browser opens. The first run is the toolchain
+    bootstrap plus one small compile; every later run is seconds."""
+    machine = args.machine
+    root = cache_root() / "arcade" / machine
+    stamp = root / ".clap-version"
+    artifact = root / (machine + ".wasm")
+    fresh = (
+        stamp.is_file()
+        and stamp.read_text(encoding="utf-8", errors="replace") == __version__
+        and artifact.is_file()
+    )
+    if not fresh:
+        _scaffold_wasm_machine(root, machine)
+        cwd = os.getcwd()
+        os.chdir(root)
+        try:
+            rc = _main(["build"])
+        finally:
+            os.chdir(cwd)
+        if rc != 0 or not artifact.is_file():
+            print(f"the machine did not build — output stays in {root}", file=sys.stderr)
+            return rc or 1
+        try:
+            stamp.write_text(__version__, encoding="utf-8")
+        except OSError:
+            pass
+    _serve_browser_module(root, artifact, host=getattr(args, "host", "localhost"))
+    return 0
+
 
 
 def _serve_browser_module(root: Path, artifact: Path, host: str = "localhost"):
@@ -4305,30 +4408,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # and reports key states. the loader page fetches the artifact by name,
         # so it is rewritten to the project name — which is also what the build
         # derives the output filename from, keeping the two in agreement.
-        if template == "wasm-pong":
-            game_c, test_c, base_html, readme = (
-                WASM_PONG_GAME_C, WASM_PONG_TEST_C, WASM_PONG_INDEX_HTML, WASM_PONG_README)
-            artifact, best_key = "pong.wasm", '"pong-best"'
-        elif template == "wasm-breakout":
-            game_c, test_c, base_html, readme = (
-                WASM_BREAKOUT_GAME_C, WASM_BREAKOUT_TEST_C, WASM_BREAKOUT_INDEX_HTML, WASM_BREAKOUT_README)
-            artifact, best_key = "breakout.wasm", '"breakout-best"'
-        elif template == "wasm-tetris":
-            game_c, test_c, base_html, readme = (
-                WASM_TETRIS_GAME_C, WASM_TETRIS_TEST_C, WASM_TETRIS_INDEX_HTML, WASM_TETRIS_README)
-            artifact, best_key = "tetris.wasm", '"tetris-best"'
-        elif template == "wasm-invaders":
-            game_c, test_c, base_html, readme = (
-                WASM_INVADERS_GAME_C, WASM_INVADERS_TEST_C, WASM_INVADERS_INDEX_HTML, WASM_INVADERS_README)
-            artifact, best_key = "invaders.wasm", '"invaders-best"'
-        elif template == "wasm-asteroids":
-            game_c, test_c, base_html, readme = (
-                WASM_ASTEROIDS_GAME_C, WASM_ASTEROIDS_TEST_C, WASM_ASTEROIDS_INDEX_HTML, WASM_ASTEROIDS_README)
-            artifact, best_key = "asteroids.wasm", '"asteroids-best"'
-        else:
-            game_c, test_c, base_html, readme = (
-                WASM_TEMPLATE_GAME_C, WASM_TEMPLATE_TEST_C, WASM_TEMPLATE_INDEX_HTML, WASM_TEMPLATE_README)
-            artifact, best_key = "snake.wasm", '"snake-best"'
+        (game_c, test_c, base_html, readme), artifact, best_key = _wasm_template_materials(template)
         html = base_html.replace(artifact, project_name + ".wasm")
         # the best-score key names the project too: two games scaffolded from the
         # same template and served from one origin (itch.io hosts the games of an
@@ -8865,6 +8945,8 @@ def _main(argv=None) -> int:
         return _vscode(args.directory, args.json)
     if args.action == "bootstrap":
         return _bootstrap(args.json, args.warmup)
+    if args.action == "play":
+        return _cmd_play(args)
     if args.action == "init":
         return _init(args.directory, args.template, ci=getattr(args, "ci", False), adopt=getattr(args, "adopt", False))
     if args.action == "clean":
