@@ -92,6 +92,34 @@ def shared_zig_toolchain(tmp_path_factory):
     """
     shared = tmp_path_factory.mktemp("shared-zig") / "cache"
     previous = os.environ.get("CLAP_CACHE")
+    # prefer the MACHINE's own cache when it already holds the pinned zig —
+    # on CI the actions/cache step restores exactly that, and every xdist
+    # worker re-downloading 55 MB from ziglang.org in parallel is the last
+    # network dependence the suite had. the per-test seed symlinks into
+    # whatever this fixture returns, so pointing it straight at the machine
+    # install makes the whole chain physical and instant, zero network.
+    from clap_compiler import toolchains as _tc
+
+    key = _tc.platform_key()
+    machine_install = None
+    machine_root = previous or None
+    if machine_root is None:
+        import sys as _sys
+        if os.name == "nt":
+            machine_root = os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")) + "/CLAP"
+        elif _sys.platform == "darwin":
+            machine_root = str(Path.home() / "Library" / "Caches" / "CLAP")
+        else:
+            machine_root = str(Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "clap")
+    candidate = Path(machine_root) / "toolchains" / _tc.ZIG_VERSION / key
+    if (candidate / ("zig.exe" if os.name == "nt" else "zig")).is_file() and (candidate / ".clap-complete").is_file():
+        machine_install = candidate
+    if machine_install is not None:
+        # no test ever mutates the real toolchain binaries — the cache-surgery
+        # tests build their own fake layouts and opt out via no_zig_seed.
+        return machine_install.parent
+    # no machine-cached zig — bootstrap into the shared dir the way the shim
+    # always has (one download per xdist worker in the worst case).
     os.environ["CLAP_CACHE"] = str(shared)
     try:
         from clap_compiler.toolchains import download_zig
