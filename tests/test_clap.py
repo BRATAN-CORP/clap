@@ -1165,6 +1165,37 @@ def test_wasm_game_template_scaffolds_and_builds_browser_wasm(tmp_path, monkeypa
     assert project.name == "mygame"
 
 
+def test_all_six_shells_register_tone_and_the_canonical_three_compose(tmp_path):
+    """tone(freq, ms) is the sixth shape of the browser contract: every shell
+    must register it in the env object or a game's melody compiles fine and
+    then silently does nothing in the browser — the worst kind of breakage,
+    because the wasm binary carries no symptom. and the canonical musical
+    machines must actually compose with it: tetris korobeiniki, invaders the
+    four-note bass, asteroids the heartbeat."""
+    import clap_compiler.cli as cli_module
+
+    shells = [
+        ("snake", "WASM_TEMPLATE_INDEX_HTML", "WASM_TEMPLATE_GAME_C", False),
+        ("pong", "WASM_PONG_INDEX_HTML", "WASM_PONG_GAME_C", False),
+        ("breakout", "WASM_BREAKOUT_INDEX_HTML", "WASM_BREAKOUT_GAME_C", False),
+        ("tetris", "WASM_TETRIS_INDEX_HTML", "WASM_TETRIS_GAME_C", True),
+        ("invaders", "WASM_INVADERS_INDEX_HTML", "WASM_INVADERS_GAME_C", True),
+        ("asteroids", "WASM_ASTEROIDS_INDEX_HTML", "WASM_ASTEROIDS_GAME_C", True),
+    ]
+    for machine, html_const, game_const, musical in shells:
+        html = getattr(cli_module, html_const)
+        game = getattr(cli_module, game_const)
+        assert "function tone(" in html, f"{machine}: the shell lost the tone primitive"
+        assert "tone," in html, f"{machine}: tone is not registered in the env imports"
+        if musical:
+            assert "tone(" in game, f"{machine}: the canonical machine stopped composing"
+            assert 'import_name("tone")' in game, f"{machine}: the wasm import declaration is missing"
+        # the non-musical machines keep the primitive available but silent:
+        # a game that never calls tone pays nothing
+        else:
+            assert 'import_name("tone")' in game, f"{machine}: even silent machines declare the import so user code can compose"
+
+
 def test_wasm_game_template_wasm_binary_carries_the_contract(tmp_path, monkeypatch):
     """End-to-end at the level CI can prove: the scaffold builds and the wasm
     binary carries the import/export names the loader page depends on — a
