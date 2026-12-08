@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>breakout — built with clap</title>
+<style>
+  body { background: #0b0f0c; color: #3fb950; font-family: ui-monospace, monospace;
+         display: flex; flex-direction: column; align-items: center; margin: 2em 0;
+         text-align: center; }
+  canvas { width: min(480px, 92vw); height: auto; image-rendering: pixelated;
+           border: 1px solid #1f4428; border-radius: 4px; }
+  p { color: #2a6b3a; }
+  h3, body > p:not(#best) { display: none; }
+  body { margin: 0.6em 0; }
+  .crt-wrap { position: relative; display: inline-block; line-height: 0; }
+  .crt-wrap::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.28) 0 1px, transparent 1px 3px);
+    border-radius: 4px;
+  }
+  .crt-wrap canvas { filter: brightness(1.08) saturate(1.15); }
+</style>
+</head>
+<body>
+<h3>breakout — C compiled to a few kilobytes of WebAssembly</h3>
+<div class="crt-wrap"><canvas id="c" width="160" height="160"></canvas></div>
+<p id="best"></p>
+<p>up/down arrows or a/d slide the paddle — space pauses, enter or a tap restarts.<br>
+the browser only copies the framebuffer, reports keys, and beeps.</p>
+<script>
+let audio = null;
+function beep(kind) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = kind === 0 ? 660 : kind === 2 ? 880 : kind === 3 ? 440 : 160;
+    const len = kind === 2 ? 0.4 : 0.12;
+    gain.gain.setValueAtTime(0.08, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + len);
+  } catch (e) { /* sound is a bonus, never a crash */ }
+}
+
+const bestLine = document.getElementById("best");
+function report_score(score) {
+  try {
+    const best = Math.max(score, parseInt(localStorage.getItem("breakout-best") || "0", 10));
+    localStorage.setItem("breakout-best", String(best));
+    bestLine.textContent = "score: " + score + " — best: " + best;
+  } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
+}
+report_score(0);
+const keys = {};
+addEventListener("keydown", (e) => {
+  keys[e.keyCode] = 1;
+  if ([32, 37, 38, 39, 40].includes(e.keyCode)) e.preventDefault();
+});
+addEventListener("keyup", (e) => {
+  const code = e.keyCode;
+  setTimeout(() => { keys[code] = 0; }, 130);
+});
+
+/* touch in a continuous game is drag-and-hold: drag horizontally anywhere
+   and the paddle follows for as long as you hold. a tap is a restart. */
+const activeTouches = {};
+function sideKeys(x) {
+  /* one paddle, one axis: horizontal drag anywhere on the screen — the
+     direction keys are left/right, reusing the same key codes as arrows */
+  return { up: 37, down: 39, axis: "x" };
+}
+addEventListener("touchstart", (e) => {
+  for (const t of e.changedTouches)
+    activeTouches[t.identifier] = { x: t.clientX, y: t.clientY, moved: 0 };
+}, { passive: true });
+addEventListener("touchmove", (e) => {
+  for (const t of e.changedTouches) {
+    const rec = activeTouches[t.identifier];
+    if (!rec) continue;
+    const dx = t.clientX - rec.x;
+    rec.moved = Math.max(rec.moved, Math.abs(dx) + Math.abs(t.clientY - rec.y));
+    const k = sideKeys(rec.x);
+    keys[k.up] = dx < -12 ? 1 : 0;     /* up means left here — one axis, one paddle */
+    keys[k.down] = dx > 12 ? 1 : 0;
+  }
+}, { passive: true });
+addEventListener("touchend", (e) => {
+  for (const t of e.changedTouches) {
+    const rec = activeTouches[t.identifier];
+    if (!rec) continue;
+    const k = sideKeys(rec.x);
+    keys[k.up] = 0;
+    keys[k.down] = 0;
+    if (rec.moved < 24) {
+      keys[13] = 1;
+      setTimeout(() => { keys[13] = 0; }, 200);
+    }
+    delete activeTouches[t.identifier];
+  }
+}, { passive: true });
+
+const padKeys = {};
+function pollGamepad() {
+  for (const code of Object.keys(padKeys)) {
+    if (padKeys[code]) { keys[code] = 0; padKeys[code] = 0; }
+  }
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const pad of pads) {
+    if (!pad || !pad.connected) continue;
+    const ax = pad.axes[0] || 0, ay = pad.axes[1] || 0;
+    const b = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed);
+    if (b(12) || ay < -0.5) { keys[38] = 1; padKeys[38] = 1; }
+    if (b(13) || ay > 0.5) { keys[40] = 1; padKeys[40] = 1; }
+    if (b(9) || b(0)) { keys[13] = 1; padKeys[13] = 1; }
+  }
+}
+
+WebAssembly.instantiateStreaming(fetch("breakout.wasm"), {
+  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, report_score,
+         random_seed: () => (Date.now() ^ (Math.random() * 0x100000000)) >>> 0 },
+}).then((result) => {
+  const { init, step, framebuffer, memory } = result.instance.exports;
+  init();
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(canvas.width, canvas.height);
+  function loop() {
+    pollGamepad();
+    step();
+    img.data.set(new Uint8Array(memory.buffer, framebuffer(), canvas.width * canvas.height * 4));
+    ctx.putImageData(img, 0, 0);
+    requestAnimationFrame(loop);
+  }
+  loop();
+}).catch((error) => {
+  document.querySelector("p").textContent = "failed to load breakout.wasm — build it first: clap build";
+  console.error(error);
+});
+</script>
+</body>
+</html>
