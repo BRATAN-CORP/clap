@@ -1,5 +1,7 @@
 # Changelog
-## 0.124.0 — the browser arcade: three machines, one contract
+## 0.124.0
+
+**The browser arcade: three machines, one contract.**
 
 **wasm-pong — a second browser-game template.** `clap init game --template wasm-pong` scaffolds pong in freestanding WebAssembly: continuous fixed-point physics where snake taught grid logic (positions scaled by 256, sub-pixel motion without a single float). Paddle english: where the ball meets the paddle decides the return angle, the oldest trick in video games. The opponent is six lines of AI in C — chase when the ball approaches, drift home when it leaves, deliberately beatable.
 
