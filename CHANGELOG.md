@@ -17,10 +17,6 @@ The demo proof page carries the recording with sound — a muted korobeiniki is 
 
 **Fixes with teeth.** The zig test-cache amplification is dead: the suite used to re-download the 55 MB toolchain per test under the isolation fixture, multiplying network flake surface by the number of tests — now one session bootstrap plus instant link-in, the full suite runs twice as fast with zero flakes. The docs parity gate now kills the 404 class entirely: every asset reference and embed target in both languages is verified to exist on disk, including the wasm binary each embedded shell fetches — the class that bit production twice cannot recur.
 
-
-## 0.126.0
-
-TODO: write the release notes.
 ## 0.125.0
 
 **The arcade complete at six machines, scan-to-play, and the console comes to the page.**
