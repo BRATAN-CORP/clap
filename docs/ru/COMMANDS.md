@@ -21,6 +21,9 @@ clap run
 # clap init app --template imgui-app  # десктопное окно на Dear ImGui — glfw+OpenGL3 бэкенды собираются из исходников
 # clap init app --template opengl-app  # оконный треугольник на OpenGL 3.3 — без библиотеки-загрузчика, точки входа резолвятся через glfwGetProcAddress
 # clap init app --template wasm-game   # змейка в браузере — вся игра это C, скомпилированный в freestanding WebAssembly, ноль игровой логики на JavaScript
+# clap init app --template wasm-pong   # понг в браузере — непрерывная fixed-point физика, английская подача, ИИ-оппонент, attract mode
+# clap init app --template wasm-breakout   # брейкаут в браузере — тайловая карта как данные, коллизия кирпичей, жизни и счёт в fixed-point C
+# clap init app --template wasm-tetris   # тетрис в браузере — фигуры как битмапы вращений, мешок-семёрка, scanline-очистки
 # clap init app --ci   # дополнительно сгенерировать workflow GitHub Actions
 # clap init --adopt .  # уже есть код? записывает только clap.toml, принимая ваши исходники
 ```
