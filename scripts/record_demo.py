@@ -1309,6 +1309,20 @@ def scenario_wasmgame(d, work):
     d.finish(1.6)
 
 
+def scenario_lanqr(d, work):
+    """Scan-to-play: `clap run --host lan` prints the lan url and a qr code —
+    point a phone camera at the terminal and the game opens. the encoder is
+    in-tree pure python; zero-setup means the qr costs no install."""
+    d.type_cmd("clap init snake --template wasm-game && cd snake", settle=1.0)
+    d.wait_text("Created", 30)
+    d.wait(0.6)
+    d.type_cmd("clap run --host lan", settle=1.0)
+    d.wait_text("phone playtest", 240)
+    # hold on the qr so the viewer can read what it is — the blocks are the point
+    d.wait(5.0)
+    d.finish(1.4)
+
+
 def scenario_wasmtest(d, work):
     """Browser-module testing: test_*.c files compile into a test variant of the
     module and every exported test_* runs in headless chromium — the page is
@@ -1339,6 +1353,7 @@ SCENARIOS = {
     "imguiapp": scenario_imguiapp,
     "openglapp": scenario_openglapp,
     "wasmgame": scenario_wasmgame,
+    "lanqr": scenario_lanqr,
     "wasmtest": scenario_wasmtest,
     "volk": scenario_volk,
     "sanitize": scenario_sanitize,
