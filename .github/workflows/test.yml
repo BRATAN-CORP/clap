@@ -43,9 +43,15 @@ jobs:
           # its own subprocess timeout, which is exactly the flaky-timeout shape
           # the suite kept tripping on. keyed on the pin so toolchain bumps
           # re-download exactly once.
+          # ~/.cache/zig is zig's own content-addressed compilation cache:
+          # the heavy cost of the doctest/c++ tests is recompiling zig's
+          # libc++ artifacts on every cold run, and the test sources are
+          # byte-identical across runs so cache hits turn minutes into
+          # milliseconds. concurrency-safe by zig's own design.
           path: |
             ~/.cache/clap/toolchains
             ~/.cache/clap/doctest
+            ~/.cache/zig
           key: zig-toolchain-${{ hashFiles('src/clap_compiler/toolchains.py') }}
       - run: python -m ruff check src tests
         # gh ubuntu runners have 4 vcpus — -n 2 leaves half the machine idle.
