@@ -139,6 +139,20 @@ Repeat `--profile` to matrix-build several targets in a single invocation — ea
 clap build main.c --profile windows-x86_64 --profile macos-arm64 --profile linux-arm64
 ```
 
+## `clap play` — the instant arcade
+
+`clap play` is the zero-files demo: no scaffolding, no project directory, nothing written where you stand. The machine materializes inside the clap cache, compiles once, and the browser opens on it:
+
+```bash
+pip install clap-compiler
+clap play tetris
+```
+
+- Machines: `snake`, `pong`, `breakout`, `tetris`, `invaders`, `asteroids` — the same six templates `clap init` scaffolds, with the same attract modes, music and gamepad support.
+- The first run pays the toolchain bootstrap plus one small compile; the machine is cached per clap version, so every later run is seconds.
+- `--host lan` serves on the network and prints the scan-to-play QR — the fastest way to put a machine in the hands of everyone in the room.
+- To make the machine your own, scaffold it for real: `clap init mygame --template wasm-tetris`.
+
 ## `clap dist` — release packaging
 
 `clap dist` is the release-engineering command: it cross-compiles the project for a matrix of targets and packs each binary into a distributable archive, in one invocation:

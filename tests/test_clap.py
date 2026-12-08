@@ -3555,6 +3555,58 @@ def test_cache_lock_serializes_concurrent_bootstraps(tmp_path):
     assert events in valid
 
 
+def test_play_scaffolds_builds_and_serves_from_cache(tmp_path, monkeypatch, capsys):
+    """clap play is the arcade without the scaffolding: zero files in the
+    working directory, the machine materializes in the clap cache, compiles,
+    and the browser opens. the test stubs only the blocking server call —
+    the scaffold and the compile run for real."""
+    zig = (
+        Path(os.environ.get("CLAP_CACHE", str(tmp_path / "cache")))
+        / "toolchains" / "0.17.1" / "x86_64-linux" / "zig"
+    )
+    served = {}
+    import clap_compiler.cli as cli_module
+
+    def fake_serve(root, artifact, host="localhost"):
+        served["root"] = root
+        served["artifact"] = artifact
+
+    monkeypatch.setattr(cli_module, "_serve_browser_module", fake_serve)
+    monkeypatch.chdir(tmp_path)
+    before = set(tmp_path.iterdir())
+    rc = main(["play", "tetris"])
+    assert rc == 0
+    # zero files in the working directory — that is the whole point of the command.
+    # (the cache directory here is the test harness's own isolated CLAP_CACHE,
+    # not anything the command wrote)
+    after = {p for p in tmp_path.iterdir() if p.name != "cache"}
+    assert after == before, "clap play must not write into the cwd"
+    artifact = served.get("artifact")
+    assert artifact is not None and artifact.name == "tetris.wasm"
+    assert artifact.is_file() and artifact.stat().st_size > 10000
+    assert "arcade" in str(artifact), "the machine lives in the cache, not the project"
+    capsys.readouterr()
+
+
+def test_play_second_run_is_instant(tmp_path, monkeypatch, capsys):
+    """the machine compiles once per clap version — the second run must not
+    invoke the compiler at all: the stamp and the artifact are the cache key."""
+    import clap_compiler.cli as cli_module
+
+    monkeypatch.setattr(cli_module, "_serve_browser_module", lambda *a, **k: None)
+    monkeypatch.chdir(tmp_path)
+    assert main(["play", "invaders"]) == 0
+    capsys.readouterr()
+    import clap_compiler.cache_paths as cp
+    artifact = cp.cache_root() / "arcade" / "invaders" / "invaders.wasm"
+    first_mtime = artifact.stat().st_mtime
+    rc = main(["play", "invaders"])
+    assert rc == 0
+    out = capsys.readouterr().out + capsys.readouterr().err if hasattr(capsys.readouterr(), "err") else ""
+    assert artifact.stat().st_mtime == first_mtime, "a fresh cache must skip the rebuild entirely"
+
+
+
 def _project_schema():
     return json.loads(
         (Path(__file__).parent.parent / "schema" / "project-v1.json").read_text()
