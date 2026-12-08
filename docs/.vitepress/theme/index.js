@@ -263,14 +263,27 @@ function setupLazyVideos() {
   videos.forEach((v) => { if (!v.src) observer.observe(v) })
 }
 
-// ---------- playable snake embed: load the game only when visible ----------
+// ---------- playable arcade embed: snake or pong, loaded only when visible ----------
 function setupSnakeEmbed() {
   const frames = document.querySelectorAll('iframe[data-snake-src]')
   if (!frames.length) return
   const load = (frame) => {
-    if (frame.src) return
-    frame.src = resolveVideoSrc(frame.dataset.snakeSrc)
+    const src = frame.dataset.snakeSrc
+    if (frame.src && frame.src.endsWith(src)) return
+    frame.src = resolveVideoSrc(src)
   }
+  // the cabinet switcher: snake or pong — same import contract, two genres
+  document.querySelectorAll('[data-arcade-pick]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const wrap = btn.closest('.tz-snake-wrap')
+      if (!wrap) return
+      const frame = wrap.querySelector('iframe[data-snake-src]')
+      wrap.querySelectorAll('[data-arcade-pick]').forEach((b) => b.classList.toggle('tz-arcade-active', b === btn))
+      frame.dataset.snakeSrc = btn.dataset.arcadePick
+      frame.removeAttribute('src')  // unload the other game — the cabinet plays one machine at a time
+      load(frame)
+    })
+  })
   if (!('IntersectionObserver' in window)) {
     frames.forEach(load)
     return
