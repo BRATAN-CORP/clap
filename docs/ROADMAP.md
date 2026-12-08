@@ -93,6 +93,10 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - Registry growth to 84 curated pins, all execution-verified: 84/84 native, 82/82 portable pins through wine, with the sweeps re-run on every growth.
 - Native platform validation at suite scale: full pytest green on native macOS aarch64 and the first full-suite native Windows pass with real product fixes shipped out of its triage (0.118–0.121).
 - Terminal UX: per-file compile progress streaming in both ninja and fallback paths, PowerShell completion joining bash/zsh/fish, did-you-mean suggestions for misspelled flags, missing-file errors reported before any progress output (0.114–0.119).
+- The wasm-game polish wave: entropy riding the import contract so food placement differs per session, attract mode (the snake plays itself until the first keypress grabs the machine — permanently), WASD alongside arrows, input sampled per frame so sub-tick taps register, edge-triggered pause, speed curves with live score, gamepad support with zero new imports, per-project namespaced best-score persistence, and juice — the apple sprite breathing on a pulse, eating blooming white (0.122–0.123).
+- Browser-test determinism: the headless-chromium harness moved off virtual-time guesswork onto a verdict-postback channel, proven green under 6-way parallel CPU-burn stress; browser tests emit junit+xml and the same json contract as native tests, with `print(ptr,len)` as a harness import so wasm tests can say what they saw (0.122).
+- `clap test` in browser-wasm projects compiles `test_*.c` into a test variant of the module and drives every exported `test_*` entry point in real headless chromium — the named roadmap gap closed (0.122).
+- Windows native validation: first fully green full-suite pass (490 tests, zero failures) with the toolchain cache making iterations 27-minute affairs; the suite now runs 4-way parallel on free runners (0.122–0.123).
 
 ## Active engineering priorities
 
