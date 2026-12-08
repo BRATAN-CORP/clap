@@ -70,6 +70,13 @@ jobs:
         # compile budgets top out at 600 s), and pytest-timeout is already a
         # dev dependency.
       - run: python -m pytest -q -n 4 --timeout 600
+        if: matrix.python != '3.10'
+        # the 3.10 leg additionally carries the coverage ratchet: same suite,
+        # subprocess-aware measurement (test-spawned CLI processes carry most
+        # of the product logic — without them completion.py reads 6% instead
+        # of its real 98%), floor enforced by scripts/coverage-gate.sh.
+      - run: bash scripts/coverage-gate.sh
+        if: matrix.python == '3.10'
 
 
 
