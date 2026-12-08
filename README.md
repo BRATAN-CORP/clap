@@ -25,6 +25,12 @@ clap init hello && cd hello
 clap run      # first run fetches the pinned toolchain; everything after is instant
 ```
 
+Or skip the project entirely — the arcade rolls itself up to your browser, zero files in your directory, korobeiniki included:
+
+```bash
+clap play tetris
+```
+
 Or the rustup-style one-liner — no Python needed on Windows, it brings its own:
 
 ```powershell
