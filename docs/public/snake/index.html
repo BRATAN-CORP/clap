@@ -11,6 +11,7 @@
   canvas { width: min(480px, 92vw); height: auto; image-rendering: pixelated;
            border: 1px solid #1f4428; border-radius: 4px; }
   p { color: #2a6b3a; }
+#gameprint{position:fixed;left:10px;bottom:10px;font:11px/1.6 ui-monospace,monospace;color:#9fdf9f;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:4px;opacity:0;transition:opacity .8s;pointer-events:none;max-width:70vw;white-space:pre-wrap}
 </style>
 </head>
 <body>
@@ -123,7 +124,21 @@ let wasmMemory = null;
 function print(ptr, len) {
   try {
     if (!wasmMemory) return;
-    console.log("[game]", new TextDecoder().decode(new Uint8Array(wasmMemory.buffer, ptr, len)));
+    const msg = new TextDecoder().decode(new Uint8Array(wasmMemory.buffer, ptr, len));
+    console.log("[game]", msg);
+    // the machine's voice, visible without devtools: the last few prints
+    // linger in the corner and fade. printf debugging should not require
+    // opening a second tool — the page is the console.
+    const overlay = document.getElementById("gameprint");
+    if (overlay) {
+      const line = document.createElement("div");
+      line.textContent = msg;
+      overlay.appendChild(line);
+      while (overlay.children.length > 3) overlay.removeChild(overlay.firstChild);
+      clearTimeout(overlay._fade);
+      overlay.style.opacity = "1";
+      overlay._fade = setTimeout(() => { overlay.style.opacity = "0"; }, 4000);
+    }
   } catch (e) { /* printing is a bonus, never a crash */ }
 }
 
@@ -150,5 +165,6 @@ WebAssembly.instantiateStreaming(fetch("snake.wasm"), {
   console.error(error);
 });
 </script>
+<div id="gameprint" aria-hidden="true"></div>
 </body>
 </html>
