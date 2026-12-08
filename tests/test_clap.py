@@ -146,6 +146,21 @@ def isolated_cache(tmp_path, monkeypatch, shared_zig_toolchain, shared_doctest_h
         import clap_compiler.cli as cli_module
         import clap_compiler.toolchains as toolchains_module
 
+        # materialize the toolchain in the isolated cache EAGERLY, at fixture
+        # setup: tests that drive clap through a subprocess (python -m
+        # clap_compiler ...) never trigger fast_download in this process, but
+        # the subprocess inherits CLAP_CACHE and finds zig already bootstrapped
+        # on disk — without this it re-downloaded 55 MB inside the test's own
+        # timeout budget, which is exactly what the doctest end-to-end flake
+        # was: download plus heavy compile exceeding 600 s under xdist load.
+        key = toolchains_module.platform_key()
+        version_dir = toolchains_module.cache_root() / "toolchains" / toolchains_module.ZIG_VERSION
+        seed_dest = version_dir / key
+        seed_source = shared_zig_toolchain / toolchains_module.ZIG_VERSION / key
+        if not seed_dest.exists() and seed_source.is_dir():
+            version_dir.mkdir(parents=True, exist_ok=True)
+            os.symlink(seed_source, seed_dest)
+
         def fast_download():
             """Same install layout as a real bootstrap, linked in instantly
             from the session-shared copy instead of hitting the network."""
