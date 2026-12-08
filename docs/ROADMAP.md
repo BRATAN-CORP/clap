@@ -9,6 +9,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 ## Recently completed
 
+- The browser arcade is complete at four machines: wasm-tetris joins snake, pong and breakout — rotation bitmaps as data, the seven-bag randomizer, scanline clears and an attract autopilot evaluating placements in pure C. print(ptr, len) rides the contract as a fifth import shape and the page is the console: prints linger in a corner overlay. `clap run --host lan` prints a scan-to-play qr code — the encoder in-tree pure python, zero dependencies, verified against a real decoder.
 - Incremental Ninja direct builds with dependency-file tracking.
 - `clap bootstrap --warmup` for cold-start preparation.
 - Build profiles, `pkg-config` support, `clap.lock.json` dependency locking, and `clap deps` introspection.
