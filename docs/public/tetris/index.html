@@ -37,6 +37,25 @@ function beep(kind) {
     osc.stop(audio.currentTime + len);
   } catch (e) { /* sound is a bonus, never a crash */ }
 }
+/* tone(freq, ms): one oscillator of exactly the requested pitch and length —
+   the music primitive. beep() is the fixed vocabulary of event sounds; tone
+   is the open one: melodies are data in the game, the page is the speaker. */
+function tone(freq, ms) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = freq;
+    const len = ms / 1000;
+    gain.gain.setValueAtTime(0.05, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + len);
+  } catch (e) { /* sound is a bonus, never a crash */ }
+}
+
 
 const bestLine = document.getElementById("best");
 function report_score(score) {
@@ -144,7 +163,7 @@ function print(ptr, len) {
 }
 
 WebAssembly.instantiateStreaming(fetch("tetris.wasm"), {
-  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, report_score, print,
+  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, tone, report_score, print,
          random_seed: () => (Date.now() ^ (Math.random() * 0x100000000)) >>> 0 },
 }).then((result) => {
   const { init, step, framebuffer, memory } = result.instance.exports;
