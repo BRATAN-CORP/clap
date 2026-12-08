@@ -280,7 +280,6 @@ def render_terminal(grid, size, color=True):
     polarity is correct on dark AND light terminal themes — an inverted qr is a
     qr half the scanners in the wild refuse to read."""
     quiet = 2
-    width = size + quiet * 2
 
     def cell(top, bottom):
         # returns (darkness_pair) per module row pair
