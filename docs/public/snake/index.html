@@ -119,7 +119,8 @@ function pollGamepad() {
 }
 
 WebAssembly.instantiateStreaming(fetch("snake.wasm"), {
-  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, report_score },
+  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, report_score,
+         random_seed: () => (Date.now() ^ (Math.random() * 0x100000000)) >>> 0 },
 }).then((result) => {
   const { init, step, framebuffer, memory } = result.instance.exports;
   init();

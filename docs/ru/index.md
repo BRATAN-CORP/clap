@@ -238,7 +238,7 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 <p><a class="tz-link" href="CROSS_COMPILATION.html">Контракт freestanding →</a></p>
 </div>
 <div class="tz-video-wrap tz-snake-wrap" data-rise>
-<p class="tz-snake-tag">это не видео — нажми и играй: стрелки, свайп или геймпад</p>
+<p class="tz-snake-tag">это не видео — она уже играет сама. перехвати управление: стрелки или wasd, свайп или геймпад</p>
 <iframe class="tz-snake-frame" data-snake-src="/snake/index.html" title="Играбельная змейка, собранная из чистого C в WebAssembly компилятором clap" loading="lazy"></iframe>
 </div>
 </section>
