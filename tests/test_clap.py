@@ -1906,6 +1906,21 @@ def test_wasm_game_template_death_frame_renders_score_digits_in_c(tmp_path, monk
     assert death < game.index("put_digit(x0", death) < game.index("sprite2bpp(food_x", death)
 
 
+def test_wasm_game_template_reads_wasd_as_well_as_arrows():
+    from clap_compiler.cli import WASM_TEMPLATE_GAME_C
+    assert "key_state(65)" in WASM_TEMPLATE_GAME_C
+    assert "key_state(87)" in WASM_TEMPLATE_GAME_C
+    assert "key_state(68)" in WASM_TEMPLATE_GAME_C
+    assert "key_state(83)" in WASM_TEMPLATE_GAME_C
+
+
+def test_wasm_game_template_samples_input_every_frame_not_per_tick():
+    from clap_compiler.cli import WASM_TEMPLATE_GAME_C
+    sampling = WASM_TEMPLATE_GAME_C.index("input is sampled every frame")
+    gate = WASM_TEMPLATE_GAME_C.index("tick += 1;")
+    assert sampling < gate, "input sampling must happen before the throttle gate, every frame"
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
