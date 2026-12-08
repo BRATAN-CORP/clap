@@ -18,7 +18,7 @@
 <h3>pong — C compiled to a few kilobytes of WebAssembly</h3>
 <canvas id="c" width="160" height="160"></canvas>
 <p id="best"></p>
-<p>up/down arrows grab the right paddle, w/s the left — grab one or both. space pauses, enter or a tap restarts. no JavaScript game logic:<br>
+<p>up/down arrows grab the right paddle, w/s the left — grab one or both. a gamepad steers the right paddle, two gamepads split the sides. space pauses, enter or a tap restarts. no JavaScript game logic:<br>
 the browser only copies the framebuffer, reports keys, and beeps.</p>
 <script>
 let audio = null;
@@ -100,15 +100,22 @@ function pollGamepad() {
   for (const code of Object.keys(padKeys)) {
     if (padKeys[code]) { keys[code] = 0; padKeys[code] = 0; }
   }
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  for (const pad of pads) {
-    if (!pad || !pad.connected) continue;
+  const pads = (navigator.getGamepads ? navigator.getGamepads() : []).filter((p) => p && p.connected);
+  /* two pads, two players: the first pad takes the left paddle (the same
+     keycodes as w/s), the second the right. one pad alone stays on the
+     right — the solo game is human-on-the-right versus the machine. */
+  pads.forEach((pad, index) => {
     const ay = pad.axes[1] || 0;
     const b = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed);
-    if (b(12) || ay < -0.5) { keys[38] = 1; padKeys[38] = 1; }
-    if (b(13) || ay > 0.5) { keys[40] = 1; padKeys[40] = 1; }
+    const up = b(12) || ay < -0.5;
+    const down = b(13) || ay > 0.5;
+    const left = pads.length > 1 && index === 0;
+    const upCode = left ? 87 : 38;
+    const downCode = left ? 83 : 40;
+    if (up) { keys[upCode] = 1; padKeys[upCode] = 1; }
+    if (down) { keys[downCode] = 1; padKeys[downCode] = 1; }
     if (b(9) || b(0)) { keys[13] = 1; padKeys[13] = 1; }
-  }
+  });
 }
 
 /* print: the game can say what it sees — bytes read straight out of linear
