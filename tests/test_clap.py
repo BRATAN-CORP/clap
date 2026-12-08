@@ -2088,6 +2088,23 @@ def test_wasm_pong_template_tests_cover_the_render_contract(tmp_path, monkeypatc
     assert "test_paddles_render_after_init" in tests
     assert "test_center_line_renders" in tests  # exact predicted colors, not pixel-by-eye
 
+def test_wasm_breakout_template_scaffolds_the_tile_map_lesson(tmp_path, monkeypatch):
+    """the third classic: where snake is grid logic and pong continuous
+    physics, breakout is the tile map — a field of data the ball destroys"""
+    target = tmp_path / "breakoutcheck"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-breakout"])
+    assert rc == 0
+    game = (target / "game.c").read_text()
+    assert "bricks[BRICK_ROWS * BRICK_COLS]" in game or "static u8 bricks" in game  # the map is data
+    assert "#define FP 256" in game  # same fixed-point tradition as pong
+    assert "attract" in game  # the machine demonstrates itself
+    page = (target / "index.html").read_text()
+    assert "breakoutcheck.wasm" in page  # loader tracks the project name
+    tests = (target / "test_game.c").read_text()
+    assert "test_brick_wall_renders_as_data" in tests  # exact-palette rendering checks
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
