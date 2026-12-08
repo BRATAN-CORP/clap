@@ -200,6 +200,7 @@ async function initProject(): Promise<boolean> {
     { label: "OpenGL app", description: "opengl-app — glfw + OpenGL 3.3 triangle", template: "opengl-app" },
     { label: "browser wasm game", description: "wasm-game — snake in the browser, all game logic in C", template: "wasm-game" },
     { label: "browser wasm pong", description: "wasm-pong — pong in the browser, continuous physics in fixed-point C", template: "wasm-pong" },
+            { label: "browser wasm breakout", description: "wasm-breakout — breakout in the browser, the tile map as data in fixed-point C", template: "wasm-breakout" },
   ];
   const choice = await vscode.window.showQuickPick(choices, {
     title: "Create a CLAP project",

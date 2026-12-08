@@ -24,6 +24,7 @@ clap run
 # clap init app --template opengl-app  # windowed OpenGL 3.3 triangle — no loader library, entry points resolve through glfwGetProcAddress
 # clap init app --template wasm-game   # snake in the browser — the whole game is C compiled to freestanding WebAssembly, zero JavaScript game logic
 # clap init app --template wasm-pong   # pong in the browser — continuous fixed-point physics, paddle english, an ai opponent, attract mode
+# clap init app --template wasm-breakout   # breakout in the browser — the tile map as data, brick collision, lives and score in fixed-point C
 # clap init app --ci   # also generate a GitHub Actions CI workflow
 # clap init --adopt .  # existing code? write only clap.toml adopting your sources
 ```
