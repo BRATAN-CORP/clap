@@ -29,7 +29,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
    "cmd": "pip install clap-compiler"
   },
   {
-   "out": "Successfully installed clap-compiler-0.126.0",
+   "out": "Successfully installed clap-compiler-0.126.2",
    "cls": "green",
    "pause": 500
   },
@@ -91,7 +91,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
    "cls": ""
   },
   "pip install clap-compiler": {
-   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.126.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.126.0",
+   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.126.2-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.126.2",
    "cls": "green"
   },
   "clap play tetris": {

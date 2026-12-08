@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.126.2
+
+**Patch: the infinite hang is dead.**
+
+Every build clap drives goes through one process-capture primitive, and that primitive had a silent killer: it waited for pipe EOF, and pipe EOF waits on every inherited file descriptor — including grandchildren the build tool spawned. A compiler driver worker or cache helper outliving the build meant `clap` simply never returned. No timeout, no error, no escape — on any platform, for any user. Fixed at the root: the capture now waits for the direct child's exit and nothing else, with output draining on bounded threads. Verified both directions: a synthetic lingering-grandchild tree returns in seconds with output intact; normal captures stay byte-complete.
+
+The hunt for this bug also hardened the whole testing story honestly:
+
+- **zero network in the test suite**: the pinned zig toolchain is now materialized physically in every test's cache — subprocess-driven tests no longer re-download 55 MB inside their own timeout budgets, and on CI the machine cache is reused outright
+- **zig's own compilation cache is cached in CI** — the libc++-per-cold-run cost that used to exceed even honest minute-scale budgets is now a cache hit
+- **every test has a hard per-test timeout in CI** — a hang now names itself with a stack dump instead of stalling a job for an invisible hour
+
 ## 0.126.1
 
 **Patch: the contract completed, the funnel closed.**
