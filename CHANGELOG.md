@@ -1,4 +1,26 @@
 # Changelog
+## 0.126.0
+
+**The arcade sings, and one command rolls it up to your browser.**
+
+**`clap play` — the instant arcade, zero files in your directory.** `pip install clap-compiler && clap play tetris`. No scaffolding, no project directory, nothing written where you stand: the machine materializes inside the clap cache, compiles once per clap version, and the browser opens on it — warm runs are sub-second. `--host lan` prints the scan-to-play QR like any served machine, so one command puts a cabinet in the hands of everyone in the room. Machines: snake, pong, breakout, tetris, invaders, asteroids — the same six templates, the same contract. Tests pin the promise: the working directory stays byte-identical, the artifact lands in the cache, the second run never touches the compiler.
+
+**tone(freq, ms) — the sixth shape of the browser contract, and the arcade sings.** `beep` was the fixed vocabulary of event sounds; `tone` is the open one: one oscillator of exactly the requested pitch and length — melodies are data in the game, the page is the speaker. All six shells carry it; games that never call it pay nothing. And the canonical machines now play their canonical music, composed in pure C:
+
+- **wasm-tetris plays korobeiniki** — a (frequency, duration) table and a monophonic sequencer stepping one note per frame budget, the folk tune every tetris since 1989 is legally distinct from but spiritually identical to. Verified with an oscillator spy in real chromium: the first twelve notes match the score exactly.
+- **wasm-invaders plays the four-note bass loop** — the accelerating thump that invented tension in video games. The interval collapses from the same alien count that drives the grid speed: a full armada marches once a second, the last invader sprints seven times a second.
+- **wasm-asteroids plays the heartbeat** — lub-dub at 73/55 Hz, the interval shrinking as the rock field thins, because the silence of space needed a pulse in 1979 and it still does.
+
+The demo proof page carries the recording with sound — a muted korobeiniki is not a proof of anything.
+
+**Two gamepads, one pong.** Plug in a second pad and it takes the left paddle through the same key contract as WASD — two players, two controllers, zero keyboard. One pad alone stays on the right, because the solo game is human-on-the-right against the machine. Verified with two injected standard gamepads in headed chromium: pad zero moved the left paddle, pad one the right.
+
+**Fixes with teeth.** The zig test-cache amplification is dead: the suite used to re-download the 55 MB toolchain per test under the isolation fixture, multiplying network flake surface by the number of tests — now one session bootstrap plus instant link-in, the full suite runs twice as fast with zero flakes. The docs parity gate now kills the 404 class entirely: every asset reference and embed target in both languages is verified to exist on disk, including the wasm binary each embedded shell fetches — the class that bit production twice cannot recur.
+
+
+## 0.126.0
+
+TODO: write the release notes.
 ## 0.125.0
 
 **The arcade complete at six machines, scan-to-play, and the console comes to the page.**
