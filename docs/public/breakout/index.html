@@ -49,8 +49,8 @@ function beep(kind) {
 const bestLine = document.getElementById("best");
 function report_score(score) {
   try {
-    const best = Math.max(score, parseInt(localStorage.getItem("breakout-best") || "0", 10));
-    localStorage.setItem("breakout-best", String(best));
+    const best = Math.max(score, parseInt(localStorage.getItem("bb-best") || "0", 10));
+    localStorage.setItem("bb-best", String(best));
     bestLine.textContent = "score: " + score + " — best: " + best;
   } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
 }
