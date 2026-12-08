@@ -3560,10 +3560,6 @@ def test_play_scaffolds_builds_and_serves_from_cache(tmp_path, monkeypatch, caps
     working directory, the machine materializes in the clap cache, compiles,
     and the browser opens. the test stubs only the blocking server call —
     the scaffold and the compile run for real."""
-    zig = (
-        Path(os.environ.get("CLAP_CACHE", str(tmp_path / "cache")))
-        / "toolchains" / "0.17.1" / "x86_64-linux" / "zig"
-    )
     served = {}
     import clap_compiler.cli as cli_module
 
@@ -3602,7 +3598,6 @@ def test_play_second_run_is_instant(tmp_path, monkeypatch, capsys):
     first_mtime = artifact.stat().st_mtime
     rc = main(["play", "invaders"])
     assert rc == 0
-    out = capsys.readouterr().out + capsys.readouterr().err if hasattr(capsys.readouterr(), "err") else ""
     assert artifact.stat().st_mtime == first_mtime, "a fresh cache must skip the rebuild entirely"
 
 
