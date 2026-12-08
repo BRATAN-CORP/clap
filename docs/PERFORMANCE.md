@@ -2,30 +2,32 @@
 
 These are local maintainer measurements produced by `scripts/benchmark.py`, not universal performance guarantees. They use the system GCC offline so the numbers measure CLAP/Ninja orchestration rather than a first-time toolchain download.
 
-- recorded: `2026-12-02T23:50:20.269174+00:00`
+- recorded: `2026-12-08T20:50:36.313695+00:00`
 - machine: `Linux 6.8.0-1060-aws x86_64`, Python `3.10.12`, CPUs `8`
 - compiler: `gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0`
 - repetitions per scenario: `3`
 
 | Scenario | Median | Min | Max | Meaning |
 | --- | ---: | ---: | ---: | --- |
-| `raw-compiler-cold` | 0.032s | 0.031s | 0.033s | one direct GCC compile/link invocation without CLAP |
-| `direct-cold` | 0.098s | 0.098s | 0.099s | first CLAP build of a fresh two-source direct project |
-| `direct-noop` | 0.074s | 0.072s | 0.075s | unchanged Ninja rebuild check |
-| `direct-incremental` | 0.100s | 0.098s | 0.113s | rebuild after changing a shared header |
-| `parallel-j1` | 0.418s | 0.416s | 0.428s | first Ninja build of 33 independent translation units with one job |
-| `parallel-j4` | 0.181s | 0.181s | 0.184s | first Ninja build of 33 independent translation units with four jobs |
-| `coverage-report` | 0.105s | 0.105s | 0.105s | instrumented run plus gcov summary generation |
-| `raw-cmake-cold` | 0.228s | 0.227s | 0.229s | raw CMake configure plus Ninja build without CLAP |
-| `clap-cmake-cold` | 0.227s | 0.227s | 0.228s | CLAP configure plus build of the same fresh CMake project |
-| `cmake-object-cache-cold` | 1.075s | 1.070s | 1.087s | first optimized CLAP CMake configure/build of a heavy project with object caching enabled |
-| `cmake-object-cache-hit` | 0.252s | 0.251s | 0.267s | clean optimized CLAP CMake configure/build of a heavy project after deleting the build directory with matching cached objects |
-| `object-cache-cold` | 0.877s | 0.862s | 0.883s | first opt-in object-cache build of an optimization-heavy project |
-| `object-cache-hit-small` | 0.088s | 0.087s | 0.090s | clean rebuild of a small two-source project with matching cached objects |
-| `object-cache-hit` | 0.088s | 0.088s | 0.089s | clean rebuild of the same heavy project with matching cached objects |
+| `startup` | 0.065s | 0.062s | 0.065s | fixed cost of invoking clap at all — interpreter boot plus module imports; every other measurement includes it |
+| `raw-compiler-cold` | 0.035s | 0.034s | 0.035s | one direct GCC compile/link invocation without CLAP |
+| `direct-cold` | 0.102s | 0.101s | 0.131s | first CLAP build of a fresh two-source direct project |
+| `direct-noop` | 0.069s | 0.069s | 0.070s | unchanged Ninja rebuild check |
+| `direct-incremental` | 0.102s | 0.100s | 0.104s | rebuild after changing a shared header |
+| `parallel-j1` | 0.494s | 0.473s | 0.528s | first Ninja build of 33 independent translation units with one job |
+| `parallel-j4` | 0.245s | 0.241s | 0.247s | first Ninja build of 33 independent translation units with four jobs |
+| `coverage-report` | 0.110s | 0.110s | 0.115s | instrumented run plus gcov summary generation |
+| `raw-cmake-cold` | 0.255s | 0.252s | 0.256s | raw CMake configure plus Ninja build without CLAP |
+| `clap-cmake-cold` | 0.301s | 0.283s | 0.331s | CLAP configure plus build of the same fresh CMake project |
+| `cmake-object-cache-cold` | 1.190s | 1.135s | 1.243s | first optimized CLAP CMake configure/build of a heavy project with object caching enabled |
+| `cmake-object-cache-hit` | 0.439s | 0.401s | 0.452s | clean optimized CLAP CMake configure/build of a heavy project after deleting the build directory with matching cached objects |
+| `object-cache-cold` | 0.952s | 0.940s | 0.960s | first opt-in object-cache build of an optimization-heavy project |
+| `object-cache-hit-small` | 0.105s | 0.104s | 0.108s | clean rebuild of a small two-source project with matching cached objects |
+| `object-cache-hit` | 0.105s | 0.105s | 0.107s | clean rebuild of the same heavy project with matching cached objects |
 
 How to read the comparisons:
 
+- `startup` is the floor every command pays: interpreter boot plus module imports, measured by `clap --version`. Subtract it mentally from every other row — e.g. a small object-cache hit within ~40ms of the floor means the build logic itself costs almost nothing; the remaining time is process startup that a daemonless CLI cannot avoid.
 - `raw-compiler-cold` is only the compiler driver invocation. `direct-cold` additionally includes Python startup, project/config discovery, Ninja file generation, dependency-file setup, JSON result construction, and CLAP's incremental-build bookkeeping.
 - `raw-cmake-cold` and `clap-cmake-cold` both configure and build the same CMake project with Ninja. CLAP additionally performs compiler discovery/probing setup, exports compile commands, and emits structured metadata; small median differences at this scale should be treated as noise unless they persist across machines.
 - The object-cache comparison is the meaningful scaling signal: a heavy clean rebuild with matching cached objects is close to the small-project cache-hit cost instead of the heavy cold-compile cost. A cache hit still pays Python/Ninja startup, dependency validation, object restoration, and linking because the output binary is absent; therefore it should not be compared with a no-op rebuild.
