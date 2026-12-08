@@ -22,7 +22,7 @@ You get `game.c` (the whole game — about 250 lines of dependency-free C), `ind
 clap run
 ```
 
-No dev server to configure, no port to remember. The build produces a freestanding wasm module, clap serves the folder on localhost and opens your browser. Steer with the arrow keys or WASD; Space pauses, Enter restarts after death. On a phone the same page steers by swipes and a tap restarts — there is no enter key on a touchscreen. To try it on a real phone: `clap run --host lan` prints a lan url any device on the same network can open. A connected gamepad steers too — d-pad or left stick, no setup. Until you press a key the snake plays itself — arcade attract mode, a small autopilot written in C — and your first direction key takes over for good. Ctrl+C stops the server.
+No dev server to configure, no port to remember. The build produces a freestanding wasm module, clap serves the folder on localhost and opens your browser. Steer with the arrow keys or WASD; Space pauses, Enter restarts after death. On a phone the same page steers by swipes and a tap restarts — there is no enter key on a touchscreen. To try it on a real phone: `clap run --host lan` prints a lan url and a qr code — scan it with the phone camera and the game opens, no typing. A connected gamepad steers too — d-pad or left stick, no setup. Until you press a key the snake plays itself — arcade attract mode, a small autopilot written in C — and your first direction key takes over for good. Ctrl+C stops the server.
 
 ## 3. The contract, in one minute
 
