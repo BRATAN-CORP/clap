@@ -24,6 +24,7 @@ clap run
 # clap init app --template wasm-pong   # понг в браузере — непрерывная fixed-point физика, английская подача, ИИ-оппонент, attract mode
 # clap init app --template wasm-breakout   # брейкаут в браузере — тайловая карта как данные, коллизия кирпичей, жизни и счёт в fixed-point C
 # clap init app --template wasm-tetris   # тетрис в браузере — фигуры как битмапы вращений, мешок-семёрка, scanline-очистки
+# clap init app --template wasm-invaders # космические захватчики в браузере — сетка как один организм, разрушаемые укрытия, одна пуля за раз
 # clap init app --ci   # дополнительно сгенерировать workflow GitHub Actions
 # clap init --adopt .  # уже есть код? записывает только clap.toml, принимая ваши исходники
 ```
