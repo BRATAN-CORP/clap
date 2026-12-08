@@ -124,15 +124,24 @@ def main() -> int:
             page.goto(f"http://localhost:{port}/index.html")
             page.wait_for_timeout(400)
 
-            # attract mode: the snake waits for the first arrow input instead
-            # of dying against the wall while the player reads the controls —
-            # the head must be pixel-frozen across a full second of no input
+            # attract mode: an unattended machine plays itself — arcade canon.
+            # with zero input the head must MOVE across a full second, driven
+            # by the autopilot in C; the first direction key ends the demo
             idle_a = page.evaluate(HEAD_JS)
             page.wait_for_timeout(1000)
             idle_b = page.evaluate(HEAD_JS)
 
-            # restart the round, then steer down inside the window the snake
-            # survives going right — input responsiveness proven by geometry
+            # grab the machine: the first direction key ends attract mode.
+            # the snake then descends — wherever the autopilot had it — and
+            # a descending snake hits the bottom wall within two seconds, so
+            # the death window below is deterministic. a key during the
+            # attract death frame is equally fine: that is the death-grab,
+            # restarting as a human round in the same end state.
+            page.keyboard.down("ArrowDown"); page.wait_for_timeout(100); page.keyboard.up("ArrowDown")
+            page.wait_for_timeout(2500)
+
+            # restart the dead round, then steer down — input responsiveness
+            # proven by geometry from the known spawn position
             page.keyboard.down("Enter"); page.wait_for_timeout(100); page.keyboard.up("Enter")
             page.wait_for_timeout(250)
             page.keyboard.down("ArrowDown"); page.wait_for_timeout(250); page.keyboard.up("ArrowDown")
@@ -197,11 +206,11 @@ def main() -> int:
     pad_ys = [s[1] for s in pad_samples]
     pad_descending = pad_ys[-1] > pad_ys[0]
     pad_turned = len(set(pad_xs[1:])) == 1
-    idle_frozen = idle_a == idle_b
+    idle_moved = idle_a != idle_b
     # a restart snaps the head back to the spawn area (center tiles); a dead
     # game ignoring the tap would leave the head frozen where it died instead
     tap_restarted = head_after_tap != head_before_tap
-    verdict = "PASS" if (not console_errors and descending and turned and pad_descending and pad_turned and idle_frozen and tap_restarted) else "FAIL"
+    verdict = "PASS" if (not console_errors and descending and turned and pad_descending and pad_turned and idle_moved and tap_restarted) else "FAIL"
     print(f"console errors: {console_errors or 'none'}")
     print(f"head samples: {samples}")
     print(f"input steering verified (y descending): {descending}")
@@ -210,7 +219,7 @@ def main() -> int:
     print(f"gamepad x frozen after the turn: {pad_turned}")
     stored_best = triad["stored"] is not None
     beeped = triad["beeps"] > 0
-    print(f"attract mode verified (head frozen while idle): {idle_frozen} — {idle_a} vs {idle_b}")
+    print(f"attract mode verified (snake plays itself while idle): {idle_moved} — {idle_a} vs {idle_b}")
     print(f"tap restart verified (round resets on tap): {tap_restarted} — {head_before_tap} → {head_after_tap}")
     print(f"persistence verified (best stored after death): {stored_best} — {triad}")
     print(f"sound verified (oscillator created at death): {beeped}")
