@@ -48,7 +48,11 @@ jobs:
             ~/.cache/clap/doctest
           key: zig-toolchain-${{ hashFiles('src/clap_compiler/toolchains.py') }}
       - run: python -m ruff check src tests
-      - run: python -m pytest -q -n 2
+        # gh ubuntu runners have 4 vcpus — -n 2 leaves half the machine idle.
+        # the browser-test channel is timing-free by construction (the harness
+        # posts verdicts back), stress-proven 6/6 green under deliberate cpu
+        # saturation, so wider parallelism costs no flakiness.
+      - run: python -m pytest -q -n 4
 
 
 
