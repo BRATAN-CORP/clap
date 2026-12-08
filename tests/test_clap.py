@@ -69,9 +69,64 @@ def exe_name(base: str) -> str:
     return base + ".exe" if sys.platform == "win32" else base
 
 
+@pytest.fixture(scope="session")
+def shared_zig_toolchain(tmp_path_factory):
+    """One zig bootstrap per test session, not one per test.
+
+    The isolated per-test cache is the right default for cache-behavior
+    tests, but it forced every zig-needing test to redownload ~55 MB of
+    toolchain — multiplying exposure to network flake by the number of
+    tests and turning a slow mirror into a suite-wide timeout storm. zig
+    is an immutable content-addressed input, so one real bootstrap per
+    session plus instant per-test link-in loses no isolation that matters.
+    Tests that exercise cold-cache bootstrap behavior monkeypatch the
+    download functions themselves, which overrides this shim entirely.
+    """
+    shared = tmp_path_factory.mktemp("shared-zig") / "cache"
+    previous = os.environ.get("CLAP_CACHE")
+    os.environ["CLAP_CACHE"] = str(shared)
+    try:
+        from clap_compiler.toolchains import download_zig
+        try:
+            download_zig()
+        except Exception:
+            # Offline or throttled hosts keep the old behavior: zig-needing
+            # tests skip or fall back exactly as they did before the shim.
+            pass
+    finally:
+        if previous is None:
+            os.environ.pop("CLAP_CACHE", None)
+        else:
+            os.environ["CLAP_CACHE"] = previous
+    toolchains_dir = shared / "toolchains"
+    return toolchains_dir if toolchains_dir.is_dir() else None
+
+
 @pytest.fixture(autouse=True)
-def isolated_cache(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLAP_CACHE", str(tmp_path / "cache"))
+def isolated_cache(tmp_path, monkeypatch, shared_zig_toolchain):
+    cache = tmp_path / "cache"
+    monkeypatch.setenv("CLAP_CACHE", str(cache))
+    if shared_zig_toolchain is not None:
+        import clap_compiler.cli as cli_module
+        import clap_compiler.toolchains as toolchains_module
+
+        real_download = toolchains_module.download_zig
+
+        def fast_download():
+            """Same install layout as a real bootstrap, linked in instantly
+            from the session-shared copy instead of hitting the network."""
+            key = toolchains_module.platform_key()
+            version_dir = toolchains_module.cache_root() / "toolchains" / toolchains_module.ZIG_VERSION
+            dest = version_dir / key
+            source = shared_zig_toolchain / toolchains_module.ZIG_VERSION / key
+            if not dest.exists() and source.is_dir():
+                version_dir.mkdir(parents=True, exist_ok=True)
+                os.symlink(source, dest)
+            executable = "zig.exe" if os.name == "nt" else "zig"
+            return str(dest / executable)
+
+        monkeypatch.setattr(toolchains_module, "download_zig", fast_download)
+        monkeypatch.setattr(cli_module, "download_zig", fast_download)
 
 
 def require_compilers(*names):
