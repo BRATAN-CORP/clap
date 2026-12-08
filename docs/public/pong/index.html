@@ -11,20 +11,11 @@
   canvas { width: min(480px, 92vw); height: auto; image-rendering: pixelated;
            border: 1px solid #1f4428; border-radius: 4px; }
   p { color: #2a6b3a; }
-  h3, body > p:not(#best) { display: none; }
-  body { margin: 0.6em 0; }
-  .crt-wrap { position: relative; display: inline-block; line-height: 0; }
-  .crt-wrap::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.28) 0 1px, transparent 1px 3px);
-    border-radius: 4px;
-  }
-  .crt-wrap canvas { filter: brightness(1.08) saturate(1.15); }
 </style>
 </head>
 <body>
 <h3>pong — C compiled to a few kilobytes of WebAssembly</h3>
-<div class="crt-wrap"><canvas id="c" width="160" height="160"></canvas></div>
+<canvas id="c" width="160" height="160"></canvas>
 <p id="best"></p>
 <p>up/down arrows grab the right paddle, w/s the left — grab one or both. space pauses, enter or a tap restarts. no JavaScript game logic:<br>
 the browser only copies the framebuffer, reports keys, and beeps.</p>
@@ -49,8 +40,8 @@ function beep(kind) {
 const bestLine = document.getElementById("best");
 function report_score(score) {
   try {
-    const best = Math.max(score, parseInt(localStorage.getItem("pp-best") || "0", 10));
-    localStorage.setItem("pp-best", String(best));
+    const best = Math.max(score, parseInt(localStorage.getItem("pong-best") || "0", 10));
+    localStorage.setItem("pong-best", String(best));
     bestLine.textContent = "score: " + score + " — best: " + best;
   } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
 }
@@ -119,11 +110,23 @@ function pollGamepad() {
   }
 }
 
+/* print: the game can say what it sees — bytes read straight out of linear
+   memory into the console. debugging a browser module without a single
+   JavaScript shiv in the game itself. */
+let wasmMemory = null;
+function print(ptr, len) {
+  try {
+    if (!wasmMemory) return;
+    console.log("[game]", new TextDecoder().decode(new Uint8Array(wasmMemory.buffer, ptr, len)));
+  } catch (e) { /* printing is a bonus, never a crash */ }
+}
+
 WebAssembly.instantiateStreaming(fetch("pong.wasm"), {
-  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, report_score,
+  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, report_score, print,
          random_seed: () => (Date.now() ^ (Math.random() * 0x100000000)) >>> 0 },
 }).then((result) => {
   const { init, step, framebuffer, memory } = result.instance.exports;
+  wasmMemory = memory;
   init();
   const canvas = document.getElementById("c");
   const ctx = canvas.getContext("2d");
