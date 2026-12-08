@@ -3074,6 +3074,7 @@ def test_tar_extraction_rejects_symlink_entries(tmp_path):
         _safe_extract_tar(archive_path, tmp_path / "out")
 
 
+@pytest.mark.no_zig_seed
 def test_cached_zig_must_execute_the_pinned_version(tmp_path, monkeypatch):
     key = platform_key()
     directory = tmp_path / "cache" / "toolchains" / "0.17.1" / key
@@ -3128,6 +3129,7 @@ def test_project_config_resolution(tmp_path, monkeypatch):
     assert project.vcpkg_triplet == "x64-linux"
 
 
+@pytest.mark.no_zig_seed
 def test_c_is_compiled_as_c_with_system_fallback(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     source = tmp_path / "test.c"
@@ -3144,6 +3146,7 @@ def test_c_is_compiled_as_c_with_system_fallback(tmp_path, monkeypatch, capsys):
     assert os.access(result["output"], os.X_OK)
 
 
+@pytest.mark.no_zig_seed
 def test_cpp_build_with_system_fallback(tmp_path, monkeypatch, capsys):
     require_compilers("g++")
     source = tmp_path / "main.cpp"
@@ -4922,6 +4925,7 @@ def test_clean_removes_clap_build_directories(tmp_path, monkeypatch, capsys):
     assert not build_dir.exists()
 
 
+@pytest.mark.no_zig_seed
 def test_clean_cache_removes_private_toolchains(tmp_path, monkeypatch, capsys):
     cache = tmp_path / "cache"
     toolchains = cache / "toolchains"
