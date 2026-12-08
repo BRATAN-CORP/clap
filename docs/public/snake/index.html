@@ -13,11 +13,18 @@
   p { color: #2a6b3a; }
   h3, body > p:not(#best) { display: none; }
   body { margin: 0.6em 0; }
+  .crt-wrap { position: relative; display: inline-block; line-height: 0; }
+  .crt-wrap::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.28) 0 1px, transparent 1px 3px);
+    border-radius: 4px;
+  }
+  .crt-wrap canvas { filter: brightness(1.08) saturate(1.15); }
 </style>
 </head>
 <body>
 <h3>snake — C compiled to a few kilobytes of WebAssembly</h3>
-<canvas id="c" width="160" height="160"></canvas>
+<div class="crt-wrap"><canvas id="c" width="160" height="160"></canvas></div>
 <p id="best"></p>
 <p>arrow keys or wasd, swipe, or a gamepad to play — space pauses, enter or a tap restarts. no JavaScript game logic:<br>
 the browser only copies the framebuffer, reports keys, and beeps.</p>
