@@ -443,3 +443,20 @@ html { scroll-behavior: smooth; }
   background: #0b0f0c;
   display: block;
 }
+
+/* the cabinet in fullscreen: the machine fills the room, the switcher
+   stays reachable — a real cabinet keeps its buttons on the control deck */
+.tz-snake-wrap:fullscreen {
+  background: #000;
+  justify-content: center;
+  padding: 2vh 0;
+}
+.tz-snake-wrap:fullscreen .tz-snake-frame {
+  max-width: min(94vw, 72vh);
+  width: min(94vw, 72vh);
+  flex: 0 1 auto;
+}
+.tz-snake-wrap:fullscreen .tz-snake-tag { display: none; }
+.tz-arcade-switch .tz-arcade-fs {
+  border-style: dashed;
+}
