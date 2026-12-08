@@ -1954,6 +1954,51 @@ def test_init_prints_the_next_command_aimed_at_the_template(tmp_path, monkeypatc
     out = capsys.readouterr().out
     assert "next: clap run" in out
     assert "cd ." not in out
+def test_wasm_game_template_reads_wasd_as_well_as_arrows():
+    from clap_compiler.cli import WASM_TEMPLATE_GAME_C
+    assert "key_state(65)" in WASM_TEMPLATE_GAME_C
+    assert "key_state(87)" in WASM_TEMPLATE_GAME_C
+    assert "key_state(68)" in WASM_TEMPLATE_GAME_C
+    assert "key_state(83)" in WASM_TEMPLATE_GAME_C
+
+
+def test_wasm_game_template_samples_input_every_frame_not_per_tick():
+    from clap_compiler.cli import WASM_TEMPLATE_GAME_C
+    sampling = WASM_TEMPLATE_GAME_C.index("input is sampled every frame")
+    gate = WASM_TEMPLATE_GAME_C.index("tick += 1;")
+    assert sampling < gate, "input sampling must happen before the throttle gate, every frame"
+
+
+def test_wasm_game_template_attract_mode_plays_itself_until_a_human_grabs_the_machine():
+    from clap_compiler.cli import WASM_TEMPLATE_GAME_C
+    assert "static void autopilot(void)" in WASM_TEMPLATE_GAME_C
+    assert "if (attract) autopilot();" in WASM_TEMPLATE_GAME_C
+    # arcade rules: the first direction key ends the demo forever
+    assert "attract = 0;" in WASM_TEMPLATE_GAME_C
+    # and every round still waits for the first keypress before moving
+    assert "if (!started) return;" in WASM_TEMPLATE_GAME_C
+
+
+def test_wasm_game_template_pauses_on_space_edge_triggered(tmp_path, monkeypatch):
+    """Pause is a real game feature players expect, and the implementation
+    shape matters: the key is held a beat past release while input is sampled
+    once per tick, so a level-triggered toggle would flutter every tick of a
+    single press — the scaffold must edge-trigger, and the freeze must not
+    consume game ticks."""
+    import clap_compiler.cli as cli
+
+    target = tmp_path / "wpause"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-game"])
+    assert rc == 0
+    game = (target / "game.c").read_text()
+    assert "space_prev" in game  # edge detection state exists
+    assert "if (space && !space_prev && started) paused = !paused;" in game
+    assert "if (!paused && tick >= throttle)" in game  # frozen means no ticks
+    page = (target / "index.html").read_text()
+    assert "space pauses" in page  # players cannot use what they are not told
+
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web
