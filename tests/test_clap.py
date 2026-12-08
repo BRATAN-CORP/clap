@@ -3648,7 +3648,8 @@ def test_play_scaffolds_builds_and_serves_from_cache(tmp_path, monkeypatch, caps
     assert artifact is not None and artifact.name == "tetris.wasm"
     assert artifact.is_file() and artifact.stat().st_size > 10000
     assert "arcade" in str(artifact), "the machine lives in the cache, not the project"
-    capsys.readouterr()
+    err = capsys.readouterr().err
+    assert "clap init mygame --template wasm-tetris" in err, "the conversion hint is the point of the command"
 
 
 def test_play_second_run_is_instant(tmp_path, monkeypatch, capsys):
