@@ -396,6 +396,30 @@ html { scroll-behavior: smooth; }
 .faq summary::before { content: "+"; color: var(--tz-green-bright); font-weight: 700; margin-right: 10px; display: inline-block; width: 14px; }
 .faq[open] summary::before { content: "–"; }
 
+/* arcade cabinet switcher */
+.tz-arcade-switch {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.tz-arcade-switch button {
+  font-family: ui-monospace, monospace;
+  font-size: 12.5px;
+  padding: 4px 16px;
+  border-radius: 999px;
+  border: 1px solid #1f4428;
+  background: transparent;
+  color: var(--vp-c-text-2);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.tz-arcade-switch button:hover { border-color: var(--tz-green-bright, #3fb950); color: var(--vp-c-text-1); }
+.tz-arcade-switch button.tz-arcade-active {
+  background: #12281a;
+  border-color: var(--tz-green-bright, #3fb950);
+  color: var(--tz-green-bright, #3fb950);
+}
+
 /* playable snake embed */
 .tz-snake-wrap {
   display: flex;
