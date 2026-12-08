@@ -239,7 +239,7 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 </div>
 <div class="tz-video-wrap tz-snake-wrap" data-rise>
 <p class="tz-snake-tag">this is not a video — it is already playing itself. grab the machine: arrow keys or wasd, swipe, or a gamepad</p>
-<div class="tz-arcade-switch"><button type="button" class="tz-arcade-active" data-arcade-pick="/snake/index.html">snake</button><button type="button" data-arcade-pick="/pong/index.html">pong</button><button type="button" data-arcade-pick="/breakout/index.html">breakout</button><button type="button" data-arcade-pick="/tetris/index.html">tetris</button><button type="button" data-arcade-pick="/invaders/index.html">invaders</button><button type="button" data-arcade-pick="/asteroids/index.html">asteroids</button></div>
+<div class="tz-arcade-switch"><button type="button" class="tz-arcade-active" data-arcade-pick="/snake/index.html">snake</button><button type="button" data-arcade-pick="/pong/index.html">pong</button><button type="button" data-arcade-pick="/breakout/index.html">breakout</button><button type="button" data-arcade-pick="/tetris/index.html">tetris</button><button type="button" data-arcade-pick="/invaders/index.html">invaders</button><button type="button" data-arcade-pick="/asteroids/index.html">asteroids</button><button type="button" class="tz-arcade-fs" data-arcade-fullscreen>fullscreen</button></div>
 <iframe class="tz-snake-frame" data-snake-src="/snake/index.html" title="Playable snake, compiled from pure C to WebAssembly by clap" loading="lazy"></iframe>
 </div>
 </section>

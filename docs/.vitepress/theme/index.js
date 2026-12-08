@@ -287,6 +287,20 @@ function setupSnakeEmbed() {
       frame.src = resolveVideoSrc(btn.dataset.arcadePick)
     })
   })
+  // the cabinet goes fullscreen like a real machine: the wrap carries both
+  // the switcher and the screen, so the whole cabinet expands — esc exits,
+  // the browser chrome handles the rest
+  document.querySelectorAll('[data-arcade-fullscreen]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const wrap = btn.closest('.tz-snake-wrap')
+      if (!wrap) return
+      if (document.fullscreenElement) {
+        document.exitFullscreen()
+      } else if (wrap.requestFullscreen) {
+        wrap.requestFullscreen()
+      }
+    })
+  })
   if (!('IntersectionObserver' in window)) {
     frames.forEach(load)
     return
