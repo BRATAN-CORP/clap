@@ -132,7 +132,7 @@ def shared_doctest_header(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def isolated_cache(tmp_path, monkeypatch, shared_zig_toolchain, shared_doctest_header):
+def isolated_cache(tmp_path, monkeypatch, shared_zig_toolchain, shared_doctest_header, request):
     cache = tmp_path / "cache"
     monkeypatch.setenv("CLAP_CACHE", str(cache))
     if shared_doctest_header is not None:
@@ -153,11 +153,15 @@ def isolated_cache(tmp_path, monkeypatch, shared_zig_toolchain, shared_doctest_h
         # on disk — without this it re-downloaded 55 MB inside the test's own
         # timeout budget, which is exactly what the doctest end-to-end flake
         # was: download plus heavy compile exceeding 600 s under xdist load.
+        # tests that manage the toolchain directory itself need it pristine —
+        # they build corrupt/interrupted/stale layouts by hand and a pre-seeded
+        # zig would collide with their fixtures. they opt out with the marker.
+        skip_seed = request.node.get_closest_marker("no_zig_seed") is not None
         key = toolchains_module.platform_key()
         version_dir = toolchains_module.cache_root() / "toolchains" / toolchains_module.ZIG_VERSION
         seed_dest = version_dir / key
         seed_source = shared_zig_toolchain / toolchains_module.ZIG_VERSION / key
-        if not seed_dest.exists() and seed_source.is_dir():
+        if not skip_seed and not seed_dest.exists() and seed_source.is_dir():
             version_dir.mkdir(parents=True, exist_ok=True)
             os.symlink(seed_source, seed_dest)
 
@@ -7078,6 +7082,7 @@ def _fake_cached_zig(cache: Path, version=ZIG_VERSION, platform_name=None, compl
     return directory
 
 
+@pytest.mark.no_zig_seed
 def test_toolchain_list_info_and_delete(tmp_path, capsys):
     cache = tmp_path / "cache"
     current = _fake_cached_zig(cache)
@@ -7104,6 +7109,7 @@ def test_toolchain_list_info_and_delete(tmp_path, capsys):
     assert not current.exists()
 
 
+@pytest.mark.no_zig_seed
 def test_toolchain_inventory_ignores_interrupted_download_directories(tmp_path, capsys):
     cache = tmp_path / "cache"
     _fake_cached_zig(cache)
@@ -7118,6 +7124,7 @@ def test_toolchain_inventory_ignores_interrupted_download_directories(tmp_path, 
     assert len(verify["toolchains"]) == 1
     assert len(verify["ignored_temporary_entries"]) == 1
 
+@pytest.mark.no_zig_seed
 def test_toolchain_verify_reports_corrupt_cache_entries(tmp_path, monkeypatch, capsys):
     cache = tmp_path / "cache"
     current = _fake_cached_zig(cache)
@@ -7141,6 +7148,7 @@ def test_toolchain_verify_reports_corrupt_cache_entries(tmp_path, monkeypatch, c
     assert any("completion marker" in issue for issue in result["toolchains"][0]["issues"])
 
 
+@pytest.mark.no_zig_seed
 def test_toolchain_verify_reports_missing_executable(tmp_path, capsys):
     cache = tmp_path / "cache"
     current = _fake_cached_zig(cache)
@@ -7150,6 +7158,7 @@ def test_toolchain_verify_reports_missing_executable(tmp_path, capsys):
     assert result["success"] is False
     assert "missing Zig executable" in result["toolchains"][0]["issues"]
 
+@pytest.mark.no_zig_seed
 def test_toolchain_prune_removes_only_stale_or_incomplete(tmp_path, capsys):
     cache = tmp_path / "cache"
     current = _fake_cached_zig(cache)
