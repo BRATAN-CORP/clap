@@ -1,4 +1,18 @@
 # Changelog
+## 0.124.0 — the browser arcade: three machines, one contract
+
+**wasm-pong — a second browser-game template.** `clap init game --template wasm-pong` scaffolds pong in freestanding WebAssembly: continuous fixed-point physics where snake taught grid logic (positions scaled by 256, sub-pixel motion without a single float). Paddle english: where the ball meets the paddle decides the return angle, the oldest trick in video games. The opponent is six lines of AI in C — chase when the ball approaches, drift home when it leaves, deliberately beatable.
+
+**wasm-breakout — the third classic.** `clap init game --template wasm-breakout` scaffolds breakout: the tile-map lesson, a field of data the ball destroys piece by piece. Row index doubling as palette, top rows worth more because risk is rewarded. The bottom wall is the only one missing; the ball rides the paddle during the serve; a vertical rally is a deadlock the game refuses; lives as visible pips.
+
+**The full control arc.** Symmetric hot-join in pong — arrows grab the right paddle, WASD the left, each side independently human or AI; solo is grabbing either, two players one keyboard is grabbing both, attract is grabbing neither. Touch in continuous games is drag-and-hold on your half of the screen — two thumbs on one touchscreen is a real two-player game. All three machines play themselves in attract mode until the first input grabs them, forever.
+
+**Juice as a teaching artifact — and each machine speaks its own paradigm.** The snake's apple breathes on a pulse and eating blooms white, the pulse peak exactly the design palette so rendering tests stay exact. On death the snake unravels: grid erosion, one cell every three frames sweeping head to tail, the eroding cell in checkerboard dropout at half brightness. Pong renders with phosphor persistence — the framebuffer decays instead of clearing and the ball leaves a fading trail, the reason CRTs looked smooth — with distinct voices: paddles high, walls mid, a point low. Breakout destruction bursts into sparks of the brick's own palette raining toward the player in fixed-point gravity, the hit cell fading as a white afterimage — a fixed particle pool, zero allocation, because the map is data and so is the wreckage.
+
+**The landing becomes an arcade.** The homepage embed is now a cabinet switcher — snake, pong or breakout in the same frame, behind CSS scanlines, each the real template artifact compiled from pure C. New proof-page recordings: pong attract, snake juice, breakout attract, breakout juice, all captured live in Chromium.
+
+Verified throughout in real wasm execution and real browsers: attract self-play with zero input, exact pixels-per-frame grabs on both paddles, drag-and-hold through CDP touch emulation, brick destruction frame over frame, erosion cadence pixel by pixel, and the sterile pip-install verification of the whole chain.
+
 
 ## 0.123.0
 
