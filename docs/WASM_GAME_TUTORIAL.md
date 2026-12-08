@@ -83,4 +83,6 @@ Browser games do not ship as native executables, so `dist` does the honest thing
 
 ## Where next
 
+The arcade has two more machines, and each teaches a different lesson. `clap init pong --template wasm-pong` is continuous physics where snake was grid logic: fixed-point positions, paddle english, a beatable AI in six lines, and symmetric hot-join — arrows grab the right paddle, WASD the left, two players on one keyboard or two thumbs on one touchscreen. `clap init breakout --template wasm-breakout` is the tile map as data: a wall of bricks the ball destroys piece by piece, lives as visible pips. Both play themselves in attract mode until you grab the machine, and both pass their own browser tests out of the box.
+
 The cross-compilation guide covers the other targets — the same project shape compiles for Windows, Linux and macOS desktops with the native game templates. The game tutorial walks the raylib template if you want a windowed game with sprites and real-time input. And the pin registry has everything a growing game reaches for — audio, images, serialization — each one word away.
