@@ -203,6 +203,7 @@ async function initProject(): Promise<boolean> {
     { label: "browser wasm breakout", description: "wasm-breakout — breakout in the browser, the tile map as data in fixed-point C", template: "wasm-breakout" },
     { label: "browser wasm tetris", description: "wasm-tetris — tetris in the browser, pieces as rotation bitmaps in C", template: "wasm-tetris" },
     { label: "browser wasm invaders", description: "wasm-invaders — space invaders in the browser, destructible shields in C", template: "wasm-invaders" },
+    { label: "browser wasm asteroids", description: "wasm-asteroids — vector asteroids in the browser, inertia and a torus world in C", template: "wasm-asteroids" },
   ];
   const choice = await vscode.window.showQuickPick(choices, {
     title: "Create a CLAP project",
