@@ -77,8 +77,37 @@ def command_lines(text: str) -> list[str]:
     return sorted(lines)
 
 
+EMBED_RE = re.compile(r'(?:data-arcade-pick|data-snake-src)="(/[^"]+)"')
+
+
+def existence_problems() -> list[str]:
+    """Every asset the pages reference must exist in docs/public — assets are
+    served straight out of that directory. A reference whose file never got
+    committed (the *.wasm gitignore rule silently eating arcade embeds was
+    exactly this) is a live-site 404 that nothing else catches."""
+    problems = []
+    checked = set()
+    for md in sorted(DOCS.glob("*.md")) + sorted((DOCS / "ru").glob("*.md")):
+        text = md.read_text(encoding="utf-8")
+        refs = set(ASSET_RE.findall(text)) | set(EMBED_RE.findall(text))
+        for ref in sorted(refs - checked):
+            checked.add(ref)
+            target = DOCS / "public" / ref.lstrip("/")
+            if not target.exists():
+                problems.append(f"{md.name}: references {ref} but docs/public{ref} does not exist")
+            elif ref.endswith("/index.html"):
+                # the embed html references its wasm next to itself — check that too,
+                # because an index without its binary is the same 404 wearing a suit
+                html = target.read_text(encoding="utf-8", errors="replace")
+                for wasm in sorted(set(re.findall(r'fetch\("([^"]+\.wasm)"\)', html))):
+                    if not (target.parent / wasm).exists():
+                        problems.append(f"{md.name}: embed {ref} fetches {wasm} but it does not exist beside it")
+    return problems
+
+
 def main() -> int:
     problems = []
+    problems.extend(existence_problems())
     mirrored = 0
     for en_path in sorted(DOCS.glob("*.md")):
         ru_path = DOCS / "ru" / en_path.name
