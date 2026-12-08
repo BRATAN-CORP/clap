@@ -43,7 +43,11 @@ jobs:
         # update first: the runner image's package index is stale, and the
         # exact pinned qemu build 404s without a refresh (learned the hard way)
       - run: sudo apt-get update
-      - run: sudo apt-get install -y --no-install-recommends qemu-user-static pkg-config zlib1g-dev
+        # qemu-user-static has no installation candidate on the newest ubuntu
+        # image; either package provides the qemu-aarch64 binary clap's
+        # cross-run falls back to invoking directly, so prefer static and
+        # accept the plain one
+      - run: sudo apt-get install -y --no-install-recommends pkg-config zlib1g-dev && (sudo apt-get install -y --no-install-recommends qemu-user-static || sudo apt-get install -y --no-install-recommends qemu-user)
       - uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
         with:
           # the pinned zig toolchain download is the single biggest cold-start
