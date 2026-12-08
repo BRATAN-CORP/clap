@@ -2606,6 +2606,13 @@ def _cmd_play(args) -> int:
             stamp.write_text(__version__, encoding="utf-8")
         except OSError:
             pass
+    # the conversion path is the point of the command: one line from playing
+    # the machine to owning it. printed before the server blocks.
+    template = WASM_MACHINE_TEMPLATES.get(machine, "wasm-game")
+    print(
+        f"like the machine? it is yours in one command: clap init mygame --template {template}",
+        file=sys.stderr,
+    )
     _serve_browser_module(root, artifact, host=getattr(args, "host", "localhost"))
     return 0
 
