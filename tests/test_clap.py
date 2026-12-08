@@ -1880,7 +1880,7 @@ def test_wasm_game_template_food_is_a_sprite_decoded_in_c(tmp_path, monkeypatch)
     game = (target / "game.c").read_text()
     assert "sprite2bpp" in game
     assert "static const u16 APPLE[8]" in game
-    assert "sprite2bpp(food_x, food_y, APPLE, APPLE_PAL);" in game
+    assert "sprite2bpp(food_x, food_y, APPLE, pulse_pal);" in game
     # the transparent index must actually be skipped, or the sprite would
     # stamp a solid square no better than the rect it replaced
     assert "if (idx)" in game
@@ -2044,6 +2044,21 @@ def test_wasm_game_template_namespaces_the_best_score_per_project(tmp_path, monk
     html = (target / "index.html").read_text()
     assert '"wstore-best"' in html
     assert '"snake-best"' not in html
+
+
+def test_wasm_game_template_apple_pulses_and_eating_blooms(tmp_path, monkeypatch):
+    """the juice is in the template: the apple palette is brightness-scaled by
+    a frame-driven triangle wave, and eating sets a white bloom where the
+    food was — both in the framebuffer, neither in the dom"""
+    target = tmp_path / "juicecheck"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-game"])
+    assert rc == 0
+    game = (target / "game.c").read_text()
+    assert "pulse_pal" in game  # the apple breathes through a scaled palette
+    assert "frame % 40" in game  # the frame cadence is the clock
+    assert "eat_flash = 14;" in game  # eating ignites the bloom
+    assert "bloom" in game  # the flash is drawn in the framebuffer
 
 
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
