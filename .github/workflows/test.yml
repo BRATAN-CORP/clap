@@ -53,6 +53,12 @@ jobs:
             ~/.cache/clap/doctest
             ~/.cache/zig
           key: zig-toolchain-${{ hashFiles('src/clap_compiler/toolchains.py') }}
+        # warm the zig compilation cache SERIALLY before the parallel suite:
+        # the first c++ compile pays zig's libc++ artifact compilation, and
+        # four xdist workers each paying it concurrently inside their own
+        # test timeouts is the cold-start overrun shape. one warmup compile
+        # here costs a minute once; every test then hits a warm cache.
+      - run: python -m clap_compiler bootstrap --warmup
       - run: python -m ruff check src tests
         # gh ubuntu runners have 4 vcpus — -n 2 leaves half the machine idle.
         # the browser-test channel is timing-free by construction (the harness
