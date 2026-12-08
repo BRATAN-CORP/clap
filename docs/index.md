@@ -29,7 +29,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
    "cmd": "pip install clap-compiler"
   },
   {
-   "out": "Successfully installed clap-compiler-0.124.0",
+   "out": "Successfully installed clap-compiler-0.126.0",
    "cls": "green",
    "pause": 500
   },
@@ -87,11 +87,15 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
  ],
  "answers": {
   "help": {
-   "out": "commands worth typing:\n  pip install clap-compiler     the whole install, one line\n  clap init hello && cd hello   scaffold a project\n  clap run                      toolchain fetches itself, program runs\n  clap add cjson                pin + vendor a library, hashes verified\n  clap search json              browse the curated registry\n  clap build --profile windows-x86_64   cross-compile, zero setup\n  file hello-windows-x86_64.exe         proof it is a real PE binary\n  clap test                     real assertions out of the box\n  clap dist                     release archives for three platforms\n  clap doctor                   the environment, honestly\n  clap build bug.c --analyze    deep static analysis, zero setup\n  clap run --watch              rebuild + restart on every save\n  clap init snake --template wasm-game    a browser game in pure C\n  ls                            look around\n  clear                         wipe the scrollback",
+   "out": "commands worth typing:\n  pip install clap-compiler     the whole install, one line\n  clap play tetris             the arcade in seconds, zero files in your directory\n  clap init hello && cd hello   scaffold a project\n  clap run                      toolchain fetches itself, program runs\n  clap add cjson                pin + vendor a library, hashes verified\n  clap search json              browse the curated registry\n  clap build --profile windows-x86_64   cross-compile, zero setup\n  file hello-windows-x86_64.exe         proof it is a real PE binary\n  clap test                     real assertions out of the box\n  clap dist                     release archives for three platforms\n  clap doctor                   the environment, honestly\n  clap build bug.c --analyze    deep static analysis, zero setup\n  clap run --watch              rebuild + restart on every save\n  clap init snake --template wasm-game    a browser game in pure C\n  ls                            look around\n  clear                         wipe the scrollback",
    "cls": ""
   },
   "pip install clap-compiler": {
-   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.124.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.124.0",
+   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.126.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.126.0",
+   "cls": "green"
+  },
+  "clap play tetris": {
+   "out": "Checking and building 1 source file(s) with zig...\n  [1/2] compiling game.c\n  [2/2] linking tetris.wasm\nServing tetris/ at http://localhost:8000/index.html \u2014 Ctrl+C to stop\n(the game logic is all in tetris.wasm; the page only blits pixels and reports keys)\n\n\u2014 and the browser is already playing korobeiniki. zero files in your directory \u2014",
    "cls": "green"
   },
   "clap init hello && cd hello": {
