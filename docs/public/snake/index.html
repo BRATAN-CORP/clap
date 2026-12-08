@@ -57,8 +57,8 @@ function beep(kind) {
 const bestLine = document.getElementById("best");
 function report_score(score) {
   try {
-    const best = Math.max(score, parseInt(localStorage.getItem("snake-best") || "0", 10));
-    localStorage.setItem("snake-best", String(best));
+    const best = Math.max(score, parseInt(localStorage.getItem("sn-best") || "0", 10));
+    localStorage.setItem("sn-best", String(best));
     bestLine.textContent = "length: " + score + " — best: " + best;
   } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
 }
