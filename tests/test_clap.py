@@ -2061,6 +2061,33 @@ def test_wasm_game_template_apple_pulses_and_eating_blooms(tmp_path, monkeypatch
     assert "bloom" in game  # the flash is drawn in the framebuffer
 
 
+
+
+def test_wasm_pong_template_scaffolds_a_continuous_physics_game(tmp_path, monkeypatch):
+    """the second wasm template proves the shape is a genre, not a snake one-off:
+    fixed-point physics, paddle english, ai opponent, attract self-play"""
+    target = tmp_path / "pongcheck"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-pong"])
+    assert rc == 0
+    game = (target / "game.c").read_text()
+    assert "#define FP 256" in game  # fixed-point physics, no floats
+    assert "ai_move" in game  # the opponent is a few lines of C
+    assert "attract" in game  # the machine plays itself — arcade canon
+    assert "hit * 40" in game  # paddle english: position decides the angle
+    page = (target / "index.html").read_text()
+    assert '"pongcheck-best"' in page or "pongcheck-best" in page  # namespaced persistence
+    assert "pongcheck.wasm" in page  # the loader tracks the project name
+
+def test_wasm_pong_template_tests_cover_the_render_contract(tmp_path, monkeypatch):
+    target = tmp_path / "pongtest"
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", str(target), "--template", "wasm-pong"])
+    assert rc == 0
+    tests = (target / "test_game.c").read_text()
+    assert "test_paddles_render_after_init" in tests
+    assert "test_center_line_renders" in tests  # exact predicted colors, not pixel-by-eye
+
 def test_wasm_game_template_ci_ships_the_web_zip_on_tags(tmp_path, monkeypatch):
     """A browser game tagged in CI must publish the artifact a player actually
     downloads: clap dist in a freestanding project packs the upload-as-is web

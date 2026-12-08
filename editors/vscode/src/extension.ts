@@ -199,6 +199,7 @@ async function initProject(): Promise<boolean> {
     { label: "Dear ImGui app", description: "imgui-app — canonical desktop UI stack", template: "imgui-app" },
     { label: "OpenGL app", description: "opengl-app — glfw + OpenGL 3.3 triangle", template: "opengl-app" },
     { label: "browser wasm game", description: "wasm-game — snake in the browser, all game logic in C", template: "wasm-game" },
+    { label: "browser wasm pong", description: "wasm-pong — pong in the browser, continuous physics in fixed-point C", template: "wasm-pong" },
   ];
   const choice = await vscode.window.showQuickPick(choices, {
     title: "Create a CLAP project",
