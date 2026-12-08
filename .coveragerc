@@ -1,0 +1,19 @@
+# Coverage measurement for the pytest suite, including the CLI subprocesses
+# tests spawn (python -m clap_compiler ...) — those carry most of the product
+# logic, so measuring only the pytest process tree would undercount massively.
+#
+# This file is active only when COVERAGE_PROCESS_START points at it; ordinary
+# test runs are unaffected. See scripts/coverage-gate.sh.
+[run]
+source = clap_compiler
+branch = true
+# multiprocessing: every test-spawned CLI subprocess writes its own data file;
+# thread: the dev-server/reload tests serve in threads inside the test process.
+concurrency = multiprocessing,thread
+parallel = true
+
+[report]
+exclude_also =
+    if __name__ == .__main__.:
+    # platform-specific probes that can never fire on the linux CI leg are
+    # still counted honestly — no pragma games to inflate the number.

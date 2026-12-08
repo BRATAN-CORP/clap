@@ -23,3 +23,5 @@ docs/.vitepress/cache/
 # ...but the landing's arcade embeds are deliberate artifacts: they are the proof
 # a visitor plays, rebuilt from the templates and committed on purpose
 !docs/public/**/*.wasm
+.coverage
+.coverage.*

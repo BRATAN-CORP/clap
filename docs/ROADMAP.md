@@ -9,6 +9,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 ## Recently completed
 
+- Coverage enforceable in ordinary CI: the 3.10 unit leg runs the suite under subprocess-aware measurement (test-spawned CLI processes carry most of the product logic — without them completion.py reads 6% instead of its real 98%) and scripts/coverage-gate.sh fails under a ratcheted floor measured from the real baseline.
 - `clap play <machine>`: the instant arcade — one command materializes any of the six wasm machines in the clap cache (zero files in the working directory), compiles once per version and opens the browser; warm launch is sub-second. The browser dev server injects live-reload into served html only (shipped pages stay clean): a `--watch` rebuild bumps the artifact token and the page reloads itself.
 - tone(freq, ms) rides the contract as a sixth import shape and the arcade is musical: tetris plays Korobeiniki off a pure-C frequency/duration table through a monophonic sequencer, invaders carries the four-note bass loop whose interval collapses with the same invader count that drives the grid speed (the sound that invented tension), asteroids heartbeats lub-dub as the field clears. Verified with oscillator spies in real chromium, note-for-note against the score.
 - The browser arcade is complete at six machines: wasm-tetris, wasm-invaders and wasm-asteroids join snake, pong and breakout — the moving-armada lesson (the grid as one organism, destructible shields, one bullet at a time) and the vector lesson (bresenham lines, inertia, a torus world, rocks that split like 1979) — rotation bitmaps as data, the seven-bag randomizer, scanline clears and an attract autopilot evaluating placements in pure C. print(ptr, len) rides the contract as a fifth import shape and the page is the console: prints linger in a corner overlay. `clap run --host lan` prints a scan-to-play qr code — the encoder in-tree pure python, zero dependencies, verified against a real decoder.
@@ -104,33 +105,27 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 ## Active engineering priorities
 
-### 1. Coverage and CI quality gates
-
-Goal: make coverage enforceable in ordinary CI, not only visible after the fact.
-
-- Keep Windows GCC/MinGW coverage expectations visible in docs and revalidate after changes to report generation; the pinned-Zig limitation remains explicit.
-
-### 2. Dependency workflows
+### 1. Dependency workflows
 
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
 - Validate more real pkg-config dependency shapes on Windows/macOS without implying that vcpkg or system package installation is automatic.
 
-### 3. Build performance and cache behavior
+### 2. Build performance and cache behavior
 
 Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior and make regressions visible.
 
 - Reduce the fixed overhead visible in object-cache hits for many small translation units; measurements now distinguish fixed startup/restore/link cost from compile scaling.
 - Keep per-edge timing semantics conservative: cache hits and no-op edges must not be presented as fresh compiler work.
 
-### 4. IDE integration
+### 3. IDE integration
 
 Goal: make editor setup close to zero while remaining honest about what is generated.
 
 - Continue measuring real VS Code extension usability in ordinary editing sessions beyond the validated command/task/cancellation/status/multi-root/terminal basics.
 - Keep `clap vscode` merge behavior conservative and covered by regression tests.
 
-### 5. Distribution and installation
+### 4. Distribution and installation
 
 Goal: meet users in the package managers they already use.
 
@@ -138,7 +133,7 @@ Goal: meet users in the package managers they already use.
 - npm, Homebrew, Chocolatey, AUR, and Nix drafts now have validation evidence, Scoop is published, Chocolatey is submitted for moderation, the Snap package is built/validated and the winget portable artifact plus manifest draft exist; both are attached to/drafted against the 0.44.0 release. Store submissions remain maintainer-credential-gated.
 - Publish externally only when the required accounts and credentials exist; drafts must never be represented as published packages.
 
-### 6. Cross-platform validation
+### 5. Cross-platform validation
 
 Goal: keep Windows and macOS behavior real instead of assumed.
 
@@ -146,7 +141,7 @@ Goal: keep Windows and macOS behavior real instead of assumed.
 - Keep hosted GitHub CI lightweight and run expensive platform validation locally or on maintainers' machines where possible.
 - Re-run cross-platform validation after changes that affect process spawning, path handling, toolchain discovery, coverage, or object caching.
 
-### 7. Repository evidence and documentation
+### 6. Repository evidence and documentation
 
 Goal: make the project easy to evaluate without marketing claims.
 
@@ -154,7 +149,7 @@ Goal: make the project easy to evaluate without marketing claims.
 - Keep README, README.ru, examples, schemas, shell completions, and changelog synchronized with real behavior.
 - Add troubleshooting entries only after reproducing the underlying problem.
 
-### 8. Developer-experience features
+### 7. Developer-experience features
 
 Goal: grow the core workflows that make CLAP feel like a complete toolchain rather than a bootstrapper.
 

@@ -37,7 +37,7 @@ Issues = "https://github.com/BRATAN-CORP/clap/issues"
 Changelog = "https://github.com/BRATAN-CORP/clap/releases"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-xdist>=3.6", "pytest-timeout>=2.3", "ruff>=0.8", "jsonschema>=4.23"]
+dev = ["pytest>=8", "pytest-xdist>=3.6", "pytest-timeout>=2.3", "ruff>=0.8", "jsonschema>=4.23", "coverage>=7.6"]
 
 [project.scripts]
 clap = "clap_compiler.cli:main"
