@@ -152,7 +152,7 @@ Goal: grow the core workflows that make CLAP feel like a complete toolchain rath
 
 - Snap artifact attachment in the release workflow was evaluated and deferred: managed LXD snap builds are too slow and fragile for the tag-triggered release path; the validated local build flow in `packaging/snap/` remains the supported way to produce the artifact.
 - Browser-module testing landed: `clap test` in a freestanding project compiles `test_*.c` files into a test variant of the module and runs every exported `int test_*()` in headless chromium, gating on a locally present browser rather than bundling one — the install stays zero-setup. Tests speak through `env.print(ptr, len)` and their output rides every report format.
-- Gamepad input joined the wasm-game contract — the page polls the snapshot API and presses the same keys, verified in Chromium with a fake standard-mapping pad. Sprites decoded in C remain a documented exercise in the scaffold itself until real users ask for them.
+- The wasm-game scaffold is now a real small game rather than a tech demo: sprites decoded in C from bit-packed data with the scaffold's own tests covering the decode, a bit-packed font rendering the final score in the framebuffer itself, entropy through the contract so food stops being deterministic, gamepad and swipe input riding the same key contract, attract mode that plays itself until a human grabs the machine, and pause. Generated CI deploys the game to GitHub Pages on every push to main and `clap run --host lan` makes phone playtesting one flag away.
 
 ## Explicit non-goals
 
