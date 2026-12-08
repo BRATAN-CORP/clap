@@ -1,4 +1,14 @@
 # Changelog
+
+## 0.126.1
+
+**Patch: the contract completed, the funnel closed.**
+
+**tone is the whole contract — the import declaration reaches all six machines.** Every shell registered tone(freq, ms) in the env object since 0.126.0, but only the three musical machines carried the import declaration in game.c — a user of the snake template who wanted a melody first had to learn the wasm import incantation, exactly the friction the contract exists to remove. Now all six declare it; dead in games that never call it, a few bytes in the import table. Caught by a new regression test that pins the shape in both directions — the kind of test that exists because the contract is the product. The landing embeds refreshed byte-for-byte from the rebuilt machines.
+
+**clap play prints the conversion path.** The point of the instant arcade is the funnel, and the funnel now says its line out loud: `like the machine? it is yours in one command: clap init mygame --template wasm-tetris` — the exact template name from the machine map, printed before the server blocks.
+
+**Test infrastructure, honestly costed.** The doctest flake class is dead at both ends: the pinned header bootstraps once per session instead of once per test (same shape as the zig shim), and the heavyweight compile tests carry budgets matched to measured reality — a doctest hello-world is ~40 cpu-seconds of template work because zig compiles the c++ stdlib it ships per translation unit, and under -n4 xdist on a 4-vcpu runner the wall clock stretches an order of magnitude beyond the uncontended number.
 ## 0.126.0
 
 **The arcade sings, and one command rolls it up to your browser.**
