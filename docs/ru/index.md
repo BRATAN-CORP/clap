@@ -29,7 +29,7 @@ description: Компилируйте C и C++ на чистой машине, �
    "cmd": "pip install clap-compiler"
   },
   {
-   "out": "Successfully installed clap-compiler-0.124.0",
+   "out": "Successfully installed clap-compiler-0.126.0",
    "cls": "green",
    "pause": 500
   },
@@ -87,11 +87,15 @@ description: Компилируйте C и C++ на чистой машине, �
  ],
  "answers": {
   "help": {
-   "out": "команды, которые стоит попробовать:\n  pip install clap-compiler     вся установка, одна строка\n  clap init hello && cd hello   скаффолд проекта\n  clap run                      тулчейн скачивается сам, программа работает\n  clap add cjson                пин + вендор библиотеки, хэши проверены\n  clap search json              просмотр кураторского реестра\n  clap build --profile windows-x86_64   кросс-компиляция, ноль настройки\n  file hello-windows-x86_64.exe         доказательство настоящего PE-бинаря\n  clap test                     настоящие ассерты из коробки\n  clap dist                     релизные архивы для трёх платформ\n  clap doctor                   окружение, честно\n  clap build bug.c --analyze    глубокий статический анализ, ноль настройки\n  clap run --watch              пересборка и перезапуск при каждом сохранении\n  clap init snake --template wasm-game    браузерная игра на чистом C\n  ls                            осмотреться\n  clear                         очистить скроллбэк",
+   "out": "команды, которые стоит попробовать:\n  pip install clap-compiler     вся установка, одна строка\n  clap play tetris             аркада за секунды, ноль файлов в твоём каталоге\n  clap init hello && cd hello   скаффолд проекта\n  clap run                      тулчейн скачивается сам, программа работает\n  clap add cjson                пин + вендор библиотеки, хэши проверены\n  clap search json              просмотр кураторского реестра\n  clap build --profile windows-x86_64   кросс-компиляция, ноль настройки\n  file hello-windows-x86_64.exe         доказательство настоящего PE-бинаря\n  clap test                     настоящие ассерты из коробки\n  clap dist                     релизные архивы для трёх платформ\n  clap doctor                   окружение, честно\n  clap build bug.c --analyze    глубокий статический анализ, ноль настройки\n  clap run --watch              пересборка и перезапуск при каждом сохранении\n  clap init snake --template wasm-game    браузерная игра на чистом C\n  ls                            осмотреться\n  clear                         очистить скроллбэк",
    "cls": ""
   },
   "pip install clap-compiler": {
-   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.124.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.124.0",
+   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.126.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.126.0",
+   "cls": "green"
+  },
+  "clap play tetris": {
+   "out": "Checking and building 1 source file(s) with zig...\n  [1/2] compiling game.c\n  [2/2] linking tetris.wasm\nServing tetris/ at http://localhost:8000/index.html — Ctrl+C to stop\n(the game logic is all in tetris.wasm; the page only blits pixels and reports keys)\n\n— а браузер уже играет «Коробейники». ноль файлов в твоём каталоге —",
    "cls": "green"
   },
   "clap init hello && cd hello": {
