@@ -117,7 +117,7 @@ def shared_zig_toolchain(tmp_path_factory):
     if machine_install is not None:
         # no test ever mutates the real toolchain binaries — the cache-surgery
         # tests build their own fake layouts and opt out via no_zig_seed.
-        return machine_install.parent
+        return machine_install.parent.parent  # the toolchains dir itself — callers append ZIG_VERSION / key
     # no machine-cached zig — bootstrap into the shared dir the way the shim
     # always has (one download per xdist worker in the worst case).
     os.environ["CLAP_CACHE"] = str(shared)
