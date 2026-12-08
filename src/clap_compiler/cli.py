@@ -2463,7 +2463,12 @@ def _run_browser_tests(args, project, result, test_sources, module_path):
             [browser, "--headless=new", "--disable-gpu", "--no-sandbox", url],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        deadline = time.monotonic() + 90
+        # 240s, not 90s: chromium cold start plus wasm instantiate competes
+        # with three sibling xdist workers running zig compiles on a four-core
+        # CI runner — the measured starvation stretched past 90s and a green
+        # suite read as HARNESS_ERROR. the wait itself costs nothing when the
+        # machine is idle; the budget exists only for a genuinely wedged browser.
+        deadline = time.monotonic() + 240
         while not done.is_set() and time.monotonic() < deadline:
             if proc.poll() is not None:
                 break
@@ -2473,7 +2478,7 @@ def _run_browser_tests(args, project, result, test_sources, module_path):
         elif proc.poll() is not None:
             lines = ["HARNESS_ERROR browser exited before reporting results"]
         else:
-            lines = ["HARNESS_ERROR browser did not report results within 90s"]
+            lines = ["HARNESS_ERROR browser did not report results within 240s"]
     except OSError as exc:
         lines = [f"HARNESS_ERROR browser did not answer: {exc}"]
     finally:
