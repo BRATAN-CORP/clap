@@ -7552,6 +7552,66 @@ def test_watch_flag_is_accepted_by_build_run_and_test():
         assert args.watch is True
 
 
+def test_browser_server_injects_reload_script_only_into_html(tmp_path):
+    artifact = tmp_path / "game.wasm"
+    artifact.write_bytes(b"\x00asm-live")
+    (tmp_path / "index.html").write_text("<html><body>game</body></html>\n")
+    (tmp_path / "game.wasm.txt").write_text("plain\n")
+    server = cli._make_browser_server(tmp_path, artifact)
+    import threading
+    import urllib.request
+
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        html = urllib.request.urlopen(f"http://127.0.0.1:{port}/index.html", timeout=5).read().decode()
+        assert "__clap_reload_token" in html
+        assert "</script>" in html
+        # non-html payloads pass through untouched
+        plain = urllib.request.urlopen(f"http://127.0.0.1:{port}/game.wasm.txt", timeout=5).read().decode()
+        assert "__clap_reload_token" not in plain
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_browser_server_reload_token_tracks_the_artifact(tmp_path):
+    artifact = tmp_path / "game.wasm"
+    artifact.write_bytes(b"\x00asm-one")
+    (tmp_path / "index.html").write_text("<html><body>game</body></html>\n")
+    server = cli._make_browser_server(tmp_path, artifact)
+    import threading
+    import urllib.request
+
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        token = urllib.request.urlopen(f"http://127.0.0.1:{port}/__clap_reload_token", timeout=5).read().decode()
+        stat = artifact.stat()
+        assert token == f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+    # a rebuilt artifact yields a different token in a fresh server — that is
+    # the signal the injected page script reloads on
+    artifact.write_bytes(b"\x00asm-two-longer")
+    server2 = cli._make_browser_server(tmp_path, artifact)
+    thread2 = threading.Thread(target=server2.serve_forever, daemon=True)
+    thread2.start()
+    try:
+        port2 = server2.server_address[1]
+        token2 = urllib.request.urlopen(f"http://127.0.0.1:{port2}/__clap_reload_token", timeout=5).read().decode()
+        assert token2 != token
+    finally:
+        server2.shutdown()
+        server2.server_close()
+        thread2.join(timeout=5)
+
+
 def test_watch_mode_restarts_on_change(tmp_path):
     source = tmp_path / "main.c"
     source.write_text('#include <stdio.h>\nint main(void){puts("wv1");return 0;}\n')
