@@ -13,11 +13,18 @@
   p { color: #2a6b3a; }
   h3, body > p:not(#best) { display: none; }
   body { margin: 0.6em 0; }
+  .crt-wrap { position: relative; display: inline-block; line-height: 0; }
+  .crt-wrap::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.28) 0 1px, transparent 1px 3px);
+    border-radius: 4px;
+  }
+  .crt-wrap canvas { filter: brightness(1.08) saturate(1.15); }
 </style>
 </head>
 <body>
 <h3>pong — C compiled to a few kilobytes of WebAssembly</h3>
-<canvas id="c" width="160" height="160"></canvas>
+<div class="crt-wrap"><canvas id="c" width="160" height="160"></canvas></div>
 <p id="best"></p>
 <p>up/down arrows grab the right paddle, w/s the left — grab one or both. space pauses, enter or a tap restarts. no JavaScript game logic:<br>
 the browser only copies the framebuffer, reports keys, and beeps.</p>
@@ -29,7 +36,7 @@ function beep(kind) {
     if (audio.state === "suspended") audio.resume();
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.frequency.value = kind === 0 ? 660 : kind === 2 ? 880 : 160;
+    osc.frequency.value = kind === 0 ? 660 : kind === 2 ? 880 : kind === 3 ? 440 : 160;
     const len = kind === 2 ? 0.4 : 0.12;
     gain.gain.setValueAtTime(0.08, audio.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);
@@ -42,8 +49,8 @@ function beep(kind) {
 const bestLine = document.getElementById("best");
 function report_score(score) {
   try {
-    const best = Math.max(score, parseInt(localStorage.getItem("pong-best") || "0", 10));
-    localStorage.setItem("pong-best", String(best));
+    const best = Math.max(score, parseInt(localStorage.getItem("pp-best") || "0", 10));
+    localStorage.setItem("pp-best", String(best));
     bestLine.textContent = "score: " + score + " — best: " + best;
   } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
 }
@@ -58,22 +65,42 @@ addEventListener("keyup", (e) => {
   setTimeout(() => { keys[code] = 0; }, 130);
 });
 
-let touchX = 0, touchY = 0;
+/* touch in a continuous game is drag-and-hold, not swipe: drag vertically
+   on YOUR half of the screen and the paddle on that side follows for as
+   long as you hold — the side decides which paddle, so hot-join works on
+   one touchscreen: two thumbs, two players. a tap is a restart. */
+const activeTouches = {};
+function sideKeys(x) {
+  return x < innerWidth / 2 ? { up: 87, down: 83 } : { up: 38, down: 40 };
+}
 addEventListener("touchstart", (e) => {
-  touchX = e.touches[0].clientX;
-  touchY = e.touches[0].clientY;
+  for (const t of e.changedTouches)
+    activeTouches[t.identifier] = { x: t.clientX, y: t.clientY, moved: 0 };
+}, { passive: true });
+addEventListener("touchmove", (e) => {
+  for (const t of e.changedTouches) {
+    const rec = activeTouches[t.identifier];
+    if (!rec) continue;
+    const dy = t.clientY - rec.y;
+    rec.moved = Math.max(rec.moved, Math.abs(dy) + Math.abs(t.clientX - rec.x));
+    const k = sideKeys(rec.x);
+    keys[k.up] = dy < -12 ? 1 : 0;
+    keys[k.down] = dy > 12 ? 1 : 0;
+  }
 }, { passive: true });
 addEventListener("touchend", (e) => {
-  const dx = e.changedTouches[0].clientX - touchX;
-  const dy = e.changedTouches[0].clientY - touchY;
-  if (Math.abs(dx) < 24 && Math.abs(dy) < 24) {
-    keys[13] = 1;
-    setTimeout(() => { keys[13] = 0; }, 200);
-    return;
+  for (const t of e.changedTouches) {
+    const rec = activeTouches[t.identifier];
+    if (!rec) continue;
+    const k = sideKeys(rec.x);
+    keys[k.up] = 0;
+    keys[k.down] = 0;
+    if (rec.moved < 24) {
+      keys[13] = 1;
+      setTimeout(() => { keys[13] = 0; }, 200);
+    }
+    delete activeTouches[t.identifier];
   }
-  const code = dy < 0 ? 38 : 40;
-  keys[code] = 1;
-  setTimeout(() => { keys[code] = 0; }, 400);
 }, { passive: true });
 
 const padKeys = {};
