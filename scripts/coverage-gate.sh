@@ -27,7 +27,7 @@ export COVERAGE_PROCESS_START="$PWD/.coveragerc"
 # subprocess coverage exactly this way).
 export COVERAGE_FILE="$covdata/.coverage"
 
-python -m pytest -q -n 4 --timeout 600 "$@"
+python -m pytest -q -n 4 --timeout 600 -rs "$@"
 
 python -m coverage combine "$covdata"
 python -m coverage report --fail-under="$FLOOR"
