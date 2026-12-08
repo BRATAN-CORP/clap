@@ -2527,7 +2527,20 @@ def _serve_browser_module(root: Path, artifact: Path, host: str = "localhost"):
     if lan:
         lan_ip = _lan_ipv4()
         if lan_ip:
-            print(f"phone playtest: open http://{lan_ip}:{port}/{page} on a device in the same network", file=sys.stderr)
+            lan_url = f"http://{lan_ip}:{port}/{page}"
+            print(f"phone playtest: open {lan_url} on a device in the same network", file=sys.stderr)
+            # scan-to-play: typing an ip on a phone keyboard is the friction this
+            # flag exists to remove. the encoder is in-tree — zero-setup means the
+            # qr costs no install. ansi-colored so the polarity is correct on
+            # dark and light terminal themes alike.
+            try:
+                from .qrcode_gen import qr_terminal
+                # the qr encodes the root url, not the explicit page: every byte
+                # is matrix size, and the server answers index.html at / anyway
+                qr_url = f"http://{lan_ip}:{port}/"
+                print(qr_terminal(qr_url, color=sys.stderr.isatty()), file=sys.stderr)
+            except (ValueError, ImportError):
+                pass  # the url prints either way — the qr is a convenience, never a crash
         else:
             print("phone playtest: no lan route found — the server is reachable on this machine only", file=sys.stderr)
     print(f"(the game logic is all in {artifact.name}; the page only blits pixels and reports keys)", file=sys.stderr)
