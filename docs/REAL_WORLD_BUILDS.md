@@ -297,9 +297,16 @@ $ grep -c '\[\[check\]\]' clap.toml
 Two honest boundaries the tree itself draws:
 
 - **Function probes use autoconf's own link semantics** — a deliberate fake declaration, never execution — because `flock` lives in `sys/file.h` and configure.ac never tells you that. A strict-prototype probe is wrong for every function no default header declares.
-- **`osdep-*.c` selection is a review edit, not a detection problem.** tmux compiles exactly one of eleven platform backends chosen by configure shell logic; no fixed-vocabulary extraction can know which. The written manifest globbed them all — deleting ten lines is the review step working as designed, not adoption failing.
+- **platform-named units are no longer a review edit at all** — `osdep-linux.c`/`osdep-darwin.c` name their platform in the filename, so adoption writes them into the platform source tables directly: posix/unix aliases land in both unix tables, and platforms clap does not target (the BSDs, aix, sunos) drop out with a printed note rather than poisoning every build. What remains manual is only what is genuinely ambiguous — `osdep-unknown.c` is the fallback, not a platform.
 
-Carried through with the documented review edits — one osdep backend kept of eleven, glibc-provided compat units dropped, off-by-default sixel units removed, the configure-custom probes (`getdelim`, `curses.h`) added by hand — the tree compiles its 154 units clean and reaches the link. What remains there is upstream's own portability tangle (glibc ships `__b64_ntop` versioned, aliased only inside resolv.h) — the kind of per-project knowledge no extraction can carry, and the honest line where `clap sync`-style reproducibility hands off to a maintainer's review.
+```console
+$ ./tmux-3.4 -V
+tmux 3.4
+$ ./tmux-3.4 new-session -d -s proof 'echo works'
+# a real tmux server, running real sessions
+```
+
+**The full build works** — 154 units compile clean, the link closes, and the binary runs real sessions. The review edits, each one a line a maintainer already knows: one osdep backend kept of eleven, glibc-provided compat units dropped, the off-by-default sixel units removed, configure-custom probes (`getdelim`, `curses.h`, `HAVE_B64_NTOP`) added by hand, and one genuinely interesting discovery at the bottom of the link — zig's lld cannot resolve glibc's *versioned* `__b64_ntop` through the shared libresolv, while the static archive links fine. That is a toolchain boundary, not a clap one, and the honest fix is one `link_flags` line pointing at `libresolv.a` — documented because every zig-cc user adopting autotools networking code will meet it.
 
 - **`AC_SEARCH_LIBS` order matters**: the bare libc link answers first, candidate libraries chain on failure — `flock` lives in libc itself, and requiring libbsd for it false-negatives every system without one. Search-derived probes write `search = true`; `AC_CHECK_LIB` keeps through-this-library-only semantics.
 
