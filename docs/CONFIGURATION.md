@@ -273,7 +273,20 @@ libraries = ["ws2_32"]        # winsock only where it exists
 libraries = ["pthread"]
 ```
 
-The override tables are exactly `windows`, `linux`, and `macos` — matched from the target triple — and only list-valued keys are accepted inside them: `flags`, `link_flags`, `includes`, `defines`, `libraries`, `library_paths`, `packages`. Override values append to the base lists rather than replacing them.
+The override tables are exactly `windows`, `linux`, and `macos` — matched from the target triple — and only list-valued keys are accepted inside them: `flags`, `link_flags`, `includes`, `defines`, `libraries`, `library_paths`, `packages`, `sources`, `exclude_sources`. Override values append to the base lists rather than replacing them — with one deliberate exception: `exclude_sources` **subtracts** the expanded units from the merged source list, so a platform can drop units that mean nothing there:
+
+```toml
+[project]
+sources = ["src/**/*.c"]      # includes src/win32/platform.c and src/posix/platform.c
+
+[project.platform.windows]
+exclude_sources = ["src/posix/**"]
+
+[project.platform.linux]
+exclude_sources = ["src/win32/**"]
+```
+
+The selection is by **target**, not host — cross-compiling `--target x86_64-windows-msvc` on a Linux host picks up the windows units, which is the only semantics cross-compilation can mean. `sources` inside a platform table append units the base tree does not even glob (platform-specific directories outside `src/`).
 
 ## Discovery rules
 
