@@ -54,6 +54,8 @@ class Project:
     targets: List[Dict] = field(default_factory=list)
     link: List[str] = field(default_factory=list)
     generate: List[Dict] = field(default_factory=list)
+    configure: List[Dict] = field(default_factory=list)
+    checks: List[Dict] = field(default_factory=list)
     lto: Optional[str] = None
     unity: Optional[int] = None
     per_file: Dict[str, Dict] = field(default_factory=dict)
@@ -607,6 +609,71 @@ def load_project(start: Path) -> Optional[Project]:
                 require_match=True,
             )
         platform_overrides[platform_name] = platform_values
+    configure_table = data.get("configure", [])
+    if isinstance(configure_table, dict):
+        configure_table = [configure_table]
+    if not isinstance(configure_table, list) or not all(isinstance(item, dict) for item in configure_table):
+        raise ProjectError(f"{config_path}: [[configure]] must be an array of tables")
+    validated_configure = []
+    for entry in configure_table:
+        input_value = entry.get("input")
+        if not isinstance(input_value, str) or not input_value.strip():
+            raise ProjectError(f"{config_path}: every [[configure]] entry needs an input template path")
+        configure_output = entry.get("output")
+        if not isinstance(configure_output, str) or not configure_output.strip():
+            raise ProjectError(f"{config_path}: every [[configure]] entry needs an output path")
+        for value, kind in ((input_value, "input"), (configure_output, "output")):
+            rel = Path(value)
+            if rel.is_absolute() or ".." in rel.parts:
+                raise ProjectError(f"{config_path}: configure {kind} {value!r} must stay inside the project")
+            if kind == "input" and not (root / rel).is_file():
+                raise ProjectError(f"{config_path}: configure input template not found: {value!r}")
+        raw_vars = entry.get("vars", {})
+        if not isinstance(raw_vars, dict) or not all(isinstance(k, str) and isinstance(v, (str, int, bool)) for k, v in raw_vars.items()):
+            raise ProjectError(f"{config_path}: configure vars must be a table of string/integer/boolean values")
+        validated_configure.append({
+            "input": input_value,
+            "output": configure_output,
+            "vars": {key: str(value) for key, value in raw_vars.items()},
+        })
+
+    check_table = data.get("check", [])
+    if isinstance(check_table, dict):
+        check_table = [check_table]
+    if not isinstance(check_table, list) or not all(isinstance(item, dict) for item in check_table):
+        raise ProjectError(f"{config_path}: [[check]] must be an array of tables")
+    validated_checks = []
+    seen_check_vars = set()
+    import re as _re
+    for entry in check_table:
+        kinds = [kind for kind in ("include", "function", "symbol") if kind in entry]
+        if len(kinds) != 1:
+            raise ProjectError(f"{config_path}: every [[check]] entry needs exactly one of include/function/symbol")
+        kind = kinds[0]
+        subject = entry[kind]
+        if not isinstance(subject, str) or not subject.strip():
+            raise ProjectError(f"{config_path}: check {kind} must name a non-empty header/function/symbol")
+        headers = entry.get("headers", [])
+        if isinstance(headers, str):
+            headers = [headers]
+        if not isinstance(headers, list) or not all(isinstance(h, str) for h in headers):
+            raise ProjectError(f"{config_path}: check headers must be a list of header paths")
+        if kind == "include":
+            default_var = "HAVE_" + _re.sub(r"[^A-Z0-9]", "_", subject.upper())
+        else:
+            default_var = "HAVE_" + _re.sub(r"[^A-Z0-9]", "_", subject.upper())
+        var = entry.get("var", default_var)
+        if not isinstance(var, str) or not _re.match(r"^[A-Z][A-Z0-9_]*$", var):
+            raise ProjectError(f"{config_path}: check var {var!r} must be an UPPER_SNAKE_CASE define name")
+        if var in seen_check_vars:
+            raise ProjectError(f"{config_path}: duplicate check var {var!r}")
+        seen_check_vars.add(var)
+        validated_checks.append({
+            "kind": kind,
+            "subject": subject.strip(),
+            "headers": headers,
+            "var": var,
+        })
     vcpkg_root = section.get("vcpkg_root")
     vcpkg_triplet = section.get("vcpkg_triplet")
     if vcpkg_root is not None:
@@ -822,6 +889,8 @@ def load_project(start: Path) -> Optional[Project]:
         version=version,
         targets=targets_table,
         generate=validated_generate,
+        configure=validated_configure,
+        checks=validated_checks,
         unity=_unity(section.get("unity"), config_path, "project.unity"),
         per_file=per_file,
         pch=_pch(section.get("pch"), config_path, "project.pch"),
