@@ -8842,13 +8842,22 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         test_root = project.root if project else Path.cwd()
         project_source_names = {Path(s).name for s in sources}
         test_files = _discover_browser_test_files(test_root, project_source_names)
+        # the same -k contract the native runner honors — filtering is a
+        # workflow feature, not a per-backend accident.
+        test_files = _filter_test_files(test_files, getattr(args, "test_filter", None))
         browser = _find_headless_browser()
         if not test_files:
-            _print_error(
-                "no test files found — browser-module tests are test_*.c files in the project root, "
-                "each exporting int test_*() entry points (0 = pass) with __attribute__((export_name(...)))",
-                args.json,
-            )
+            if getattr(args, "test_filter", None):
+                _print_error(
+                    f"no test files match -k {args.test_filter!r} — the filter matched none of the discovered browser test files",
+                    args.json,
+                )
+            else:
+                _print_error(
+                    "no test files found — browser-module tests are test_*.c files in the project root, "
+                    "each exporting int test_*() entry points (0 = pass) with __attribute__((export_name(...)))",
+                    args.json,
+                )
             return 2
         elif browser is None:
             result.success = False
