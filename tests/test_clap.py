@@ -10868,6 +10868,31 @@ def test_foreign_path_dependency_adopts_and_links(tmp_path, monkeypatch, capfd):
     assert "answer 42" in capfd.readouterr().out
 
 
+def test_header_only_dependency_needs_no_compilation(tmp_path, monkeypatch, capfd):
+    """the stb/nlohmann shape — half the ecosystem is headers with nothing
+    to compile. adoption writes an empty-sources static project, resolution
+    recognizes the interface library and skips the build: includes flow,
+    no archive exists or is needed."""
+    upstream = tmp_path / "stblike"
+    upstream.mkdir()
+    (upstream / "stb_magic.h").write_text("static int stb_answer(void) { return 77; }\n")
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text(
+        "#include <stb_magic.h>\n#include <stdio.h>\n"
+        'int main(void) { printf("honly %d\\n", stb_answer()); return 0; }\n'
+    )
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dependencies]\nstb = { path = "../stblike" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["run"]) == 0
+    assert "honly 77" in capfd.readouterr().out
+    adopted = (upstream / "clap.toml").read_text()
+    assert "sources = []" in adopted
+
+
 def test_foreign_git_dependency_adopts_in_cache(tmp_path, monkeypatch, capfd):
     upstream = tmp_path / "upstream"
     (upstream / "src").mkdir(parents=True)
