@@ -4910,7 +4910,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     autoconf_checks.append(probe)
             except OSError:
                 pass
-        if configure_entries or autoconf_checks:
+        if configure_entries or autoconf_checks or ac_packages:
             chunks = []
             for rel_template, rel_output in configure_entries:
                 chunks.append(f'[[configure]]\ninput = "{rel_template}"\noutput = "{rel_output}"\n')
@@ -4924,6 +4924,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     if probe.get("search"):
                         link_line += "\nsearch = true"
                 chunks.append(f'[[check]]\n{probe["kind"]} = "{probe["subject"]}"\nvar = "{probe["var"]}"{define_line}{link_line}\n')
+            for pkg in ac_packages[:8]:
+                # every module configure.ac names earns a probe — even the
+                # ones the host cannot resolve right now, because the probe
+                # answers at build time and a false answer is exactly the
+                # truth a gated compat unit needs. this is different from the
+                # packages line, where an unresolvable module would hard-fail
+                # the build.
+                pkg_var = "HAVE_" + re.sub(r"[^A-Z0-9]", "_", pkg.upper())
+                chunks.append(f'[[check]]\npackage = "{pkg}"\nvar = "{pkg_var}"\n')
             configure_block = "\n" + "\n".join(chunks)
         # platform-named units are the tree telling you the selection out
         # loud: osdep-linux.c, subprocess-win32.cc, posix-shim.c. adoption
@@ -4969,15 +4978,29 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for probe in autoconf_checks if probe.get("replace")
         }
         conditional_block = ""
-        if replace_vars:
+        # pkg-config module integration units are the inverse shape of
+        # REPLACE shims: compat/systemd.c compiles exactly when libsystemd
+        # IS present — it is the integration, not the fallback. the stem
+        # match (module name minus the lib prefix) is how autotools trees
+        # name these units, and the probe the manifest already carries
+        # answers the gate at build time.
+        pkg_gate_vars = {}
+        for pkg in ac_packages[:8]:
+            stem = pkg.lower()
+            if stem.startswith("lib"):
+                stem = stem[3:]
+            pkg_gate_vars[stem] = "HAVE_" + re.sub(r"[^A-Z0-9]", "_", pkg.upper())
+        if replace_vars or pkg_gate_vars:
             cond_chunks = []
             for rel in base_sources:
                 stem = Path(rel).stem.lower()
                 if stem in replace_vars:
                     cond_chunks.append(f'[per-file."{rel}"]\nunless = "{replace_vars[stem]}"\n')
+                elif stem in pkg_gate_vars:
+                    cond_chunks.append(f'[per-file."{rel}"]\nif = "{pkg_gate_vars[stem]}"\n')
             if cond_chunks:
                 conditional_block = "\n\n" + "\n\n".join(cond_chunks)
-        replace_stems = set(replace_vars)
+        replace_stems = set(replace_vars) | set(pkg_gate_vars)
         if makefile_voted:
             # two immunities, both principled: probe-selected compat units
             # (upstream never lists them in _SOURCES precisely because
@@ -5051,9 +5074,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     + ", ".join(skipped)
                 )
         toml_path.write_text(
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}warnings = true\n{configure_block}{platform_block}{conditional_block}',
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}warnings = true\n{configure_block}{platform_block}',
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}',
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{conditional_block}',
             encoding="utf-8",
         )
         total_units = len(sources) + sum(len(units) for units in platform_units.values())

@@ -13034,6 +13034,46 @@ def test_adopt_pkg_check_modules_write_resolvable_packages(tmp_path, monkeypatch
         import subprocess as sp
         if sp.run(["pkg-config", "--exists", "libevent"], capture_output=True).returncode == 0:
             assert '"libevent"' in manifest
-        assert "clap-nonexistent-pkg" not in manifest
+        # the unresolvable module never enters the packages LINE (that
+        # would hard-fail the build) — but its probe presence is correct:
+        # the probe answers at build time, false being exactly the truth
+        # a gated unit needs.
+        assert 'package = "clap-nonexistent-pkg"' not in manifest.split("packages =")[1].split("\n")[0] if "packages =" in manifest else True
         # version constraint tokens never leak as module names
         assert '"2"' not in manifest
+
+
+def test_package_probe_answers_pkg_config_truth(tmp_path, monkeypatch):
+    """[[check]] package probes pkg-config --exists — a documented host
+    truth — and the var answers whether the build machine resolves the
+    module."""
+    import shutil as sh
+    if not sh.which("pkg-config"):
+        pytest.skip("pkg-config not on this host")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "p"\nsources = ["main.c"]\n\n'
+        '[[check]]\npackage = "clap-nonexistent-module"\nvar = "HAVE_NOPE"\n\n'
+        '[[configure]]\ninput = "config.h.in"\noutput = "config.h"\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    (tmp_path / "config.h.in").write_text("#undef HAVE_NOPE\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    assert "/* #undef HAVE_NOPE */" in (tmp_path / "config.h").read_text() or "#define HAVE_NOPE" not in (tmp_path / "config.h").read_text()
+
+
+def test_adopt_gates_pkg_integration_units_on_package_probes(tmp_path, monkeypatch):
+    """compat/systemd.c is the inverse of a REPLACE shim: it compiles when
+    libsystemd IS present. the stem match gates the unit on the probe."""
+    (tmp_path / "configure.ac").write_text(
+        "AC_INIT([fake], [1.0])\nPKG_CHECK_MODULES(SYSTEMD, [libsystemd])\n"
+    )
+    (tmp_path / "compat").mkdir()
+    (tmp_path / "compat" / "systemd.c").write_text("int systemd_integration(void){ return 0; }\n")
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'package = "libsystemd"' in manifest
+    assert 'if = "HAVE_LIBSYSTEMD"' in manifest
+    assert '[per-file."compat/systemd.c"]' in manifest

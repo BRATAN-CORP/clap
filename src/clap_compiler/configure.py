@@ -105,6 +105,27 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     probe_source.write_text(probe, encoding="utf-8")
     outcome = "0"
     try:
+        if check["kind"] == "package":
+            # pkg-config presence is a HOST truth, honestly documented: the
+            # probe answers whether the build machine can resolve the module,
+            # which is exactly what a dependency unit gated on it needs.
+            # cross-compile sysroots are outside the probe vocabulary —
+            # zig cross targets do not link host system libraries anyway.
+            import shutil as _shutil
+            if _shutil.which("pkg-config"):
+                completed = subprocess.run(
+                    ["pkg-config", "--exists", check["subject"]],
+                    capture_output=True,
+                    timeout=30,
+                    check=False,
+                )
+                outcome = "1" if completed.returncode == 0 else "0"
+            for artifact in (probe_source, probe_object, probe_binary):
+                try:
+                    artifact.unlink()
+                except OSError:
+                    pass
+            return outcome
         if check["kind"] == "function":
             # AC_SEARCH_LIBS semantics: the bare link answers first — the
             # candidate libraries chain on failure, never gate the libc
