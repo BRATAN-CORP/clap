@@ -159,7 +159,6 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
             parts = rest.split(None, 1)
             var = parts[0] if parts else ""
             if var in values and values[var].lower() in truthy or (var in values and values[var] not in {"0", "false", "no", "off", ""}):
-                suffix = f" {values[var]}" if len(parts) > 1 and "@VALUE@" not in rest else ""
                 if len(parts) > 1 and parts[1]:
                     output_lines.append(f"#define {var} {values[var]}")
                 else:
