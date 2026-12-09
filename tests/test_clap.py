@@ -11051,7 +11051,8 @@ def test_add_path_dependency_pins_and_builds(tmp_path, monkeypatch, capsys):
     text = (app / "clap.toml").read_text(encoding="utf-8")
     assert 'path = "../core"' in text
     assert main(["build"]) == 0
-    binary = app / "app"
+    suffix = ".exe" if os.name == "nt" else ""
+    binary = app / f"app{suffix}"
     assert binary.is_file()
 
 
