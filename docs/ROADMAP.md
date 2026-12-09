@@ -14,6 +14,7 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - `clap embed` — binary assets as compilable C arrays, the only way data reaches targets with no runtime filesystem (0.130.0).
 - `clap install` learned libraries: static/shared targets land in `<prefix>/lib`, the project `include/` tree installs into `<prefix>/include`, and a pkg-config entry closes the downstream loop — verified by compiling a consumer against the installed header and archive. `--only` accepts library targets too.
 - Path dependencies: `core = { path = "../core" }` — sibling clap projects build in place, incrementally, for the consumer's target, and link as libraries; transitive dependencies flatten, cycles fail loudly, and editing a dependency rebuilds it *and* relinks the consumer because archives are real inputs of the link edge (the same staleness fix covered the multi-target link feature).
+- Git dependencies: the versioned answer — `pinned = { git = "https://github.com/example/core", ref = "v1.0.0" }` materializes into the cache at sync time with the ref resolved against the remote itself, immutable between syncs so offline builds and CI are reproducible by construction; updates arrive by re-running `clap sync`, deliberately and visibly.
 - Windows cross-compile suffix correctness: explicit targets decide platform-ness — no more `.exe`-suffixed Linux binaries on Windows hosts — found by native Windows validation of 0.130.0, exactly what the validation workflow exists for.
 
 - Coverage enforceable in ordinary CI: the 3.10 unit leg runs the suite under subprocess-aware measurement (test-spawned CLI processes carry most of the product logic — without them completion.py reads 6% instead of its real 98%) and scripts/coverage-gate.sh fails under a ratcheted floor measured from the real baseline.
@@ -117,8 +118,8 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
 - Validate more real pkg-config dependency shapes on Windows/macOS without implying that vcpkg or system package installation is automatic.
-- Path dependencies landed for sibling checkouts; the open frontier is *versioned* project dependencies — pinning a clap project by git URL plus ref, materialized into the cache rather than vendored, with the same build-in-place linking semantics.
-- Follow explicit `output` overrides in path dependencies instead of the honest not-yet-followed error.
+- Path and git dependencies landed for sibling checkouts and versioned pins; the open frontier is registry-quality dependency metadata — what a dependency's public include layout and link requirements are — so consumption needs zero convention guesses even for projects that do not follow the `include/` convention.
+- Follow `ref` movement policy deliberately: a lockfile recording resolved shas would make re-sync diffs reviewable before they land.
 
 ### 2. Build performance and cache behavior
 
