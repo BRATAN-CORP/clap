@@ -1,0 +1,4 @@
+#cmakedefine HAVE_PTHREAD_H
+#cmakedefine HAVE_STRLCPY
+#cmakedefine01 HAVE_EPOLL
+#define GREETING_VERSION "@VERSION@"
