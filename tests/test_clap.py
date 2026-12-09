@@ -12579,7 +12579,6 @@ def test_target_level_pch_and_unity_opt_outs(monkeypatch, tmp_path):
     units whose prologue differs from the server's (redis-cli.c re-declares
     statics that server.h exports; batching or pre-including server.h there
     is a compile error in upstream's own code, not a clap opinion)."""
-    import subprocess
     (tmp_path / "clap.toml").write_text(
         '[project]\nname = "optout"\nsources = ["srv.c", "cli.c"]\npch = "srv.h"\nunity = true\n'
         '[[targets]]\nname = "srv"\nsources = ["srv.c"]\n'
