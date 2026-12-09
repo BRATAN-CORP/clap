@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.132.0
+
+**Dependencies declare what consumers receive; release builds optimize across units; the toolchain tells the truth about its edges.**
+
+0.131 made projects consumable. 0.132 makes consumption precise, compilation faster, and the platform matrix honest — every claim below is validated either in the suite or by direct probing of the bundled toolchain.
+
+### Interface metadata
+
+```toml
+# in the dependency's own clap.toml
+[interface]
+includes = ["include", "src"]
+defines = ["CORE_BUILD"]
+link = ["m"]
+```
+
+- **A library declares its own surface** — consumers stop guessing by convention. Public headers living in `src/` instead of `include/`, compile definitions consumers need, system libraries the link requires: all flow transitively through path and git dependencies.
+- **Declared replaces convention, never extends it** — the `[interface]` table is the whole truth when present, so a library can *narrow* what consumers see; absent it, the `include/` convention applies exactly as before.
+- Verified end to end with a compile-time `#error` guard: the consumer compiles only because the define arrived.
+
+### Link-time optimization
+
+```toml
+lto = true    # thin by default; "full" for whole-program
+```
+
+- Compile edges emit LLVM bitcode, the linker optimizes across translation units — verified end to end: bitcode objects in the ninja tree, running binaries, aarch64-linux and wasm32-wasi cross-builds.
+- **The guard is the honest part.** Probing the bundled zig toolchain surfaced two upstream limitations: windows targets lose compiler-rt symbols under LTO resolution even for an empty `main`, and macOS targets do not link through lld at all. Both now fail loudly naming the boundary instead of dumping forty cryptic undefined-symbol lines; gcc and MSVC get their dialect spellings.
+
+### Unity builds
+
+```toml
+unity = true    # batches of 8, or set a number
+```
+
+- Translation units batch into generated `#include` sources — measured **2.7x faster full builds** on a 41-unit project sharing heavy headers (0.50s → 0.19s), with incremental cost unchanged because ninja still rebuilds only the touched batch.
+- Correctness rides the preprocessor's own tracking: depfiles name every batch member. Batches are per-language, content-compared before writing so no-op builds stay no-op.
+- The honest caveat, surfaced by the benchmark itself: unity exposes non-idempotent headers — a header without an include guard multiply-defines inside a batch, the same caveat cmake documents. Real headers are guarded; sloppy ones fail loudly, which is correct.
+
+### Build performance
+
+- **Object-cache validation stops re-hashing the world** — unchanged mtime+size means unchanged content in the correctness model ninja itself uses; the hash is the referee only when timestamps moved. Validation cost on realistic trees dropped ~10x.
+- **Template data lazy-loading** — 609KB of arcade literals no longer construct at module import: 14ms off *every* clap invocation, measured.
+
+### Platform truth
+
+- **macOS shared libraries actually link now.** Native validation caught what no Linux run can: `ld` on macOS errors on `-soname` outright — the flag is ELF-only. The same redistribution mechanism is spelled `-install_name,@rpath/` there, `@loader_path` where ELF says `$ORIGIN`. Verified by cross-compiling a real Mach-O dylib that previously hard-failed.
+- **Windows link edges collapse into response files** near the CreateProcess command-line limit; **generate commands wrap `cmd /c` explicitly** because modern ninja shells nothing on Windows — confirmed in ninja's own source. Both fixes came out of native Windows validation triage, as did the file-URI portability of git-dependency fixtures (`Path.as_uri()` is the only correct spelling).
+- **The examples tree is source again** — 37 committed build artifacts (ninja trees, compile databases embedding foreign absolute paths, five binaries) purged; CI's examples-smoke failure was the symptom, the fix is verified by the full documented-examples pass.
+
+### Smaller truths
+
+- `clap remove` strips the inline entries `clap add` writes — add/remove are now actually inverse.
+- `clap test -k` filtering reaches browser-wasm test backends, not only native.
+- `[[generate]]` header outputs ride compile edges as implicit inputs — order-only inputs order the first build but never propagate rebuilds, a ninja semantics trap now regression-locked in both directions.
+
 ## 0.131.0
 
 **Projects depending on projects: path dependencies, git dependencies, and libraries that install.**
