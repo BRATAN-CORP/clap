@@ -8168,6 +8168,17 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             return 2
     if project:
         project = apply_platform_overrides(project, target)
+        if not positional_files and project.sources:
+            # the override may append platform-specific sources — real projects
+            # select units per platform (subprocess-posix.cc next to
+            # subprocess-win32.cc, the shape ninja's tree keeps) — so the build
+            # list must be re-derived after the merge, not captured before it.
+            # positional files keep exact control by contract and never merge.
+            base_count = len(sources)
+            merged = list(project.sources)
+            extra = [source for source in merged if source not in sources]
+            if extra:
+                sources = merged
     artifact = getattr(args, "artifact", None) or (
         project.artifact if project else "exe"
     )

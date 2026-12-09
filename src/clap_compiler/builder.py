@@ -587,7 +587,33 @@ def library_path_flag(toolchain: Toolchain, path: str) -> str:
 def language_standard(
     std: Optional[str], c_std: Optional[str], cpp_std: Optional[str], cpp: bool
 ) -> Optional[str]:
-    return (cpp_std or std) if cpp else (c_std or std)
+    # the shared `std` key means "the project's language level" — but a project
+    # mixing C and C++ (ninja carries getopt.c beside its .cc units, the exact
+    # tree that surfaced this) cannot let `-std=c++17` ride onto a C edge:
+    # clang rejects it as invalid-for-C and the file never compiles. a standard
+    # naming the other language simply does not apply; the language-specific
+    # keys (c_std/cpp_std) remain the way to state both levels precisely.
+    if cpp:
+        chosen = cpp_std or std
+        if chosen and _is_c_standard(chosen) and not cpp_std:
+            return None
+        return chosen
+    chosen = c_std or std
+    if chosen and _is_cpp_standard(chosen) and not c_std:
+        return None
+    return chosen
+
+
+def _is_cpp_standard(value: str) -> bool:
+    normalized = value.lower().lstrip("-").replace("std=", "")
+    return "++" in normalized or normalized.startswith("cxx")
+
+
+def _is_c_standard(value: str) -> bool:
+    normalized = value.lower().lstrip("-").replace("std=", "")
+    return not _is_cpp_standard(value) and (
+        normalized.startswith("c") or normalized.startswith("gnu") or normalized.startswith("iso")
+    )
 
 
 def object_file_suffix(target: Optional[str] = None) -> str:
