@@ -207,6 +207,7 @@ async function initProject(): Promise<boolean> {
     { label: "browser wasm synth", description: "wasm-synth — the keyboard is the instrument: a piano in C, tone() per key, pentatonic attract", template: "wasm-synth" },
     { label: "browser wasm simon", description: "wasm-simon — the memory machine: four pads, four tones, the sequence is the game", template: "wasm-simon" },
     { label: "browser wasm maze", description: "wasm-maze — the chase machine: four ghost personalities in forty lines, tile-constrained continuous movement", template: "wasm-maze" },
+    { label: "browser wasm racer", description: "wasm-racer — the road machine: pseudo-3d scanline projection, curves as accumulated bending, traffic is not decoration", template: "wasm-racer" },
   ];
   const choice = await vscode.window.showQuickPick(choices, {
     title: "Create a CLAP project",
