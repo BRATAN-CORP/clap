@@ -12311,3 +12311,84 @@ def test_platform_override_sources_cross_compile(tmp_path, monkeypatch):
     exe = next(tmp_path.glob("*.exe"), None)
     assert exe is not None
     assert b"windows" in exe.read_bytes()
+
+
+def test_configure_substitution_and_probes(tmp_path, monkeypatch):
+    """autoconf/cmake-shaped feature detection: compile-only probes answer
+    what the TARGET provides, cmakedefine substitution writes the config
+    header, and negative results are as load-bearing as positive ones —
+    glibc genuinely has no strlcpy, and a probe that lied about it would
+    break every downstream #ifdef."""
+    (tmp_path / "config.h.in").write_text(
+        "#cmakedefine HAVE_PTHREAD_H\n#cmakedefine HAVE_STRLCPY\n#cmakedefine01 HAVE_EPOLL\n#define PROJECT_VERSION \"@VERSION@\"\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "main.c").write_text(
+        '#include "config.h"\n#include <stdio.h>\nint main(void){\n'
+        '#ifdef HAVE_PTHREAD_H\nprintf("pthread yes\\n");\n#endif\n'
+        '#ifdef HAVE_STRLCPY\nprintf("strlcpy yes\\n");\n#endif\n'
+        '#if HAVE_EPOLL\nprintf("epoll yes\\n");\n#endif\n'
+        'printf("version %s\\n", PROJECT_VERSION);return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[configure]]\ninput = "config.h.in"\noutput = "config.h"\n\n'
+        '[configure.vars]\nVERSION = "3.1"\n\n'
+        '[[check]]\ninclude = "pthread.h"\n\n'
+        '[[check]]\nfunction = "strlcpy"\n\n'
+        '[[check]]\nsymbol = "EPOLLIN"\nheaders = ["sys/epoll.h"]\nvar = "HAVE_EPOLL"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    config = (tmp_path / "config.h").read_text()
+    if sys.platform != "win32":
+        assert "#define HAVE_PTHREAD_H" in config
+        assert "#define HAVE_EPOLL 1" in config
+    assert "/* #undef HAVE_STRLCPY */" in config
+    assert '#define PROJECT_VERSION "3.1"' in config
+    output = subprocess.run(
+        [str(tmp_path / ("x.exe" if sys.platform == "win32" else "x"))],
+        capture_output=True, text=True,
+    )
+    assert "version 3.1" in output.stdout
+    if sys.platform != "win32":
+        assert "pthread yes" in output.stdout
+        assert "strlcpy yes" not in output.stdout
+
+
+def test_configure_probes_cache_and_restay_silent(tmp_path, monkeypatch):
+    """probes cost compiler invocations — they must not re-run every build.
+    the cache keyed by probe+compiler+flags answers in microseconds, and
+    restat semantics mean an unchanged config.h never re-stamps, so the
+    second build is a true no-op instead of a world rebuild."""
+    (tmp_path / "config.h.in").write_text("#cmakedefine01 HAVE_MADVISE\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text('#include "config.h"\nint main(void){return 0;}\n', encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[configure]]\ninput = "config.h.in"\noutput = "config.h"\n\n'
+        '[[check]]\nsymbol = "MADV_DONTNEED"\nheaders = ["sys/mman.h"]\nvar = "HAVE_MADVISE"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    cache = tmp_path / ".clap-ninja" / "configure-cache.json"
+    assert cache.is_file()
+    entries = cache.read_text()
+    mtime = (tmp_path / "config.h").stat().st_mtime_ns
+    assert main(["build"]) == 0
+    assert cache.read_text() == entries
+    assert (tmp_path / "config.h").stat().st_mtime_ns == mtime
+
+
+def test_configure_rejects_missing_template(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[configure]]\ninput = "nope.h.in"\noutput = "config.h"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "nope.h.in" in capsys.readouterr().err

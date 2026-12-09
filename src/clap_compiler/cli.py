@@ -30,6 +30,7 @@ from typing import Optional
 
 from . import __version__
 from .builder import (
+    _base_command,
     analyze as analyze_sources,
     build,
     check as check_sources,
@@ -8644,6 +8645,28 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             )
     else:
         resolved_pch = _pch_path(args, project)
+        if project and (project.configure or project.checks) and not getattr(args, "dry_run", False):
+            # configure-time feature detection runs before the build: compile-only
+            # probes against the TARGET toolchain answer what the platform provides,
+            # results cache keyed by content+compiler+flags so no-op builds pay
+            # nothing, and template substitution writes config headers with restat
+            # semantics — unchanged output does not re-stamp, so downstream compile
+            # edges keyed on mtime correctly stay asleep.
+            from .configure import run_checks, run_configure
+            probe_cpp = False
+            compiler_command = _base_command(toolchain, probe_cpp, target)
+            object_dir_for_cache = (project.root / ".clap-ninja") if project.root else Path(".clap-ninja")
+            check_values = run_checks(
+                project.checks,
+                compiler_command,
+                list(flags),
+                object_dir_for_cache / "configure-cache.json",
+                target=target,
+            ) if project.checks else {}
+            written = run_configure(project.configure, check_values, project.root) if project.configure else []
+            if written and not args.json:
+                for path in written:
+                    print(f"configured {path.relative_to(project.root)}")
         with _activity(progress_message, slow_hint, progress_enabled):
             result = build(
                 sources,

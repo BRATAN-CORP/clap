@@ -650,6 +650,62 @@
     "pch": {
       "type": "string",
       "description": "Precompiled header: a project-relative header path compiled once and force-included into every compile edge. The heavy prologue parsed once instead of per translation unit."
+    },
+    "configure": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "vars": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer",
+                "boolean"
+              ]
+            }
+          }
+        },
+        "required": [
+          "input",
+          "output"
+        ]
+      },
+      "description": "Configure-time template substitution — config.h.in shape with @VAR@ and #cmakedefine dialect"
+    },
+    "check": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "include": {
+            "type": "string"
+          },
+          "function": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "var": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Compile-only feature probes against the target toolchain — answers feed configure substitution as HAVE_* defines"
     }
   }
 }

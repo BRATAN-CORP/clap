@@ -222,6 +222,32 @@ pinned = { git = "https://github.com/example/core", ref = "v1.0.0" }
 
 Everything else is the path-dependency contract because the mechanism is the same: the dependency must be a clap project producing a static/shared library, it builds in place for the consumer's target, `include/` flows into the compile, the archive links directly and inputs the link edge, transitive dependencies flatten, cycles fail loudly. `target = "<name>"` narrows multi-target dependency projects. `git` cannot combine with `url`/`sha256`/`path` — one dependency, one source of truth.
 
+## Configure-time feature detection
+
+Real C projects gate code on what the target platform provides — `HAVE_PTHREAD_H`, `HAVE_STRLCPY`, the config.h shape autoconf and cmake both converged on. `[[check]]` entries probe the TARGET toolchain with compile-only tests (never execution — a cross-compiled probe cannot run on the host, and the answer must be true for the target), and `[[configure]]` substitutes the results into a template:
+
+```toml
+[[configure]]
+input = "config.h.in"
+output = "config.h"
+
+[configure.vars]
+VERSION = "3.1"
+
+[[check]]
+include = "pthread.h"
+
+[[check]]
+function = "strlcpy"
+
+[[check]]
+symbol = "EPOLLIN"
+headers = ["sys/epoll.h"]
+var = "HAVE_EPOLL"
+```
+
+The template dialect is cmake's: `@VAR@` substitutes values, `#cmakedefine VAR` becomes `#define` or `/* #undef VAR */`, `#cmakedefine01 VAR` becomes `0` or `1`. Probes cache keyed by probe content plus compiler plus flags — a no-op build re-probes nothing, and a changed toolchain or flag set re-probes honestly. Compile failures mean `0`: glibc genuinely has no strlcpy, and a probe that lied would break every downstream `#ifdef`. Because the probes run against the cross toolchain, `EPOLLIN` correctly answers absent when targeting windows — the answers follow the target, not the host.
+
 ## Dev-dependencies
 
 `[dev-dependencies]` is a second dependency table with exactly the same shape and rules as `[dependencies]` — url, sha256, include, sources, file_path, defines, links, platforms all behave identically, `clap sync` vendors both tables into `vendor/`, `clap deps` reports both with their scope, `clap remove` finds either, and `clap update` refreshes dev pins in the table they live in. The difference is scope, and scope is the whole point: **test builds see both tables, production builds see only `[dependencies]`**. A production source that includes a dev-dependency header fails to compile — test harnesses cannot leak into shipped binaries. `clap add --dev doctest` pins into the dev table in one command. Declaring the same name in both tables is a configuration error: a name means one thing.
