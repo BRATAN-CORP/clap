@@ -5270,7 +5270,17 @@ def _cmake_project_path(path: Path) -> Optional[Path]:
     candidate = path.resolve()
     if candidate.is_file():
         candidate = candidate.parent
-    return candidate if (candidate / "CMakeLists.txt").is_file() else None
+    if not (candidate / "CMakeLists.txt").is_file():
+        return None
+    if (candidate / "clap.toml").is_file():
+        # explicit beats derived: a tree carrying both manifests is a clap
+        # project that happens to ship a CMakeLists for other consumers — the
+        # foreign-adoption workflow writes exactly such trees into libraries
+        # like hiredis, and driving them through cmake ignores the reviewed
+        # layout the clap.toml pins (or fails outright on ancient
+        # cmake_minimum_required versions modern cmake refuses).
+        return None
+    return candidate
 
 
 def _cmake_input(args) -> Optional[Path]:

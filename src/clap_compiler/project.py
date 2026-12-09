@@ -134,10 +134,16 @@ def materialize_targets(project: Project) -> List[Project]:
             sources = expand(source_values, "sources", require_match=True)
         else:
             sources = list(project.sources)
-        # generated sources compile into every target: generation is a project
-        # concern and a target overriding its sources must not silently orphan
-        # the generated files — the only semantics where [[generate]] always works.
+        # generated compilable sources compile into every target: generation is a
+        # project concern and a target overriding its sources must not silently
+        # orphan the generated files — the only semantics where [[generate]]
+        # always works. headers join nothing: they are included, not compiled —
+        # their ordering rides the ninja graph instead.
+        from pathlib import PurePosixPath as _PPP
+        compilable_suffixes = {".c", ".cc", ".cpp", ".cxx", ".C".lower()}
         for entry in project.generate:
+            if _PPP(entry["output"]).suffix.lower() not in compilable_suffixes:
+                continue
             if entry["output"] not in sources:
                 sources.append(entry["output"])
         if "exclude_sources" in target_table:
