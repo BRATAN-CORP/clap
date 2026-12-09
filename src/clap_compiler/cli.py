@@ -8265,6 +8265,16 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             if dep_suffix and not dep_path.name.lower().endswith(dep_suffix):
                 dep_path = Path(str(dep_path) + dep_suffix)
             link_flags.append(str(dep_path))
+            # linking a library means including its headers — the consumer's
+            # compile cannot guess where the sibling keeps them, and "it built
+            # on linux because the shell happened to add cwd" is exactly the
+            # kind of accidental truth this tool exists to kill. the sibling's
+            # declared includes flow into the compile, the same contract
+            # path-dependencies already keep.
+            for sibling_include in getattr(sibling, "includes", []) or []:
+                flag = include_flag(toolchain, str(sibling_include))
+                if flag not in flags:
+                    flags.append(flag)
     dep_shared_artifacts = []
     if project is not None and any(
         isinstance(entry, dict) and (entry.get("path") or entry.get("git"))

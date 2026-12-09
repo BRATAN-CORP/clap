@@ -12392,3 +12392,56 @@ def test_configure_rejects_missing_template(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["build"]) == 2
     assert "nope.h.in" in capsys.readouterr().err
+
+
+def test_configure_composes_with_multi_target(tmp_path, monkeypatch):
+    """the configure parse block once clobbered the project's output_value —
+    same function scope, same variable name — and every multi-target project
+    using [[configure]] died on a phantom 'output cannot combine with targets'
+    before compiling anything. variable reuse across unrelated parse blocks is
+    exactly the bug a regression test exists to shoot."""
+    (tmp_path / "config.h.in").write_text("#cmakedefine01 HAVE_X\n", encoding="utf-8")
+    (tmp_path / "lib.c").write_text("int lib(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        '#include "config.h"\nextern int lib(void);\nint main(void){return lib()==1?0:1;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\n\n'
+        '[[configure]]\ninput = "config.h.in"\noutput = "config.h"\n\n'
+        '[[check]]\ninclude = "stdio.h"\nvar = "HAVE_X"\n\n'
+        '[[targets]]\nname = "core"\nartifact = "static"\nsources = ["lib.c"]\n\n'
+        '[[targets]]\nname = "app"\nsources = ["main.c"]\nlink = ["core"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    assert (tmp_path / "bin" / "libcore.a").is_file() or (tmp_path / "bin" / "core.lib").is_file()
+    exe = tmp_path / "bin" / ("app.exe" if sys.platform == "win32" else "app")
+    assert exe.is_file()
+
+
+def test_linked_target_includes_flow_into_consumer(tmp_path, monkeypatch):
+    """link = ["core"] means using the library — and using a library means
+    including its headers. the consumer cannot guess where the sibling keeps
+    them; before the flow existed, a consumer in a subdirectory failed with
+    'header not found' unless the shell accidentally added cwd."""
+    (tmp_path / "core.h").write_text("int core(void);\n", encoding="utf-8")
+    (tmp_path / "core.c").write_text('#include "core.h"\nint core(void){return 7;}\n', encoding="utf-8")
+    tool_dir = tmp_path / "tool"
+    tool_dir.mkdir()
+    (tool_dir / "main.c").write_text(
+        '#include "core.h"\nextern int printf(const char*,...);\nint main(void){printf("core %d\\n", core());return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nincludes = ["."]\n\n'
+        '[[targets]]\nname = "core"\nartifact = "static"\nsources = ["core.c"]\n\n'
+        '[[targets]]\nname = "app"\nsources = ["tool/main.c"]\nlink = ["core"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    exe = tmp_path / "bin" / ("app.exe" if sys.platform == "win32" else "app")
+    output = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert "core 7" in output.stdout
