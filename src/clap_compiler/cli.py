@@ -7342,6 +7342,15 @@ def _dist(args) -> int:
                 if artifact_path.is_file():
                     shutil.copy2(artifact_path, target_dir / artifact_path.name)
                     produced.append(target_dir / artifact_path.name)
+                    # shared dependencies copy beside the binary at build
+                    # time because they must travel with it — a release
+                    # archive without them is a binary that cannot start.
+                    for shared_lib in artifact_path.parent.glob("*.dll"):
+                        shutil.copy2(shared_lib, target_dir / shared_lib.name)
+                        produced.append(target_dir / shared_lib.name)
+                    for shared_lib in artifact_path.parent.glob("*.so"):
+                        shutil.copy2(shared_lib, target_dir / shared_lib.name)
+                        produced.append(target_dir / shared_lib.name)
                 else:
                     rc = 1
                     break
@@ -7365,7 +7374,13 @@ def _dist(args) -> int:
         payload.mkdir()
         for binary in produced:
             binary_name = binary.name
-            if "windows" in profile and not binary_name.lower().endswith(".exe"):
+            if (
+                "windows" in profile
+                and not binary_name.lower().endswith(".exe")
+                # shared libraries travel with their own names — a dll named
+                # core.dll.exe is a library the loader will never find
+                and not binary_name.lower().endswith((".dll", ".so", ".dylib"))
+            ):
                 binary_name += ".exe"
             shutil.copy2(binary, payload / binary_name)
             binary.unlink()
@@ -8139,11 +8154,19 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         for dep_archive in dep_archives:
             if dep_archive not in link_flags:
                 link_flags.append(dep_archive)
-        if _windows_for_target(target):
-            dep_shared_artifacts.extend(
-                archive for archive in dep_archives
-                if archive.lower().endswith(".dll")
-            )
+        dep_shared_artifacts.extend(
+            archive for archive in dep_archives
+            if archive.lower().endswith((".dll", ".so", ".dylib"))
+            or ".so." in archive
+        )
+        if any(not archive.lower().endswith(".dll") for archive in dep_shared_artifacts):
+            # ELF full-path NEEDED only works while the tree never moves —
+            # a dist'd binary moves machines. $ORIGIN rpath plus a copy of
+            # the shared library beside the executable is the relocatable
+            # answer every linux distribution of bundled libraries uses.
+            rpath_flag = "-Wl,-rpath,$ORIGIN"
+            if rpath_flag not in link_flags and not _windows_for_target(target):
+                link_flags.append(rpath_flag)
     packages = [*(project.packages if project else []), *args.package]
     if packages:
         try:
@@ -8522,7 +8545,9 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         # windows has no full-path NEEDED mechanism the way ELF records one:
         # the loader searches beside the executable and in PATH, so a shared
         # dependency must travel to the binary or the binary cannot start.
-        # copying is what every windows build system converges on.
+        # and even where full-path NEEDED exists it only works while the tree
+        # never moves — a dist'd binary moves machines. copying beside the
+        # executable plus $ORIGIN rpath is the relocatable answer.
         output_path = Path(result.output)
         for shared_artifact in dep_shared_artifacts:
             source = Path(shared_artifact)

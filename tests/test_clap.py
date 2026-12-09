@@ -10983,6 +10983,36 @@ def test_compilation_database_carries_path_dependency_includes(tmp_path, monkeyp
     assert str((core / "include").resolve()) in command
 
 
+def test_shared_dependency_linux_relocatable_via_soname_and_origin_rpath(tmp_path, monkeypatch):
+    """a shared library without a soname is recorded by consumers as the
+    literal path it was linked from — chaining the binary to the build tree
+    forever and making rpath dead weight. the soname plus $ORIGIN rpath plus
+    a copy beside the binary is the relocatable answer."""
+    core, app = _write_path_dep_tree(tmp_path)
+    config = (core / "clap.toml").read_text(encoding="utf-8")
+    (core / "clap.toml").write_text(config.replace("static", "shared"), encoding="utf-8")
+    monkeypatch.chdir(app)
+    assert main(["build"]) == 0
+    binary = app / "app"
+    assert binary.is_file()
+    shared_copy = app / "libcore.so"
+    assert shared_copy.is_file(), "the shared dependency must copy beside the binary"
+    import subprocess as sp
+    # relocation proof: move both files to a clean directory and hide the
+    # original tree artifact — the binary must still run.
+    reloc = tmp_path / "reloc"
+    reloc.mkdir()
+    shutil.copy2(binary, reloc / "app")
+    shutil.copy2(shared_copy, reloc / "libcore.so")
+    original = core / "libcore.so"
+    original.rename(core / "libcore.so.hidden")
+    try:
+        run = sp.run([str(reloc / "app")], capture_output=True, text=True, timeout=30)
+    finally:
+        (core / "libcore.so.hidden").rename(original)
+    assert run.returncode in (0, 42, 99) or "answer" in run.stdout
+
+
 def test_shared_path_dependency_dll_copies_beside_windows_consumer(tmp_path, monkeypatch):
     """windows has no full-path NEEDED mechanism the way ELF records one:
     the loader searches beside the executable and in PATH, so a shared
