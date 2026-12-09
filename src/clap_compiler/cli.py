@@ -7809,6 +7809,25 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
     return len(sources)
 
 
+def _interface_surface(dep_project, dep_root):
+    """what a dependency hands its consumers. the default is the convention —
+    include/ when the tree has one — because most libraries grow that shape
+    on their own. a declared [interface] table REPLACES the convention guess:
+    the dependency author knows the public layout better than any heuristic,
+    and zero convention guesses is the frontier the dependency workflow ends
+    at. includes resolve against the dependency root; defines and link
+    libraries propagate verbatim."""
+    if getattr(dep_project, "interface_declared", False):
+        includes = [str(dep_root / entry) for entry in dep_project.interface_includes]
+    else:
+        includes = []
+        include_root = dep_root / "include"
+        if include_root.is_dir():
+            includes.append(str(include_root))
+        includes.append(str(dep_root))
+    return includes, list(dep_project.interface_defines), list(dep_project.interface_link)
+
+
 def _resolve_path_dependencies(project, args, target, dependencies=None):
     """build a project's path dependencies in place and flatten their
     archives/includes into the consuming build.
@@ -7836,19 +7855,21 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
                 # would have; the cache tree is ours to write.
                 adopted = _adopt_foreign_dependency(cached, name)
                 if not isinstance(adopted, int):
-                    return [], [], (
+                    return [], [], [], [], (
                         f"git dependency '{name}' materialized at {cached} but has no clap.toml "
                         "and no adoptable C/C++ sources"
                     )
             if not (cached / "clap.toml").is_file():
-                return [], [], f"git dependency '{name}' is not materialized — run `clap sync`"
+                return [], [], [], [], f"git dependency '{name}' is not materialized — run `clap sync`"
             resolved_entry = dict(entry)
             resolved_entry["resolved_path"] = str(cached)
             entries.append((name, resolved_entry))
     if not entries:
-        return [], [], None
+        return [], [], [], [], None
     include_dirs = []
     archives = []
+    defines = []
+    link_libraries = []
     chain = os.environ.get("CLAP_DEP_CHAIN", "")
     chain_items = [item for item in chain.split(os.pathsep) if item]
     for name, entry in entries:
@@ -7856,25 +7877,27 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
         target_key = target or "native"
         cache_key = (str(dep_root), target_key)
         if cache_key in _path_dep_cache:
-            cached_includes, cached_archives = _path_dep_cache[cache_key]
+            cached_includes, cached_archives, cached_defines, cached_links = _path_dep_cache[cache_key]
             include_dirs.extend(cached_includes)
             archives.extend(cached_archives)
+            defines.extend(cached_defines)
+            link_libraries.extend(cached_links)
             continue
         if str(dep_root) in chain_items:
             here = str((project.root or Path.cwd()).resolve())
             cycle = " -> ".join([*chain_items, here, str(dep_root)])
-            return [], [], f"dependency cycle involving '{name}': {cycle}"
+            return [], [], [], [], f"dependency cycle involving '{name}': {cycle}"
         if not dep_root.is_dir():
-            return [], [], f"dependency '{name}' path does not exist: {dep_root}"
+            return [], [], [], [], f"dependency '{name}' path does not exist: {dep_root}"
         if not (dep_root / "clap.toml").is_file():
             adopted = _adopt_foreign_dependency(dep_root, name)
             if adopted is None:
-                return [], [], (
+                return [], [], [], [], (
                     f"dependency '{name}' path has no clap.toml and no adoptable C/C++ sources: {dep_root} — "
                     "run clap init --adopt there to pin the layout by hand"
                 )
             if adopted == "unwritable":
-                return [], [], (
+                return [], [], [], [], (
                     f"dependency '{name}' path has no clap.toml and the tree is not writable: {dep_root} — "
                     "run clap init --adopt there yourself, or make the tree writable"
                 )
@@ -7886,7 +7909,7 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
                 )
         dep_project = load_project(dep_root)
         if dep_project is None:
-            return [], [], f"dependency '{name}' at {dep_root} has no clap.toml"
+            return [], [], [], [], f"dependency '{name}' at {dep_root} has no clap.toml"
         # pick the library target: explicit target key wins; otherwise a
         # single-target project is itself the library, and a multi-target
         # project must have exactly one library target or name it.
@@ -7902,9 +7925,9 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
                 matched = [c for c in candidates if c.name == dep_target_name]
                 if not matched:
                     names = ", ".join(c.name for c in candidates)
-                    return [], [], f"dependency '{name}' has no target named '{dep_target_name}' — declared: {names}"
+                    return [], [], [], [], f"dependency '{name}' has no target named '{dep_target_name}' — declared: {names}"
                 if matched[0].artifact not in {"static", "shared"}:
-                    return [], [], (
+                    return [], [], [], [], (
                         f"dependency '{name}' target '{dep_target_name}' is a {matched[0].artifact} — "
                         "only static/shared library targets can be linked as dependencies"
                     )
@@ -7912,20 +7935,20 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
             elif len(lib_candidates) == 1:
                 chosen = lib_candidates[0]
             elif not lib_candidates:
-                return [], [], (
+                return [], [], [], [], (
                     f"dependency '{name}' builds no library target — "
                     "path dependencies must produce a static or shared library"
                 )
             else:
                 names = ", ".join(c.name for c in lib_candidates)
-                return [], [], (
+                return [], [], [], [], (
                     f"dependency '{name}' has several library targets ({names}) — "
                     f"pick one: target = "<name>" in the dependency entry"
                 )
             lib_target_project = chosen
             only_args = ["--only", chosen.name]
         elif dep_project.artifact not in {"static", "shared"}:
-            return [], [], (
+            return [], [], [], [], (
                 f"dependency '{name}' builds a {dep_project.artifact} artifact — "
                 "path dependencies must be static or shared library projects"
             )
@@ -7933,20 +7956,20 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
             # an interface dependency — the header-only shape: nothing to
             # compile, everything to include. the include dirs flow exactly
             # like a built library's; no archive exists or is needed.
-            dep_includes = []
-            include_root = dep_root / "include"
-            if include_root.is_dir():
-                dep_includes.append(str(include_root))
-            dep_includes.append(str(dep_root))
-            transitive_includes, transitive_archives, transitive_error = _resolve_path_dependencies(
+            dep_includes, dep_defines, dep_links = _interface_surface(dep_project, dep_root)
+            transitive_includes, transitive_archives, transitive_defines, transitive_links, transitive_error = _resolve_path_dependencies(
                 dep_project, args, target
             )
             if transitive_error:
-                return [], [], transitive_error
+                return [], [], [], [], transitive_error
             dep_includes.extend(transitive_includes)
-            _path_dep_cache[cache_key] = (dep_includes, list(transitive_archives))
+            dep_defines.extend(transitive_defines)
+            dep_links.extend(transitive_links)
+            _path_dep_cache[cache_key] = (dep_includes, list(transitive_archives), dep_defines, dep_links)
             include_dirs.extend(dep_includes)
             archives.extend(transitive_archives)
+            defines.extend(dep_defines)
+            link_libraries.extend(dep_links)
             continue
         # build the dependency in place, for the consumer's target — its own
         # incremental cache makes repeat resolution nearly free.
@@ -7984,7 +8007,7 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
                 os.environ.pop("CLAP_DEP_CHAIN", None)
         if rc != 0:
             sys.stderr.write(captured.getvalue())
-            return [], [], f"dependency '{name}' failed to build — its output is above"
+            return [], [], [], [], f"dependency '{name}' failed to build — its output is above"
         # locate the produced archive exactly where the dependency's own
         # layout puts it. materialized targets carry their output resolution —
         # explicit overrides included — so the override is followed rather
@@ -8003,29 +8026,30 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
         if suffix and not archive.name.lower().endswith(suffix):
             archive = Path(str(archive) + suffix)
         if not archive.is_file():
-            return [], [], (
+            return [], [], [], [], (
                 f"dependency '{name}' built successfully but its archive is not at {archive} — "
                 "this is a clap bug: the dependency layout resolution disagrees with the build"
             )
-        dep_includes = []
-        include_root = dep_root / "include"
-        if include_root.is_dir():
-            dep_includes.append(str(include_root))
+        dep_includes, dep_defines, dep_links = _interface_surface(dep_project, dep_root)
         dep_archives = [str(archive)]
         # static archives do not link: a path dependency's own path
         # dependencies must flatten into the consumer or the symbols never
         # resolve. recursion is cycle-guarded by the same chain.
-        transitive_includes, transitive_archives, transitive_error = _resolve_path_dependencies(
+        transitive_includes, transitive_archives, transitive_defines, transitive_links, transitive_error = _resolve_path_dependencies(
             dep_project, args, target
         )
         if transitive_error:
-            return [], [], transitive_error
+            return [], [], [], [], transitive_error
         dep_includes.extend(transitive_includes)
+        dep_defines.extend(transitive_defines)
+        dep_links.extend(transitive_links)
         dep_archives.extend(transitive_archives)
-        _path_dep_cache[cache_key] = (dep_includes, dep_archives)
+        _path_dep_cache[cache_key] = (dep_includes, dep_archives, dep_defines, dep_links)
         include_dirs.extend(dep_includes)
         archives.extend(dep_archives)
-    return include_dirs, archives, None
+        defines.extend(dep_defines)
+        link_libraries.extend(dep_links)
+    return include_dirs, archives, defines, link_libraries, None
 
 
 def _build_or_run(args, program_args, project_override=None, siblings=None) -> int:
@@ -8380,12 +8404,20 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         isinstance(entry, dict) and (entry.get("path") or entry.get("git"))
         for entry in (scoped_dependencies or {}).values()
     ):
-        dep_includes, dep_archives, dep_error = _resolve_path_dependencies(project, args, target, dependencies=scoped_dependencies)
+        dep_includes, dep_archives, dep_defines, dep_links, dep_error = _resolve_path_dependencies(project, args, target, dependencies=scoped_dependencies)
         if dep_error is not None:
             _print_error(dep_error, args.json)
             return 2
         for dep_include in dep_includes:
             flags.append(include_flag(toolchain, dep_include))
+        for dep_define in dep_defines:
+            flag = define_flag(toolchain, dep_define)
+            if flag not in flags:
+                flags.append(flag)
+        for dep_link in dep_links:
+            flag = library_flag(toolchain, dep_link)
+            if flag not in link_flags:
+                link_flags.append(flag)
         for dep_archive in dep_archives:
             if dep_archive not in link_flags:
                 link_flags.append(dep_archive)
