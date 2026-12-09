@@ -25,7 +25,7 @@ import tempfile
 import threading
 import time
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Optional
 
 from . import __version__
@@ -4853,6 +4853,24 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 dropped_platform_units.append(rel)
             else:
                 base_sources.append(rel)
+        # probe-conditional compat units: when configure.ac says REPLACE and
+        # the tree ships <func>.c (usually under compat/), the unit compiles
+        # exactly when the probe fails — the wiring autoconf expresses through
+        # makefile substitution lands as per-file unless entries, reviewable
+        # in the written manifest like everything else adoption writes.
+        replace_vars = {
+            probe["subject"]: probe["var"]
+            for probe in autoconf_checks if probe.get("replace")
+        }
+        conditional_block = ""
+        if replace_vars:
+            cond_chunks = []
+            for rel in base_sources:
+                stem = Path(rel).stem.lower()
+                if stem in replace_vars:
+                    cond_chunks.append(f'[per-file."{rel}"]\nunless = "{replace_vars[stem]}"\n')
+            if cond_chunks:
+                conditional_block = "\n\n" + "\n\n".join(cond_chunks)
         platform_block = ""
         if platform_units:
             chunks = []
@@ -4873,7 +4891,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             quoted = ", ".join(f'"{source}"' for source in base_sources)
             sources = base_sources
         toml_path.write_text(
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}warnings = true\n{configure_block}{platform_block}',
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}warnings = true\n{configure_block}{platform_block}{conditional_block}',
             encoding="utf-8",
         )
         total_units = len(sources) + sum(len(units) for units in platform_units.values())
@@ -8904,6 +8922,56 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 flag = define_flag(toolchain, check["var"])
                 if flag not in flags:
                     flags.append(flag)
+        # probe-conditional sources — the AC_REPLACE_FUNCS shape automated:
+        # a compat unit whose per-file entry names `unless = "HAVE_X"` drops
+        # out when the platform probe answers yes, exactly the conditional
+        # compilation upstream wires through makefile substitution. `if`
+        # inverts the sense. a unit naming a probe no check declares falls
+        # loud — a typo must not silently compile the fallback forever. the
+        # filter runs outside the configure guard: conditionals may be the
+        # project's only probe consumers.
+        if project and project.per_file and any(
+            (e.get("if") or e.get("unless")) for e in project.per_file.values()
+        ):
+            probe_var_names = {c["var"] for c in project.checks}
+            try:
+                values = check_values
+            except (NameError, UnboundLocalError):
+                values = {}
+            kept = []
+            dropped = []
+            for src in sources:
+                rel = str(src)
+                try:
+                    if Path(src).is_absolute():
+                        rel = str(Path(src).relative_to(project.root))
+                except ValueError:
+                    pass
+                rel = PurePosixPath(rel).as_posix()
+                entry = project.per_file.get(rel)
+                cond_var = None
+                sense = None
+                if entry:
+                    if entry.get("unless"):
+                        cond_var, sense = entry["unless"], "unless"
+                    elif entry.get("if"):
+                        cond_var, sense = entry["if"], "if"
+                if cond_var is None:
+                    kept.append(src)
+                    continue
+                if cond_var not in probe_var_names:
+                    raise ProjectError(
+                        f"per-file.{rel}.{sense} names probe {cond_var} but no [[check]] declares it"
+                    )
+                probe_true = str(values.get(cond_var, "0")) in {"1", "true", "yes", "on"}
+                include = (not probe_true) if sense == "unless" else probe_true
+                if include:
+                    kept.append(src)
+                else:
+                    dropped.append(rel)
+            if dropped and not args.json:
+                print(f"probe-conditional: dropped {len(dropped)} compat unit(s) the platform provides")
+            sources[:] = kept
         with _activity(progress_message, slow_hint, progress_enabled):
             result = build(
                 sources,
