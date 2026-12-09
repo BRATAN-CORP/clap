@@ -6970,36 +6970,44 @@ def _install(args) -> int:
     if project is not None and project.targets:
         from .project import materialize_targets
 
+        materialized = materialize_targets(project)
         multi_exe_names = [
             candidate.name
-            for candidate in materialize_targets(project)
+            for candidate in materialized
             if candidate.artifact == "exe"
+        ]
+        multi_lib_names = [
+            candidate.name
+            for candidate in materialized
+            if candidate.artifact in {"static", "shared"}
         ]
         only = getattr(args, "only", None)
         if only is not None:
-            all_names = [candidate.name for candidate in materialize_targets(project)]
+            all_names = [candidate.name for candidate in materialized]
             if only not in all_names:
                 _print_error(
                     f"no target named '{only}' — declared targets: {', '.join(all_names)}",
                     args.json,
                 )
                 return 2
-            if only not in multi_exe_names:
+            installable = set(multi_exe_names) | set(multi_lib_names)
+            if only not in installable:
                 _print_error(
-                    f"target '{only}' is not an executable — nothing to install from it",
+                    f"target '{only}' is not an installable artifact — nothing to install from it",
                     args.json,
                 )
                 return 2
-            multi_exe_names = [only]
-        if not multi_exe_names:
+            multi_exe_names = [only] if only in multi_exe_names else []
+            multi_lib_names = [only] if only in multi_lib_names else []
+        if not multi_exe_names and not multi_lib_names:
             _print_error(
-                "clap install copies executables; this project has no executable targets",
+                "this project has no installable targets — executables and libraries install, object/asm artifacts do not",
                 args.json,
             )
             return 2
-    elif project is not None and project.artifact != "exe":
+    elif project is not None and project.artifact in {"object", "asm", "preprocess"}:
         _print_error(
-            f"clap install copies executables; this project's artifact is '{project.artifact}'",
+            f"clap install copies executables and libraries; this project's artifact is '{project.artifact}'",
             args.json,
         )
         return 2
@@ -7008,9 +7016,10 @@ def _install(args) -> int:
     bin_dir = prefix / "bin"
     target_is_windows = bool(args.profile and "windows" in args.profile) or os.name == "nt"
     suffix = ".exe" if target_is_windows else ""
-    if multi_exe_names:
+    lib_entries = []
+    if project is not None and project.targets:
         # multi-target projects already know where their artifacts live:
-        # build the tree and copy every executable target out of bin/.
+        # build the tree and copy every installable target out of bin/.
         argv = ["build", str(directory), "--release"]
         if args.profile:
             argv.extend(["--profile", args.profile])
@@ -7022,7 +7031,15 @@ def _install(args) -> int:
             artifact = project.root / "bin" / f"{exe_name}{suffix}"
             if artifact.is_file():
                 candidates.append((artifact, f"{exe_name}{suffix}"))
-        if rc != 0 or not candidates:
+        kinds = {c.name: c.artifact for c in materialize_targets(project)}
+        for lib_name in multi_lib_names:
+            kind = kinds[lib_name]
+            stem = lib_name if lib_name.startswith("lib") else "lib" + lib_name
+            lib_suffix = _artifact_suffix(kind, args.profile)
+            artifact = project.root / "bin" / f"{stem}{lib_suffix}"
+            if artifact.is_file():
+                lib_entries.append((artifact, f"{stem}{lib_suffix}", kind, lib_name))
+        if rc != 0 or (not candidates and not lib_entries):
             _print_error("build failed — nothing installed", args.json)
             return 1
         binaries = candidates
@@ -7057,9 +7074,17 @@ def _install(args) -> int:
         binary_name = binary.name
         if target_is_windows and not binary_name.lower().endswith(".exe"):
             binary_name += ".exe"
-        binaries = [(binary, binary_name)]
+        single_kind = project.artifact if project is not None else "exe"
+        if project is not None and single_kind in {"static", "shared"}:
+            stem = name if name.startswith("lib") else "lib" + name
+            lib_suffix = _artifact_suffix(single_kind, args.profile)
+            lib_entries.append((binary, f"{stem}{lib_suffix}", single_kind, name))
+            binaries = []
+        else:
+            binaries = [(binary, binary_name)]
         cleanup = staging
     bin_dir.mkdir(parents=True, exist_ok=True)
+    lib_dir = prefix / "lib"
     destinations = []
     for source_binary, binary_name in binaries:
         destination = bin_dir / binary_name
@@ -7067,6 +7092,57 @@ def _install(args) -> int:
         if os.name != "nt":
             destination.chmod(destination.stat().st_mode | 0o111)
         destinations.append(destination)
+    pkgconfig_paths = []
+    header_dests = []
+    if lib_entries:
+        lib_dir.mkdir(parents=True, exist_ok=True)
+        for source_lib, lib_name_out, kind, target_name in lib_entries:
+            # a shared library's runtime artifact belongs next to executables
+            # on windows; everywhere else the whole artifact lives in lib/.
+            if kind == "shared" and target_is_windows and lib_name_out.lower().endswith(".dll"):
+                destination = bin_dir / lib_name_out
+            else:
+                destination = lib_dir / lib_name_out
+            shutil.copy2(source_lib, destination)
+            destinations.append(destination)
+        # public headers: the project include/ tree is the convention every
+        # clap project already compiles against — install its contents as-is.
+        include_root = (project.root / "include") if project is not None else None
+        if include_root is not None and include_root.is_dir():
+            include_dir = prefix / "include"
+            for header in sorted(p for p in include_root.rglob("*") if p.is_file()):
+                destination = include_dir / header.relative_to(include_root)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(header, destination)
+                header_dests.append(destination)
+            destinations.extend(header_dests)
+        # pkg-config entries let downstream builds find the library without
+        # knowing where the prefix landed.
+        pc_dir = lib_dir / "pkgconfig"
+        pc_dir.mkdir(parents=True, exist_ok=True)
+        version = getattr(project, "version", None) or "0.0.0"
+        for _, lib_name_out, kind, target_name in lib_entries:
+            link_stem = lib_name_out
+            for tail in (".a", ".lib", ".so", ".dylib", ".dll"):
+                if link_stem.lower().endswith(tail):
+                    link_stem = link_stem[: -len(tail)]
+                    break
+            if link_stem.startswith("lib"):
+                link_stem = link_stem[3:]
+            pc_path = pc_dir / f"{target_name}.pc"
+            pc_path.write_text(
+                f"prefix={prefix}\n"
+                f"libdir=${{prefix}}/lib\n"
+                f"includedir=${{prefix}}/include\n"
+                f"\n"
+                f"Name: {target_name}\n"
+                f"Description: {target_name} library, installed by clap\n"
+                f"Version: {version}\n"
+                f"Libs: -L${{libdir}} -l{link_stem}\n"
+                f"Cflags: -I${{includedir}}\n"
+            )
+            pkgconfig_paths.append(pc_path)
+            destinations.append(pc_path)
     if cleanup is not None:
         for source_binary, _ in binaries:
             try:
@@ -7084,7 +7160,13 @@ def _install(args) -> int:
     else:
         for destination in destinations:
             print(f"installed {destination}")
-        if not on_path:
+        if lib_entries:
+            pc_hint = pkgconfig_paths[0].parent if pkgconfig_paths else lib_dir / "pkgconfig"
+            print(
+                f"note: consumers can link via pkg-config — add {pc_hint} to PKG_CONFIG_PATH",
+                file=sys.stderr,
+            )
+        if binaries and not on_path:
             print(
                 f"note: {bin_dir} is not on your PATH — add it to run `{binaries[0][1]}` from anywhere",
                 file=sys.stderr,

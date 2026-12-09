@@ -9479,9 +9479,12 @@ def test_install_copies_release_binary_into_prefix_bin(tmp_path):
     assert out.returncode == 0 and "hi" in out.stdout
 
 
-def test_install_refuses_library_project(tmp_path, capsys):
+def test_install_refuses_object_artifact_project(tmp_path, capsys):
+    """object/asm/preprocess artifacts are intermediate products, not
+    installable artifacts — install keeps refusing those loudly. libraries
+    stopped being refused the day install learned to install them."""
     (tmp_path / "clap.toml").write_text(
-        '[project]\nname = "lib"\nsources = ["lib.c"]\nartifact = "static"\n'
+        '[project]\nname = "lib"\nsources = ["lib.c"]\nartifact = "object"\n'
     )
     (tmp_path / "lib.c").write_text("int x(void){return 1;}\n")
     import os
@@ -10583,6 +10586,80 @@ def test_multi_target_output_collision_fails_loudly(tmp_path, monkeypatch, capsy
     assert main(["build"]) == 2
     err = capsys.readouterr().err
     assert "share output" in err and "server" in err and "client" in err
+
+
+def test_install_single_library_installs_archive_headers_and_pkgconfig(tmp_path, monkeypatch, capsys):
+    """a static library project installs meaningfully: the archive into lib/,
+    the public include/ tree into include/, and a pkg-config entry that names
+    the right link stem — the loop downstream consumers actually close."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "include").mkdir()
+    (tmp_path / "src" / "core.c").write_text("int core_answer(void) { return 42; }\n")
+    (tmp_path / "include" / "core.h").write_text("int core_answer(void);\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "core"\nartifact = "static"\nsources = ["src/*.c"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    prefix = tmp_path / "prefix"
+    assert main(["install", ".", "--prefix", str(prefix)]) == 0
+    assert (prefix / "lib" / "libcore.a").is_file()
+    assert (prefix / "include" / "core.h").is_file()
+    pc = (prefix / "lib" / "pkgconfig" / "core.pc")
+    assert pc.is_file()
+    content = pc.read_text()
+    assert "-lcore" in content and "includedir=" in content and f"prefix={prefix}" in content
+    assert not (prefix / "bin" / "core").exists()
+
+
+def test_install_multi_target_installs_libraries_and_executables(tmp_path, monkeypatch, capsys):
+    _write_linked_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    prefix = tmp_path / "prefix"
+    assert main(["install", ".", "--prefix", str(prefix)]) == 0
+    suffix = ".exe" if os.name == "nt" else ""
+    assert (prefix / "bin" / f"server{suffix}").is_file()
+    assert (prefix / "lib" / ("libcore.lib" if os.name == "nt" else "libcore.a")).is_file()
+    assert (prefix / "lib" / "pkgconfig" / "core.pc").is_file()
+
+
+def test_install_only_library_target(tmp_path, monkeypatch, capsys):
+    _write_linked_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    prefix = tmp_path / "prefix"
+    assert main(["install", ".", "--prefix", str(prefix), "--only", "core"]) == 0
+    lib = prefix / "lib" / ("libcore.lib" if os.name == "nt" else "libcore.a")
+    assert lib.is_file()
+    assert not (prefix / "bin" / "server").exists()
+
+
+def test_installed_library_links_into_a_downstream_consumer(tmp_path, monkeypatch, capfd):
+    """the proof the feature exists for: install a library, then compile a
+    consumer against the installed header and the installed archive."""
+    (tmp_path / "lib" / "src").mkdir(parents=True)
+    (tmp_path / "lib" / "include").mkdir()
+    (tmp_path / "lib" / "src" / "core.c").write_text("int core_answer(void) { return 42; }\n")
+    (tmp_path / "lib" / "include" / "core.h").write_text("int core_answer(void);\n")
+    (tmp_path / "lib" / "clap.toml").write_text(
+        '[project]\nname = "core"\nartifact = "static"\nsources = ["src/*.c"]\n'
+    )
+    monkeypatch.chdir(tmp_path / "lib")
+    prefix = tmp_path / "prefix"
+    assert main(["install", ".", "--prefix", str(prefix)]) == 0
+    archive = prefix / "lib" / ("libcore.lib" if os.name == "nt" else "libcore.a")
+    consumer = tmp_path / "consumer"
+    consumer.mkdir()
+    (consumer / "main.c").write_text(
+        "#include <core.h>\n#include <stdio.h>\n"
+        "int main(void) { printf(\"answer %d\\n\", core_answer()); return 0; }\n"
+    )
+    (consumer / "clap.toml").write_text(
+        '[project]\nname = "consumer"\nsources = ["main.c"]\n'
+        f'includes = ["{prefix}/include"]\n'
+        f'link_flags = ["{archive}"]\n'
+    )
+    monkeypatch.chdir(consumer)
+    assert main(["run"]) == 0
+    assert "answer 42" in capfd.readouterr().out
 
 
 def test_install_only_installs_one_executable_target(tmp_path, monkeypatch):
