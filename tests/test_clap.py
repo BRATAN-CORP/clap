@@ -11005,6 +11005,26 @@ def test_test_filter_selects_matching_files(tmp_path, monkeypatch, capsys):
     assert "test_beta" not in out
 
 
+def test_failing_test_build_surfaces_compiler_diagnostics(tmp_path, monkeypatch, capsys):
+    """a test that never runs because its build failed must say so — with the
+    compiler's own verdicts. 'test failed' with empty output is undebuggable."""
+    monkeypatch.chdir(tmp_path)
+    # one line keep main() off the line start: support-source detection misses
+    # it, the test links two mains, and the link fails — the exact accident
+    # shape that produced the silent-report bug.
+    (tmp_path / "main.c").write_text("int helper(void); int main(void){return helper();}\n")
+    (tmp_path / "helper.c").write_text("int helper(void){return 0;}\n")
+    (tmp_path / "clap.toml").write_text('[project]\nname = "brokentest"\nsources = ["main.c", "helper.c"]\n')
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_helper.c").write_text("int main(void){return 0;}\n")
+    rc = main(["test"])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "build failed" in out
+    assert "duplicate symbol" in out
+
+
 def test_test_filter_matching_nothing_is_a_loud_error(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
