@@ -10572,6 +10572,26 @@ def _write_generate_project(tmp_path):
     )
 
 
+def test_watch_candidates_include_generate_inputs(tmp_path, monkeypatch):
+    _write_generate_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    import argparse as _ap
+    args = _ap.Namespace(files=[], paths=[tmp_path], directory=tmp_path)
+    watched = cli._watch_candidates(args)
+    assert any(p.name == "gen.py" for p in watched), "editing the generator must rebuild"
+
+
+def test_inspect_json_reports_generate_entries(tmp_path, monkeypatch, capsys):
+    _write_generate_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["inspect", "--json", "."]) == 0
+    data = json.loads(capsys.readouterr().out)
+    generate = data["project"]["generate"]
+    assert len(generate) == 1
+    assert generate[0]["command"] == "python3 tools/gen.py"
+    assert generate[0]["output"].endswith("generated.c")
+
+
 def test_generate_outputs_compile_into_every_target(tmp_path, monkeypatch):
     """a target overriding sources must not silently orphan generated files —
     generation is a project concern, so the outputs compile into every target."""
