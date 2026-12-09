@@ -170,6 +170,19 @@ What the consumer's build does with it:
 
 Cycles are impossible to build and fail loudly naming the cycle. `clap sync` verifies the tree is a clap project without vendoring anything; `clap deps` reports path dependencies with their scope. `path` cannot combine with `url`/`sha256` — one dependency, one source of truth.
 
+## Git dependencies — versioned clap projects
+
+The versioned answer to path dependencies: pin a clap project by clone URL and ref, let `clap sync` materialize it into the cache, and consume it with exactly the in-place semantics of path dependencies.
+
+```toml
+[dependencies]
+pinned = { git = "https://github.com/example/core", ref = "v1.0.0" }
+```
+
+`ref` is required and means whatever upstream says it means: a tag, a branch, or a commit sha. At sync time the ref resolves against the remote itself (branches move, tags can be re-pushed — `ls-remote` answers honestly), the checkout lands detached in the cache keyed by the URL, and the resolved sha is reported. **Between syncs the checkout is immutable — builds never fetch**, so offline builds and CI are reproducible by construction. A 40-hex sha pin is immutable even across syncs. Re-running `clap sync` after upstream movement is how updates arrive: deliberately, visibly, and reproducibly.
+
+Everything else is the path-dependency contract because the mechanism is the same: the dependency must be a clap project producing a static/shared library, it builds in place for the consumer's target, `include/` flows into the compile, the archive links directly and inputs the link edge, transitive dependencies flatten, cycles fail loudly. `target = "<name>"` narrows multi-target dependency projects. `git` cannot combine with `url`/`sha256`/`path` — one dependency, one source of truth.
+
 ## Dev-dependencies
 
 `[dev-dependencies]` is a second dependency table with exactly the same shape and rules as `[dependencies]` — url, sha256, include, sources, file_path, defines, links, platforms all behave identically, `clap sync` vendors both tables into `vendor/`, `clap deps` reports both with their scope, `clap remove` finds either, and `clap update` refreshes dev pins in the table they live in. The difference is scope, and scope is the whole point: **test builds see both tables, production builds see only `[dependencies]`**. A production source that includes a dev-dependency header fails to compile — test harnesses cannot leak into shipped binaries. `clap add --dev doctest` pins into the dev table in one command. Declaring the same name in both tables is a configuration error: a name means one thing.

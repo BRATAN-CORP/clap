@@ -275,6 +275,14 @@
      "target": {
       "type": "string",
       "description": "Which target of a multi-target path dependency to link — required when it declares several library targets. Must name a static/shared target."
+     },
+     "git": {
+      "type": "string",
+      "description": "Clone URL of a clap project dependency materialized into the cache by `clap sync` — the versioned answer to path dependencies. Requires ref."
+     },
+     "ref": {
+      "type": "string",
+      "description": "Branch, tag, or commit sha pinning a git dependency — resolved against the remote at sync time; immutable between syncs."
      }
     },
     "anyOf": [
@@ -287,6 +295,12 @@
      {
       "required": [
        "path"
+      ]
+     },
+     {
+      "required": [
+       "git",
+       "ref"
       ]
      }
     ]
@@ -380,6 +394,14 @@
      "target": {
       "type": "string",
       "description": "Which target of a multi-target path dependency to link — required when it declares several library targets. Must name a static/shared target."
+     },
+     "git": {
+      "type": "string",
+      "description": "Clone URL of a clap project dependency materialized into the cache by `clap sync` — the versioned answer to path dependencies. Requires ref."
+     },
+     "ref": {
+      "type": "string",
+      "description": "Branch, tag, or commit sha pinning a git dependency — resolved against the remote at sync time; immutable between syncs."
      }
     },
     "anyOf": [
@@ -392,6 +414,12 @@
      {
       "required": [
        "path"
+      ]
+     },
+     {
+      "required": [
+       "git",
+       "ref"
       ]
      }
     ]

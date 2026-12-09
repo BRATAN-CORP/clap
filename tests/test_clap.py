@@ -10792,6 +10792,93 @@ def test_path_dependency_transitive_static_archives_flatten(tmp_path, monkeypatc
     assert "answer 42" in capfd.readouterr().out
 
 
+def _write_git_dep_tree(tmp_path):
+    """an upstream library as a real git repository, tagged, and a consumer
+    pinning it by git url + ref."""
+    import subprocess as sp
+
+    upstream = tmp_path / "upstream"
+    (upstream / "src").mkdir(parents=True)
+    (upstream / "include").mkdir()
+    (upstream / "src" / "lib.c").write_text("int pinned_answer(void) { return 77; }\n")
+    (upstream / "include" / "pinned.h").write_text("int pinned_answer(void);\n")
+    (upstream / "clap.toml").write_text(
+        '[project]\nname = "pinned"\nartifact = "static"\nsources = ["src/*.c"]\n'
+    )
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+    sp.run(["git", "init", "-q"], cwd=upstream, check=True, env=env)
+    sp.run(["git", "add", "-A"], cwd=upstream, check=True, env=env)
+    sp.run(["git", "commit", "-qm", "v1"], cwd=upstream, check=True, env=env)
+    sp.run(["git", "tag", "v1.0.0"], cwd=upstream, check=True, env=env)
+    consumer = tmp_path / "consumer"
+    consumer.mkdir()
+    (consumer / "main.c").write_text(
+        "#include <pinned.h>\n#include <stdio.h>\n"
+        "int main(void) { printf(\"pinned %d\\n\", pinned_answer()); return 0; }\n"
+    )
+    (consumer / "clap.toml").write_text(
+        '[project]\nname = "consumer"\nsources = ["main.c"]\n\n'
+        "[dependencies]\n"
+        f'pinned = {{ git = "file://{upstream}", ref = "v1.0.0" }}\n'
+    )
+    return upstream, consumer, env
+
+
+def test_git_dependency_sync_materializes_and_build_links(tmp_path, monkeypatch, capfd):
+    """the versioned answer to sibling paths: pinned by ref, materialized into
+    the cache, consumed with exactly the in-place semantics of path deps."""
+    _upstream, consumer, _env = _write_git_dep_tree(tmp_path)
+    monkeypatch.chdir(consumer)
+    assert main(["sync"]) == 0
+    assert main(["run"]) == 0
+    assert "pinned 77" in capfd.readouterr().out
+
+
+def test_git_dependency_unmaterialized_teaches_sync(tmp_path, monkeypatch, capsys):
+    _upstream, consumer, _env = _write_git_dep_tree(tmp_path)
+    monkeypatch.chdir(consumer)
+    assert main(["build"]) == 2
+    assert "clap sync" in capsys.readouterr().err
+
+
+def test_git_dependency_ref_follows_upstream_movement_at_sync_time(tmp_path, monkeypatch, capfd):
+    """a ref is what upstream says it is — re-sync after the tag moves and the
+    consumer rebuilds against the new meaning. between syncs the checkout is
+    immutable: builds never fetch."""
+    upstream, consumer, env = _write_git_dep_tree(tmp_path)
+    monkeypatch.chdir(consumer)
+    assert main(["sync"]) == 0
+    assert main(["run"]) == 0
+    assert "pinned 77" in capfd.readouterr().out
+    import subprocess as sp
+    (upstream / "src" / "lib.c").write_text("int pinned_answer(void) { return 88; }\n")
+    sp.run(["git", "add", "-A"], cwd=upstream, check=True, env=env)
+    sp.run(["git", "commit", "-qm", "v2"], cwd=upstream, check=True, env=env)
+    sp.run(["git", "tag", "-f", "v1.0.0"], cwd=upstream, check=True, env=env,
+           capture_output=True)
+    assert main(["run"]) == 0
+    assert "pinned 77" in capfd.readouterr().out  # immutable between syncs
+    assert main(["sync"]) == 0
+    assert main(["run"]) == 0
+    assert "pinned 88" in capfd.readouterr().out
+
+
+def test_git_dependency_requires_ref(tmp_path):
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["x.c"]\n\n'
+        '[dependencies]\ny = { git = "https://github.com/a/b" }\n'
+    )
+    (tmp_path / "x.c").write_text("int main(void) { return 0; }\n")
+    from clap_compiler.project import load_project, ProjectError
+    try:
+        load_project(tmp_path)
+        raised = None
+    except ProjectError as exc:
+        raised = str(exc)
+    assert raised is not None and "ref" in raised
+
+
 def test_path_dependency_output_override_is_followed(tmp_path, monkeypatch, capfd):
     """an explicit output override in the dependency is where the archive
     lands — resolution mirrors the builder, suffix appending included."""
