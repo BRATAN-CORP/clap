@@ -60,6 +60,37 @@ $ ./bin/lz4 --version
 The `link` edge resolves to the exact archive the sibling build produced — the same tree cross-compiles to windows with `--profile windows-x86_64` and links `liblz4lib.lib` with no flag surgery.
 
 
+## zlib 1.3.1 — configure-time feature detection against real cmake templates
+
+The most linked C library in existence, adopted through the configure machinery. zlib's `zconf.h.cmakein` is a real cmake template — `#cmakedefine Z_HAVE_UNISTD_H` gates whether `gzlib.c` may call `lseek`, and getting it wrong is not a warning but a hard error under ISO C99.
+
+```toml
+[project]
+name = "zlib"
+artifact = "static"
+includes = ["."]
+sources = ["adler32.c", "compress.c", "crc32.c", "deflate.c", "gzclose.c", "gzlib.c", "gzread.c", "gzwrite.c", "infback.c", "inffast.c", "inflate.c", "inftrees.c", "trees.c", "uncompr.c", "zutil.c"]
+
+[[configure]]
+input = "zconf.h.cmakein"
+output = "zconf.h"
+
+[[check]]
+include = "unistd.h"
+var = "Z_HAVE_UNISTD_H"
+
+[[targets]]
+name = "minigzip"
+artifact = "exe"
+sources = ["test/minigzip.c"]
+link = ["zlib"]
+
+[[targets]]
+name = "zlib"
+```
+
+The proof is the gzip format itself, which does not forgive: `minigzip` compressed real data and python's gzip module read it back **byte-identical**. The windows cross-build produced `minigzip.exe` which compressed under wine into streams system gzip read back byte-perfect — compile-only probes answering correctly for a target that never executes on the host. The adoption also surfaced two real bugs fixed in the same wave: configure's parse block clobbering the project's `output_value` in shared scope, and `link` resolving archives without flowing the sibling's includes into the consumer compile.
+
 ## redis 7.2.4 — the whole dependency wave against a real server
 
 redis is the hardest adoption shape in the tree so far: 94 server translation units, four vendored libraries that are *not* clap projects (lua, hiredis, hdr_histogram, fpconv, linenoise), a shell-script codegen step, and a multi-binary layout. The whole thing builds from one `clap.toml` and answers the real protocol:
