@@ -11151,6 +11151,7 @@ def test_compilation_database_carries_path_dependency_includes(tmp_path, monkeyp
     assert str((core / "include").resolve()) in command
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="soname/$ORIGIN relocation semantics are linux-specific — the test exercises the linux loader contract")
 def test_shared_dependency_linux_relocatable_via_soname_and_origin_rpath(tmp_path, monkeypatch):
     """a shared library without a soname is recorded by consumers as the
     literal path it was linked from — chaining the binary to the build tree

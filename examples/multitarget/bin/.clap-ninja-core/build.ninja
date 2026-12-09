@@ -1,0 +1,17 @@
+ninja_required_version = 1.5
+
+rule clap
+  command = false
+
+build obj/0-protocol.o: clap ../../src/core/protocol.c
+  command = /home/ubuntu/.cache/clap/toolchains/0.17.1/x86_64-linux/zig cc -fwrapv -fno-sanitize=pointer-overflow -fno-sanitize=null /home/ubuntu/repos/clap-review/examples/multitarget/src/core/protocol.c -c -o /home/ubuntu/repos/clap-review/examples/multitarget/bin/.clap-ninja-core/obj/0-protocol.o -MMD -MF /home/ubuntu/repos/clap-review/examples/multitarget/bin/.clap-ninja-core/obj/0-protocol.d -Wall -Wextra
+  description = compiling protocol.c
+  depfile = obj/0-protocol.d
+  deps = gcc
+
+build ../libcore.a: clap obj/0-protocol.o
+  command = /home/ubuntu/.cache/clap/toolchains/0.17.1/x86_64-linux/zig ar rcs /home/ubuntu/repos/clap-review/examples/multitarget/bin/libcore.a /home/ubuntu/repos/clap-review/examples/multitarget/bin/.clap-ninja-core/obj/0-protocol.o
+  description = linking libcore.a
+
+build clap-output: phony ../libcore.a
+default clap-output

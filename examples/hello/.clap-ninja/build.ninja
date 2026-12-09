@@ -4,12 +4,14 @@ rule clap
   command = false
 
 build obj/0-main.o: clap ../main.c
-  command = /home/ubuntu/.cache/clap/toolchains/0.17.1/x86_64-linux/zig cc /home/ubuntu/repos/clap-review/examples/hello/main.c -c -o /home/ubuntu/repos/clap-review/examples/hello/.clap-ninja/obj/0-main.o -MMD -MF /home/ubuntu/repos/clap-review/examples/hello/.clap-ninja/obj/0-main.d -Wall -Wextra
+  command = /home/ubuntu/.cache/clap/toolchains/0.17.1/x86_64-linux/zig cc -fwrapv -fno-sanitize=pointer-overflow -fno-sanitize=null /home/ubuntu/repos/clap-review/examples/hello/main.c -c -o /home/ubuntu/repos/clap-review/examples/hello/.clap-ninja/obj/0-main.o -MMD -MF /home/ubuntu/repos/clap-review/examples/hello/.clap-ninja/obj/0-main.d -Wall -Wextra
+  description = compiling main.c
   depfile = obj/0-main.d
   deps = gcc
 
 build ../hello: clap obj/0-main.o
-  command = /home/ubuntu/.cache/clap/toolchains/0.17.1/x86_64-linux/zig cc /home/ubuntu/repos/clap-review/examples/hello/.clap-ninja/obj/0-main.o -o /home/ubuntu/repos/clap-review/examples/hello/hello -Wall -Wextra
+  command = /home/ubuntu/.cache/clap/toolchains/0.17.1/x86_64-linux/zig cc -fwrapv -fno-sanitize=pointer-overflow -fno-sanitize=null /home/ubuntu/repos/clap-review/examples/hello/.clap-ninja/obj/0-main.o -o /home/ubuntu/repos/clap-review/examples/hello/hello -Wall -Wextra
+  description = linking hello
 
 build clap-output: phony ../hello
 default clap-output

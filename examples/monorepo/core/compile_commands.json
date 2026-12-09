@@ -1,0 +1,21 @@
+[
+  {
+    "directory": "/home/ubuntu/repos/clap-review/examples/monorepo/core/src",
+    "file": "/home/ubuntu/repos/clap-review/examples/monorepo/core/src/core.c",
+    "output": "/home/ubuntu/repos/clap-review/examples/monorepo/core/.clap-ninja/obj/0-core.o",
+    "arguments": [
+      "/home/ubuntu/.cache/clap/toolchains/0.17.1/x86_64-linux/zig",
+      "cc",
+      "-fwrapv",
+      "-fno-sanitize=pointer-overflow",
+      "-fno-sanitize=null",
+      "/home/ubuntu/repos/clap-review/examples/monorepo/core/src/core.c",
+      "-c",
+      "-o",
+      "/home/ubuntu/repos/clap-review/examples/monorepo/core/.clap-ninja/obj/0-core.o",
+      "-MMD",
+      "-MF",
+      "/home/ubuntu/repos/clap-review/examples/monorepo/core/.clap-ninja/obj/0-core.d"
+    ]
+  }
+]
