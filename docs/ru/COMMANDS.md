@@ -146,7 +146,7 @@ pip install clap-compiler
 clap play tetris
 ```
 
-- Автоматы: `snake`, `pong`, `breakout`, `tetris`, `invaders`, `asteroids`, `synth`, `simon`, `maze`, `racer`, `lander` — те же одиннадцать шаблонов что скаффолдит `clap init`, с теми же attract-режимами, музыкой и поддержкой геймпадов.
+- Автоматы: `snake`, `pong`, `breakout`, `tetris`, `invaders`, `asteroids`, `synth`, `simon`, `maze`, `racer`, `lander`, `dungeon` — те же двенадцать шаблонов что скаффолдит `clap init`, с теми же attract-режимами, музыкой и поддержкой геймпадов.
 - Первый запрос оплачивает бутстрап тулчейна плюс одну маленькую компиляцию; автомат кэшируется на версию clap, так что каждый следующий запуск — секунды.
 - `--host lan` раздаёт по сети и печатает scan-to-play QR — самый быстрый способ раздать автомат всем в комнате.
 - Чтобы сделать автомат своим, скаффолди его по-настоящему: `clap init mygame --template wasm-tetris`.
