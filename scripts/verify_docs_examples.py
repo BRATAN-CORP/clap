@@ -162,6 +162,8 @@ def main() -> int:
             ("run examples/hello/main.c", "run hello/main.c", examples),
             ("run mixed C/C++", "run mixed/answer.c mixed/main.cpp", examples),
             ("cmake examples/cmake", "cmake cmake", examples),
+            ("multi-target build", "build", examples / "multitarget"),
+            ("multi-target run --only", "run --only server", examples / "multitarget"),
         ]
         for label, argv, cwd in tree_examples:
             rc, out = run(argv, cwd, env, timeout=420)
