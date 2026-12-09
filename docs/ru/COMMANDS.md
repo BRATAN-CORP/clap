@@ -26,6 +26,7 @@ clap run
 # clap init app --template wasm-tetris   # тетрис в браузере — фигуры как битмапы вращений, мешок-семёрка, scanline-очистки
 # clap init app --template wasm-invaders # космические захватчики в браузере — сетка как один организм, разрушаемые укрытия, одна пуля за раз
 # clap init app --template wasm-asteroids # векторные астероиды в браузере — инерция, мир-тор, камни раскалываются как в 1979
+# clap init app --template wasm-synth      # клавиатура — сам инструмент: пианино на C, tone() на клавишу, пентатонический аттракт
 # clap init app --ci   # дополнительно сгенерировать workflow GitHub Actions
 # clap init --adopt .  # уже есть код? записывает только clap.toml, принимая ваши исходники
 ```

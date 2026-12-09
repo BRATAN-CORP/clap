@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>synth — built with clap</title>
+<style>
+  body { background: #0b0f0c; color: #3fb950; font-family: ui-monospace, monospace;
+         display: flex; flex-direction: column; align-items: center; margin: 2em 0;
+         text-align: center; }
+  canvas { width: min(480px, 92vw); height: auto; image-rendering: pixelated;
+           border: 1px solid #1f4428; border-radius: 4px; }
+  p { color: #2a6b3a; }
+#gameprint{position:fixed;left:10px;bottom:10px;font:11px/1.6 ui-monospace,monospace;color:#9fdf9f;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:4px;opacity:0;transition:opacity .8s;pointer-events:none;max-width:70vw;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h3>synth — the keyboard is the instrument, C compiled to WebAssembly</h3>
+<canvas id="c" width="160" height="160"></canvas>
+<p id="best"></p>
+<p>a s d f g h j k are the white keys, w e t y u the black ones, arrows shift the octave.<br>
+on touch: tap the keys directly, tap the top corners for octave. the browser only copies the framebuffer, reports keys, and sounds the oscillators.</p>
+<script>
+let audio = null;
+function beep(kind) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = kind === 0 ? 660 : kind === 2 ? 880 : kind === 3 ? 440 : 160;
+    const len = kind === 2 ? 0.4 : 0.12;
+    gain.gain.setValueAtTime(0.08, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + len);
+  } catch (e) { /* sound is a bonus, never a crash */ }
+}
+/* tone(freq, ms): one oscillator of exactly the requested pitch and length —
+   the music primitive. beep() is the fixed vocabulary of event sounds; tone
+   is the open one: melodies are data in the game, the page is the speaker. */
+function tone(freq, ms) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = freq;
+    const len = ms / 1000;
+    gain.gain.setValueAtTime(0.05, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + len);
+  } catch (e) { /* sound is a bonus, never a crash */ }
+}
+
+
+const bestLine = document.getElementById("best");
+function report_score(score) {
+  try {
+    const best = Math.max(score, parseInt(localStorage.getItem("synth-best") || "0", 10));
+    localStorage.setItem("synth-best", String(best));
+    bestLine.textContent = "notes: " + score + " — best run: " + best;
+  } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
+}
+report_score(0);
+const canvasEl = document.getElementById("c");
+const keys = {};
+addEventListener("keydown", (e) => {
+  keys[e.keyCode] = 1;
+  if ([32, 37, 38, 39, 40].includes(e.keyCode)) e.preventDefault();
+});
+addEventListener("keyup", (e) => {
+  const code = e.keyCode;
+  setTimeout(() => { keys[code] = 0; }, 130);
+});
+
+/* touch on a synth is the honest one: tap the piano keys directly. the
+   shell maps the tap point back through the same keyboard geometry the game
+   draws (canvas is 160x160, keys live in the bottom band) and injects the
+   keycode of that piano key — the game never knows the difference. the top
+   corners shift octave, because a phone has no arrow keys. */
+const WHITE_KEYCODES = [65, 83, 68, 70, 71, 72, 74, 75];  /* a s d f g h j k */
+const BLACK_GAPS = [0, 1, 3, 4, 5];                        /* after these white indexes */
+const BLACK_KEYCODES = [87, 69, 84, 89, 85];               /* w e t y u */
+function canvasPoint(t) {
+  const rect = canvasEl.getBoundingClientRect();
+  return {
+    x: (t.clientX - rect.left) * 160 / rect.width,
+    y: (t.clientY - rect.top) * 160 / rect.height,
+  };
+}
+function pianoKeyAt(x, y) {
+  /* keyboard geometry, shared with game.c: KB_X = 4, white pitch 19px,
+     white keys y 104..154, black keys the front 30px of that band */
+  if (y < 30) {
+    if (x < 40) return 40;    /* top-left corner: octave down */
+    if (x > 120) return 38;   /* top-right corner: octave up */
+    return 0;
+  }
+  if (y < 104 || y > 155) return 0;
+  if (y < 135) {
+    for (let i = 0; i < BLACK_GAPS.length; i++) {
+      const bx = 4 + BLACK_GAPS[i] * 19 + 13;
+      if (x >= bx && x <= bx + 11) return BLACK_KEYCODES[i];
+    }
+  }
+  const wi = Math.floor((x - 4) / 19);
+  if (wi < 0 || wi > 7) return 0;
+  return WHITE_KEYCODES[wi];
+}
+const heldTouches = {};
+addEventListener("touchstart", (e) => {
+  for (const t of e.changedTouches) {
+    const p = canvasPoint(t);
+    const code = pianoKeyAt(p.x, p.y);
+    if (!code) continue;
+    keys[code] = 1;
+    heldTouches[t.identifier] = code;
+    setTimeout(() => { keys[code] = 0; }, 220);   /* a strike, not a hold — like a finger lift */
+  }
+}, { passive: true });
+addEventListener("touchend", (e) => {
+  for (const t of e.changedTouches) {
+    const code = heldTouches[t.identifier];
+    if (code) setTimeout(() => { keys[code] = 0; }, 60);
+    delete heldTouches[t.identifier];
+  }
+}, { passive: true });
+
+const padKeys = {};
+function pollGamepad() {
+  for (const code of Object.keys(padKeys)) {
+    if (padKeys[code]) { keys[code] = 0; padKeys[code] = 0; }
+  }
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const pad of pads) {
+    if (!pad || !pad.connected) continue;
+    const b = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed);
+    /* a gamepad is no piano — but the shoulder buttons shift octaves and the
+       face buttons play the four notes of a power chord, which is exactly
+       as musical as a gamepad gets */
+    if (b(4)) { keys[40] = 1; padKeys[40] = 1; }   /* LB octave down */
+    if (b(5)) { keys[38] = 1; padKeys[38] = 1; }   /* RB octave up */
+    if (b(0)) { keys[65] = 1; padKeys[65] = 1; }   /* A — C */
+    if (b(1)) { keys[68] = 1; padKeys[68] = 1; }   /* B — E */
+    if (b(2)) { keys[71] = 1; padKeys[71] = 1; }   /* X — G */
+    if (b(3)) { keys[75] = 1; padKeys[75] = 1; }   /* Y — c */
+  }
+}
+
+/* print: the game can say what it sees — bytes read straight out of linear
+   memory into the console. debugging a browser module without a single
+   JavaScript shiv in the game itself. */
+let wasmMemory = null;
+function print(ptr, len) {
+  try {
+    if (!wasmMemory) return;
+    const msg = new TextDecoder().decode(new Uint8Array(wasmMemory.buffer, ptr, len));
+    console.log("[game]", msg);
+    // the machine's voice, visible without devtools: the last few prints
+    // linger in the corner and fade. printf debugging should not require
+    // opening a second tool — the page is the console.
+    const overlay = document.getElementById("gameprint");
+    if (overlay) {
+      const line = document.createElement("div");
+      line.textContent = msg;
+      overlay.appendChild(line);
+      while (overlay.children.length > 3) overlay.removeChild(overlay.firstChild);
+      clearTimeout(overlay._fade);
+      overlay.style.opacity = "1";
+      overlay._fade = setTimeout(() => { overlay.style.opacity = "0"; }, 4000);
+    }
+  } catch (e) { /* printing is a bonus, never a crash */ }
+}
+
+WebAssembly.instantiateStreaming(fetch("synth.wasm"), {
+  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, tone, report_score, print,
+         random_seed: () => (Date.now() ^ (Math.random() * 0x100000000)) >>> 0 },
+}).then((result) => {
+  const { init, step, framebuffer, memory } = result.instance.exports;
+  wasmMemory = memory;
+  init();
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(canvas.width, canvas.height);
+  function loop() {
+    pollGamepad();
+    step();
+    img.data.set(new Uint8Array(memory.buffer, framebuffer(), canvas.width * canvas.height * 4));
+    ctx.putImageData(img, 0, 0);
+    requestAnimationFrame(loop);
+  }
+  loop();
+}).catch((error) => {
+  document.querySelector("p").textContent = "failed to load synth.wasm — build it first: clap build";
+  console.error(error);
+});
+</script>
+<div id="gameprint" aria-hidden="true"></div>
+</body>
+</html>
