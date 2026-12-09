@@ -10980,6 +10980,43 @@ def test_generated_header_regeneration_recompiles_consumers(tmp_path, monkeypatc
     assert "v2.0" in capfd.readouterr().out
 
 
+def test_response_file_collapses_long_windows_link_commands(tmp_path, monkeypatch):
+    """CreateProcess caps the command line near 32767 chars and modern ninja
+    no longer shells through cmd — a link edge with a few hundred objects
+    crosses it in production-sized projects. the collapse moves everything
+    past the compiler binary into a response file clang expands as if its
+    contents stood on the command line."""
+    from clap_compiler import builder
+    monkeypatch.setattr(builder.os, "name", "nt")
+    obj_dir = tmp_path / "obj"
+    long_objects = [str(tmp_path / ("very_long_object_path_segment_" + str(i) * 40 + ".obj")) for i in range(400)]
+    command = ["zig", "cc", *long_objects, "-o", str(tmp_path / "app.exe")]
+    collapsed = builder._response_file_command(command, obj_dir, "app")
+    assert len(collapsed) == 2
+    assert collapsed[1].startswith("@")
+    rsp = obj_dir / "app.link.rsp"
+    assert rsp.is_file()
+    content = rsp.read_text()
+    for obj in long_objects[:5]:
+        assert obj in content
+    # short commands pass through untouched — the ninja file stays
+    # byte-comparable across hosts for ordinary projects
+    short = ["zig", "cc", "a.o", "-o", "app.exe"]
+    assert builder._response_file_command(short, obj_dir, "app") is short
+
+
+def test_response_file_quoting_handles_spaces(tmp_path, monkeypatch):
+    from clap_compiler import builder
+    monkeypatch.setattr(builder.os, "name", "nt")
+    obj_dir = tmp_path / "obj"
+    objects = [str(tmp_path / ("dir with spaces " + str(i) * 60) / "obj file.obj") for i in range(300)]
+    command = ["zig", "cc", *objects, "-o", "out.exe"]
+    builder._response_file_command(command, obj_dir, "out")
+    content = (obj_dir / "out.link.rsp").read_text()
+    first = objects[0]
+    assert f'"{first}"' in content
+
+
 def test_git_dependency_transitive_materialization(tmp_path, monkeypatch, capfd):
     """a git dependency's own git dependencies must materialize at the
     consumer's sync — the dependency lives in the cache and nobody runs sync

@@ -322,6 +322,38 @@ def _compile_command(
     ]
 
 
+def _response_file_command(command, obj_dir: Path, stem: str):
+    """Collapse a long command into a response file when the windows process
+    limit demands it.
+
+    CreateProcess caps the command line near 32767 characters, and modern
+    ninja no longer shells through cmd — the limit applies to the direct
+    invocation. a link edge with a few hundred objects crosses it in
+    production-sized projects. clang (and zig cc with it) expands `@file`
+    arguments as if their contents stood on the command line, so the fix is
+    mechanical: everything after the compiler binary moves into a response
+    file beside the objects. posix shells never come near the limit, so the
+    collapse is windows-only — the generated ninja stays byte-comparable
+    across hosts otherwise.
+    """
+    if os.name != "nt":
+        return command
+    total = sum(len(str(part)) + 1 for part in command)
+    if total < 30000:
+        return command
+    obj_dir.mkdir(parents=True, exist_ok=True)
+    rsp = obj_dir / f"{stem}.link.rsp"
+
+    def quote(part):
+        text = str(part)
+        if any(ch in text for ch in " \t'"):
+            return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        return text
+
+    rsp.write_text("\n".join(quote(part) for part in command[1:]) + "\n", encoding="utf-8")
+    return [command[0], "@" + str(rsp)]
+
+
 def _link_command(
     objects: Sequence[Path],
     output: Path,
@@ -950,7 +982,10 @@ def _build_with_ninja(
                 f"build {output_name}: clap "
                 + " ".join(_ninja_path(item, build_dir, absolute_ninja_paths) for item in objects)
                 + implicit_suffix,
-                "  command = " + _ninja_value(_shell_command(final_command)),
+                "  command = "
+                + _ninja_value(
+                    _shell_command(_response_file_command(final_command, object_dir, output.stem))
+                ),
                 "  description = linking " + output.name,
                 "",
             ]
