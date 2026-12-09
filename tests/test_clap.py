@@ -10491,3 +10491,16 @@ def test_multi_target_link_exe_rejected(tmp_path, monkeypatch, capsys):
     assert main(["build"]) == 2
     err = capsys.readouterr().err
     assert "static" in err and "shared" in err
+
+
+def test_multi_target_tests_link_target_sources(tmp_path, monkeypatch):
+    """tests/ executables in a multi-target project must see the code under
+    test — the sources live in target tables, not in project.sources."""
+    _write_linked_project(tmp_path)
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_shared.c").write_text(
+        "int shared_answer(void);\nint main(void) { return shared_answer() == 42 ? 0 : 1; }\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["test"]) == 0

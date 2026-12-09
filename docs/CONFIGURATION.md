@@ -65,7 +65,7 @@ sources = ["src/server/*.c"]   # note: src/core is NOT compiled here again
 link = ["core"]                # bin/server links bin/libcore.a
 ```
 
-`link` entries name sibling targets; only `static` and `shared` artifacts can be linked. Cycles and unknown names are loud errors. `clap build --only server` still builds `core` first — a dependency is not optional just because the selection is narrow. `clap run --only server` builds the library, then builds and runs the executable.
+`link` entries name sibling targets; only `static` and `shared` artifacts can be linked. Tests in `tests/` compile every target's non-`main` translation units as support code, so test executables link the code under test exactly like single-artifact projects. Cycles and unknown names are loud errors. `clap build --only server` still builds `core` first — a dependency is not optional just because the selection is narrow. `clap run --only server` builds the library, then builds and runs the executable.
 
 ## Compilation
 
