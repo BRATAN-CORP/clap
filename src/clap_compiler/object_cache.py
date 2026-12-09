@@ -142,7 +142,13 @@ def _dependency_metadata(depfile: Path, depfile_base: Path, portability_root: Pa
             stored_path = str(path.relative_to(source_root))
         except ValueError:
             stored_path = str(path)
-        entries.append({"path": stored_path, "sha256": _sha256_file(path)})
+        stat = path.stat()
+        entries.append({
+            "path": stored_path,
+            "sha256": _sha256_file(path),
+            "mtime_ns": stat.st_mtime_ns,
+            "size": stat.st_size,
+        })
     return entries
 
 
@@ -163,8 +169,24 @@ def _dependencies_match(dependencies, portability_root: Path) -> bool:
         path = Path(entry.get("path") or "")
         if not path.is_absolute():
             path = Path(portability_root) / path
-        if not path.is_file():
+        try:
+            stat = path.stat()
+        except OSError:
             return False
+        # fast path: unchanged mtime+size means unchanged content in every
+        # build-system correctness model that matters here — ninja's entire
+        # incremental design trusts mtime alone, ccache's direct mode trusts
+        # mtime+size the same way. re-hashing every header of every translation
+        # unit on every build IS the fixed cost of cached builds; the hash is
+        # still the referee whenever the timestamps moved (rewriting identical
+        # content must not invalidate — it does not, because the content hash
+        # still matches).
+        if (
+            entry.get("mtime_ns") is not None
+            and stat.st_mtime_ns == entry.get("mtime_ns")
+            and stat.st_size == entry.get("size")
+        ):
+            continue
         try:
             if _sha256_file(path) != entry.get("sha256"):
                 return False
@@ -209,7 +231,13 @@ def find_cached_object(
         recorded_hash = metadata.get("object_sha256")
         if recorded_hash:
             try:
-                if _sha256_file(variant / "object") != recorded_hash:
+                object_stat = (variant / "object").stat()
+                untouched = (
+                    metadata.get("object_mtime_ns") is not None
+                    and object_stat.st_mtime_ns == metadata.get("object_mtime_ns")
+                    and object_stat.st_size == metadata.get("object_size")
+                )
+                if not untouched and _sha256_file(variant / "object") != recorded_hash:
                     # Corrupted or truncated cache entry: linking it would fail
                     # opaquely, so ignore the variant and let the source be
                     # recompiled and re-stored.
@@ -257,7 +285,10 @@ def store_cached_object(
     dependencies = _dependency_metadata(depfile, source_dir, portability_root)
     if dependencies is None:
         return
-    variant_payload = json.dumps(dependencies, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    content_identity = [
+        {"path": entry["path"], "sha256": entry["sha256"]} for entry in dependencies
+    ]
+    variant_payload = json.dumps(content_identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
     variant_key = _sha256_bytes(variant_payload)
     destination = cache_directory(root, key) / variant_key
     temporary = None
@@ -272,11 +303,14 @@ def store_cached_object(
         coverage_note = _coverage_note_path(object_file)
         if coverage_note.is_file():
             shutil.copyfile(coverage_note, temporary / "coverage-note")
+        object_stat = (temporary / "object").stat()
         metadata = {
             "version": CACHE_VERSION,
             "created_at": time.time(),
             "dependencies": dependencies,
             "object_sha256": _sha256_file(temporary / "object"),
+            "object_mtime_ns": object_stat.st_mtime_ns,
+            "object_size": object_stat.st_size,
         }
         (temporary / "meta.json").write_text(
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
