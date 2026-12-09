@@ -7702,8 +7702,6 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         for path in discovered
         if not any(part in skip_dirs for part in path.relative_to(dep_root).parts)
     ]
-    if not discovered:
-        return None
     main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
     sources = []
     for path in discovered:
@@ -7714,12 +7712,37 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         if main_pattern.search(text):
             continue
         sources.append(path.relative_to(dep_root).as_posix())
-    if not sources:
-        return None
     includes = []
     if (dep_root / "include").is_dir():
         includes.append("include")
     includes.append(".")
+    if not sources:
+        # the header-only shape — stb, nlohmann, half the C++ ecosystem:
+        # nothing to compile, everything to include. an empty-sources static
+        # project is the honest spelling of an interface library; resolution
+        # recognizes it and skips the build entirely.
+        has_headers = any(
+            header
+            for pattern in ("*.h", "*.hpp", "*.hh", "*.hxx")
+            for header in dep_root.rglob(pattern)
+            if not any(part in skip_dirs for part in header.relative_to(dep_root).parts)
+        )
+        if not has_headers:
+            return None
+        quoted_includes_only = ", ".join(f'"{item}"' for item in includes)
+        toml_text = (
+            "# adopted by clap as a header-only dependency — review and pin the layout\n"
+            "[project]\n"
+            f'name = "{name}"\n'
+            'artifact = "static"\n'
+            "sources = []\n"
+            f"includes = [{quoted_includes_only}]\n"
+        )
+        try:
+            (dep_root / "clap.toml").write_text(toml_text, encoding="utf-8")
+        except OSError:
+            return "unwritable"
+        return 0
     quoted = ", ".join(f'"{source}"' for source in sources)
     quoted_includes = ", ".join(f'"{item}"' for item in includes)
     toml_text = (
@@ -7857,6 +7880,25 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
                 f"dependency '{name}' builds a {dep_project.artifact} artifact — "
                 "path dependencies must be static or shared library projects"
             )
+        if not lib_target_project.sources:
+            # an interface dependency — the header-only shape: nothing to
+            # compile, everything to include. the include dirs flow exactly
+            # like a built library's; no archive exists or is needed.
+            dep_includes = []
+            include_root = dep_root / "include"
+            if include_root.is_dir():
+                dep_includes.append(str(include_root))
+            dep_includes.append(str(dep_root))
+            transitive_includes, transitive_archives, transitive_error = _resolve_path_dependencies(
+                dep_project, args, target
+            )
+            if transitive_error:
+                return [], [], transitive_error
+            dep_includes.extend(transitive_includes)
+            _path_dep_cache[cache_key] = (dep_includes, list(transitive_archives))
+            include_dirs.extend(dep_includes)
+            archives.extend(transitive_archives)
+            continue
         # build the dependency in place, for the consumer's target — its own
         # incremental cache makes repeat resolution nearly free.
         argv = ["build", str(dep_root)]
