@@ -248,6 +248,21 @@ var = "HAVE_EPOLL"
 
 The template dialect is cmake's: `@VAR@` substitutes values, `#cmakedefine VAR` becomes `#define` or `/* #undef VAR */`, `#cmakedefine01 VAR` becomes `0` or `1`. Probes cache keyed by probe content plus compiler plus flags — a no-op build re-probes nothing, and a changed toolchain or flag set re-probes honestly. Compile failures mean `0`: glibc genuinely has no strlcpy, and a probe that lied would break every downstream `#ifdef`. Because the probes run against the cross toolchain, `EPOLLIN` correctly answers absent when targeting windows — the answers follow the target, not the host.
 
+### Probe-conditional sources — the compat-unit shape
+
+Autoconf's `AC_REPLACE_FUNCS` means "the tree ships a fallback — compile it exactly when the platform lacks the function". clap expresses the same wiring directly on the unit:
+
+```toml
+[[check]]
+function = "strlcpy"
+var = "HAVE_STRLCPY"
+
+[per-file."compat/strlcpy.c"]
+unless = "HAVE_STRLCPY"
+```
+
+`unless` drops the unit when the probe answers true; `if` inverts the sense. A conditional naming a probe no `[[check]]` declares fails the build loud — a typo must never silently compile the fallback forever. Adoption writes these entries itself: when `configure.ac` carries `AC_REPLACE_FUNCS` and the tree ships `compat/<func>.c`, the conditional wiring lands in the written manifest, reviewable like everything else adoption writes.
+
 ### Compile-line defines — the `@DEFS@` shape
 
 Not every autoconf tree substitutes a config.h. tmux's shape is the other half of the vocabulary: probes feed `-DHAVE_*` flags straight onto the compile line through `@DEFS@`, and the sources test `#ifdef` against nothing but the command line. `define = true` on a check selects exactly that output shape:

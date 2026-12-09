@@ -654,7 +654,7 @@
     },
     "per-file": {
       "type": "object",
-      "description": "Per-source-file flag overrides. Keys are project-relative source paths; each entry's flags append to exactly that file's compile edge. Overridden files opt out of unity batching.",
+      "description": "Per-source-file overrides. Keys are project-relative source paths; flags append to exactly that file's compile edge, and if/unless make a unit conditional on a feature probe. Flag-overridden files opt out of unity batching.",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
@@ -664,6 +664,14 @@
             "items": {
               "type": "string"
             }
+          },
+          "if": {
+            "type": "string",
+            "description": "Probe variable: the unit compiles only when the probe answers true."
+          },
+          "unless": {
+            "type": "string",
+            "description": "Probe variable: the unit compiles only when the probe answers false — the AC_REPLACE_FUNCS compat-unit shape."
           }
         }
       }

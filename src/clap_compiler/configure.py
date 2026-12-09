@@ -373,7 +373,14 @@ def parse_configure_ac(text: str) -> dict:
             var = _func_var(func)
             if var not in seen:
                 seen.add(var)
-                checks.append({"kind": "function", "subject": func, "var": var})
+                entry = {"kind": "function", "subject": func, "var": var}
+                # AC_REPLACE_FUNCS is stronger than detection: it means the
+                # tree ships a fallback unit to compile when the probe fails.
+                # marking it lets adoption write the probe-conditional source
+                # wiring instead of leaving the maintainer a silent duplicate.
+                if macro == "AC_REPLACE_FUNCS":
+                    entry["replace"] = True
+                checks.append(entry)
 
     headers_out = []
     config_match = re.search(r"AC_CONFIG_HEADERS?\(\s*\[?([A-Za-z0-9_./-]+)", text)

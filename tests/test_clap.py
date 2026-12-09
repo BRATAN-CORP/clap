@@ -12808,3 +12808,78 @@ def test_adopt_platform_units_compile_into_matching_target(tmp_path, monkeypatch
     if os.name == "posix" and binary.is_file():
         run = subprocess.run([str(binary)], capture_output=True)
         assert run.returncode == 0, "the linux unit must link into the linux build"
+
+
+def test_per_file_unless_drops_compat_unit_when_probe_true(tmp_path):
+    """the AC_REPLACE_FUNCS shape: a compat unit compiles exactly when the
+    platform lacks the function — probe true drops it, probe false keeps it."""
+    (tmp_path / "main.c").write_text(
+        "extern int mystrlen(const char*);\n"
+        "#include <stdio.h>\n"
+        "int main(void){ printf(\"%d\\n\", mystrlen(\"hi\")); return 0; }\n"
+    )
+    (tmp_path / "compat").mkdir()
+    (tmp_path / "compat" / "strlen.c").write_text(
+        "int mystrlen(const char* s){ int n=0; while(s[n]) n++; return n; }\n"
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "condtest"\nsources = ["main.c", "compat/strlen.c"]\n\n'
+        '[[check]]\nfunction = "strlen"\nvar = "HAVE_STRLEN"\n\n'
+        '[per-file."compat/strlen.c"]\nunless = "HAVE_STRLEN"\n'
+    )
+    # glibc HAS strlen — probe true — the compat unit drops out and the link
+    # must fail on the missing fallback, proving the drop really happened.
+    probe = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "build"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert "probe-conditional: dropped 1 compat unit" in probe.stdout
+    assert probe.returncode != 0  # undefined mystrlen — the fallback really left the link
+    # and the inverse: probe false keeps the unit. a function glibc lacks.
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "condtest"\nsources = ["main.c", "compat/strlen.c"]\n\n'
+        '[[check]]\nfunction = "strlcpy"\nvar = "HAVE_STRLCPY"\n\n'
+        '[per-file."compat/strlen.c"]\nunless = "HAVE_STRLCPY"\n'
+    )
+    shutil.rmtree(tmp_path / ".clap-ninja", ignore_errors=True)
+    probe2 = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "build"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert probe2.returncode == 0, probe2.stdout + probe2.stderr
+    exe = tmp_path / ("condtest.exe" if sys.platform == "win32" else "condtest")
+    assert exe.exists()
+    out_run = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert out_run.stdout.strip() == "2"
+
+
+def test_per_file_unless_unknown_probe_fails_loud(tmp_path):
+    """a conditional naming a probe no [[check]] declares is a typo that must
+    not silently compile the fallback forever."""
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[per-file."main.c"]\nunless = "HAVE_TPYOED"\n'
+    )
+    probe = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "build"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert probe.returncode != 0
+    assert "HAVE_TPYOED" in probe.stdout + probe.stderr
+
+
+def test_adopt_writes_conditional_for_replace_funcs_compat_units(tmp_path, monkeypatch):
+    """AC_REPLACE_FUNCS means the tree ships fallbacks — adoption wires the
+    conditionals itself when compat/<func>.c units exist in the tree."""
+    (tmp_path / "configure.ac").write_text(
+        "AC_INIT([fake], [1.0])\nAC_REPLACE_FUNCS([strlcpy])\nAC_CHECK_FUNCS([snprintf])\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    (tmp_path / "compat").mkdir()
+    (tmp_path / "compat" / "strlcpy.c").write_text("/* fallback */\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '[per-file."compat/strlcpy.c"]' in manifest
+    assert 'unless = "HAVE_STRLCPY"' in manifest

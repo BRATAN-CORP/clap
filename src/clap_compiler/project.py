@@ -867,7 +867,7 @@ def load_project(start: Path) -> Optional[Project]:
     for file_key, file_table in per_file_raw.items():
         if not isinstance(file_table, dict):
             raise ProjectError(f"{config_path}: per-file.{file_key} must be a table")
-        unknown_file_keys = sorted(set(file_table) - {"flags"})
+        unknown_file_keys = sorted(set(file_table) - {"flags", "if", "unless"})
         if unknown_file_keys:
             raise ProjectError(
                 f"{config_path}: unknown per-file.{file_key} keys: " + ", ".join(unknown_file_keys)
@@ -876,8 +876,17 @@ def load_project(start: Path) -> Optional[Project]:
             raise ProjectError(
                 f"{config_path}: per-file.{file_key} must name a project-relative file inside the tree"
             )
+        if_key = file_table.get("if")
+        unless_key = file_table.get("unless")
+        for cond_key, cond_val in (("if", if_key), ("unless", unless_key)):
+            if cond_val is not None and not isinstance(cond_val, str):
+                raise ProjectError(f"{config_path}: per-file.{file_key}.{cond_key} must be a probe variable name string")
+        if if_key and unless_key:
+            raise ProjectError(f"{config_path}: per-file.{file_key} cannot carry both if and unless — one condition per unit")
         per_file[file_key] = {
-            "flags": _string_list(file_table.get("flags", []), f"per-file.{file_key}.flags")
+            "flags": _string_list(file_table.get("flags", []), f"per-file.{file_key}.flags"),
+            "if": if_key,
+            "unless": unless_key,
         }
 
     return Project(
