@@ -4815,6 +4815,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 link_line = ""
                 if probe.get("link"):
                     link_line = "\nlink = [" + ", ".join(f'"{lib}"' for lib in probe["link"]) + "]"
+                    if probe.get("search"):
+                        link_line += "\nsearch = true"
                 chunks.append(f'[[check]]\n{probe["kind"]} = "{probe["subject"]}"\nvar = "{probe["var"]}"{define_line}{link_line}\n')
             configure_block = "\n" + "\n".join(chunks)
         # a tree with no unconditional main is a library — defaulting the

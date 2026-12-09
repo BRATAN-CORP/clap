@@ -727,6 +727,15 @@
           "define": {
             "type": "boolean",
             "description": "emit the probe result as a compile-line -D define instead of substitution (the autoconf @DEFS@ shape)"
+          },
+          "link": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "libraries the function probe must resolve through — AC_CHECK_LIB's shape"
+          },
+          "search": {
+            "type": "boolean",
+            "description": "probe the bare link first and chain candidate libraries on failure — AC_SEARCH_LIBS ordering"
           }
         }
       },
