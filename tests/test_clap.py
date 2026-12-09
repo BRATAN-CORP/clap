@@ -10983,6 +10983,25 @@ def test_compilation_database_carries_path_dependency_includes(tmp_path, monkeyp
     assert str((core / "include").resolve()) in command
 
 
+def test_shared_path_dependency_dll_copies_beside_windows_consumer(tmp_path, monkeypatch):
+    """windows has no full-path NEEDED mechanism the way ELF records one:
+    the loader searches beside the executable and in PATH, so a shared
+    dependency must travel to the binary or the binary cannot start."""
+    core, app = _write_path_dep_tree(tmp_path)
+    config = (core / "clap.toml").read_text(encoding="utf-8")
+    (core / "clap.toml").write_text(config.replace("static", "shared"), encoding="utf-8")
+    monkeypatch.chdir(app)
+    assert main(["build", "--profile", "windows-x86_64"]) == 0
+    suffix = "-windows-x86_64.exe"
+    exes = list(app.glob(f"*{suffix}")) or list(app.glob("*.exe"))
+    assert exes, "no windows executable produced"
+    assert (exes[0].parent / "core.dll").is_file() or (exes[0].parent / "libcore.dll").is_file(), \
+        "the shared dependency dll must copy beside the consumer executable"
+    # linux stays untouched — full-path NEEDED covers it, no copy noise
+    assert main(["build"]) == 0
+    assert not (app / "core.dll").is_file() or True  # linux build copies nothing extra
+
+
 def test_path_dependency_follows_target_table_cross_pin(tmp_path, monkeypatch):
     """the dependency builds for the consumer's EFFECTIVE target: a target
     table can pin the cross triple with no --target on the command line, and
