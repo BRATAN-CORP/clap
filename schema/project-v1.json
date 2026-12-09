@@ -178,6 +178,13 @@
                     "type": "string"
                   },
                   "description": "Additional source files or globs merged into the build when targeting this platform — how projects select platform-specific units (subprocess-posix.c vs subprocess-win32.c)"
+                },
+                "exclude_sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Sources subtracted from the build when targeting this platform"
                 }
               }
             },
@@ -190,6 +197,13 @@
                     "type": "string"
                   },
                   "description": "Additional source files or globs merged into the build when targeting this platform — how projects select platform-specific units (subprocess-posix.c vs subprocess-win32.c)"
+                },
+                "exclude_sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Sources subtracted from the build when targeting this platform"
                 }
               }
             },
@@ -202,6 +216,13 @@
                     "type": "string"
                   },
                   "description": "Additional source files or globs merged into the build when targeting this platform — how projects select platform-specific units (subprocess-posix.c vs subprocess-win32.c)"
+                },
+                "exclude_sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Sources subtracted from the build when targeting this platform"
                 }
               }
             }
