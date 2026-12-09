@@ -932,7 +932,6 @@ def _build_with_ninja(
             depfile = object_file.with_suffix(".d")
             edge_extra = per_file_flags.get(source.resolve())
             edge_flags = [*compile_flags, *edge_extra] if edge_extra else compile_flags
-            edge_flags = compile_flags
             edge_pch_input = None
             overridden = Path(source).resolve() in (per_file_flags or {})
             if pch is not None and not overridden and artifact not in {"asm", "preprocess"}:
