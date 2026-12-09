@@ -56,6 +56,10 @@ var = "HAVE_EPOLL"
 - **Trees with no unconditional main adopt as static libraries** instead of failing their first build with a missing entry point.
 - **Proof**: fresh zlib 1.3.1 unpack → `clap init --adopt` → `clap build` → `libzlib.a` with zero hand edits; a consumer program compresses and decompresses a roundtrip through the auto-adopted archive, and the windows cross-build compresses under wine into streams system gzip reads back byte-perfect.
 
+### Per-target pch/unity opt-outs
+
+`pch = false` and `unity = false` are now valid inside `[[targets]]` — the merge wiring existed but the key whitelist rejected the form. redis 7.2.4 is the proof of need: redis-cli.c re-declares statics that server.h exports non-static, so pre-including the server pch into the cli target is a compile error in upstream's own code. The cli target opts out; the server keeps both. Full server+cli+deps cold build lands in about two seconds and the binaries answer real RESP traffic.
+
 ### Validation-driven fixes
 
 Building zlib through the new machinery caught what fixtures did not: configure's parse block clobbered the project's `output_value` in shared scope (every multi-target project using `[[configure]]` died on a phantom error), and `link = ["core"]` resolved the archive without flowing the sibling's declared includes into the consumer compile — subdirectory consumers failed "header not found" unless the shell accidentally added the working directory.
