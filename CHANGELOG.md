@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.127.0
+
+**Two machines join the arcade, and Windows coverage tells the truth.**
+
+**wasm-synth — the seventh machine: the keyboard is the instrument.** The bottom letter row is a piano in C — every key a `tone(freq, ms)` of exactly that pitch, equal temperament as twelve integer ratios and a shift, no floats anywhere; verified against the concert pitch to within a hertz. The ribbon above the keys is the instrument remembering its own voice, and attract mode is a pentatonic random walk — a walk on a pentatonic ladder cannot hit a wrong note, which is why wind chimes are tuned the way they are. On a touchscreen the shell maps your taps through the same keyboard geometry the game draws.
+
+**wasm-simon — the eighth machine: the game the tone contract was always heading for.** Four pads, four pitches, the machine plays a growing sequence and you repeat it — the sequence is data and memory is the game. The show phase quickens as the sequence deepens, exactly like the toy of 1978; a wrong pad answers with the three-note descending slide; attract mode is the machine playing against itself perfectly, because its memory is perfect and yours is not. Traced verification caught two real bugs before shipping: an initial sequence of zero was a deadlock, and the show phase consumed the echo position, leaving the pilot nothing to repeat.
+
+**Windows gcov speaks CRLF, and now the coverage report listens.** MinGW gcov terminates its lines with carriage returns; the parser matched a bare newline and read zero files from `.gcov` artifacts that visibly existed — coverage on Windows silently reported nothing. Byte-level probe evidence captured on a real runner, the parser fixed, and a regression test now feeds the exact probed byte sequence through it. Windows validation of main is green end to end.
+
+**The drift lock: one test guards every machine on every surface.** Eight machines times a dozen registration surfaces — the vscode picker, the arcade switchers in both languages, the tutorials, the command references, the embedded copies on the site — is a distributed system that drifts. The test that scans them all caught its first real drift within a day: the Russian README had never received the synth enumeration. And the coverage ratchet is now in CI with the measurement following subprocess-driven invocations — naive coverage of this suite lies systematically, ours does not.
+
+
 ## 0.126.2
 
 **Patch: the infinite hang is dead.**
