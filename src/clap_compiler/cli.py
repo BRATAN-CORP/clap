@@ -3896,6 +3896,14 @@ def _inspect(directory: Path) -> int:
             "artifact": artifact,
             "target": target,
             "compiler": preferred_compiler,
+            "configure": [
+                {"input": entry["input"], "output": entry["output"], "vars": entry.get("vars", {})}
+                for entry in (project.configure if project else [])
+            ],
+            "checks": [
+                {key: value for key, value in check.items() if value not in (None, [], {})}
+                for check in (project.checks if project else [])
+            ],
             "packages": project.packages if project else [],
             "vcpkg_root": project.vcpkg_root if project else None,
             "vcpkg_triplet": project.vcpkg_triplet if project else None,
@@ -8358,6 +8366,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
     if project:
         flags.extend(project.flags)
         link_flags.extend(project.link_flags)
+    sibling_shared_artifacts = []
     if project is not None and project.link and siblings:
         # inter-target links resolve to direct archive paths — never -l search:
         # the library naming convention differs per target platform (libcore.a
@@ -8373,6 +8382,8 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             if dep_suffix and not dep_path.name.lower().endswith(dep_suffix):
                 dep_path = Path(str(dep_path) + dep_suffix)
             link_flags.append(str(dep_path))
+            if dep_suffix in (".so", ".dylib") or dep_path.name.lower().endswith((".so", ".dylib")) or ".so." in dep_path.name:
+                sibling_shared_artifacts.append(str(dep_path))
             # linking a library means including its headers — the consumer's
             # compile cannot guess where the sibling keeps them, and "it built
             # on linux because the shell happened to add cwd" is exactly the
@@ -8383,7 +8394,21 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 flag = include_flag(toolchain, str(sibling_include))
                 if flag not in flags:
                     flags.append(flag)
-    dep_shared_artifacts = []
+    dep_shared_artifacts = list(sibling_shared_artifacts)
+    if sibling_shared_artifacts and any(
+        not artifact.lower().endswith(".dll") for artifact in sibling_shared_artifacts
+    ):
+        # the same relocatable-runtime contract as path dependencies, applied
+        # to inter-target links: consumer and sibling both land in bin/, so
+        # $ORIGIN (@loader_path on macos) finds the shared library no matter
+        # where the tree moves or what cwd the binary is launched from.
+        rpath_flag = (
+            "-Wl,-rpath,@loader_path"
+            if _target_platform(target) == "macos"
+            else "-Wl,-rpath,$ORIGIN"
+        )
+        if rpath_flag not in link_flags and not _windows_for_target(target):
+            link_flags.append(rpath_flag)
     if project is not None and any(
         isinstance(entry, dict) and (entry.get("path") or entry.get("git"))
         for entry in (scoped_dependencies or {}).values()

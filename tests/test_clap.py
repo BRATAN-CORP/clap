@@ -6220,6 +6220,7 @@ def test_macos_shared_library_uses_install_name_not_soname(tmp_path, monkeypatch
     assert any("-soname,libmain.dylib" in part for part in linux)
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='zig cannot lto-link windows targets — the guard is the design')
 def test_lto_objects_are_bitcode_and_binary_runs(tmp_path, monkeypatch, capsys):
     """the whole point of lto: compile edges emit bitcode and the linker
     performs the cross-unit optimization. a native-object link would mean
@@ -6232,6 +6233,7 @@ def test_lto_objects_are_bitcode_and_binary_runs(tmp_path, monkeypatch, capsys):
     assert all(open(obj, "rb").read(2) == b"BC" for obj in objects), "objects are not LLVM bitcode"
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='zig cannot lto-link windows targets — the guard is the design')
 def test_lto_config_true_means_thin(tmp_path, monkeypatch):
     (tmp_path / "main.c").write_text('int main(void){return 0;}\n', encoding="utf-8")
     (tmp_path / "clap.toml").write_text('[project]\nname = "ltocfg"\nlto = true\nsources = ["main.c"]\n', encoding="utf-8")
@@ -6339,9 +6341,13 @@ def test_per_file_flags_apply_to_one_edge_only(tmp_path, monkeypatch):
     output = subprocess.run([str(tmp_path / "pftest")], capture_output=True, text=True)
     assert "boost on" in output.stdout
     ninja = (tmp_path / ".clap-ninja" / "build.ninja").read_text()
-    main_edge = ninja[ninja.find("main.o: clap"):]
+    edge_at = re.search(r"main\.o(?:bj)?: clap", ninja)
+    assert edge_at is not None
+    main_edge = ninja[edge_at.start():]
     assert "-DBOOST" in main_edge[:600]
-    lib_edge = ninja[ninja.find("lib.o: clap"):]
+    lib_edge_at = re.search(r"lib\.o(?:bj)?: clap", ninja)
+    assert lib_edge_at is not None
+    lib_edge = ninja[lib_edge_at.start():]
     assert "-DBOOST" not in lib_edge[:600]
 
 
@@ -6404,7 +6410,9 @@ def test_pch_compiles_once_and_edges_carry_force_include(tmp_path, monkeypatch):
     assert "magic 42" in output.stdout
     ninja = (tmp_path / ".clap-ninja" / "build.ninja").read_text()
     assert "pch.c.gch" in ninja
-    main_edge = ninja[ninja.find("main.o: clap"):]
+    edge_at = re.search(r"main\.o(?:bj)?: clap", ninja)
+    assert edge_at is not None
+    main_edge = ninja[edge_at.start():]
     assert "-include-pch" in main_edge[:800]
     # other.c never included pch.h — it compiles because the pch is force-included,
     # which is exactly the designed semantic of the feature
@@ -12595,3 +12603,52 @@ def test_target_level_pch_and_unity_opt_outs(monkeypatch, tmp_path):
     assert ninja_file is not None
     text = ninja_file.read_text()
     assert "pch" not in text.lower() or "srv.h" not in text
+
+
+def test_inter_target_shared_link_runs_from_any_cwd(tmp_path, monkeypatch):
+    """a consumer linking a sibling SHARED library must start no matter what
+    cwd it is launched from — the pair lands in bin/ together, so $ORIGIN
+    rpath is the relocatable answer; without it the dynamic loader never
+    looks beside the executable and every shared-linking multi-target
+    project is broken at runtime despite linking clean."""
+    import subprocess
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "sharedemo"\nsources = ["lib.c"]\n'
+        '[[targets]]\nname = "core"\nartifact = "shared"\nsources = ["lib.c"]\n'
+        '[[targets]]\nname = "app"\nsources = ["main.c"]\nlink = ["core"]\n',
+        encoding="utf-8")
+    (tmp_path / "lib.c").write_text("int answer(void){return 42;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "extern int answer(void);\nint main(void){return answer()==42?0:1;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "."]) == 0
+    binary = tmp_path / "bin" / "app"
+    assert binary.is_file()
+    import os
+    if os.name == "posix":
+        run = subprocess.run([str(binary)], cwd="/", capture_output=True)
+        assert run.returncode == 0, f"shared-linked consumer must start from any cwd: {run.stderr.decode()[:200]}"
+
+
+def test_inspect_reports_configure_and_checks(tmp_path, monkeypatch):
+    """clap inspect is the agent-facing discovery surface — a project whose
+    build is driven by feature detection must say so in the one place tools
+    look, or every downstream consumer re-parses clap.toml by hand."""
+    import json as json_module
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "insp"\nsources = ["m.c"]\n'
+        '[[configure]]\ninput = "config.h.in"\noutput = "config.h"\n'
+        '[[check]]\ninclude = "pthread.h"\n',
+        encoding="utf-8")
+    (tmp_path / "m.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "config.h.in").write_text("#cmakedefine HAVE_PTHREAD_H\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    import contextlib
+    import io
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        assert main(["inspect", "--json", "."]) == 0
+    payload = json_module.loads(buffer.getvalue())
+    project = payload["project"]
+    assert project["configure"][0]["output"] == "config.h"
+    assert project["checks"][0]["subject"] == "pthread.h"
