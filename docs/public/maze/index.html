@@ -15,7 +15,7 @@
 </style>
 </head>
 <body>
-<h3>simon — the memory machine, C compiled to WebAssembly</h3>
+<h3>maze — the chase machine, C compiled to WebAssembly</h3>
 <canvas id="c" width="160" height="152"></canvas>
 <p id="best"></p>
 <p>arrows or wasd turn the hunter; on touch, swipe a direction. eat the dots, read the four personalities — red chases, pink ambushes, blue flanks, orange loses his nerve.<br>the browser only copies the framebuffer, reports keys, and sounds the oscillators.</p>
@@ -61,7 +61,7 @@ function report_score(score) {
   try {
     const best = Math.max(score, parseInt(localStorage.getItem("maze-best") || "0", 10));
     localStorage.setItem("maze-best", String(best));
-    bestLine.textContent = "depth: " + score + " — best: " + best;
+    bestLine.textContent = "score: " + score + " — best: " + best;
   } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
 }
 report_score(0);
