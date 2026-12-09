@@ -1291,6 +1291,35 @@ def test_every_machine_is_registered_on_every_surface(tmp_path):
         assert (embed / f"{machine}.wasm").is_file(), f"docs/public/{machine}/{machine}.wasm missing — the live embed will not boot"
 
 
+
+def test_every_shell_names_its_own_machine_and_no_other(tmp_path):
+    """the shells share lineage — every machine since pong was adapted from
+    another machine's shell, and the drift class is real: maze shipped for
+    an hour titled 'simon — the memory machine' with a score line reading
+    'depth'. the h3 must carry the machine's own name, and no sibling
+    machine's name may appear anywhere in the shell."""
+    machines = {
+        "snake": "WASM_TEMPLATE_INDEX_HTML",
+        "pong": "WASM_PONG_INDEX_HTML",
+        "breakout": "WASM_BREAKOUT_INDEX_HTML",
+        "tetris": "WASM_TETRIS_INDEX_HTML",
+        "invaders": "WASM_INVADERS_INDEX_HTML",
+        "asteroids": "WASM_ASTEROIDS_INDEX_HTML",
+        "synth": "WASM_SYNTH_INDEX_HTML",
+        "simon": "WASM_SIMON_INDEX_HTML",
+        "maze": "WASM_MAZE_INDEX_HTML",
+    }
+    for machine, constant in machines.items():
+        shell = getattr(cli, constant)
+        assert f"<h3>{machine}" in shell, f"{machine}: the h3 does not open with the machine's own name"
+        for sibling in machines:
+            if sibling == machine:
+                continue
+            # the snake template is 'wasm-game' and its shell is allowed to
+            # say snake things only; sibling names are the drift signal
+            assert f"<h3>{sibling}" not in shell, f"{machine}: carries {sibling}'s h3 — shell lineage drift"
+            assert f'"{sibling}-best"' not in shell, f"{machine}: writes {sibling}'s high-score key"
+
 def test_wasm_game_template_wasm_binary_carries_the_contract(tmp_path, monkeypatch):
     """End-to-end at the level CI can prove: the scaffold builds and the wasm
     binary carries the import/export names the loader page depends on — a
