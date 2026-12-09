@@ -66,6 +66,7 @@ link = ["core"]                # bin/server links bin/libcore.a
 ```
 
 `link` entries name sibling targets; only `static` and `shared` artifacts can be linked. Tests in `tests/` compile every target's non-`main` translation units as support code, so test executables link the code under test exactly like single-artifact projects. Cycles and unknown names are loud errors. `clap build --only server` still builds `core` first — a dependency is not optional just because the selection is narrow. `clap run --only server` builds the library, then builds and runs the executable.
+ `clap dist` packs every executable target into the per-platform archives — the release of a multi-target project is the whole toolbox.
 
 ## Compilation
 

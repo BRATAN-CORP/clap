@@ -10532,8 +10532,23 @@ def test_multi_target_compile_commands_merge_at_project_root(tmp_path, monkeypat
     assert "shared.c" in files and "main.c" in files
 
 
-def test_dist_refuses_multi_target_projects_loudly(tmp_path, monkeypatch, capsys):
-    _write_linked_project(tmp_path)
+def test_dist_multi_target_packs_every_executable(tmp_path, monkeypatch):
+    _write_multi_target_project(tmp_path)
     monkeypatch.chdir(tmp_path)
-    assert main(["dist", "."]) == 2
-    assert "multi-target" in capsys.readouterr().err
+    assert main(["dist", ".", "--profile", "linux-x86_64-musl"]) == 0
+    import tarfile
+    archives = list((tmp_path / "dist").glob("*.tar.gz"))
+    assert archives, "the matrix profile must produce an archive"
+    names = tarfile.open(archives[0]).getnames()
+    assert "server" in names and "client" in names, names
+
+
+def test_multi_target_directory_positional_does_not_explode_sources(tmp_path, monkeypatch):
+    """`clap build .` must build the declared targets — not expand the whole
+    tree into one impossible link of every main() in the project."""
+    _write_multi_target_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "."]) == 0
+    names = [p.name for p in (tmp_path / "bin").iterdir() if p.is_file()]
+    assert any(n.startswith("server") for n in names)
+    assert any(n.startswith("client") for n in names)
