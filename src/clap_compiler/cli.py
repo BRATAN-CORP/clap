@@ -1103,6 +1103,13 @@ def _parser() -> argparse.ArgumentParser:
             "--debug", action="store_true", help="build with debug information"
         )
         command.add_argument(
+            "--lto",
+            nargs="?",
+            const="thin",
+            choices=["thin", "full"],
+            help="link-time optimization: thin (default) or full — objects carry bitcode and the linker optimizes across translation units",
+        )
+        command.add_argument(
             "--profile",
             action="append",
             choices=sorted(BUILD_PROFILES),
@@ -8258,6 +8265,35 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             flags.extend(["-O2", "-DNDEBUG"])
         if debug_enabled:
             flags.append("-g")
+
+    lto_mode = getattr(args, "lto", None) or (project.lto if project else None)
+    if lto_mode and toolchain.name == "zig" and _target_platform(target) in {"windows", "macos"}:
+        # upstream zig limitations, verified directly against the bundled
+        # toolchain: windows targets lose compiler-rt symbols under LTO
+        # resolution (lld-link undefined frexpl/lrintl even for an empty main),
+        # macos targets do not link through lld at all ("LTO requires using
+        # LLD"). ELF and wasm targets work — the guard is exactly that shape,
+        # and the error names the boundary instead of the linker dumping forty
+        # undefined symbols that say nothing about the real cause.
+        _print_error(
+            f"lto is unsupported for {_target_platform(target)} targets with the bundled zig toolchain — "
+            "upstream zig resolves compiler-rt incorrectly under LTO there; ELF and wasm targets work",
+            args.json,
+        )
+        return 2
+    if lto_mode:
+        if toolchain.name == "msvc":
+            flags.append("/GL")
+            link_flags.append("/LTCG")
+        elif toolchain.name == "gcc":
+            # gcc has no thin mode — its -flto is jobserver-aware whole-program
+            # optimization; both spellings map onto it rather than failing a
+            # valid build over a dialect difference.
+            flags.append("-flto")
+            link_flags.append("-flto")
+        else:
+            flags.append("-flto=thin" if lto_mode == "thin" else "-flto")
+            link_flags.append("-flto=thin" if lto_mode == "thin" else "-flto")
 
     try:
         vcpkg = _resolve_vcpkg(args, project, target, require_installed=True)

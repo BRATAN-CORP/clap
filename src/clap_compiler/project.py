@@ -54,6 +54,7 @@ class Project:
     targets: List[Dict] = field(default_factory=list)
     link: List[str] = field(default_factory=list)
     generate: List[Dict] = field(default_factory=list)
+    lto: Optional[str] = None
 
     interface_includes: List[str] = field(default_factory=list)
     interface_defines: List[str] = field(default_factory=list)
@@ -85,6 +86,7 @@ TARGET_ALLOWED_KEYS = {
     "release",
     "debug",
     "link",
+    "lto",
 }
 
 
@@ -179,6 +181,8 @@ def materialize_targets(project: Project) -> List[Project]:
                     f"targets.{target_name}.artifact must be one of: exe, object, static, shared, asm, preprocess"
                 )
             updates["artifact"] = artifact
+        if "lto" in target_table:
+            updates["lto"] = _lto(target_table["lto"], project.config_path, f"targets.{target_name}.lto")
         for key in ("release", "debug"):
             if key in target_table:
                 updates[key] = _bool(target_table[key], f"targets.{target_name}.{key}")
@@ -475,6 +479,7 @@ def load_project(start: Path) -> Optional[Project]:
         "debug",
         "platform",
         "version",
+        "lto",
     }
     unknown = sorted(set(section) - allowed)
     if unknown:
@@ -771,7 +776,24 @@ def load_project(start: Path) -> Optional[Project]:
         interface_includes=interface_includes,
         interface_defines=interface_defines,
         interface_link=interface_link,
-        interface_declared=interface_declared
+        interface_declared=interface_declared,
+        lto=_lto(section.get("lto"), config_path, "project.lto"),
+    )
+
+
+def _lto(value, config_path, key):
+    """Normalize the lto setting: true means thin (the modern default — full
+    LTO's whole-program memory cost is a build-time regression most projects
+    never opted into), false or absent means off. Anything else fails loudly:
+    a misspelled mode must not silently disable the optimization."""
+    if value is None or value is False:
+        return None
+    if value is True:
+        return "thin"
+    if isinstance(value, str) and value in {"thin", "full"}:
+        return value
+    raise ProjectError(
+        f"{config_path}: {key} must be true, false, \"thin\", or \"full\" — got {value!r}"
     )
 
 

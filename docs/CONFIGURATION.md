@@ -119,6 +119,7 @@ ninja = true                  # force ninja on/off (default: on when available)
 jobs = 8                      # parallel compile jobs
 compile_commands = true       # always emit compile_commands.json for editor tooling
 sbom = true                   # emit a software bill of materials with each build
+lto = true                    # link-time optimization: thin by default, "full" for whole-program; zig supports ELF/wasm targets only
 object_cache = true           # cache object files across builds (integrity-verified)
 ```
 

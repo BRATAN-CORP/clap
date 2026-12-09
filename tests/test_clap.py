@@ -6220,6 +6220,46 @@ def test_macos_shared_library_uses_install_name_not_soname(tmp_path, monkeypatch
     assert any("-soname,libmain.dylib" in part for part in linux)
 
 
+def test_lto_objects_are_bitcode_and_binary_runs(tmp_path, monkeypatch, capsys):
+    """the whole point of lto: compile edges emit bitcode and the linker
+    performs the cross-unit optimization. a native-object link would mean
+    the flag never reached the compile edge."""
+    (tmp_path / "main.c").write_text('int main(void){return 0;}\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "main.c", "--lto"]) == 0
+    objects = list((tmp_path / ".clap-ninja" / "obj").glob("*.o"))
+    assert objects, "no objects produced"
+    assert all(open(obj, "rb").read(2) == b"BC" for obj in objects), "objects are not LLVM bitcode"
+
+
+def test_lto_config_true_means_thin(tmp_path, monkeypatch):
+    (tmp_path / "main.c").write_text('int main(void){return 0;}\n', encoding="utf-8")
+    (tmp_path / "clap.toml").write_text('[project]\nname = "ltocfg"\nlto = true\nsources = ["main.c"]\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    objects = list((tmp_path / ".clap-ninja" / "obj").glob("*.o"))
+    assert all(open(obj, "rb").read(2) == b"BC" for obj in objects)
+
+
+def test_lto_invalid_mode_fails_loudly(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text('int main(void){return 0;}\n', encoding="utf-8")
+    (tmp_path / "clap.toml").write_text('[project]\nname = "x"\nlto = "wide"\nsources = ["main.c"]\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) != 0
+    assert "thin" in capsys.readouterr().err
+
+
+def test_lto_zig_windows_target_fails_with_explanation(tmp_path, monkeypatch, capsys):
+    """upstream zig loses compiler-rt symbols under windows-target LTO — even
+    an empty main. the guard exists so the failure names that boundary
+    instead of dumping forty undefined-symbol lines that say nothing."""
+    (tmp_path / "main.c").write_text('int main(void){return 0;}\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "main.c", "--lto", "--target", "x86_64-windows"]) == 2
+    err = capsys.readouterr().err
+    assert "unsupported" in err and "windows" in err
+
+
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
