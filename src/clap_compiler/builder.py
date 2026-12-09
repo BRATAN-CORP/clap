@@ -920,9 +920,16 @@ def _build_with_ninja(
             language_tag = "c++" if is_cpp else "c"
             pch_output = object_dir / f"pch.{language_tag}.gch"
             pch_outputs[is_cpp] = pch_output
+            pch_standard = language_standard(std, c_std, cpp_std, is_cpp)
             pch_compile = [
                 *_base_command(toolchain, is_cpp, target),
                 *compile_flags,
+                # clang validates the consuming compile against the pch: language
+                # standard is part of the contract — a c11 project consuming a
+                # default-std pch is a hard error, not a warning. the standard
+                # flag is not in compile_flags (it rides per-edge through
+                # language_standard), so the pch edge must spell it explicitly.
+                *((["-std=" + pch_standard]) if pch_standard and toolchain.name != "msvc" else []),
                 "-x", "c++-header" if is_cpp else "c-header",
                 str(pch),
                 "-o", str(pch_output),
