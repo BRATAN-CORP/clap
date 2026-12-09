@@ -10687,6 +10687,145 @@ def test_installed_library_links_into_a_downstream_consumer(tmp_path, monkeypatc
     assert "answer 42" in capfd.readouterr().out
 
 
+
+def _write_path_dep_tree(tmp_path):
+    """a sibling-library monorepo shape: core/ is a static library clap project,
+    app/ consumes it by path."""
+    core = tmp_path / "core"
+    (core / "src").mkdir(parents=True)
+    (core / "include").mkdir()
+    (core / "src" / "core.c").write_text("int core_answer(void) { return 42; }\n")
+    (core / "include" / "core.h").write_text("int core_answer(void);\n")
+    (core / "clap.toml").write_text(
+        '[project]\nname = "core"\nartifact = "static"\nsources = ["src/*.c"]\n'
+    )
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text(
+        "#include <core.h>\n#include <stdio.h>\n"
+        "int main(void) { printf(\"answer %d\\n\", core_answer()); return 0; }\n"
+    )
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dependencies]\ncore = { path = "../core" }\n'
+    )
+    return core, app
+
+
+def test_path_dependency_builds_and_links(tmp_path, monkeypatch, capfd):
+    """the monorepo shape real C projects have: the dependency builds in place,
+    its include/ flows into the compile, its archive links directly."""
+    _core, app = _write_path_dep_tree(tmp_path)
+    monkeypatch.chdir(app)
+    assert main(["run"]) == 0
+    assert "answer 42" in capfd.readouterr().out
+
+
+def test_path_dependency_edits_propagate_through_relink(tmp_path, monkeypatch, capfd):
+    """editing the dependency must rebuild it AND relink the consumer — the
+    archive is a real input of the link edge, not just a flag. before the
+    implicit-inputs fix the consumer kept yesterday's symbols forever."""
+    core, app = _write_path_dep_tree(tmp_path)
+    monkeypatch.chdir(app)
+    assert main(["run"]) == 0
+    capfd.readouterr()
+    (core / "src" / "core.c").write_text("int core_answer(void) { return 43; }\n")
+    assert main(["run"]) == 0
+    assert "answer 43" in capfd.readouterr().out
+
+
+def test_path_dependency_noop_build_stays_noop(tmp_path, monkeypatch, capsys):
+    core, app = _write_path_dep_tree(tmp_path)
+    monkeypatch.chdir(app)
+    assert main(["build"]) == 0
+    capsys.readouterr()
+    assert main(["build"]) == 0
+    captured = capsys.readouterr()
+    assert "Up to date" in captured.out + captured.err
+
+
+def test_path_dependency_cycle_fails_loudly(tmp_path, monkeypatch, capsys):
+    core, app = _write_path_dep_tree(tmp_path)
+    (core / "clap.toml").write_text(
+        '[project]\nname = "core"\nartifact = "static"\nsources = ["src/*.c"]\n\n'
+        '[dependencies]\napp = { path = "../app" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["build"]) == 2
+    assert "cycle" in capsys.readouterr().err
+
+
+def test_path_dependency_missing_tree_fails_loudly(tmp_path, monkeypatch, capsys):
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text("int main(void) { return 0; }\n")
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dependencies]\nghost = { path = "../nowhere" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["build"]) == 2
+    assert "ghost" in capsys.readouterr().err
+
+
+def test_path_dependency_transitive_static_archives_flatten(tmp_path, monkeypatch, capfd):
+    """static archives do not link: when core depends on base, the consumer of
+    core needs base's archive too — transitive path dependencies flatten."""
+    base = tmp_path / "base"
+    (base / "src").mkdir(parents=True)
+    (base / "include").mkdir()
+    (base / "src" / "base.c").write_text("int base_v(void) { return 7; }\n")
+    (base / "include" / "base.h").write_text("int base_v(void);\n")
+    (base / "clap.toml").write_text(
+        '[project]\nname = "base"\nartifact = "static"\nsources = ["src/*.c"]\n'
+    )
+    core, app = _write_path_dep_tree(tmp_path)
+    (core / "src" / "core.c").write_text(
+        "#include <base.h>\nint core_answer(void) { return base_v() + 35; }\n"
+    )
+    (core / "clap.toml").write_text(
+        '[project]\nname = "core"\nartifact = "static"\nsources = ["src/*.c"]\n\n'
+        '[dependencies]\nbase = { path = "../base" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["run"]) == 0
+    assert "answer 42" in capfd.readouterr().out
+
+
+def test_path_dependency_executable_project_refused(tmp_path, monkeypatch, capsys):
+    """depending on something that builds an executable is meaningless — the
+    refusal names the requirement."""
+    tool = tmp_path / "tool"
+    tool.mkdir()
+    (tool / "main.c").write_text("int main(void) { return 0; }\n")
+    (tool / "clap.toml").write_text('[project]\nname = "tool"\nsources = ["main.c"]\n')
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text("int main(void) { return 0; }\n")
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dependencies]\ntool = { path = "../tool" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["build"]) == 2
+    err = capsys.readouterr().err
+    assert "library" in err and "tool" in err
+
+
+def test_path_dependency_relink_after_archive_change_regression(tmp_path, monkeypatch):
+    """the implicit-inputs fix is not specific to path dependencies — any
+    direct archive in link_flags must input the link edge."""
+    # covered end-to-end by test_path_dependency_edits_propagate_through_relink;
+    # this pins the ninja-graph mechanism itself
+    core, app = _write_path_dep_tree(tmp_path)
+    monkeypatch.chdir(app)
+    assert main(["build"]) == 0
+    ninja_dirs = list(app.glob(".clap-ninja*/build.ninja")) or list(app.glob(".clap-ninja/build.ninja"))
+    assert ninja_dirs, "expected a ninja graph in the app tree"
+    graph = ninja_dirs[0].read_text()
+    assert "libcore.a" in graph and "|" in graph
+
+
 def test_install_only_installs_one_executable_target(tmp_path, monkeypatch):
     _write_linked_project(tmp_path)
     prefix = tmp_path / "prefix"

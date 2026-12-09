@@ -151,6 +151,25 @@ For CI, `clap deps` is the gate: it exits non-zero when any declared dependency 
 
 Once synced, builds add the include root of every declared dependency automatically — `#include <nlohmann/json.hpp>` compiles with no `-I` flag at all. A dependency that is declared but missing, or whose vendored pin drifted, fails the build with the exact `clap sync` remedy instead of a misleading missing-header error.
 
+## Path dependencies — sibling clap projects
+
+A dependency entry can name a **path** instead of a url: another clap project next door, built in place and linked as a library. This is the monorepo and sibling-checkout shape real C projects have — nothing is vendored, copied or downloaded; the tree is the source of truth.
+
+```toml
+[dependencies]
+core = { path = "../core" }
+```
+
+The dependency must be a clap project (`clap.toml` — `clap init --adopt` writes one around existing sources) producing a **static or shared library**: a single-target library project works as-is; a multi-target project with exactly one library target is picked automatically; several library targets must be narrowed with `target = "<name>"` in the entry. Depending on an executable project is refused with the reason.
+
+What the consumer's build does with it:
+
+- builds the dependency **in place, incrementally, for the consumer's target** — cross-compiling the consumer cross-compiles the dependency; repeat resolution is a fast no-op because the dependency's own ninja graph decides
+- adds the dependency's `include/` directory to the compile — the same convention `clap install` consumes, so a project is consumable both ways
+- links the produced archive **directly by path** — and the archive is a real input of the consumer's link edge: editing the dependency's sources rebuilds it *and* relinks the consumer on the next build (static archives never embed — when the dependency itself has path dependencies, their archives flatten into the consumer's link transitively)
+
+Cycles are impossible to build and fail loudly naming the cycle. `clap sync` verifies the tree is a clap project without vendoring anything; `clap deps` reports path dependencies with their scope. `path` cannot combine with `url`/`sha256` — one dependency, one source of truth.
+
 ## Dev-dependencies
 
 `[dev-dependencies]` is a second dependency table with exactly the same shape and rules as `[dependencies]` — url, sha256, include, sources, file_path, defines, links, platforms all behave identically, `clap sync` vendors both tables into `vendor/`, `clap deps` reports both with their scope, `clap remove` finds either, and `clap update` refreshes dev pins in the table they live in. The difference is scope, and scope is the whole point: **test builds see both tables, production builds see only `[dependencies]`**. A production source that includes a dev-dependency header fails to compile — test harnesses cannot leak into shipped binaries. `clap add --dev doctest` pins into the dev table in one command. Declaring the same name in both tables is a configuration error: a name means one thing.

@@ -3764,9 +3764,14 @@ def _print_deps(data) -> None:
         print("vendored dependencies:")
         for entry in vendored:
             scope = f" [{entry['scope']}]" if entry.get("scope") == "dev" else ""
-            print(f"  {entry['name']}: {entry['status']}{scope} ({entry['url']})")
-            if entry["status"] != "synced":
-                print("    action: run `clap sync`")
+            if entry.get("kind") == "path":
+                print(f"  {entry['name']}: {entry['status']}{scope} (path: {entry['path']})")
+                if entry["status"] != "synced":
+                    print("    action: restore the dependency tree or fix the path in clap.toml")
+            else:
+                print(f"  {entry['name']}: {entry['status']}{scope} ({entry['url']})")
+                if entry["status"] != "synced":
+                    print("    action: run `clap sync`")
     vcpkg = data["vcpkg"]
     if vcpkg["configured"]:
         state = "installed" if vcpkg["installed_exists"] else "not installed"
@@ -7490,6 +7495,158 @@ def _merge_target_compilation_databases(materialized, project) -> None:
         pass
 
 
+_path_dep_cache = {}
+
+
+def _resolve_path_dependencies(project, args, target):
+    """build a project's path dependencies in place and flatten their
+    archives/includes into the consuming build.
+
+    a path dependency is another clap project next door — the monorepo and
+    sibling-checkout shape real C projects actually have. nothing is vendored
+    or copied: the dependency is built where it lives, incrementally, for the
+    same target as the consumer, and its archive links directly. returns
+    (include_dirs, archive_paths, error)."""
+    entries = [
+        (name, entry)
+        for name, entry in (project.dependencies or {}).items()
+        if isinstance(entry, dict) and entry.get("path")
+    ]
+    if not entries:
+        return [], [], None
+    include_dirs = []
+    archives = []
+    chain = os.environ.get("CLAP_DEP_CHAIN", "")
+    chain_items = [item for item in chain.split(os.pathsep) if item]
+    for name, entry in entries:
+        dep_root = Path(entry["resolved_path"])
+        target_key = target or "native"
+        cache_key = (str(dep_root), target_key)
+        if cache_key in _path_dep_cache:
+            cached_includes, cached_archives = _path_dep_cache[cache_key]
+            include_dirs.extend(cached_includes)
+            archives.extend(cached_archives)
+            continue
+        if str(dep_root) in chain_items:
+            here = str((project.root or Path.cwd()).resolve())
+            cycle = " -> ".join([*chain_items, here, str(dep_root)])
+            return [], [], f"dependency cycle involving '{name}': {cycle}"
+        if not dep_root.is_dir():
+            return [], [], f"dependency '{name}' path does not exist: {dep_root}"
+        if not (dep_root / "clap.toml").is_file():
+            return [], [], (
+                f"dependency '{name}' path has no clap.toml: {dep_root} — "
+                "path dependencies are clap projects; run clap init --adopt there first"
+            )
+        dep_project = load_project(dep_root)
+        if dep_project is None:
+            return [], [], f"dependency '{name}' at {dep_root} has no clap.toml"
+        # pick the library target: explicit target key wins; otherwise a
+        # single-target project is itself the library, and a multi-target
+        # project must have exactly one library target or name it.
+        dep_target_name = entry.get("target")
+        lib_target_project = dep_project
+        only_args = []
+        if dep_project.targets:
+            from .project import materialize_targets as _mt
+
+            candidates = _mt(dep_project)
+            lib_candidates = [c for c in candidates if c.artifact in {"static", "shared"}]
+            if dep_target_name is not None:
+                matched = [c for c in candidates if c.name == dep_target_name]
+                if not matched:
+                    names = ", ".join(c.name for c in candidates)
+                    return [], [], f"dependency '{name}' has no target named '{dep_target_name}' — declared: {names}"
+                if matched[0].artifact not in {"static", "shared"}:
+                    return [], [], (
+                        f"dependency '{name}' target '{dep_target_name}' is a {matched[0].artifact} — "
+                        "only static/shared library targets can be linked as dependencies"
+                    )
+                chosen = matched[0]
+            elif len(lib_candidates) == 1:
+                chosen = lib_candidates[0]
+            elif not lib_candidates:
+                return [], [], (
+                    f"dependency '{name}' builds no library target — "
+                    "path dependencies must produce a static or shared library"
+                )
+            else:
+                names = ", ".join(c.name for c in lib_candidates)
+                return [], [], (
+                    f"dependency '{name}' has several library targets ({names}) — "
+                    f"pick one: target = "<name>" in the dependency entry"
+                )
+            lib_target_project = chosen
+            only_args = ["--only", chosen.name]
+        elif dep_project.artifact not in {"static", "shared"}:
+            return [], [], (
+                f"dependency '{name}' builds a {dep_project.artifact} artifact — "
+                "path dependencies must be static or shared library projects"
+            )
+        # build the dependency in place, for the consumer's target — its own
+        # incremental cache makes repeat resolution nearly free.
+        argv = ["build", str(dep_root)]
+        if getattr(args, "target", None):
+            argv.extend(["--target", args.target])
+        elif getattr(args, "profile", None):
+            for profile_name in args.profile:
+                argv.extend(["--profile", profile_name])
+        if getattr(args, "release", False):
+            argv.append("--release")
+        if getattr(args, "debug", False):
+            argv.append("--debug")
+        if getattr(args, "offline", False):
+            argv.append("--offline")
+        argv.extend(only_args)
+        os.environ["CLAP_DEP_CHAIN"] = os.pathsep.join([*chain_items, str((project.root or Path.cwd()).resolve())])
+        try:
+            rc = main(argv)
+        finally:
+            if chain:
+                os.environ["CLAP_DEP_CHAIN"] = chain
+            else:
+                os.environ.pop("CLAP_DEP_CHAIN", None)
+        if rc != 0:
+            return [], [], f"dependency '{name}' failed to build — its output is above"
+        # locate the produced archive exactly where the dependency's own
+        # layout puts it: bin/<stem> for multi-target, <root>/<stem> otherwise.
+        stem = lib_target_project.name
+        if not stem.startswith("lib"):
+            stem = "lib" + stem
+        suffix = _artifact_suffix(lib_target_project.artifact, target)
+        if dep_project.targets:
+            archive = dep_root / "bin" / f"{stem}{suffix}"
+        else:
+            archive = _default_output(
+                lib_target_project.sources, None, lib_target_project,
+                lib_target_project.artifact, target,
+            )
+        if not archive.is_file():
+            return [], [], (
+                f"dependency '{name}' built successfully but its archive is not at {archive} — "
+                "an explicit output override in the dependency is not yet followed"
+            )
+        dep_includes = []
+        include_root = dep_root / "include"
+        if include_root.is_dir():
+            dep_includes.append(str(include_root))
+        dep_archives = [str(archive)]
+        # static archives do not link: a path dependency's own path
+        # dependencies must flatten into the consumer or the symbols never
+        # resolve. recursion is cycle-guarded by the same chain.
+        transitive_includes, transitive_archives, transitive_error = _resolve_path_dependencies(
+            dep_project, args, target
+        )
+        if transitive_error:
+            return [], [], transitive_error
+        dep_includes.extend(transitive_includes)
+        dep_archives.extend(transitive_archives)
+        _path_dep_cache[cache_key] = (dep_includes, dep_archives)
+        include_dirs.extend(dep_includes)
+        archives.extend(dep_archives)
+    return include_dirs, archives, None
+
+
 def _build_or_run(args, program_args, project_override=None, siblings=None) -> int:
     profiles = getattr(args, "profile", None)
     if isinstance(profiles, list):
@@ -7837,6 +7994,16 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             if dep_suffix and not dep_path.name.lower().endswith(dep_suffix):
                 dep_path = Path(str(dep_path) + dep_suffix)
             link_flags.append(str(dep_path))
+    if project is not None and project.dependencies:
+        dep_includes, dep_archives, dep_error = _resolve_path_dependencies(project, args, target)
+        if dep_error is not None:
+            _print_error(dep_error, args.json)
+            return 2
+        for dep_include in dep_includes:
+            flags.append(include_flag(toolchain, dep_include))
+        for dep_archive in dep_archives:
+            if dep_archive not in link_flags:
+                link_flags.append(dep_archive)
     packages = [*(project.packages if project else []), *args.package]
     if packages:
         try:
@@ -9019,6 +9186,20 @@ def _dependency_status(project, include_dev=False):
     for name in sorted(active):
         dep = active[name]
         destination = project.root / "vendor" / name
+        if dep.get("path"):
+            # path dependencies are built in place — nothing is vendored,
+            # nothing can drift: the sibling tree is the source of truth.
+            dep_root = Path(dep["resolved_path"])
+            include_root = dep_root / "include"
+            entries.append({
+                "name": name,
+                "path": str(dep_root),
+                "include_root": str(include_root) if include_root.is_dir() else None,
+                "status": "synced" if (dep_root / "clap.toml").is_file() else "missing",
+                "scope": "dev" if name in project.dev_dependencies else "production",
+                "kind": "path",
+            })
+            continue
         entry = {
             "name": name,
             "url": dep["url"],
@@ -9078,7 +9259,11 @@ def _dependency_include_paths(project, include_dev=False):
     includes: list = []
     problems: list = []
     for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
-        if entry["status"] == "missing":
+        if entry["status"] == "missing" and entry.get("kind") == "path":
+            problems.append(
+                f"dependency {entry['name']!r} is a path dependency but its tree is not there: {entry['path']}"
+            )
+        elif entry["status"] == "missing":
             problems.append(
                 f"dependency {entry['name']!r} is declared in clap.toml but not vendored — run `clap sync`"
             )
@@ -9087,7 +9272,8 @@ def _dependency_include_paths(project, include_dev=False):
                 f"vendor/{entry['name']} does not match the pin declared in clap.toml — run `clap sync` to repair it"
             )
         else:
-            includes.append(entry["include_root"])
+            if entry["include_root"]:
+                includes.append(entry["include_root"])
             dep = _active_dependencies(project, include_dev=True).get(entry["name"]) or _active_dependencies(project).get(entry["name"]) or {}
             for extra in dep.get("extra_includes") or []:
                 extra_root = (Path(entry["path"]) / extra).resolve()
@@ -9675,6 +9861,15 @@ def _sync(args) -> int:
     failures = []
     for name in sorted(all_dependencies):
         dep = all_dependencies[name]
+        if dep.get("path"):
+            # path dependencies are built in place — nothing is vendored.
+            # sync verifies the tree is a clap project and moves on.
+            dep_root = Path(dep["resolved_path"])
+            if (dep_root / "clap.toml").is_file():
+                results.append({"name": name, "status": "up-to-date", "path": str(dep_root), "kind": "path"})
+            else:
+                failures.append({"name": name, "error": f"path dependency tree is not a clap project: {dep_root}"})
+            continue
         url = dep["url"]
         sha256 = dep["sha256"]
         file_name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "vendored.h"
@@ -9770,7 +9965,10 @@ def _sync(args) -> int:
     else:
         for entry in results:
             suffix = " (already up to date)" if entry["status"] == "up-to-date" else ""
-            print(f"{entry['name']}: vendored in {entry['path']}{suffix}")
+            if entry.get("kind") == "path":
+                print(f"{entry['name']}: path dependency at {entry['path']}{suffix}")
+            else:
+                print(f"{entry['name']}: vendored in {entry['path']}{suffix}")
         for failure in failures:
             print(f"{failure['name']}: FAILED — {failure['error']}", file=sys.stderr)
         if not failures:
@@ -10026,6 +10224,11 @@ class _ClapArgumentParser(argparse.ArgumentParser):
 
 
 def main(argv=None) -> int:
+    if not os.environ.get("CLAP_DEP_CHAIN"):
+        # a fresh top-level invocation: dependency resolution from previous
+        # invocations must not suppress the rebuild that notices edits. the
+        # cache repopulates inside this build and still dedupes targets.
+        _path_dep_cache.clear()
     try:
         return _main(argv)
     except KeyboardInterrupt:
