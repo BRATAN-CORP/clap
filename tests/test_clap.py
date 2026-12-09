@@ -10792,6 +10792,31 @@ def test_path_dependency_transitive_static_archives_flatten(tmp_path, monkeypatc
     assert "answer 42" in capfd.readouterr().out
 
 
+def test_path_dependency_output_override_is_followed(tmp_path, monkeypatch, capfd):
+    """an explicit output override in the dependency is where the archive
+    lands — resolution mirrors the builder, suffix appending included."""
+    lib = tmp_path / "lib"
+    (lib / "src").mkdir(parents=True)
+    (lib / "src" / "ovr.c").write_text("int ovr(void) { return 5; }\n")
+    (lib / "clap.toml").write_text(
+        '[project]\nname = "ovrlib"\nartifact = "static"\n'
+        'sources = ["src/*.c"]\noutput = "out/custom-core"\n'
+    )
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text(
+        "int ovr(void);\n#include <stdio.h>\n"
+        "int main(void) { printf(\"ovr %d\\n\", ovr()); return 0; }\n"
+    )
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dependencies]\novrlib = { path = "../lib" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["run"]) == 0
+    assert "ovr 5" in capfd.readouterr().out
+
+
 def test_path_dependency_executable_project_refused(tmp_path, monkeypatch, capsys):
     """depending on something that builds an executable is meaningless — the
     refusal names the requirement."""

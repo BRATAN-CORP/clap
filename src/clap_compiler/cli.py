@@ -7609,22 +7609,26 @@ def _resolve_path_dependencies(project, args, target):
         if rc != 0:
             return [], [], f"dependency '{name}' failed to build — its output is above"
         # locate the produced archive exactly where the dependency's own
-        # layout puts it: bin/<stem> for multi-target, <root>/<stem> otherwise.
-        stem = lib_target_project.name
-        if not stem.startswith("lib"):
-            stem = "lib" + stem
+        # layout puts it. materialized targets carry their output resolution —
+        # explicit overrides included — so the override is followed rather
+        # than guessed; single-target projects answer through _default_output.
         suffix = _artifact_suffix(lib_target_project.artifact, target)
         if dep_project.targets:
-            archive = dep_root / "bin" / f"{stem}{suffix}"
+            archive = lib_target_project.output
         else:
             archive = _default_output(
                 lib_target_project.sources, None, lib_target_project,
                 lib_target_project.artifact, target,
             )
+        # the builder appends the artifact suffix to any output that lacks
+        # it — explicit overrides included — so resolution must mirror that
+        # exactly, single-target and multi-target alike.
+        if suffix and not archive.name.lower().endswith(suffix):
+            archive = Path(str(archive) + suffix)
         if not archive.is_file():
             return [], [], (
                 f"dependency '{name}' built successfully but its archive is not at {archive} — "
-                "an explicit output override in the dependency is not yet followed"
+                "this is a clap bug: the dependency layout resolution disagrees with the build"
             )
         dep_includes = []
         include_root = dep_root / "include"
