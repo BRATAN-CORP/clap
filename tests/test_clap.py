@@ -1182,6 +1182,18 @@ int test_deliberately_failing(void) { return 1; }
     assert main(["test"]) == 1
 
 
+def test_browser_tests_honor_the_k_filter(tmp_path, monkeypatch):
+    """filtering is a workflow feature, not a per-backend accident: -k must
+    narrow browser test files exactly like native ones, and a no-match must
+    fail loudly instead of silently running zero tests."""
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "snake", "--template", "wasm-game"]) == 0
+    snake = tmp_path / "snake"
+    monkeypatch.chdir(snake)
+    rc = main(["test", "-k", "no-such-test-file"])
+    assert rc == 2
+
+
 def test_wasm_browser_tests_guide_when_no_test_files(tmp_path, monkeypatch):
     """without test_*.c files the error teaches the contract instead of the
     old wasmtime refusal."""
