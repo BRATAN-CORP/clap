@@ -10580,7 +10580,7 @@ def test_install_multi_target_installs_every_executable(tmp_path, monkeypatch):
     suffix = ".exe" if os.name == "nt" else ""
     assert (prefix / "bin" / f"server{suffix}").is_file()
     # the library is a build input, not something a user runs — never installed
-    assert not (prefix / "bin" / f"libcore.a").exists()
+    assert not (prefix / "bin" / "libcore.a").exists()
     # compile_commands fragments share the build directory and must never
     # be mistaken for the artifact
     assert not list((prefix / "bin").glob("*.json"))
