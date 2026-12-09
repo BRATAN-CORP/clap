@@ -12835,11 +12835,14 @@ def test_per_file_unless_drops_compat_unit_when_probe_true(tmp_path):
     )
     assert "probe-conditional: dropped 1 compat unit" in probe.stdout
     assert probe.returncode != 0  # undefined mystrlen — the fallback really left the link
-    # and the inverse: probe false keeps the unit. a function glibc lacks.
+    # and the inverse: probe false keeps the unit. the negative needs
+    # platform-independent truth — strlcpy exists in glibc 2.38, and the
+    # ubuntu-24.04 CI image proved encoding host libc vintage into the
+    # fixture is a lie that only passes at home.
     (tmp_path / "clap.toml").write_text(
         '[project]\nname = "condtest"\nsources = ["main.c", "compat/strlen.c"]\n\n'
-        '[[check]]\nfunction = "strlcpy"\nvar = "HAVE_STRLCPY"\n\n'
-        '[per-file."compat/strlen.c"]\nunless = "HAVE_STRLCPY"\n'
+        '[[check]]\nfunction = "clap_nonexistent_probe_func"\nvar = "HAVE_CLAP_NOEXIST"\n\n'
+        '[per-file."compat/strlen.c"]\nunless = "HAVE_CLAP_NOEXIST"\n'
     )
     shutil.rmtree(tmp_path / ".clap-ninja", ignore_errors=True)
     probe2 = subprocess.run(
