@@ -1332,7 +1332,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("directory", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--template",
-        choices=["c", "cpp", "mixed", "library", "cmake", "cmake-library", "test", "doctest", "greatest", "game", "raylib-game", "imgui-app", "opengl-app", "wasm-game", "wasm-pong", "wasm-breakout", "wasm-tetris", "wasm-invaders", "wasm-asteroids", "wasm-synth", "wasm-simon", "wasm-maze", "wasm-racer", "wasm-lander", "wasm-dungeon", "wasm-crossing", "wasm-platform", "wasm-shmup", "wasm-plasma", "wasm-missile", "wasm-boulder", "wasm-lightcycle", "wasm-sokoban", "wasm-qix", "wasm-centipede"],
+        choices=["c", "cpp", "mixed", "library", "multi", "cmake", "cmake-library", "test", "doctest", "greatest", "game", "raylib-game", "imgui-app", "opengl-app", "wasm-game", "wasm-pong", "wasm-breakout", "wasm-tetris", "wasm-invaders", "wasm-asteroids", "wasm-synth", "wasm-simon", "wasm-maze", "wasm-racer", "wasm-lander", "wasm-dungeon", "wasm-crossing", "wasm-platform", "wasm-shmup", "wasm-plasma", "wasm-missile", "wasm-boulder", "wasm-lightcycle", "wasm-sokoban", "wasm-qix", "wasm-centipede"],
         default="c",
         help="project template to create (default: c)",
     )
@@ -4798,6 +4798,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "tests/test_greeting.c": '#include <assert.h>\n#include <string.h>\n#include "clap_greeting.h"\n\nint main(void) {\n    const char *greeting = clap_greeting();\n    assert(greeting != 0);\n    assert(strstr(greeting, "Hello") != 0);\n    return 0;\n}\n',
             "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = ["src/clap_greeting.c"]\nincludes = ["include"]\nartifact = "static"\n{warning_flags}\n',
         }
+    elif template == "multi":
+        files = {
+            "src/core/greet.c": '#include "greet.h"\n\nconst char *greet(void) {\n    return "hello from the core library";\n}\n',
+            "include/greet.h": "#ifndef GREET_H\n#define GREET_H\n\nconst char *greet(void);\n\n#endif\n",
+            "src/server/main.c": '#include <stdio.h>\n#include "greet.h"\n\nint main(void) {\n    printf("server: %s\\n", greet());\n    return 0;\n}\n',
+            "src/client/main.c": '#include <stdio.h>\n#include "greet.h"\n\nint main(void) {\n    printf("client: %s\\n", greet());\n    return 0;\n}\n',
+            "tests/test_greet.c": '#include <string.h>\n#include "greet.h"\n\nint main(void) {\n    return strstr(greet(), "core library") ? 0 : 1;\n}\n',
+            "clap.toml": f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nincludes = ["include"]\n{warning_flags}\n\n[[targets]]\nname = "core"\nartifact = "static"\nsources = ["src/core/*.c"]\n\n[[targets]]\nname = "server"\nsources = ["src/server/*.c"]\nlink = ["core"]\n\n[[targets]]\nname = "client"\nsources = ["src/client/*.c"]\nlink = ["core"]\n',
+            "README.md": "# multi-target project\n\nOne library and two executables that link it — the layout real projects grow into.\n\n```bash\nclap build               # compiles every target into bin/\nclap run --only server   # builds the library, then builds and runs one executable\nclap test                # the tests in tests/ link the library code\n```\n\n`core` is a static library; `server` and `client` declare `link = [\"core\"]` so the library builds before anything that links it — in topological order, automatically. See docs/CONFIGURATION.md for the full multi-target reference.\n",
+        }
     elif template == "test":
         files = {
             "tests/test_arithmetic.c": "int main(void) {\n    return 2 + 2 == 4 ? 0 : 1;\n}\n",
@@ -5127,6 +5137,9 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
     except ValueError:
         target_rel = str(directory)
     next_command = "clap test" if template in {"test", "doctest", "greatest"} else "clap run"
+    if template == "multi":
+        # two executables share the scaffold — bare run cannot guess between them
+        next_command = "clap build && clap run --only server"
     if target_rel in (".", ""):
         print(f"next: {next_command}")
     else:

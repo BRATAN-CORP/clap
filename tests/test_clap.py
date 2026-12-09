@@ -10504,3 +10504,15 @@ def test_multi_target_tests_link_target_sources(tmp_path, monkeypatch):
     )
     monkeypatch.chdir(tmp_path)
     assert main(["test"]) == 0
+
+
+def test_init_template_multi_scaffolds_a_linked_workspace(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "proj", "--template", "multi"]) == 0
+    monkeypatch.chdir(tmp_path / "proj")
+    assert main(["build"]) == 0
+    names = [p.name for p in (tmp_path / "proj" / "bin").iterdir() if p.is_file()]
+    assert any(n.startswith("libcore") for n in names), names
+    assert any(n.startswith("server") for n in names), names
+    assert any(n.startswith("client") for n in names), names
+    assert main(["test"]) == 0
