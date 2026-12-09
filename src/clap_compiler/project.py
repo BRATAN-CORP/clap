@@ -654,9 +654,9 @@ def load_project(start: Path) -> Optional[Project]:
     seen_check_vars = set()
     import re as _re
     for entry in check_table:
-        kinds = [kind for kind in ("include", "function", "symbol", "library") if kind in entry]
+        kinds = [kind for kind in ("include", "function", "symbol", "library", "package") if kind in entry]
         if len(kinds) != 1:
-            raise ProjectError(f"{config_path}: every [[check]] entry needs exactly one of include/function/symbol/library")
+            raise ProjectError(f"{config_path}: every [[check]] entry needs exactly one of include/function/symbol/library/package")
         kind = kinds[0]
         subject = entry[kind]
         if not isinstance(subject, str) or not subject.strip():

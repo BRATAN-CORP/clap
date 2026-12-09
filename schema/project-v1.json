@@ -723,6 +723,10 @@
           "symbol": {
             "type": "string"
           },
+          "package": {
+            "type": "string",
+            "description": "pkg-config module whose presence is probed via pkg-config --exists — a host truth; HAVE_<NAME> answers whether the build machine resolves it"
+          },
           "headers": {
             "type": "array",
             "items": {
