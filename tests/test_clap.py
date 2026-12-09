@@ -1242,6 +1242,7 @@ def test_every_shell_registers_tone_and_the_musical_machines_compose(tmp_path):
         ("racer", "WASM_RACER_INDEX_HTML", "WASM_RACER_GAME_C", True),
         ("lander", "WASM_LANDER_INDEX_HTML", "WASM_LANDER_GAME_C", True),
         ("dungeon", "WASM_DUNGEON_INDEX_HTML", "WASM_DUNGEON_GAME_C", True),
+        ("crossing", "WASM_CROSSING_INDEX_HTML", "WASM_CROSSING_GAME_C", True),
     ]
     for machine, html_const, game_const, musical in shells:
         html = getattr(cli_module, html_const)
@@ -1314,6 +1315,7 @@ def test_every_shell_names_its_own_machine_and_no_other(tmp_path):
         "racer": "WASM_RACER_INDEX_HTML",
         "lander": "WASM_LANDER_INDEX_HTML",
         "dungeon": "WASM_DUNGEON_INDEX_HTML",
+        "crossing": "WASM_CROSSING_INDEX_HTML",
     }
     for machine, constant in machines.items():
         shell = getattr(cli, constant)
