@@ -780,6 +780,19 @@ def _build_with_ninja(
             ]
         )
         generation_index[gen_output] = entry
+    # generated headers are not inputs of any compile edge — they are included
+    # by sources, and ninja learns that only from depfiles AFTER the first
+    # compile. the first build must already order behind generation: every
+    # compile edge carries them as IMPLICIT inputs, not order-only: order-only
+    # orders the first build but never rebuilds — the depfile reference compares
+    # mtimes at plan time, when the regenerated header is still the old file, so
+    # a regenerated version.h would leave consumers compiled against yesterday's
+    # constants. implicit inputs both order and propagate.
+    generated_headers = [
+        gen_output
+        for gen_output in generation_index
+        if gen_output.suffix.lower() in {".h", ".hh", ".hpp", ".hxx"}
+    ]
     objects = []
     compile_commands = []
     pending_cache_stores = []
@@ -878,7 +891,16 @@ def _build_with_ninja(
             if executed_command is not None:
                 lines.extend(
                     [
-                        f"build {_ninja_path(object_file, build_dir, absolute_ninja_paths)}: clap {_ninja_path(source, build_dir, absolute_ninja_paths)}",
+                        f"build {_ninja_path(object_file, build_dir, absolute_ninja_paths)}: clap {_ninja_path(source, build_dir, absolute_ninja_paths)}"
+                        + (
+                            " | "
+                            + " ".join(
+                                _ninja_path(header, build_dir, absolute_ninja_paths)
+                                for header in generated_headers
+                            )
+                            if generated_headers
+                            else ""
+                        ),
                         "  command = " + _ninja_value(_shell_command(executed_command)),
                         "  description = compiling " + source.name,
                         *dependency_lines,

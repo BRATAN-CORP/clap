@@ -30,7 +30,7 @@ command = "python3 tools/genversion.py"
 inputs = ["VERSION", "tools/genversion.py"]
 ```
 
-The output joins the project sources and compiles like a hand-written file — multi-target projects inherit it through the ordinary `[[targets]]` rules. The command runs in the project root exactly when the output is missing or an input is newer; ninja tracks the staleness, so a no-op build stays a no-op. Outputs must stay inside the project and be compilable sources (`.c`/`.cpp`) — generated headers need no declaration at all, since real sources already include them. Write-on-change generators keep downstream recompiles minimal.
+The output joins the project sources and compiles like a hand-written file — multi-target projects inherit it through the ordinary `[[targets]]` rules. The command runs in the project root exactly when the output is missing or an input is newer; ninja tracks the staleness, so a no-op build stays a no-op. Outputs must stay inside the project and be compilable sources (`.c`/`.cpp`) or headers (`.h`/`.hpp`). A compilable output joins the project sources; a generated **header** joins nothing — it is included, not compiled — but declaring it matters: every compile edge orders behind its generation and rebuilds when it regenerates, so the first build cannot race the generator and a regenerated `version.h` never leaves consumers compiled against yesterday's constants. (Without the declaration the first clean build can fail on the missing header — include resolution alone does not order anything.) Write-on-change generators keep downstream recompiles minimal.
 
 ## Multi-target projects
 

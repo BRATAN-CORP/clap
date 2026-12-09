@@ -680,10 +680,11 @@ def load_project(start: Path) -> Optional[Project]:
             raise ProjectError(
                 f"{config_path}: generate output {output_value!r} escapes the project"
             )
-        if resolved_output.suffix.lower() not in SOURCE_SUFFIXES:
+        HEADER_SUFFIXES = {".h", ".hh", ".hpp", ".hxx"}
+        if resolved_output.suffix.lower() not in SOURCE_SUFFIXES | HEADER_SUFFIXES:
             raise ProjectError(
-                f"{config_path}: generate output {output_value!r} is not a compilable source — "
-                "generated headers are included by real sources; list a .c/.cpp output"
+                f"{config_path}: generate output {output_value!r} is neither a compilable source nor a header — "
+                "code generation produces .c/.cpp files or .h/.hpp headers"
             )
         if resolved_output in seen_outputs:
             raise ProjectError(f"{config_path}: duplicate generate output {output_value!r}")
@@ -703,7 +704,9 @@ def load_project(start: Path) -> Optional[Project]:
         )
         # generated sources compile like hand-written ones: they join the project
         # sources so targets inherit them through the ordinary materialize path.
-        if resolved_output not in sources:
+        # generated HEADERS join nothing — they are included, not compiled; the
+        # builder orders every compile behind their generation instead.
+        if resolved_output.suffix.lower() in SOURCE_SUFFIXES and resolved_output not in sources:
             sources.append(resolved_output)
     return Project(
         root,
