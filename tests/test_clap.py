@@ -10544,6 +10544,12 @@ def test_dist_multi_target_packs_every_executable(tmp_path, monkeypatch):
     assert "server" in names and "client" in names, names
 
 
+def _gen_command():
+    """the interpreter running the tests is the one interpreter guaranteed to
+    exist on every platform — python3 is not a command on windows."""
+    return f'\'"{sys.executable}" tools/gen.py\''
+
+
 def _write_generate_project(tmp_path):
     (tmp_path / "src").mkdir(exist_ok=True)
     (tmp_path / "tools").mkdir(exist_ok=True)
@@ -10565,11 +10571,30 @@ def _write_generate_project(tmp_path):
 
             [[generate]]
             output = "src/generated.c"
-            command = "python3 tools/gen.py"
+            command = COMMAND_SENTINEL
             inputs = ["tools/gen.py"]
             """
-        )
+        ).replace("COMMAND_SENTINEL", _gen_command())
     )
+
+
+def test_artifact_suffix_follows_target_not_host():
+    """windows validation caught it: keying artifact suffixes off os.name made
+    every cross-compile on a windows host produce .exe-suffixed linux binaries
+    and dist then failed to find its own artifacts. an explicit target decides
+    platform-ness; the host is only the no-target fallback."""
+    from clap_compiler.cli import _artifact_suffix, _windows_for_target
+
+    assert _artifact_suffix("exe", "x86_64-windows-gnu") == ".exe"
+    # with an explicit target the answer must not depend on the host os:
+    assert _artifact_suffix("exe", "x86_64-linux-musl") == ""
+    assert _artifact_suffix("static", "x86_64-windows-gnu") == ".lib"
+    assert _artifact_suffix("static", "aarch64-linux-musl") == ".a"
+    assert _artifact_suffix("shared", "x86_64-windows-gnu") == ".dll"
+    assert _artifact_suffix("shared", "x86_64-linux-musl") == ".so"
+    assert _artifact_suffix("shared", "aarch64-macos") == ".dylib"
+    assert _windows_for_target("linux-x86_64-musl") is False
+    assert _windows_for_target("windows-x86_64") is True
 
 
 def test_multi_target_output_collision_fails_loudly(tmp_path, monkeypatch, capsys):
@@ -10686,7 +10711,7 @@ def test_inspect_json_reports_generate_entries(tmp_path, monkeypatch, capsys):
     data = json.loads(capsys.readouterr().out)
     generate = data["project"]["generate"]
     assert len(generate) == 1
-    assert generate[0]["command"] == "python3 tools/gen.py"
+    assert generate[0]["command"] == f'"{sys.executable}" tools/gen.py'
     assert generate[0]["output"].endswith("generated.c")
 
 
@@ -10700,7 +10725,7 @@ def test_generate_outputs_compile_into_every_target(tmp_path, monkeypatch):
         "pathlib.Path(\"src/version.c\").write_text(\"int version(void) { return 7; }\\n\")\n"
     )
     config = (tmp_path / "clap.toml").read_text()
-    config += '\n[[generate]]\noutput = "src/version.c"\ncommand = "python3 tools/gen.py"\n'
+    config += '\n[[generate]]\noutput = "src/version.c"\ncommand = ' + _gen_command() + '\n'
     (tmp_path / "clap.toml").write_text(config)
     # server uses the generated symbol — if version.c never joined its sources
     # the link fails with undefined reference

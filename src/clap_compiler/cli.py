@@ -2059,7 +2059,7 @@ def _default_output(
         )
     if project and project.output:
         return project.output
-    windows = os.name == "nt" or bool(target and "windows" in target.lower())
+    windows = _windows_for_target(target)
     if project:
         base = project.root
     elif base is not None:
@@ -2088,7 +2088,7 @@ def _default_output(
     elif artifact == "shared":
         if windows:
             suffix = ".dll"
-        elif sys.platform == "darwin" or bool(target and "darwin" in target.lower()):
+        elif _darwin_for_target(target):
             suffix = ".dylib"
         else:
             suffix = ".so"
@@ -2098,8 +2098,24 @@ def _default_output(
     return (base / (stem + suffix)).resolve()
 
 
+def _windows_for_target(target):
+    """an explicit target triple decides platform-ness; only a native build
+    (no target) inherits the host. keying off os.name first makes every
+    cross-compile on a windows host produce .exe-suffixed linux binaries —
+    the failure windows validation caught in dist."""
+    if target:
+        return "windows" in target.lower()
+    return os.name == "nt"
+
+
+def _darwin_for_target(target):
+    if target:
+        return "darwin" in target.lower() or "apple" in target.lower() or "macos" in target.lower()
+    return sys.platform == "darwin"
+
+
 def _artifact_suffix(artifact, target):
-    windows = os.name == "nt" or bool(target and "windows" in target.lower())
+    windows = _windows_for_target(target)
     if artifact == "object":
         return ".obj" if windows else ".o"
     if artifact == "asm":
@@ -2111,7 +2127,7 @@ def _artifact_suffix(artifact, target):
     if artifact == "shared":
         if windows:
             return ".dll"
-        if sys.platform == "darwin" or bool(target and "darwin" in target.lower()):
+        if _darwin_for_target(target):
             return ".dylib"
         return ".so"
     if target and "wasm" in target.lower():
@@ -5819,7 +5835,7 @@ def _apply_coverage_thresholds(args, report_path):
 
 def _multi_test_output(source: Path, target=None) -> Path:
     digest = hashlib.sha1(str(source.resolve()).encode("utf-8")).hexdigest()[:10]
-    windows = os.name == "nt" or bool(target and "windows" in target.lower())
+    windows = _windows_for_target(target)
     suffix = ".exe" if windows else ""
     directory = Path.cwd() / ".clap-tests" / f"{source.stem}-{digest}"
     return (directory / f"{source.stem}{suffix}").resolve()
@@ -7006,7 +7022,7 @@ def _install(args) -> int:
     name = project.name if project is not None else files[0].stem
     prefix = (args.prefix or (Path.home() / ".local")).expanduser().resolve()
     bin_dir = prefix / "bin"
-    target_is_windows = bool(args.profile and "windows" in args.profile) or os.name == "nt"
+    target_is_windows = _windows_for_target(args.profile)
     suffix = ".exe" if target_is_windows else ""
     if multi_exe_names:
         # multi-target projects already know where their artifacts live:
