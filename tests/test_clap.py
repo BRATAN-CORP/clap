@@ -12883,3 +12883,18 @@ def test_adopt_writes_conditional_for_replace_funcs_compat_units(tmp_path, monke
     manifest = (tmp_path / "clap.toml").read_text()
     assert '[per-file."compat/strlcpy.c"]' in manifest
     assert 'unless = "HAVE_STRLCPY"' in manifest
+
+
+def test_adopt_root_resolved_includes_write_root_include(tmp_path, monkeypatch):
+    """autotools projects compile with -I$(srcdir): sources in subdirectories
+    include headers that live at the project root, and admiring the resolution
+    without writing the include fails the very first compile — tmux's compat/
+    units including the root compat.h are the canonical shape."""
+    (tmp_path / "compat").mkdir()
+    (tmp_path / "compat.h").write_text("#pragma once\n")
+    (tmp_path / "main.c").write_text('#include "compat.h"\nint main(void){ return 0; }\n')
+    (tmp_path / "compat" / "helper.c").write_text('#include "compat.h"\nint helper(void){ return 0; }\n')
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '"."' in manifest.split("includes")[1].split("\n")[0]

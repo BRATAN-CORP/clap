@@ -4710,12 +4710,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 continue
             for name in include_pattern.findall(text):
                 base = Path(name).name
-                if (source_path.parent / name).is_file() or (directory / name).is_file():
+                if (source_path.parent / name).is_file():
+                    continue
+                if (directory / name).is_file():
+                    # resolvable at the project root — but the root is only on
+                    # the include path if someone puts it there, and autotools
+                    # projects assume exactly that (-I$(srcdir) is the default
+                    # shape). write the include the tree actually needs instead
+                    # of admiring the resolution and failing the compile.
+                    needed.add(".")
                     continue
                 host_dir = header_index.get(base)
                 if host_dir and host_dir != ".":
                     needed.add(host_dir)
-        for extra in sorted(needed):
+        for extra in sorted(needed, key=lambda d: (d != ".", d)):
             if extra not in include_dirs:
                 include_dirs.append(extra)
         includes = ""
