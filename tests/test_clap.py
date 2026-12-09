@@ -12466,3 +12466,80 @@ def test_check_library_probes_the_link(tmp_path, monkeypatch):
     if sys.platform != "win32":
         assert "#define HAVE_LIBM 1" in config
     assert "#define HAVE_FAKE 0" in config
+
+
+def test_adopt_detects_configure_templates_and_derives_checks(tmp_path, monkeypatch):
+    """a cmakein template in the tree is part of its build contract — adopting
+    without writing the configure entries produces a header full of literal
+    @VARS@. the derivation reads the template: Z_HAVE_UNISTD_H means checking
+    unistd.h, vendor prefix and all, because zlib is the shape that taught it."""
+    (tmp_path / "zconf.h.cmakein").write_text("#cmakedefine Z_HAVE_UNISTD_H\n", encoding="utf-8")
+    (tmp_path / "lib.c").write_text('#include "zconf.h"\nint lib(void){return 1;}\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert '[[configure]]' in text
+    assert 'input = "zconf.h.cmakein"' in text
+    assert 'include = "unistd.h"' in text
+    assert 'var = "Z_HAVE_UNISTD_H"' in text
+
+
+def test_adopt_conditional_mains_stay_library_units(tmp_path, monkeypatch):
+    """inflate.c carries int main inside #ifdef TEST — a unit-test entry
+    compiled out in every real build, in the file that IS the compression
+    engine. excluding it as a main carrier adopts a library missing its heart;
+    the link failure only surfaces at first use."""
+    (tmp_path / "engine.c").write_text(
+        "int engine(void){return 1;}\n#ifdef TEST\nint main(void){return engine()==1?0:1;}\n#endif\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert '"engine.c"' in text
+    assert 'artifact = "static"' in text
+
+
+def test_adopt_output_collision_prefers_cmakein(tmp_path, monkeypatch):
+    """zlib ships zconf.h.in AND zconf.h.cmakein both targeting zconf.h —
+    two claimants for one output means one clobbers the other. the cmakein
+    form is the dialect written for substitution engines and wins; the
+    autotools sibling drops rather than fighting."""
+    (tmp_path / "zconf.h.in").write_text("#undef Z_HAVE_UNISTD_H\n", encoding="utf-8")
+    (tmp_path / "zconf.h.cmakein").write_text("#cmakedefine Z_HAVE_UNISTD_H\n", encoding="utf-8")
+    (tmp_path / "lib.c").write_text("int lib(void){return 1;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert text.count('output = "zconf.h"') == 1
+    assert 'input = "zconf.h.cmakein"' in text
+
+
+def test_autoconf_undef_dialect_substitutes(tmp_path, monkeypatch):
+    """the autotools half of the world writes #undef HAVE_X, not cmakedefine —
+    a substitution engine that only speaks cmake adopts nothing there. bare
+    #undef lines for known vars substitute exactly like their cmake cousins."""
+    (tmp_path / "config.h.in").write_text("#undef HAVE_PTHREAD_H\n#undef HAVE_MISSING\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        '#include "config.h"\nextern int printf(const char*,...);\nint main(void){\n'
+        '#ifdef HAVE_PTHREAD_H\nprintf("pthread yes\\n");\n#endif\n'
+        '#ifdef HAVE_MISSING\nprintf("missing yes\\n");\n#endif\n'
+        'return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[configure]]\ninput = "config.h.in"\noutput = "config.h"\n\n'
+        '[[check]]\ninclude = "pthread.h"\n\n'
+        '[[check]]\ninclude = "definitely-not-a-real-header-xyz.h"\nvar = "HAVE_MISSING"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    output = subprocess.run(
+        [str(tmp_path / ("x.exe" if sys.platform == "win32" else "x"))],
+        capture_output=True, text=True,
+    )
+    if sys.platform != "win32":
+        assert "pthread yes" in output.stdout
+    assert "missing yes" not in output.stdout
