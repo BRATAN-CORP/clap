@@ -10572,6 +10572,15 @@ def _write_generate_project(tmp_path):
     )
 
 
+def test_init_gitignore_covers_multi_target_artifacts(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "proj", "--template", "multi"]) == 0
+    gitignore = (tmp_path / "proj" / ".gitignore").read_text()
+    assert "bin/" in gitignore, "multi-target artifacts live in bin/"
+    assert ".clap-ninja-*/" in gitignore, "target-scoped ninja dirs"
+    assert "compile_commands-*.json" in gitignore, "per-target fragments"
+
+
 def test_watch_candidates_include_generate_inputs(tmp_path, monkeypatch):
     _write_generate_project(tmp_path)
     monkeypatch.chdir(tmp_path)
