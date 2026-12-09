@@ -7203,7 +7203,7 @@ def _merge_target_compilation_databases(materialized, project) -> None:
         pass
 
 
-def _build_or_run(args, program_args, project_override=None) -> int:
+def _build_or_run(args, program_args, project_override=None, siblings=None) -> int:
     profiles = getattr(args, "profile", None)
     if isinstance(profiles, list):
         if len(profiles) > 1:
@@ -7285,20 +7285,7 @@ def _build_or_run(args, program_args, project_override=None) -> int:
         except ProjectError as exc:
             _print_error(str(exc), args.json)
             return 2
-        # link edges inject -L/-l into the linking target: the sibling artifact
-        # is found by the platform library convention, exactly like a system
-        # library — the difference is only that a sibling target BUILDS it first.
         by_name = {candidate.name: candidate for candidate in materialized}
-        for candidate in materialized:
-            for dependency in candidate.link:
-                sibling = by_name[dependency]
-                stem = sibling.output.stem if sibling.output else sibling.name
-                lib_name = stem[3:] if stem.startswith("lib") else stem
-                sibling_dir = str(sibling.output.parent) if sibling.output else str(project.root / "bin")
-                if sibling_dir not in candidate.library_paths:
-                    candidate.library_paths = [*candidate.library_paths, sibling_dir]
-                if lib_name not in candidate.libraries:
-                    candidate.libraries = [*candidate.libraries, lib_name]
         only = getattr(args, "only", None)
         if only is not None:
             matched = [candidate for candidate in materialized if candidate.name == only]
@@ -7359,7 +7346,7 @@ def _build_or_run(args, program_args, project_override=None) -> int:
                     sub_args.action = "build"
                 if not args.json:
                     print(f"=== target {target_project.name} ===")
-                result = _build_or_run(sub_args, program_args, project_override=target_project)
+                result = _build_or_run(sub_args, program_args, project_override=target_project, siblings=by_name)
                 if result != 0:
                     failures.append(target_project.name)
             if failures:
@@ -7372,7 +7359,7 @@ def _build_or_run(args, program_args, project_override=None) -> int:
             if run_target is None:
                 _merge_target_compilation_databases(materialized, project)
                 return 0
-        return _build_or_run(args, program_args, project_override=run_target or materialized[0])
+        return _build_or_run(args, program_args, project_override=run_target or materialized[0], siblings=by_name)
 
     sources = (
         [path.resolve() for path in positional_files]
@@ -7521,6 +7508,21 @@ def _build_or_run(args, program_args, project_override=None) -> int:
     if project:
         flags.extend(project.flags)
         link_flags.extend(project.link_flags)
+    if project is not None and project.link and siblings:
+        # inter-target links resolve to direct archive paths — never -l search:
+        # the library naming convention differs per target platform (libcore.a
+        # vs core.lib) and only the exact path the sibling build produced is
+        # always correct. archives belong after the object files, which is
+        # exactly where link flags already go.
+        for dependency in project.link:
+            sibling = siblings.get(dependency)
+            if sibling is None or sibling.output is None:
+                continue
+            dep_suffix = _artifact_suffix(sibling.artifact, target)
+            dep_path = sibling.output
+            if dep_suffix and not dep_path.name.lower().endswith(dep_suffix):
+                dep_path = Path(str(dep_path) + dep_suffix)
+            link_flags.append(str(dep_path))
     packages = [*(project.packages if project else []), *args.package]
     if packages:
         try:
