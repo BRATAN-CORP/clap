@@ -4696,6 +4696,40 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # rules, recursive invocations, generated lists — the glob stands,
         # because a wrong guess is worse than an honest extra unit.
         def _makefile_object_stems(root):
+            # automake carries the selection literally: *_SOURCES variables
+            # list the very files, sometimes tree-relative globs — tmux's
+            # dist_tmux_SOURCES is the canonical shape. @SUBST@ tokens are
+            # configure-time knowledge, honestly unresolvable here.
+            for am in sorted(root.glob("*.am")) + sorted(root.glob("src/*.am")):
+                try:
+                    am_text = am.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                am_text = re.sub(r"#[^\n]*", "", am_text)
+                am_text = re.sub(r"\\\n", " ", am_text)
+                am_stems = set()
+                for match in re.finditer(r"(?m)^([A-Za-z0-9_]*_SOURCES)\s*[:+]?=\s*(.+)$", am_text):
+                    # automake semantics, not a guess: EXTRA_ variables are
+                    # distribution-only — the tree ships those units for
+                    # conditional compilation the makefile never performs by
+                    # default, so they must not vote. tmux's compat/*.[ch]
+                    # glob is exactly this shape.
+                    if "EXTRA" in match.group(1):
+                        continue
+                    for token in match.group(2).split():
+                        if "@" in token:
+                            continue
+                        if "*" in token:
+                            for hit in sorted(root.glob(token)):
+                                if hit.suffix.lower() in (".c", ".cc", ".cpp", ".cxx"):
+                                    am_stems.add(hit.stem)
+                            continue
+                        if token.endswith((".c", ".cc", ".cpp", ".cxx", ".C")):
+                            stem = Path(token).stem
+                            if re.match(r"^[A-Za-z0-9_+.-]+$", stem):
+                                am_stems.add(stem)
+                if len(am_stems) >= 3:
+                    return am_stems
             for candidate in (root / "GNUmakefile", root / "makefile", root / "Makefile", root / "src" / "Makefile"):
                 if not candidate.is_file():
                     continue
@@ -4729,6 +4763,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     return stems
             return set()
 
+        makefile_voted = None
         object_stems = _makefile_object_stems(directory)
         if object_stems:
             stem_index = {}
@@ -4738,13 +4773,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for stem in object_stems:
                 for rel in stem_index.get(stem, []):
                     voted.add(rel)
-            pruned = [rel for rel in sources if rel not in voted]
-            if voted and pruned:
-                sources = [rel for rel in sources if rel in voted]
-                print(
-                    f"makefile selection: {len(pruned)} unit(s) no object list votes for dropped "
-                    f"({', '.join(pruned[:4])}{'…' if len(pruned) > 4 else ''}) — review clap.toml"
-                )
+            makefile_voted = voted
         quoted = ", ".join(f'"{name}"' for name in sources)
         include_dirs = []
         if (directory / "include").is_dir():
@@ -4940,6 +4969,27 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     cond_chunks.append(f'[per-file."{rel}"]\nunless = "{replace_vars[stem]}"\n')
             if cond_chunks:
                 conditional_block = "\n\n" + "\n\n".join(cond_chunks)
+        replace_stems = set(replace_vars)
+        if makefile_voted:
+            # two immunities, both principled: probe-selected compat units
+            # (upstream never lists them in _SOURCES precisely because
+            # configure picks them), and entry points — the artifact contract
+            # is not the makefile selection's business.
+            main_stems = {Path(rel).stem for rel in main_carriers}
+            pruned = [
+                rel for rel in base_sources
+                if rel not in makefile_voted
+                and Path(rel).stem.lower() not in replace_stems
+                and Path(rel).stem not in main_stems
+            ]
+            if pruned:
+                # prune by subtraction, not by vote-membership: immunity means
+                # the unit stays even though no makefile object voted for it.
+                base_sources = [rel for rel in base_sources if rel not in pruned]
+                print(
+                    f"makefile selection: {len(pruned)} unit(s) no object list votes for dropped "
+                    f"({', '.join(pruned[:4])}{'…' if len(pruned) > 4 else ''}) — review clap.toml"
+                )
         platform_block = ""
         if platform_units:
             chunks = []
@@ -4956,9 +5006,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # exact moment it promised zero setup. zlib is the canonical shape:
         # fifteen units of library code, mains only under test ifdefs.
         artifact_line = "" if main_carriers else 'artifact = "static"\n'
-        if platform_units:
-            quoted = ", ".join(f'"{source}"' for source in base_sources)
-            sources = base_sources
+        # base_sources is the authority after every refinement — platform
+        # separation, makefile pruning — so the manifest always follows it,
+        # not the pre-split glob the quoted string was first built from.
+        quoted = ", ".join(f'"{source}"' for source in base_sources)
+        sources = base_sources
         toml_path.write_text(
             f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}warnings = true\n{configure_block}{platform_block}{conditional_block}',
             encoding="utf-8",
