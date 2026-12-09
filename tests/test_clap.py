@@ -10920,6 +10920,54 @@ def test_foreign_git_dependency_adopts_in_cache(tmp_path, monkeypatch, capfd):
     assert "answer 42" in capfd.readouterr().out
 
 
+def test_generated_header_orders_compiles_behind_generation(tmp_path, monkeypatch):
+    """config.h/version.h is the canonical codegen shape — the refusal that
+    sent users to generate a .c instead was the design gap. generated headers
+    join nothing (they are included, not compiled); every compile edge orders
+    behind their generation, or the first build races the generator."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.c").write_text(
+        '#include <stdio.h>\n#include "version.h"\n'
+        'int main(void){printf("v%s\\n", VERSION);return 0;}\n'
+    )
+    (tmp_path / "gen.sh").write_text(
+        '#!/bin/sh\nprintf "#define VERSION \\\"1.0\\\"\\n" > version.h\n'
+    )
+    (tmp_path / "gen.sh").chmod(0o755)
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "genhdr"\nsources = ["main.c"]\n\n'
+        '[[generate]]\noutput = "version.h"\ncommand = "./gen.sh"\ninputs = ["gen.sh"]\n'
+    )
+    assert main(["run"]) == 0
+
+
+def test_generated_header_regeneration_recompiles_consumers(tmp_path, monkeypatch, capfd):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.c").write_text(
+        '#include <stdio.h>\n#include "version.h"\n'
+        'int main(void){printf("v%s\\n", VERSION);return 0;}\n'
+    )
+
+    def write_gen(version):
+        (tmp_path / "gen.sh").write_text(
+            '#!/bin/sh\nprintf "#define VERSION \\\"' + version + '\\\"\\n" > version.h\n'
+        )
+        (tmp_path / "gen.sh").chmod(0o755)
+
+    write_gen("1.0")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "genhdr"\nsources = ["main.c"]\n\n'
+        '[[generate]]\noutput = "version.h"\ncommand = "./gen.sh"\ninputs = ["gen.sh"]\n'
+    )
+    assert main(["run"]) == 0
+    assert "v1.0" in capfd.readouterr().out
+    write_gen("2.0")
+    import time as _time
+    _time.sleep(1.05)  # mtime granularity: the input must read as newer
+    assert main(["run"]) == 0
+    assert "v2.0" in capfd.readouterr().out
+
+
 def test_git_dependency_transitive_materialization(tmp_path, monkeypatch, capfd):
     """a git dependency's own git dependencies must materialize at the
     consumer's sync — the dependency lives in the cache and nobody runs sync
@@ -11629,6 +11677,8 @@ def test_generate_output_joins_multi_target_sources(tmp_path, monkeypatch):
 
 
 def test_generate_rejects_non_source_output(tmp_path, monkeypatch, capsys):
+    """headers and compilable sources are the valid codegen shapes; anything
+    else — data files, scripts — is not what the feature means."""
     (tmp_path / "src").mkdir(exist_ok=True)
     (tmp_path / "src" / "main.c").write_text("int main(void) { return 0; }\n")
     (tmp_path / "clap.toml").write_text(
@@ -11639,14 +11689,14 @@ def test_generate_rejects_non_source_output(tmp_path, monkeypatch, capsys):
             sources = ["src/**/*.c"]
 
             [[generate]]
-            output = "src/generated.h"
+            output = "src/generated.txt"
             command = "echo hi"
             """
         )
     )
     monkeypatch.chdir(tmp_path)
     assert main(["build"]) == 2
-    assert "not a compilable source" in capsys.readouterr().err
+    assert "neither a compilable source nor a header" in capsys.readouterr().err
 
 
 def test_generate_rejects_escaping_output(tmp_path, monkeypatch, capsys):
