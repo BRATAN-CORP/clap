@@ -1,0 +1,23 @@
+[
+  {
+    "directory": "/home/ubuntu/repos/clap-review/examples/hello",
+    "file": "/home/ubuntu/repos/clap-review/examples/hello/main.c",
+    "output": "/home/ubuntu/repos/clap-review/examples/hello/.clap-ninja/obj/0-main.o",
+    "arguments": [
+      "/home/ubuntu/.cache/clap/toolchains/0.17.1/x86_64-linux/zig",
+      "cc",
+      "-fwrapv",
+      "-fno-sanitize=pointer-overflow",
+      "-fno-sanitize=null",
+      "/home/ubuntu/repos/clap-review/examples/hello/main.c",
+      "-c",
+      "-o",
+      "/home/ubuntu/repos/clap-review/examples/hello/.clap-ninja/obj/0-main.o",
+      "-MMD",
+      "-MF",
+      "/home/ubuntu/repos/clap-review/examples/hello/.clap-ninja/obj/0-main.d",
+      "-Wall",
+      "-Wextra"
+    ]
+  }
+]
