@@ -10835,6 +10835,36 @@ def test_git_dependency_sync_materializes_and_build_links(tmp_path, monkeypatch,
     assert "pinned 77" in capfd.readouterr().out
 
 
+def test_git_dependency_lock_records_resolved_sha(tmp_path, monkeypatch):
+    """the movement upstream refs make at sync time must be reviewable in a
+    diff — the lock is the difference between a visible reviewed line and an
+    invisible one. records merge into an existing lock file."""
+    upstream, consumer, _env = _write_git_dep_tree(tmp_path)
+    monkeypatch.chdir(consumer)
+    # pre-existing package lock content must survive
+    (consumer / "clap.lock.json").write_text(
+        json.dumps({"schema_version": 1, "clap": "test", "packages": [{"name": "sqlite3"}]}) + "\n",
+        encoding="utf-8",
+    )
+    assert main(["sync"]) == 0
+    lock = json.loads((consumer / "clap.lock.json").read_text(encoding="utf-8"))
+    assert lock["packages"] == [{"name": "sqlite3"}]
+    entry = lock["dependencies"]["pinned"]
+    assert entry["ref"] == "v1.0.0"
+    assert len(entry["resolved_sha"]) == 40
+    # and when upstream moves the tag, re-sync visibly moves the locked sha
+    env = _env
+    (upstream / "src" / "lib.c").write_text("int pinned_answer(void) { return 88; }\n")
+    import subprocess as sp
+    sp.run(["git", "add", "-A"], cwd=upstream, check=True, env=env)
+    sp.run(["git", "commit", "-qm", "v2"], cwd=upstream, check=True, env=env)
+    sp.run(["git", "tag", "-f", "v1.0.0"], cwd=upstream, check=True, env=env)
+    first_sha = entry["resolved_sha"]
+    assert main(["sync"]) == 0
+    lock = json.loads((consumer / "clap.lock.json").read_text(encoding="utf-8"))
+    assert lock["dependencies"]["pinned"]["resolved_sha"] != first_sha
+
+
 def test_git_dependency_unmaterialized_teaches_sync(tmp_path, monkeypatch, capsys):
     _upstream, consumer, _env = _write_git_dep_tree(tmp_path)
     monkeypatch.chdir(consumer)

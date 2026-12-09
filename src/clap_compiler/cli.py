@@ -9996,6 +9996,41 @@ def _dependency_source_paths(project, include_dev=False, target=None):
     return paths, problems
 
 
+def _record_git_dependency_lock(project, git_results):
+    """write resolved git dependency shas into clap.lock.json so the movement
+    upstream refs make at sync time is reviewable in the diff — the lock is
+    the difference between "the pin moved" being a visible reviewed line and
+    being invisible. merges into an existing lock file, preserving the
+    pkg-config package section and anything else already recorded."""
+    if not git_results:
+        return
+    lock_path = project.root / "clap.lock.json"
+    data = {}
+    if lock_path.is_file():
+        try:
+            data = json.loads(lock_path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                data = {}
+        except (OSError, ValueError):
+            data = {}
+    if not data:
+        data = {"schema_version": 1, "clap": __version__}
+    dependencies = data.get("dependencies")
+    if not isinstance(dependencies, dict):
+        dependencies = {}
+    for entry in git_results:
+        dependencies[entry["name"]] = {
+            "git": entry["git"],
+            "ref": entry["ref"],
+            "resolved_sha": entry["resolved_sha"],
+        }
+    data["dependencies"] = dependencies
+    try:
+        lock_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _sync(args) -> int:
     import hashlib
 
@@ -10137,6 +10172,16 @@ def _sync(args) -> int:
             )
             changed = True
         results.append({"name": name, "status": status, "path": str(destination), "changed": changed})
+    _record_git_dependency_lock(project, [
+        {
+            "name": entry["name"],
+            "git": all_dependencies[entry["name"]]["git"],
+            "ref": entry["ref"],
+            "resolved_sha": entry["resolved_sha"],
+        }
+        for entry in results
+        if entry.get("kind") == "git" and entry.get("resolved_sha")
+    ])
     success = not failures
     if args.json:
         print(json.dumps({"success": success, "synced": results, "failures": failures}, indent=2))
