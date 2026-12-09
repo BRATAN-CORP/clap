@@ -1,0 +1,18 @@
+[project]
+name = "workspace"
+warnings = true
+
+[[targets]]
+name = "core"
+artifact = "static"
+sources = ["src/core/**/*.c"]
+
+[[targets]]
+name = "server"
+sources = ["src/server/**/*.c"]
+link = ["core"]
+
+[[targets]]
+name = "client"
+sources = ["src/client/**/*.c"]
+link = ["core"]
