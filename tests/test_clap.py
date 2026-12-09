@@ -1220,13 +1220,13 @@ def test_wasm_game_template_scaffolds_and_builds_browser_wasm(tmp_path, monkeypa
     assert project.name == "mygame"
 
 
-def test_all_six_shells_register_tone_and_the_canonical_three_compose(tmp_path):
+def test_all_seven_shells_register_tone_and_the_musical_machines_compose(tmp_path):
     """tone(freq, ms) is the sixth shape of the browser contract: every shell
     must register it in the env object or a game's melody compiles fine and
     then silently does nothing in the browser — the worst kind of breakage,
     because the wasm binary carries no symptom. and the canonical musical
     machines must actually compose with it: tetris korobeiniki, invaders the
-    four-note bass, asteroids the heartbeat."""
+    four-note bass, asteroids the heartbeat, synth the instrument itself."""
     import clap_compiler.cli as cli_module
 
     shells = [
@@ -1236,6 +1236,7 @@ def test_all_six_shells_register_tone_and_the_canonical_three_compose(tmp_path):
         ("tetris", "WASM_TETRIS_INDEX_HTML", "WASM_TETRIS_GAME_C", True),
         ("invaders", "WASM_INVADERS_INDEX_HTML", "WASM_INVADERS_GAME_C", True),
         ("asteroids", "WASM_ASTEROIDS_INDEX_HTML", "WASM_ASTEROIDS_GAME_C", True),
+        ("synth", "WASM_SYNTH_INDEX_HTML", "WASM_SYNTH_GAME_C", True),
     ]
     for machine, html_const, game_const, musical in shells:
         html = getattr(cli_module, html_const)

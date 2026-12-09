@@ -28,6 +28,7 @@ clap run
 # clap init app --template wasm-tetris   # tetris in the browser — pieces as rotation bitmaps, the seven-bag randomizer, scanline clears
 # clap init app --template wasm-invaders # space invaders in the browser — the grid as one organism, destructible shields, one bullet at a time
 # clap init app --template wasm-asteroids # vector asteroids in the browser — inertia, a torus world, rocks that split like 1979
+# clap init app --template wasm-synth      # the keyboard is the instrument — a piano in C, tone() per key, pentatonic attract
 # clap init app --ci   # also generate a GitHub Actions CI workflow
 # clap init --adopt .  # existing code? write only clap.toml adopting your sources
 ```
