@@ -5829,7 +5829,7 @@ def _write_coverage_report(
             continue
         matches = list(
             re.finditer(
-                r"File '([^']+)'\nLines executed:([0-9.]+)% of ([0-9]+)(?:\nBranches executed:[^\n]+\nTaken at least once:([0-9.]+)% of ([0-9]+))?",
+                r"File '([^']+)'\r?\nLines executed:([0-9.]+)% of ([0-9]+)(?:\r?\nBranches executed:[^\n]+\r?\nTaken at least once:([0-9.]+)% of ([0-9]+))?",
                 completed.stdout or "",
             )
         )
