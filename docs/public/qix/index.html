@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qix — built with clap</title>
+<style>
+  body { background: #0b0f0c; color: #3fb950; font-family: ui-monospace, monospace;
+         display: flex; flex-direction: column; align-items: center; margin: 2em 0;
+         text-align: center; }
+  canvas { width: min(480px, 92vw); height: auto; image-rendering: pixelated;
+           border: 1px solid #1f4428; border-radius: 4px; }
+  p { color: #2a6b3a; }
+#gameprint{position:fixed;left:10px;bottom:10px;font:11px/1.6 ui-monospace,monospace;color:#9fdf9f;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:4px;opacity:0;transition:opacity .8s;pointer-events:none;max-width:70vw;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h3>qix — you own what you enclose, C compiled to WebAssembly</h3>
+<canvas id="c" width="96" height="96"></canvas>
+<p id="best"></p>
+<p>arrows bend the frequencies, space mutates the interference — the frequencies are the piece. touch anywhere to mutate.<br>the browser only copies the framebuffer, reports keys, and sounds the oscillators.</p>
+<script>
+let audio = null;
+function beep(kind) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = kind === 0 ? 660 : kind === 2 ? 880 : kind === 3 ? 440 : 160;
+    const len = kind === 2 ? 0.4 : 0.12;
+    gain.gain.setValueAtTime(0.08, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + len);
+  } catch (e) { /* sound is a bonus, never a crash */ }
+}
+/* tone(freq, ms): one oscillator of exactly the requested pitch and length —
+   the music primitive. beep() is the fixed vocabulary of event sounds; tone
+   is the open one: melodies are data in the game, the page is the speaker. */
+function tone(freq, ms) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === "suspended") audio.resume();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = freq;
+    const len = ms / 1000;
+    gain.gain.setValueAtTime(0.05, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + len);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + len);
+  } catch (e) { /* sound is a bonus, never a crash */ }
+}
+
+
+const bestLine = document.getElementById("best");
+function report_score(score) {
+  try {
+    const best = Math.max(score, parseInt(localStorage.getItem("qix-best") || "0", 10));
+    localStorage.setItem("qix-best", String(best));
+    bestLine.textContent = "score: " + score + " — best: " + best;
+  } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
+}
+report_score(0);
+const canvasEl = document.getElementById("c");
+const keys = {};
+addEventListener("keydown", (e) => {
+  keys[e.keyCode] = 1;
+  if ([32, 37, 38, 39, 40].includes(e.keyCode)) e.preventDefault();
+});
+addEventListener("keyup", (e) => {
+  const code = e.keyCode;
+  setTimeout(() => { keys[code] = 0; }, 130);
+});
+
+/* touch on maze is a swipe: the drag direction is the turn, injected as
+   the same arrow keycode the keyboard speaks. a short tap is a nudge up —
+   which is also the restart after game over, since any direction restarts. */
+let swipeX0 = 0, swipeY0 = 0;
+addEventListener("touchstart", (e) => {
+  for (const t of e.changedTouches) { swipeX0 = t.clientX; swipeY0 = t.clientY; }
+}, { passive: true });
+addEventListener("touchend", (e) => {
+  for (const t of e.changedTouches) {
+    const dx = t.clientX - swipeX0, dy = t.clientY - swipeY0;
+    let code;
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) code = 38;
+    else code = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 39 : 37) : (dy > 0 ? 40 : 38);
+    keys[code] = 1;
+    setTimeout(() => { keys[code] = 0; }, 140);
+  }
+}, { passive: true });
+
+const padKeys = {};
+function pollGamepad() {
+  for (const code of Object.keys(padKeys)) {
+    if (padKeys[code]) { keys[code] = 0; padKeys[code] = 0; }
+  }
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const pad of pads) {
+    if (!pad || !pad.connected) continue;
+    const b = (i) => !!(pad.buttons[i] && pad.buttons[i].pressed);
+    /* the dpad and the left stick are the four directions — the hunter
+       turns the way every handheld since 1989 turns */
+    const ax = (i) => pad.axes[i] || 0;
+    if (b(12) || ax(1) < -0.5) { keys[38] = 1; padKeys[38] = 1; }  /* up */
+    if (b(13) || ax(1) > 0.5)  { keys[40] = 1; padKeys[40] = 1; }  /* down */
+    if (b(14) || ax(0) < -0.5) { keys[37] = 1; padKeys[37] = 1; }  /* left */
+    if (b(15) || ax(0) > 0.5)  { keys[39] = 1; padKeys[39] = 1; }  /* right */
+  }
+}
+
+/* print: the game can say what it sees — bytes read straight out of linear
+   memory into the console. debugging a browser module without a single
+   JavaScript shiv in the game itself. */
+let wasmMemory = null;
+function print(ptr, len) {
+  try {
+    if (!wasmMemory) return;
+    const msg = new TextDecoder().decode(new Uint8Array(wasmMemory.buffer, ptr, len));
+    console.log("[game]", msg);
+    // the machine's voice, visible without devtools: the last few prints
+    // linger in the corner and fade. printf debugging should not require
+    // opening a second tool — the page is the console.
+    const overlay = document.getElementById("gameprint");
+    if (overlay) {
+      const line = document.createElement("div");
+      line.textContent = msg;
+      overlay.appendChild(line);
+      while (overlay.children.length > 3) overlay.removeChild(overlay.firstChild);
+      clearTimeout(overlay._fade);
+      overlay.style.opacity = "1";
+      overlay._fade = setTimeout(() => { overlay.style.opacity = "0"; }, 4000);
+    }
+  } catch (e) { /* printing is a bonus, never a crash */ }
+}
+
+WebAssembly.instantiateStreaming(fetch("qix.wasm"), {
+  env: { key_state: (code) => (keys[code] ? 1 : 0), beep, tone, report_score, print,
+         random_seed: () => (Date.now() ^ (Math.random() * 0x100000000)) >>> 0 },
+}).then((result) => {
+  const { init, step, framebuffer, memory } = result.instance.exports;
+  wasmMemory = memory;
+  init();
+  const canvas = document.getElementById("c");
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(canvas.width, canvas.height);
+  function loop() {
+    pollGamepad();
+    step();
+    img.data.set(new Uint8Array(memory.buffer, framebuffer(), canvas.width * canvas.height * 4));
+    ctx.putImageData(img, 0, 0);
+    requestAnimationFrame(loop);
+  }
+  loop();
+}).catch((error) => {
+  document.querySelector("p").textContent = "failed to load qix.wasm — build it first: clap build";
+  console.error(error);
+});
+</script>
+<div id="gameprint" aria-hidden="true"></div>
+</body>
+</html>
