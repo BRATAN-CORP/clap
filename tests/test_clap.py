@@ -10572,6 +10572,24 @@ def _write_generate_project(tmp_path):
     )
 
 
+def test_multi_target_orphaned_entry_point_warns_loudly(tmp_path, monkeypatch, capsys):
+    """a main.c no target covers compiles into nothing — the exact silent lie
+    the tool exists to kill; the warning must name the file and the remedy."""
+    _write_multi_target_project(tmp_path)
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    err = capsys.readouterr().err
+    assert "compile into nothing" in err and "main.c" in err
+
+
+def test_multi_target_no_false_orphan_warning(tmp_path, monkeypatch, capsys):
+    _write_multi_target_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    assert "compile into nothing" not in capsys.readouterr().err
+
+
 def test_multi_target_shared_library_links_and_runs(tmp_path, monkeypatch, capfd):
     """direct-path linking records the library location, so the loader resolves
     it at runtime — shared targets are not only for static linking."""

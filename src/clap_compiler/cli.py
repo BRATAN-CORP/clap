@@ -7455,6 +7455,28 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         except ProjectError as exc:
             _print_error(str(exc), args.json)
             return 2
+        # zero-config-discoverable entry points that no target covers compile
+        # into nothing — a silent lie, the exact thing this tool exists to kill.
+        # warn loudly and name the file; the remedy is one more target entry.
+        covered = set()
+        for candidate in materialized:
+            covered.update(candidate.sources)
+        orphaned = []
+        for probe in _discover_source_files(project.root):
+            if probe in covered:
+                continue
+            try:
+                if "main" in probe.stem or "int main" in probe.read_text(encoding="utf-8", errors="ignore")[:4000]:
+                    orphaned.append(probe)
+            except OSError:
+                continue
+        if orphaned and not args.json:
+            print(
+                "warning: entry-point sources no target covers — they compile into nothing: "
+                + ", ".join(str(p.relative_to(project.root)) for p in orphaned[:4])
+                + " — give them a [[targets]] entry or move them out of the source tree",
+                file=sys.stderr,
+            )
         by_name = {candidate.name: candidate for candidate in materialized}
         only = getattr(args, "only", None)
         if only is not None:
