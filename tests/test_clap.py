@@ -6227,7 +6227,7 @@ def test_lto_objects_are_bitcode_and_binary_runs(tmp_path, monkeypatch, capsys):
     (tmp_path / "main.c").write_text('int main(void){return 0;}\n', encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     assert main(["build", "main.c", "--lto"]) == 0
-    objects = list((tmp_path / ".clap-ninja" / "obj").glob("*.o"))
+    objects = [p for pat in ("*.o", "*.obj") for p in (tmp_path / ".clap-ninja" / "obj").glob(pat)]
     assert objects, "no objects produced"
     assert all(open(obj, "rb").read(2) == b"BC" for obj in objects), "objects are not LLVM bitcode"
 
@@ -6237,7 +6237,7 @@ def test_lto_config_true_means_thin(tmp_path, monkeypatch):
     (tmp_path / "clap.toml").write_text('[project]\nname = "ltocfg"\nlto = true\nsources = ["main.c"]\n', encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     assert main(["build"]) == 0
-    objects = list((tmp_path / ".clap-ninja" / "obj").glob("*.o"))
+    objects = [p for pat in ("*.o", "*.obj") for p in (tmp_path / ".clap-ninja" / "obj").glob(pat)]
     assert all(open(obj, "rb").read(2) == b"BC" for obj in objects)
 
 
@@ -6280,7 +6280,7 @@ def test_unity_build_collapses_sources_into_batches(tmp_path, monkeypatch):
     assert main(["build"]) == 0
     unity_dir = tmp_path / ".clap-ninja" / "unity"
     assert (unity_dir / "unity_c_0.c").is_file()
-    objects = list((tmp_path / ".clap-ninja" / "obj").glob("*.o"))
+    objects = [p for pat in ("*.o", "*.obj") for p in (tmp_path / ".clap-ninja" / "obj").glob(pat)]
     assert len(objects) == 1, f"expected one batched object, got {len(objects)}"
     output = subprocess.run([str(tmp_path / "unitydemo")], capture_output=True, text=True)
     assert "21" in output.stdout
@@ -11197,13 +11197,13 @@ def test_generated_header_orders_compiles_behind_generation(tmp_path, monkeypatc
         '#include <stdio.h>\n#include "version.h"\n'
         'int main(void){printf("v%s\\n", VERSION);return 0;}\n'
     )
-    (tmp_path / "gen.sh").write_text(
-        '#!/bin/sh\nprintf "#define VERSION \\\"1.0\\\"\\n" > version.h\n'
+    (tmp_path / "gen.py").write_text(
+        'open("version.h", "w").write(\'#define VERSION "1.0"\\n\')\n'
     )
-    (tmp_path / "gen.sh").chmod(0o755)
+    generator = sys.executable.replace("\\\\", "/")
     (tmp_path / "clap.toml").write_text(
         '[project]\nname = "genhdr"\nsources = ["main.c"]\n\n'
-        '[[generate]]\noutput = "version.h"\ncommand = "./gen.sh"\ninputs = ["gen.sh"]\n'
+        '[[generate]]\noutput = "version.h"\ncommand = "' + generator + ' gen.py"\ninputs = ["gen.py"]\n'
     )
     assert main(["run"]) == 0
 
@@ -11216,15 +11216,14 @@ def test_generated_header_regeneration_recompiles_consumers(tmp_path, monkeypatc
     )
 
     def write_gen(version):
-        (tmp_path / "gen.sh").write_text(
-            '#!/bin/sh\nprintf "#define VERSION \\\"' + version + '\\\"\\n" > version.h\n'
+        (tmp_path / "gen.py").write_text(
+            'open("version.h", "w").write(\'#define VERSION "' + version + '"\\n\')\n'
         )
-        (tmp_path / "gen.sh").chmod(0o755)
 
     write_gen("1.0")
     (tmp_path / "clap.toml").write_text(
         '[project]\nname = "genhdr"\nsources = ["main.c"]\n\n'
-        '[[generate]]\noutput = "version.h"\ncommand = "./gen.sh"\ninputs = ["gen.sh"]\n'
+        '[[generate]]\noutput = "version.h"\ncommand = "' + sys.executable.replace("\\\\", "/") + ' gen.py"\ninputs = ["gen.py"]\n'
     )
     assert main(["run"]) == 0
     assert "v1.0" in capfd.readouterr().out
@@ -11269,7 +11268,10 @@ def test_response_file_quoting_handles_spaces(tmp_path, monkeypatch):
     builder._response_file_command(command, obj_dir, "out")
     content = (obj_dir / "out.link.rsp").read_text()
     first = objects[0]
-    assert f'"{first}"' in content
+    # clang-family response files parse backslashes as escapes inside quotes,
+    # so the writer doubles them — the file must carry the escaped form or a
+    # windows path would arrive at the linker mangled
+    assert '"' + first.replace("\\", "\\\\") + '"' in content
 
 
 def test_remove_strips_inline_dependency_entries(tmp_path, monkeypatch):
