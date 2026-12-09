@@ -123,6 +123,12 @@ def materialize_targets(project: Project) -> List[Project]:
             sources = expand(source_values, "sources", require_match=True)
         else:
             sources = list(project.sources)
+        # generated sources compile into every target: generation is a project
+        # concern and a target overriding its sources must not silently orphan
+        # the generated files — the only semantics where [[generate]] always works.
+        for entry in project.generate:
+            if entry["output"] not in sources:
+                sources.append(entry["output"])
         if "exclude_sources" in target_table:
             excluded = set(expand(target_table["exclude_sources"], "exclude_sources", require_match=False))
         elif sources is not project.sources:

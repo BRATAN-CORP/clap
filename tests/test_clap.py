@@ -10572,6 +10572,29 @@ def _write_generate_project(tmp_path):
     )
 
 
+def test_generate_outputs_compile_into_every_target(tmp_path, monkeypatch):
+    """a target overriding sources must not silently orphan generated files —
+    generation is a project concern, so the outputs compile into every target."""
+    _write_multi_target_project(tmp_path)
+    (tmp_path / "tools").mkdir(exist_ok=True)
+    (tmp_path / "tools" / "gen.py").write_text(
+        "import pathlib\n"
+        "pathlib.Path(\"src/version.c\").write_text(\"int version(void) { return 7; }\\n\")\n"
+    )
+    config = (tmp_path / "clap.toml").read_text()
+    config += '\n[[generate]]\noutput = "src/version.c"\ncommand = "python3 tools/gen.py"\n'
+    (tmp_path / "clap.toml").write_text(config)
+    # server uses the generated symbol — if version.c never joined its sources
+    # the link fails with undefined reference
+    (tmp_path / "src" / "server" / "main.c").write_text(
+        "int version(void);\n"
+        "#include <stdio.h>\n"
+        'int main(void) { printf("v%d\\n", version()); return 0; }\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "--only", "server"]) == 0
+
+
 def test_install_multi_target_installs_every_executable(tmp_path, monkeypatch):
     _write_linked_project(tmp_path)
     prefix = tmp_path / "prefix"
