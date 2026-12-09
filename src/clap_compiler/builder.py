@@ -378,7 +378,13 @@ def _shared_link_command(
     command = _base_command(toolchain, cpp, target)
     if toolchain.name == "msvc":
         return [*command, "/LD", *map(str, objects), f"/Fe:{output}", *flags]
-    return [*command, "-shared", *map(str, objects), "-o", str(output), *flags]
+    # a shared library without a soname is recorded by consumers as the
+    # literal path it was linked from — which chains the binary to the build
+    # tree forever and makes rpath dead weight, because names containing a
+    # slash are never searched. the soname is what makes the library
+    # redistributable at all.
+    soname = f"-Wl,-soname,{output.name}"
+    return [*command, "-shared", soname, *map(str, objects), "-o", str(output), *flags]
 
 
 def _compile_objects(
