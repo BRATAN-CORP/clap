@@ -593,6 +593,24 @@ def load_project(start: Path) -> Optional[Project]:
             f"{config_path}: project.output cannot be combined with [[targets]] — "
             "a single output path shared by every target would overwrite itself; set output per target"
         )
+    seen_target_outputs = {}
+    for target_table in targets_table:
+        target_output = target_table.get("output")
+        if isinstance(target_output, str):
+            resolved_output = str((root / target_output).resolve()) if not os.path.isabs(target_output) else str(Path(target_output).resolve())
+        else:
+            stem = target_table["name"]
+            artifact_kind = target_table.get("artifact", artifact or "exe")
+            if artifact_kind in {"static", "shared"} and not stem.startswith("lib"):
+                stem = "lib" + stem
+            resolved_output = str((root / "bin" / stem).resolve())
+        previous = seen_target_outputs.get(resolved_output)
+        if previous is not None:
+            raise ProjectError(
+                f"{config_path}: targets {previous!r} and {target_table['name']!r} share output {resolved_output} — "
+                "one would overwrite the other on every build"
+            )
+        seen_target_outputs[resolved_output] = target_table["name"]
     generate_table = data.get("generate", [])
     if not isinstance(generate_table, list) or not all(isinstance(item, dict) for item in generate_table):
         raise ProjectError(f"{config_path}: [[generate]] must be an array of tables")
