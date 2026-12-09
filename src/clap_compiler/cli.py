@@ -7558,9 +7558,14 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             discovered_tests = _expand_source_arguments([tests_dir])
             if discovered_tests:
                 if not args.json:
-                    if not sources:
+                    if not sources and not (project is not None and project.targets):
                         print(
                             f"No project sources found — running the tests in {tests_dir} as independent executables",
+                            file=sys.stderr,
+                        )
+                    elif project is not None and project.targets and not sources:
+                        print(
+                            f"Running the tests in {tests_dir} linked against the targets' code",
                             file=sys.stderr,
                         )
                     else:
