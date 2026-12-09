@@ -29,7 +29,7 @@ description: Компилируйте C и C++ на чистой машине, �
    "cmd": "pip install clap-compiler"
   },
   {
-   "out": "Successfully installed clap-compiler-0.128.0",
+   "out": "Successfully installed clap-compiler-0.129.0",
    "cls": "green",
    "pause": 500
   },
@@ -91,7 +91,7 @@ description: Компилируйте C и C++ на чистой машине, �
    "cls": ""
   },
   "pip install clap-compiler": {
-   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.128.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.128.0",
+   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.129.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.129.0",
    "cls": "green"
   },
   "clap play tetris": {
