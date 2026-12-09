@@ -267,6 +267,18 @@ unless = "HAVE_STRLCPY"
 
 `unless` drops the unit when the probe answers true; `if` inverts the sense. A conditional naming a probe no `[[check]]` declares fails the build loud — a typo must never silently compile the fallback forever. Adoption writes these entries itself: when `configure.ac` carries `AC_REPLACE_FUNCS` and the tree ships `compat/<func>.c`, the conditional wiring lands in the written manifest, reviewable like everything else adoption writes.
 
+### Package probes — `[[check]] package`
+
+```toml
+[[check]]
+package = "libsystemd"
+var = "HAVE_LIBSYSTEMD"
+```
+
+A package probe asks `pkg-config --exists` whether the build machine resolves the module. This is honestly a **host truth**: it answers what the machine you build on can see, and cross-compile sysroots are outside the probe vocabulary — zig cross targets do not link host system libraries anyway. The var substitutes into `[[configure]]` templates and gates `[per-file]` conditionals exactly like compile probes.
+
+Adoption emits one per module `PKG_CHECK_MODULES` names — including modules the host cannot resolve right now, because the probe answers at build time and a false answer is exactly the truth a gated unit needs. Integration units whose stem matches the module name minus its `lib` prefix (`compat/systemd.c` ↔ `libsystemd`) gain `if` gates automatically: they are the integration, compiled when the library IS present — the inverse shape of an `AC_REPLACE_FUNCS` fallback.
+
 ### Probes write the link contract
 
 `AC_CHECK_LIB`/`AC_SEARCH_LIBS` probes that succeed through libraries put those libraries on the final link automatically — the probe answering through `-lutil` while the binary never links it was the automation gap that made tmux's `libraries` a manual edit. Search probes link exactly the chain length that answered: `flock` living in libc means no `-lbsd` ever appears, because overlinking a candidate the platform never needed is how portability bugs start.
