@@ -51,7 +51,7 @@ from .processes import (
     terminate_process_tree,
     windows_executable_image,
 )
-from .project import ProjectError, _target_platform, apply_platform_overrides, load_project, materialize_targets
+from .project import ProjectError, _target_platform, apply_platform_overrides, load_project, materialize_targets, order_targets
 from .sbom import (
     SbomError,
     _load_cmake_targets,
@@ -7174,10 +7174,24 @@ def _build_or_run(args, program_args, project_override=None) -> int:
         and args.action in {"build", "run"}
     ):
         try:
-            materialized = materialize_targets(project)
+            materialized = order_targets(materialize_targets(project))
         except ProjectError as exc:
             _print_error(str(exc), args.json)
             return 2
+        # link edges inject -L/-l into the linking target: the sibling artifact
+        # is found by the platform library convention, exactly like a system
+        # library — the difference is only that a sibling target BUILDS it first.
+        by_name = {candidate.name: candidate for candidate in materialized}
+        for candidate in materialized:
+            for dependency in candidate.link:
+                sibling = by_name[dependency]
+                stem = sibling.output.stem if sibling.output else sibling.name
+                lib_name = stem[3:] if stem.startswith("lib") else stem
+                sibling_dir = str(sibling.output.parent) if sibling.output else str(project.root / "bin")
+                if sibling_dir not in candidate.library_paths:
+                    candidate.library_paths = [*candidate.library_paths, sibling_dir]
+                if lib_name not in candidate.libraries:
+                    candidate.libraries = [*candidate.libraries, lib_name]
         only = getattr(args, "only", None)
         if only is not None:
             matched = [candidate for candidate in materialized if candidate.name == only]
@@ -7188,26 +7202,54 @@ def _build_or_run(args, program_args, project_override=None) -> int:
                     args.json,
                 )
                 return 2
-            materialized = matched
-        if args.action in {"run", "test"} and len(materialized) > 1:
-            # A library-plus-tool layout should not force --only on every run:
-            # when exactly one target is executable, it is the only thing run
-            # could possibly mean.
+            needed = {only}
+            frontier = [only]
+            while frontier:
+                current = frontier.pop()
+                for dependency in by_name[current].link:
+                    if dependency not in needed:
+                        needed.add(dependency)
+                        frontier.append(dependency)
+            materialized = [candidate for candidate in materialized if candidate.name in needed]
+        run_target = None
+        if args.action in {"run", "test"}:
             exe_targets = [candidate for candidate in materialized if candidate.artifact == "exe"]
-            if len(exe_targets) == 1 and only is None:
-                materialized = exe_targets
-            elif len(materialized) > 1:
-                names = ", ".join(candidate.name for candidate in materialized)
+            if only is not None:
+                run_target = by_name[only]
+                if run_target.artifact != "exe":
+                    _print_error(
+                        f"nothing to {args.action} — target {only!r} builds a {run_target.artifact} artifact, not an executable",
+                        args.json,
+                    )
+                    return 2
+            elif len(exe_targets) == 1:
+                # A library-plus-tool layout should not force --only on every
+                # run: exactly one executable means run can only mean that one.
+                run_target = exe_targets[0]
+            elif len(exe_targets) > 1:
+                names = ", ".join(candidate.name for candidate in exe_targets)
                 _print_error(
-                    f"this project builds {len(materialized)} targets ({names}) — "
+                    f"this project builds {len(exe_targets)} executable targets ({names}) — "
                     f"pick one with `clap {args.action} --only <name>`",
                     args.json,
                 )
                 return 2
-        if args.action == "build" and len(materialized) > 1:
+            else:
+                _print_error(
+                    f"nothing to {args.action} — no target builds an executable",
+                    args.json,
+                )
+                return 2
+        if len(materialized) > 1 or run_target is not None:
             failures = []
             for target_project in materialized:
+                if run_target is not None and target_project.name == run_target.name:
+                    continue  # the run target is built by the run recursion itself
                 sub_args = argparse.Namespace(**vars(args))
+                if run_target is not None:
+                    # dependency targets are build-only even when the action is
+                    # run — a library has no main() to execute.
+                    sub_args.action = "build"
                 if not args.json:
                     print(f"=== target {target_project.name} ===")
                 result = _build_or_run(sub_args, program_args, project_override=target_project)
@@ -7220,8 +7262,9 @@ def _build_or_run(args, program_args, project_override=None) -> int:
                         file=sys.stderr,
                     )
                 return 1
-            return 0
-        return _build_or_run(args, program_args, project_override=materialized[0])
+            if run_target is None:
+                return 0
+        return _build_or_run(args, program_args, project_override=run_target or materialized[0])
 
     sources = (
         [path.resolve() for path in positional_files]

@@ -51,6 +51,22 @@ defines = ["CLIENT_BUILD"]    # applies to this target only
 - Each target compiles in its own scoped build directory, so two targets may compile the same source with different flags without ever mixing objects.
 - `clap inspect --json` reports the materialized targets under `project.targets`.
 
+Targets link each other's libraries with `link` — the sibling is built first, automatically, in topological order:
+
+```toml
+[[targets]]
+name = "core"
+artifact = "static"
+sources = ["src/core/*.c"]
+
+[[targets]]
+name = "server"
+sources = ["src/server/*.c"]   # note: src/core is NOT compiled here again
+link = ["core"]                # bin/server links bin/libcore.a
+```
+
+`link` entries name sibling targets; only `static` and `shared` artifacts can be linked. Cycles and unknown names are loud errors. `clap build --only server` still builds `core` first — a dependency is not optional just because the selection is narrow. `clap run --only server` builds the library, then builds and runs the executable.
+
 ## Compilation
 
 ```toml

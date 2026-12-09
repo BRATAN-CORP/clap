@@ -52,6 +52,7 @@ class Project:
     dev_dependencies: Dict[str, Dict[str, str]] = field(default_factory=dict)
     version: str = "0.1.0"
     targets: List[Dict] = field(default_factory=list)
+    link: List[str] = field(default_factory=list)
 
 
 # Keys a [[targets]] entry may override; anything else in the table is a typo
@@ -77,6 +78,7 @@ TARGET_ALLOWED_KEYS = {
     "target",
     "release",
     "debug",
+    "link",
 }
 
 
@@ -168,10 +170,55 @@ def materialize_targets(project: Project) -> List[Project]:
         for key in ("release", "debug"):
             if key in target_table:
                 updates[key] = _bool(target_table[key], f"targets.{target_name}.{key}")
+        if "link" in target_table:
+            updates["link"] = _string_list(target_table["link"], f"targets.{target_name}.link")
         if updates.get("release", project.release) and updates.get("debug", project.debug):
             raise ProjectError(f"targets.{target_name}: release and debug cannot both be true")
         materialized.append(replace(project, **updates))
     return materialized
+
+
+def order_targets(materialized: List[Project]) -> List[Project]:
+    """Topologically sort materialized targets by their `link` edges so every
+    linked library builds before the target that links it. Unknown names and
+    cycles fail loudly — a silent unordered build would fail at the linker with
+    a message that says nothing about the real mistake."""
+    by_name = {candidate.name: candidate for candidate in materialized}
+    for candidate in materialized:
+        for dependency in candidate.link:
+            if dependency not in by_name:
+                raise ProjectError(
+                    f"targets.{candidate.name}.link names unknown target {dependency!r} — "
+                    "link entries must be names of sibling [[targets]]"
+                )
+            if dependency == candidate.name:
+                raise ProjectError(f"targets.{candidate.name} cannot link itself")
+            dep_artifact = by_name[dependency].artifact
+            if dep_artifact not in {"static", "shared"}:
+                raise ProjectError(
+                    f"targets.{candidate.name}.link: {dependency!r} builds a {dep_artifact} artifact — "
+                    "only static and shared libraries can be linked"
+                )
+    ordered: List[Project] = []
+    permanent = set()
+    temporary = set()
+
+    def visit(node: Project, chain: tuple):
+        if node.name in permanent:
+            return
+        if node.name in temporary:
+            cycle = " -> ".join(chain + (node.name,))
+            raise ProjectError(f"targets form a link cycle: {cycle}")
+        temporary.add(node.name)
+        for dependency in node.link:
+            visit(by_name[dependency], chain + (node.name,))
+        temporary.discard(node.name)
+        permanent.add(node.name)
+        ordered.append(node)
+
+    for candidate in materialized:
+        visit(candidate, ())
+    return ordered
 
 
 def find_config(start: Path) -> Optional[Path]:

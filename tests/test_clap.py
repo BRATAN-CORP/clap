@@ -10421,3 +10421,73 @@ def test_multi_target_object_dirs_are_scoped_per_target(tmp_path, monkeypatch):
     scoped = [p.name for p in (tmp_path / "bin").iterdir() if p.is_dir()]
     assert ".clap-ninja-server" in scoped
     assert ".clap-ninja-client" in scoped
+
+
+def _write_linked_project(tmp_path):
+    (tmp_path / "src" / "common").mkdir(parents=True)
+    (tmp_path / "src" / "server").mkdir(parents=True)
+    (tmp_path / "src" / "common" / "shared.c").write_text("int shared_answer(void) { return 42; }\n")
+    (tmp_path / "src" / "server" / "main.c").write_text(
+        '#include <stdio.h>\nint shared_answer(void);\nint main(void) { printf("server:%d\\n", shared_answer()); return 0; }\n'
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "myproj"\n\n'
+        '[[targets]]\nname = "core"\nartifact = "static"\nsources = ["src/common/*.c"]\n\n'
+        '[[targets]]\nname = "server"\nsources = ["src/server/*.c"]\nlink = ["core"]\n'
+    )
+
+
+def test_multi_target_link_static_library_symbols_resolve(tmp_path, monkeypatch):
+    _write_linked_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    server = tmp_path / "bin" / ("server.exe" if os.name == "nt" else "server")
+    assert server.is_file()
+    out = subprocess.run([str(server)], capture_output=True, text=True).stdout
+    assert "server:42" in out
+
+
+def test_multi_target_link_only_builds_dependencies_first(tmp_path, monkeypatch, capfd):
+    _write_linked_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "--only", "server"]) == 0
+    assert "server:42" in capfd.readouterr().out
+    lib = list((tmp_path / "bin").glob("libcore*"))
+    assert lib, "the linked library must build before the executable that needs it"
+
+
+def test_multi_target_link_cycle_rejected(tmp_path, monkeypatch, capsys):
+    (tmp_path / "lib.c").write_text("int answer(void) { return 42; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\n\n'
+        '[[targets]]\nname = "a"\nartifact = "static"\nsources = ["lib.c"]\nlink = ["b"]\n\n'
+        '[[targets]]\nname = "b"\nartifact = "static"\nsources = ["lib.c"]\nlink = ["a"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "cycle" in capsys.readouterr().err
+
+
+def test_multi_target_link_unknown_target_rejected(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\n\n'
+        '[[targets]]\nname = "app"\nsources = ["main.c"]\nlink = ["nosuch"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "nosuch" in capsys.readouterr().err
+
+
+def test_multi_target_link_exe_rejected(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "other.c").write_text("int other(void) { return 1; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\n\n'
+        '[[targets]]\nname = "tool"\nsources = ["other.c"]\n\n'
+        '[[targets]]\nname = "app"\nsources = ["main.c"]\nlink = ["tool"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    err = capsys.readouterr().err
+    assert "static" in err and "shared" in err
