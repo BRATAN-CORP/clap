@@ -9705,7 +9705,7 @@ def _add_path_dependency(args, dep_path) -> int:
         # windows: different drives cannot be relative — keep the absolute path
         rel = str(dep_path)
     rel = rel.replace(os.sep, "/")
-    block = f"path = \"{rel}\"\n"
+    block = f"path = {_toml_basic_string(rel)}\n"
     rc = _add_write_block(args, project, name, block, "path")
     if rc != 0:
         return rc
@@ -9756,7 +9756,7 @@ def _add_git_dependency(args, url) -> int:
     if not name or any(sep in name for sep in ("/", "\\", "..")) or name.startswith("."):
         _print_error(f"dependency name {name!r} is invalid; pass --name with a plain directory-safe name", args.json)
         return 2
-    block = f"git = \"{url}\"\nref = \"{ref}\"\n"
+    block = f"git = {_toml_basic_string(url)}\nref = {_toml_basic_string(ref)}\n"
     rc = _add_write_block(args, project, name, block, "git")
     if rc != 0:
         return rc

@@ -10627,7 +10627,7 @@ def test_install_single_library_installs_archive_headers_and_pkgconfig(tmp_path,
     monkeypatch.chdir(tmp_path)
     prefix = tmp_path / "prefix"
     assert main(["install", ".", "--prefix", str(prefix)]) == 0
-    assert (prefix / "lib" / "libcore.a").is_file()
+    assert (prefix / "lib" / ("libcore.lib" if os.name == "nt" else "libcore.a")).is_file()
     assert (prefix / "include" / "core.h").is_file()
     pc = (prefix / "lib" / "pkgconfig" / "core.pc")
     assert pc.is_file()
@@ -10820,7 +10820,7 @@ def _write_git_dep_tree(tmp_path):
     (consumer / "clap.toml").write_text(
         '[project]\nname = "consumer"\nsources = ["main.c"]\n\n'
         "[dependencies]\n"
-        f'pinned = {{ git = "file://{upstream}", ref = "v1.0.0" }}\n'
+        f'pinned = {{ git = "file://{upstream.as_posix()}", ref = "v1.0.0" }}\n'
     )
     return upstream, consumer, env
 
@@ -10873,7 +10873,7 @@ def test_git_dependency_transitive_materialization(tmp_path, monkeypatch, capfd)
     )
     (consumer / "clap.toml").write_text(
         '[project]\nname = "consumer"\nsources = ["main.c"]\n\n'
-        f'[dependencies]\nmid = {{ git = "file://{mid}", ref = "v1.0.0" }}\n'
+        f'[dependencies]\nmid = {{ git = "file://{mid.as_posix()}", ref = "v1.0.0" }}\n'
     )
     monkeypatch.chdir(consumer)
     assert main(["sync"]) == 0
@@ -11077,7 +11077,7 @@ def test_add_git_dependency_pins_head_and_materializes(tmp_path, monkeypatch):
     head_sha = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=upstream, capture_output=True, text=True
     ).stdout.strip()
-    assert main(["add", "--git", f"file://{upstream}"]) == 0
+    assert main(["add", "--git", f"file://{upstream.as_posix()}"]) == 0
     text = (consumer / "clap.toml").read_text(encoding="utf-8")
     assert f'ref = "{head_sha}"' in text
     # materialized in the same command — the one-command form means usable now
@@ -11158,7 +11158,8 @@ def test_path_dependency_relink_after_archive_change_regression(tmp_path, monkey
     ninja_dirs = list(app.glob(".clap-ninja*/build.ninja")) or list(app.glob(".clap-ninja/build.ninja"))
     assert ninja_dirs, "expected a ninja graph in the app tree"
     graph = ninja_dirs[0].read_text()
-    assert "libcore.a" in graph and "|" in graph
+    archive_name = "core.lib" if os.name == "nt" else "libcore.a"
+    assert archive_name in graph and "|" in graph
 
 
 def test_install_only_installs_one_executable_target(tmp_path, monkeypatch):
@@ -11297,7 +11298,7 @@ def test_install_multi_target_installs_every_executable(tmp_path, monkeypatch):
     suffix = ".exe" if os.name == "nt" else ""
     assert (prefix / "bin" / f"server{suffix}").is_file()
     # the library is a build input, not something a user runs — never installed
-    assert not (prefix / "bin" / "libcore.a").exists()
+    assert not (prefix / "bin" / ("libcore.lib" if os.name == "nt" else "libcore.a")).exists()
     # compile_commands fragments share the build directory and must never
     # be mistaken for the artifact
     assert not list((prefix / "bin").glob("*.json"))
