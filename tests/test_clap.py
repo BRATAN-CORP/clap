@@ -10679,8 +10679,8 @@ def test_installed_library_links_into_a_downstream_consumer(tmp_path, monkeypatc
     )
     (consumer / "clap.toml").write_text(
         '[project]\nname = "consumer"\nsources = ["main.c"]\n'
-        f'includes = ["{prefix}/include"]\n'
-        f'link_flags = ["{archive}"]\n'
+        f'includes = ["{prefix.as_posix()}/include"]\n'
+        f'link_flags = ["{archive.as_posix()}"]\n'
     )
     monkeypatch.chdir(consumer)
     assert main(["run"]) == 0
