@@ -248,6 +248,23 @@ var = "HAVE_EPOLL"
 
 The template dialect is cmake's: `@VAR@` substitutes values, `#cmakedefine VAR` becomes `#define` or `/* #undef VAR */`, `#cmakedefine01 VAR` becomes `0` or `1`. Probes cache keyed by probe content plus compiler plus flags — a no-op build re-probes nothing, and a changed toolchain or flag set re-probes honestly. Compile failures mean `0`: glibc genuinely has no strlcpy, and a probe that lied would break every downstream `#ifdef`. Because the probes run against the cross toolchain, `EPOLLIN` correctly answers absent when targeting windows — the answers follow the target, not the host.
 
+### Compile-line defines — the `@DEFS@` shape
+
+Not every autoconf tree substitutes a config.h. tmux's shape is the other half of the vocabulary: probes feed `-DHAVE_*` flags straight onto the compile line through `@DEFS@`, and the sources test `#ifdef` against nothing but the command line. `define = true` on a check selects exactly that output shape:
+
+```toml
+[[check]]
+function = "forkpty"
+link = ["util"]       # AC_CHECK_LIB's shape: resolvable THROUGH the library
+define = true          # emit -DHAVE_FORKPTY when the probe links, nothing when not
+```
+
+Absent probes emit nothing — undefined means no, the autoconf semantic exactly. `link` probes the function through the named libraries: `forkpty` lives in libutil and a plain function probe false-negatives because `-lutil` never reaches the default link.
+
+### Adoption reads `configure.ac`
+
+`clap init --adopt` parses the fixed-vocabulary autoconf macros — `AC_CHECK_HEADERS`, `AC_CHECK_FUNCS`, `AC_REPLACE_FUNCS`, `AC_SEARCH_LIBS`, `AC_CHECK_LIB` — and writes the probe set into the manifest. Function probes without explicit headers use autoconf's own link semantics (a deliberate fake declaration, so the question is whether the linker resolves the symbol — never execution). When the tree ships no config.h template, the checks write with `define = true` since that is the shape the tree means. The extraction is deliberately literal: custom shell logic, per-probe actions, and pkg-config probing stay in the review step — the written clap.toml is the artifact you edit, which is what review is for.
+
 ## Dev-dependencies
 
 `[dev-dependencies]` is a second dependency table with exactly the same shape and rules as `[dependencies]` — url, sha256, include, sources, file_path, defines, links, platforms all behave identically, `clap sync` vendors both tables into `vendor/`, `clap deps` reports both with their scope, `clap remove` finds either, and `clap update` refreshes dev pins in the table they live in. The difference is scope, and scope is the whole point: **test builds see both tables, production builds see only `[dependencies]`**. A production source that includes a dev-dependency header fails to compile — test harnesses cannot leak into shipped binaries. `clap add --dev doctest` pins into the dev table in one command. Declaring the same name in both tables is a configuration error: a name means one thing.

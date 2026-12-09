@@ -12652,3 +12652,107 @@ def test_inspect_reports_configure_and_checks(tmp_path, monkeypatch):
     project = payload["project"]
     assert project["configure"][0]["output"] == "config.h"
     assert project["checks"][0]["subject"] == "pthread.h"
+
+
+def test_function_probe_without_headers_uses_autoconf_link_semantics(tmp_path, monkeypatch, capfd):
+    """AC_CHECK_FUNCS means "the linker resolves this symbol" — the probe is
+    a deliberate fake declaration, never a strict-prototype compile. the
+    strict form false-negatives every function no default header declares:
+    flock lives in sys/file.h and configure.ac never tells you that."""
+    import subprocess
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "probe"\nsources = ["m.c"]\n'
+        '[[check]]\nfunction = "flock"\ndefine = true\n',
+        encoding="utf-8")
+    (tmp_path / "m.c").write_text(
+        '#include <stdio.h>\nint main(void) {\n'
+        '#ifdef HAVE_FLOCK\n    printf("flock yes\\n");\n#endif\n'
+        '    return 0;\n}\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "."]) == 0
+    binary = tmp_path / "bin" / "probe"
+    if not binary.is_file():
+        binary = tmp_path / "probe"
+    import os
+    if os.name == "posix":
+        run = subprocess.run([str(binary)], capture_output=True, text=True)
+        assert "flock yes" in run.stdout  # flock exists in every linux libc, discovered at link time
+
+
+def test_adopt_parses_configure_ac_into_checks_with_define_true(tmp_path, monkeypatch):
+    """the autoconf tree without a shipped config.h template is the @DEFS@
+    shape: probes belong on the compile line. adoption parses the fixed-
+    vocabulary macros and writes checks marked define = true."""
+    (tmp_path / "configure.ac").write_text(
+        'AC_INIT([mini], [1.0])\n'
+        'AC_CHECK_HEADERS([ \\\n\tunistd.h \\\n\tsys/epoll.h \\\n])\n'
+        'AC_CHECK_FUNCS([ \\\n\tflock \\\n\tsysconf\n])\n'
+        'AC_REPLACE_FUNCS([ \\\n\tasprintf \\\n])\n'
+        'AC_CONFIG_FILES(Makefile)\n', encoding="utf-8")
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert 'include = "unistd.h"' in text
+    assert 'include = "sys/epoll.h"' in text
+    assert 'function = "flock"' in text
+    assert 'function = "asprintf"' in text  # AC_REPLACE_FUNCS probes the same way
+    assert text.count("define = true") == 5
+    assert 'var = "HAVE_SYS_EPOLL_H"' in text
+
+
+def test_adopt_configure_ac_dedupes_template_derived_checks(tmp_path, monkeypatch):
+    """a tree carrying both configure.ac and a config template probes each
+    var exactly once — the template-derived entry wins because substitution
+    already writes it into the header."""
+    (tmp_path / "configure.ac").write_text(
+        'AC_CHECK_HEADERS([unistd.h])\nAC_CHECK_FUNCS([strlcpy])\n', encoding="utf-8")
+    (tmp_path / "config.h.cmakein").write_text("#cmakedefine HAVE_UNISTD_H\n", encoding="utf-8")
+    (tmp_path / "lib.c").write_text("int lib(void){return 1;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert text.count('var = "HAVE_UNISTD_H"') == 1
+    # template exists → substitution shape, so autoconf-derived checks carry no define flag
+    assert "define = true" not in text
+
+
+def test_check_function_with_link_probes_through_library(tmp_path, monkeypatch):
+    """AC_CHECK_LIB/AC_SEARCH_LIBS semantics: the function only counts when it
+    resolves THROUGH the library — forkpty in libutil is the canonical probe,
+    and a plain function check false-negatives because -lutil never reaches
+    the default link."""
+    import subprocess
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "linkprobe"\nsources = ["m.c"]\n'
+        '[[check]]\nfunction = "forkpty"\nvar = "HAVE_FORKPTY"\nlink = ["util"]\ndefine = true\n',
+        encoding="utf-8")
+    (tmp_path / "m.c").write_text(
+        '#include <stdio.h>\nint main(void) {\n'
+        '#ifdef HAVE_FORKPTY\n    printf("forkpty yes\\n");\n#endif\n'
+        '    return 0;\n}\n', encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "."]) == 0
+    binary = tmp_path / "bin" / "linkprobe"
+    if not binary.is_file():
+        binary = tmp_path / "linkprobe"
+    import os
+    import platform
+    if os.name == "posix" and platform.system() == "Linux":
+        run = subprocess.run([str(binary)], capture_output=True, text=True)
+        assert "forkpty yes" in run.stdout  # libutil ships forkpty on every glibc linux
+
+
+def test_configure_ac_extraction_handles_search_libs():
+    """AC_SEARCH_LIBS(func, libs) is the inverse-argument cousin — tmux probes
+    forkpty/fdforkpty through libutil exactly this way, and the extraction
+    must see it or the adopted tree misdeclares the function it cannot find."""
+    from clap_compiler.configure import parse_configure_ac
+    result = parse_configure_ac(
+        'AC_SEARCH_LIBS(forkpty, util, found=yes, found=no)\n'
+        'AC_CHECK_LIB(m, fmod)\n'
+    )
+    forkpty = [c for c in result["checks"] if c["subject"] == "forkpty"]
+    assert forkpty and forkpty[0]["link"] == ["util"]
+    fmod = [c for c in result["checks"] if c["subject"] == "fmod"]
+    assert fmod and fmod[0]["link"] == ["m"]

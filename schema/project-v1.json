@@ -723,6 +723,10 @@
           },
           "var": {
             "type": "string"
+          },
+          "define": {
+            "type": "boolean",
+            "description": "emit the probe result as a compile-line -D define instead of substitution (the autoconf @DEFS@ shape)"
           }
         }
       },
