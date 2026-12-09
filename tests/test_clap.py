@@ -1220,7 +1220,7 @@ def test_wasm_game_template_scaffolds_and_builds_browser_wasm(tmp_path, monkeypa
     assert project.name == "mygame"
 
 
-def test_all_seven_shells_register_tone_and_the_musical_machines_compose(tmp_path):
+def test_every_shell_registers_tone_and_the_musical_machines_compose(tmp_path):
     """tone(freq, ms) is the sixth shape of the browser contract: every shell
     must register it in the env object or a game's melody compiles fine and
     then silently does nothing in the browser — the worst kind of breakage,
