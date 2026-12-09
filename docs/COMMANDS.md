@@ -203,7 +203,9 @@ Curated registry entries occasionally move to newer upstream versions as CLAP it
 clap install
 ```
 
-Builds the project in release mode and copies the binary into `~/.local/bin` (override with `--prefix /some/prefix` — the binary lands in `<prefix>/bin`). Prints a hint when that directory is not on your `PATH`. `--profile` selects a cross target instead of the host release build; `--json` reports the destination machine-readably. This is the single-platform companion of `clap dist`: dist packages archives for distribution, install puts the binary on this machine.
+Builds the project in release mode and copies the binary into `~/.local/bin` (override with `--prefix /some/prefix` — the binary lands in `<prefix>/bin`). Prints a hint when that directory is not on your `PATH`.
+
+Libraries install meaningfully too: `static`/`shared` targets land in `<prefix>/lib`, the project's `include/` tree copies into `<prefix>/include` (preserving structure — the same layout the project itself compiles against), and a pkg-config entry is written to `<prefix>/lib/pkgconfig/<name>.pc`, so downstream consumers link with `pkg-config --cflags --libs <name>` once the pkgconfig directory is on `PKG_CONFIG_PATH`. In multi-target projects executables and libraries install together in one pass; `--only <name>` narrows the install (and the build) to one target of either kind. `--profile` selects a cross target instead of the host release build; `--json` reports the destination machine-readably. This is the single-platform companion of `clap dist`: dist packages archives for distribution, install puts the binary on this machine.
 
 ### Release automation in generated CI
 
