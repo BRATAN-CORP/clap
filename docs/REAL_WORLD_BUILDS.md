@@ -287,7 +287,7 @@ tmux is the canonical autotools terminal application — and it never substitute
 
 ```console
 $ clap init --adopt .
-Created clap.toml adopting 172 existing source file(s)
+Created clap.toml adopting 151 existing source file(s)
 $ grep -c '\[\[check\]\]' clap.toml
 54
 ```
@@ -306,7 +306,7 @@ $ ./tmux-3.4 new-session -d -s proof 'echo works'
 # a real tmux server, running real sessions
 ```
 
-**The full build works** — 154 units compile clean, the link closes, and the binary runs real sessions. The review edits, each one a line a maintainer already knows: one osdep backend kept of eleven, glibc-provided compat units dropped, the off-by-default sixel units removed, configure-custom probes (`getdelim`, `curses.h`, `HAVE_B64_NTOP`) added by hand, and one genuinely interesting discovery at the bottom of the link — zig's lld cannot resolve glibc's *versioned* `__b64_ntop` through the shared libresolv, while the static archive links fine. That is a toolchain boundary, not a clap one, and the honest fix is one `link_flags` line pointing at `libresolv.a` — documented because every zig-cc user adopting autotools networking code will meet it.
+**The full build works** — the units compile clean, the link closes, and the binary runs real sessions. What the automation now carries without a single hand edit: the makefile's own source selection (automake `*_SOURCES` with correct `EXTRA_` semantics — the `compat/*.[ch]` distribution glob never votes), 21 probe-conditional compat units wired straight out of `AC_REPLACE_FUNCS` so glibc-provided fallbacks simply never compile, the platform tables, and the root include. The review edits that remain are the genuinely ambiguous tail, each one a line a maintainer already knows: the off-by-default sixel units removed, the openbsd-only systemd/utf8proc compat units dropped, configure-custom probes (`getdelim`, `curses.h`, `HAVE_B64_NTOP`) and the `_GNU_SOURCE`/`TMUX_VERSION` defines added by hand, the link libraries named — and one genuinely interesting discovery at the bottom of the link: zig's lld cannot resolve glibc's *versioned* `__b64_ntop` through the shared libresolv, while the static archive links fine. That is a toolchain boundary, not a clap one, and the honest fix is one `link_flags` line pointing at `libresolv.a` — documented because every zig-cc user adopting autotools networking code will meet it.
 
 - **`AC_SEARCH_LIBS` order matters**: the bare libc link answers first, candidate libraries chain on failure — `flock` lives in libc itself, and requiring libbsd for it false-negatives every system without one. Search-derived probes write `search = true`; `AC_CHECK_LIB` keeps through-this-library-only semantics.
 
