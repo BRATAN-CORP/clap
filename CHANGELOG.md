@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.129.0
+
+**Ten new machines, best scores in the doorways, and a coverage badge that answers in one svg.**
+
+**wasm-crossing — the thirteenth machine: the crossing never waits.** Every machine before it waits for you — the lanes are data-driven conveyors, pure tables of speed and spacing, and the world needs no objects at all: each vehicle, each log is modular arithmetic, a formula not a list. The road kills, the river drowns, the logs carry without asking — timing is not a reflex but reading a system that does not care about you.
+
+**wasm-platform — the fourteenth machine: the jump is designed, not derived.** Gravity is weaker while you hold the button, so the same press means a hop or a leap. Coyote time forgives the late press — walk off the edge and the jump still works for six frames. The input buffer remembers the early one. The ferry carries you because standing on it means inheriting its velocity. The canonical game-feel curriculum since 1985, in pure C.
+
+**wasm-shmup — the fifteenth machine: the camera moves, not you.** The cavern is a pure function of scroll-x, regenerated forever, stored nowhere. Your dart is seven pixels wide but only the center two kill you — the kindest lie in games. Bullets come from a fixed pool whose capacity IS the fire rate; waves are timing data.
+
+**wasm-plasma — the sixteenth machine: not a game at all.** The demoscene answer — every pixel a sum of sines pushed through a palette lookup table, arithmetic cheap enough that 1991 did it in real time on a 7 MHz Amiga. The sine is built by series only where the series converges, mirrored by symmetry — the artifact IS the math — and the palette cycles for free because modular arithmetic is free.
+
+**wasm-missile — the seventeenth machine: the prediction machine.** You do not aim at the target but at where it WILL BE — the interceptor flies to a point and the explosion waits there. The blast is the weapon and the missile only the trigger: a warhead caught in a blast dies in a blast of its own, chains of area denial. Trajectories are parametric lerp walked by t; the terrain remembers every impact. The cold-war truth of 1980 included: the machine cannot be won, only lasted. The debugging was the lesson — blast radius by integer division is zero for the first two frames of life, and a death condition of zero killed every explosion at birth; the native gcc harness with print-traces found what the browser never could say.
+
+**wasm-boulder — the eighteenth machine: the mountain is a cellular automaton.** Every machine before this one moves what you command; the boulder cave moves on its own. A grid of cells, a bottom-up scan, three rules: rocks fall into empty, roll off each other, crush what stands beneath. Scan order IS the physics — iterate the wrong direction and rocks teleport through each other in a single frame. The machine conserves its memory — rocks are never created or destroyed, only moved, and the correctness test is a conservation law. The attract pilot pathfinds by flood because greedy manhattan is a statue factory: it oscillated in place, pushed immovable rocks, froze against geometry — the flood never lies about reachability.
+
+**wasm-lightcycle — the nineteenth machine: the arena is memory.** Every machine before it forgets the previous frame; the lightcycle is played entirely in what you leave behind — the trail IS the game state, the wall is the past. The enemy is a survival heuristic in forty lines — count the open run ahead, turn toward the most of it — and the coiling emerges, never programmed. Sub-cell accumulation reconciles continuous motion with a discrete grid: fixed-point fractions commit a wall segment at each boundary crossing.
+
+**wasm-sokoban — the twentieth machine: the machine with no clock.** Every other machine in the arcade is a race; sokoban is pure thought — nothing moves unless you do, the enemy is not time but the irreversible. The level is data, not code; input is edge-triggered verbs, not polled state. Deadlock detection is the machine respecting your time — it grieves in red the moment you kill a crate — undo is just memory, and the attract pilot solves because it never sabotages: walking into a crate IS a push, so even wandering refuses what opens the distance. Monotonic progress is a solve, verified across twelve random seeds.
+
+**wasm-qix — the twenty-first machine: you own what you enclose.** Every other machine is about position; qix is about territory. The line you draw is the only time you are mortal — risk is not a stat, it is a duration. Scoring is a flood fill: close the line, flood from the qix, every unreachable cell is yours — the fill IS the judge. Never cross your own line — the rule of 1981 in one byte per cell. The debugging was the geometry lesson: the down-leg counted one row short of the wall and rectangles hung open forever — contact closes, counting strands.
+
+**The arcade hall reads your best scores.** The gallery doorways now read the same localStorage keys the machines write — your best rides in the cabinet card like the high-score table on a real machine, except the table is yours alone.
+
+**Coverage wears a badge.** Every coverage report now writes a shields-style svg beside the html — the ratio baked into a color-tiered badge with zero services and zero network. Pin it in your readme; it never lies because it is regenerated every time the truth changes.
+
+**wasm-centipede — the twenty-second machine: the enemy is a data structure.** Every other enemy is a point or a swarm of points; the centipede is a SEQUENCE — ten segments sharing one direction, each reading the mushroom maze ahead. Shoot the middle and it does not die: it becomes two organisms, because a sequence cut in half is two sequences. The mushroom field is a read-write medium — health, cover and terrain in one byte per cell, both sides editing. Descent is the level clock — time is not a timer, it is geometry. Splitting is the difficulty curve — a hit is progress locally and escalation globally. And the bolt economy of 1981: one at a time, volume is the strategy.
+
+**The arcade is twenty-two machines.** Every one self-playing in attract mode, every one pure C, every one passing its own browser tests through clap itself. `pip install clap-compiler` and `clap play` is the whole funnel.
+
+
 ## 0.128.0
 
 **Three new machines, an arcade that plays itself in its doorways, and coverage you can finally read line by line.**
