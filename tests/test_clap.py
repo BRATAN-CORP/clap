@@ -12445,3 +12445,24 @@ def test_linked_target_includes_flow_into_consumer(tmp_path, monkeypatch):
     exe = tmp_path / "bin" / ("app.exe" if sys.platform == "win32" else "app")
     output = subprocess.run([str(exe)], capture_output=True, text=True)
     assert "core 7" in output.stdout
+
+
+def test_check_library_probes_the_link(tmp_path, monkeypatch):
+    """AC_CHECK_LIB's shape: a header can exist while the library does not —
+    only the link answers. libm is present on every linux; a fabricated name
+    must answer 0, because downstream build logic branches on it."""
+    (tmp_path / "config.h.in").write_text("#cmakedefine01 HAVE_LIBM\n#cmakedefine01 HAVE_FAKE\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text('#include "config.h"\nint main(void){return 0;}\n', encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[configure]]\ninput = "config.h.in"\noutput = "config.h"\n\n'
+        '[[check]]\nlibrary = "m"\nvar = "HAVE_LIBM"\n\n'
+        '[[check]]\nlibrary = "definitelynotalib"\nvar = "HAVE_FAKE"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    config = (tmp_path / "config.h").read_text()
+    if sys.platform != "win32":
+        assert "#define HAVE_LIBM 1" in config
+    assert "#define HAVE_FAKE 0" in config
