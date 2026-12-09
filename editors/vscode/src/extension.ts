@@ -211,6 +211,7 @@ async function initProject(): Promise<boolean> {
     { label: "browser wasm lander", description: "wasm-lander — the physics machine: gravity, thrust and fuel in fixed point, the oldest game in the arcade", template: "wasm-lander" },
     { label: "browser wasm dungeon", description: "wasm-dungeon — the memory machine: procgen rooms and corridors, the fog of war, depth as the score", template: "wasm-dungeon" },
     { label: "browser wasm crossing", description: "wasm-crossing — the timing machine: lanes as data-driven conveyors, the world moves without you", template: "wasm-crossing" },
+    { label: "browser wasm platform", description: "wasm-platform — the jump machine: the arc is designed not derived, coyote time, input buffering, asymmetric gravity", template: "wasm-platform" },
   ];
   const choice = await vscode.window.showQuickPick(choices, {
     title: "Create a CLAP project",
