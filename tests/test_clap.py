@@ -10572,6 +10572,26 @@ def _write_generate_project(tmp_path):
     )
 
 
+def test_install_only_installs_one_executable_target(tmp_path, monkeypatch):
+    _write_linked_project(tmp_path)
+    prefix = tmp_path / "prefix"
+    monkeypatch.chdir(tmp_path)
+    assert main(["install", "--prefix", str(prefix), "--only", "server"]) == 0
+    suffix = ".exe" if os.name == "nt" else ""
+    assert (prefix / "bin" / f"server{suffix}").is_file()
+    # client is an executable target too — it must NOT arrive under --only server
+    names = [p.name for p in (prefix / "bin").iterdir() if p.is_file()]
+    assert not any(n.startswith("client") for n in names), names
+
+
+def test_install_only_unknown_target_teaches_the_list(tmp_path, monkeypatch, capsys):
+    _write_linked_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["install", "--only", "bogus"]) == 2
+    err = capsys.readouterr().err
+    assert "no target named" in err and "server" in err
+
+
 def test_multi_target_orphaned_entry_point_warns_loudly(tmp_path, monkeypatch, capsys):
     """a main.c no target covers compiles into nothing — the exact silent lie
     the tool exists to kill; the warning must name the file and the remedy."""

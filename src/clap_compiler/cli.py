@@ -1473,6 +1473,7 @@ def _parser() -> argparse.ArgumentParser:
     install_cmd.add_argument("paths", nargs="*", type=Path, help="project directory (default: current) or direct source files")
     install_cmd.add_argument("--prefix", type=Path, default=None, help="installation prefix (default: ~/.local); the binary lands in <prefix>/bin")
     install_cmd.add_argument("--profile", help="build profile; default is a host release build")
+    install_cmd.add_argument("--only", default=None, help="install only this executable target of a multi-target project")
     install_cmd.add_argument("--json", action="store_true", help="machine-readable output")
     dist = sub.add_parser(
         "dist",
@@ -6974,6 +6975,22 @@ def _install(args) -> int:
             for candidate in materialize_targets(project)
             if candidate.artifact == "exe"
         ]
+        only = getattr(args, "only", None)
+        if only is not None:
+            all_names = [candidate.name for candidate in materialize_targets(project)]
+            if only not in all_names:
+                _print_error(
+                    f"no target named '{only}' — declared targets: {', '.join(all_names)}",
+                    args.json,
+                )
+                return 2
+            if only not in multi_exe_names:
+                _print_error(
+                    f"target '{only}' is not an executable — nothing to install from it",
+                    args.json,
+                )
+                return 2
+            multi_exe_names = [only]
         if not multi_exe_names:
             _print_error(
                 "clap install copies executables; this project has no executable targets",
@@ -6997,6 +7014,8 @@ def _install(args) -> int:
         argv = ["build", str(directory), "--release"]
         if args.profile:
             argv.extend(["--profile", args.profile])
+        if getattr(args, "only", None):
+            argv.extend(["--only", args.only])
         rc = main(argv)
         candidates = []
         for exe_name in multi_exe_names:
