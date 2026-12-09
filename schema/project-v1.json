@@ -603,6 +603,22 @@
           }
         }
       }
+    },
+    "per-file": {
+      "type": "object",
+      "description": "Per-source-file flag overrides. Keys are project-relative source paths; each entry's flags append to exactly that file's compile edge. Overridden files opt out of unity batching.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "flags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }

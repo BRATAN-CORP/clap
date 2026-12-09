@@ -56,6 +56,7 @@ class Project:
     generate: List[Dict] = field(default_factory=list)
     lto: Optional[str] = None
     unity: Optional[int] = None
+    per_file: Dict[str, Dict] = field(default_factory=dict)
 
     interface_includes: List[str] = field(default_factory=list)
     interface_defines: List[str] = field(default_factory=list)
@@ -741,6 +742,26 @@ def load_project(start: Path) -> Optional[Project]:
                 "interface.includes entries must stay inside the project — got '" + entry + "'"
             )
     interface_declared = bool(interface_table)
+    per_file_raw = data.get("per-file", {})
+    if not isinstance(per_file_raw, dict):
+        raise ProjectError(f"{config_path}: [per-file] must be a table")
+    per_file = {}
+    for file_key, file_table in per_file_raw.items():
+        if not isinstance(file_table, dict):
+            raise ProjectError(f"{config_path}: per-file.{file_key} must be a table")
+        unknown_file_keys = sorted(set(file_table) - {"flags"})
+        if unknown_file_keys:
+            raise ProjectError(
+                f"{config_path}: unknown per-file.{file_key} keys: " + ", ".join(unknown_file_keys)
+            )
+        if os.path.isabs(file_key) or ".." in PurePosixPath(file_key).parts:
+            raise ProjectError(
+                f"{config_path}: per-file.{file_key} must name a project-relative file inside the tree"
+            )
+        per_file[file_key] = {
+            "flags": _string_list(file_table.get("flags", []), f"per-file.{file_key}.flags")
+        }
+
     return Project(
         root,
         config_path,
@@ -779,6 +800,7 @@ def load_project(start: Path) -> Optional[Project]:
         targets=targets_table,
         generate=validated_generate,
         unity=_unity(section.get("unity"), config_path, "project.unity"),
+        per_file=per_file,
         interface_includes=interface_includes,
         interface_defines=interface_defines,
         interface_link=interface_link,
