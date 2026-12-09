@@ -8188,6 +8188,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 return 0
         return _build_or_run(args, program_args, project_override=run_target or materialized[0], siblings=by_name)
 
+    project_base_sources_snapshot = list(project.sources) if project else None
     sources = (
         [path.resolve() for path in positional_files]
         if positional_files
@@ -8273,8 +8274,17 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             # subprocess-win32.cc, the shape ninja's tree keeps) — so the build
             # list must be re-derived after the merge, not captured before it.
             # positional files keep exact control by contract and never merge.
-            if any(source not in sources for source in project.sources):
-                sources = list(project.sources)
+            base_project_sources = list(project_base_sources_snapshot) if project_base_sources_snapshot is not None else []
+            if list(project.sources) != base_project_sources:
+                # swap exactly the project-source slice, preserving dependency
+                # units merged in between: overrides can remove as well as add
+                # (per-platform exclude_sources subtracts win32 units a glob
+                # adoption picked up), and testing membership only for additions
+                # misses every removal — the win32 object compiled into posix
+                # builds in exactly that shape.
+                sources = [
+                    source for source in sources if source not in base_project_sources
+                ] + [source for source in project.sources]
     artifact = getattr(args, "artifact", None) or (
         project.artifact if project else "exe"
     )

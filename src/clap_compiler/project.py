@@ -574,6 +574,7 @@ def load_project(start: Path) -> Optional[Project]:
         "library_paths",
         "packages",
         "sources",
+        "exclude_sources",
     }
     for platform_name, override in platform_table.items():
         if platform_name not in {"windows", "linux", "macos"}:
@@ -608,6 +609,12 @@ def load_project(start: Path) -> Optional[Project]:
                 f"project.platform.{platform_name}.sources",
                 require_match=True,
             )
+        if "exclude_sources" in platform_values:
+            platform_values["exclude_sources"] = set(expand_paths(
+                platform_values["exclude_sources"],
+                f"project.platform.{platform_name}.exclude_sources",
+                require_match=False,
+            ))
         platform_overrides[platform_name] = platform_values
     configure_table = data.get("configure", [])
     if isinstance(configure_table, dict):
@@ -981,6 +988,17 @@ def apply_platform_overrides(project: Project, target: Optional[str] = None) -> 
     if not override:
         return project
     updates = {}
+    exclusions = set()
     for key, values in override.items():
+        if key == "exclude_sources":
+            # exclusion subtracts — it cannot ride the append merge every other
+            # key uses. glob-adopted trees need exactly this: sources = ["*.c"]
+            # picks up the win32 units, and the posix build must subtract them
+            # rather than re-listing the whole tree by hand.
+            exclusions.update(values)
+            continue
         updates[key] = [*getattr(project, key), *values]
+    if exclusions:
+        merged_sources = updates.get("sources", list(project.sources))
+        updates["sources"] = [source for source in merged_sources if source not in exclusions]
     return replace(project, **updates)

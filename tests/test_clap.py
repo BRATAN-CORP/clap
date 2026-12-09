@@ -12543,3 +12543,32 @@ def test_autoconf_undef_dialect_substitutes(tmp_path, monkeypatch):
     if sys.platform != "win32":
         assert "pthread yes" in output.stdout
     assert "missing yes" not in output.stdout
+
+
+def test_platform_exclude_sources_subtracts_units(tmp_path, monkeypatch):
+    """glob adoption picks up everything — sources = ["*.c"] swallows the
+    win32 units whole, and re-listing the tree by hand defeats the point.
+    per-platform exclusion subtracts; it cannot ride the append merge every
+    other override key uses. the cli capture ordering is load-bearing here:
+    overrides can remove as well as add, and testing membership only for
+    additions compiles the win32 object into posix builds."""
+    (tmp_path / "main.c").write_text(
+        'extern int printf(const char*,...);\nint main(void){printf("base\\n");return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "shared.c").write_text("int shared(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "impl-win32.c").write_text(
+        '#ifndef _WIN32\n#error "this unit must never compile on a posix build"\n#endif\nint win32_only(void){return 2;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["*.c"]\n\n'
+        '[project.platform.linux]\nexclude_sources = ["impl-win32.c"]\n\n'
+        '[project.platform.macos]\nexclude_sources = ["impl-win32.c"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    # the poisoned unit carried a compile error guarded to posix — reaching a
+    # binary at all proves exclusion on linux and correct inclusion on windows.
+    assert (tmp_path / ("x.exe" if sys.platform == "win32" else "x")).is_file()
