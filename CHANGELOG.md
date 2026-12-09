@@ -39,6 +39,21 @@ unity = true    # batches of 8, or set a number
 - Correctness rides the preprocessor's own tracking: depfiles name every batch member. Batches are per-language, content-compared before writing so no-op builds stay no-op.
 - The honest caveat, surfaced by the benchmark itself: unity exposes non-idempotent headers — a header without an include guard multiply-defines inside a batch, the same caveat cmake documents. Real headers are guarded; sloppy ones fail loudly, which is correct.
 
+### Per-file flag overrides
+
+```toml
+[per-file."src/hot.c"]
+flags = ["-O3", "-ffast-math"]
+```
+
+- The one special file every real project has — third-party code needing warnings off, the hot loop needing `-O3` — gets its flags on exactly one compile edge, visible in the ninja graph itself.
+- Overrides opt out of unity batching automatically: batching would average the specialty away. Cache keys derive from the edge's own flags, so overridden objects never mix with the default-flagged rest.
+
+### Windows truth, round three
+
+- Six validation reds triaged — all six were tests being unix citizens rather than product bugs: zig+windows LTO is upstream-broken so positive LTO tests skip on win32 by design, unity assertions globbed `.o` where windows objects end `.obj`, codegen tests drove generation through `./gen.sh` on a host with no shell, and the response-file test expected unescaped backslashes where clang-family response files require them doubled.
+
+
 ### Build performance
 
 - **Object-cache validation stops re-hashing the world** — unchanged mtime+size means unchanged content in the correctness model ninja itself uses; the hash is the referee only when timestamps moved. Validation cost on realistic trees dropped ~10x.
