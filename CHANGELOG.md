@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.133.0
+
+**Projects select sources per platform; feature detection arrives — the autoconf/cmake shape, honestly; adoption of real trees becomes zero-edit.**
+
+0.132 made consumption precise. 0.133 closes the two structural gaps every real-world adoption surfaced: platform-specific translation units, and the config.h machinery half the C ecosystem is built on. Both were proven against ninja and zlib before they shipped.
+
+### Platform-specific sources
+
+```toml
+[project.platform.linux]
+sources = ["subprocess-posix.cc"]
+
+[project.platform.windows]
+sources = ["subprocess-win32.cc", "getopt.c"]
+```
+
+- Real projects select translation units per platform — ninja keeps `subprocess-posix.cc` beside `subprocess-win32.cc`, and that shape had no expression. Override sources merge into the build when the **target** platform matches: globs expand like base sources, unmatched patterns fail loudly, and cross-building for windows on a linux host takes the windows units — the answer follows the target, not the host.
+- **Proof in the wild**: ninja 1.12.1's manifest re-shaped to platform selection builds for linux in seconds, and the windows cross-build produces `ninja-windows-x86_64.exe` which executes under wine and reports `1.12.1`.
+- Two bugs surfaced and died with the feature: the build source list was captured before platform overrides merged (even a correct implementation would have compiled nothing), and `std = "c++17"` rode onto C edges in mixed-language projects — clang rejects it as invalid-for-C. Standards naming the other language no longer apply cross-language; `c_std`/`cpp_std` state both levels precisely.
+
+### Configure-time feature detection
+
+```toml
+[[configure]]
+input = "config.h.in"
+output = "config.h"
+
+[[check]]
+include = "pthread.h"
+
+[[check]]
+function = "strlcpy"
+
+[[check]]
+library = "m"
+
+[[check]]
+symbol = "EPOLLIN"
+headers = ["sys/epoll.h"]
+var = "HAVE_EPOLL"
+```
+
+- **`[[check]]` probes the TARGET toolchain with compile-only tests** — never execution, because a cross-compiled probe cannot run on the host and the answer must be true for the target. `include`/`function`/`symbol`/`library` kinds cover the autoconf vocabulary; function and library probes link rather than compile, because a header may declare what the library does not ship.
+- **`[[configure]]` substitutes results into templates** using the dialect real projects already ship: `@VAR@`, `#cmakedefine`, `#cmakedefine01`, and autoconf's bare `#undef` lines — cmake and autotools trees both adopt without translation.
+- Compile failure means `0` — glibc genuinely has no strlcpy, and a probe that lied about it would break every downstream `#ifdef`. Probes cache keyed by content plus compiler plus flags, so no-op builds re-probe nothing; substitution writes with restat semantics, so unchanged output never re-stamps and downstream compile edges stay asleep.
+- Verified cross: `EPOLLIN` probes present on linux and correctly absent targeting windows; `pthread.h` honestly present under zig's windows target because the probe actually compiled.
+
+### Zero-edit adoption
+
+`clap init --adopt` now reads the tree's build contract instead of just its sources:
+
+- **`*.h.cmakein` / `*.h.in` templates write their own `[[configure]]` entries** — the cmakein dialect wins when both claim one output (zlib ships both for zconf.h), and the check set derives from the template itself: `Z_HAVE_UNISTD_H` means probing `unistd.h`, vendor prefix and all.
+- **Conditional mains stop disqualifying library units.** zlib's `inflate.c` carries `int main` under `#ifdef TEST` in the file that *is* the compression engine; the old heuristic excluded it and adopted a library missing its heart.
+- **Trees with no unconditional main adopt as static libraries** instead of failing their first build with a missing entry point.
+- **Proof**: fresh zlib 1.3.1 unpack → `clap init --adopt` → `clap build` → `libzlib.a` with zero hand edits; a consumer program compresses and decompresses a roundtrip through the auto-adopted archive, and the windows cross-build compresses under wine into streams system gzip reads back byte-perfect.
+
+### Validation-driven fixes
+
+Building zlib through the new machinery caught what fixtures did not: configure's parse block clobbered the project's `output_value` in shared scope (every multi-target project using `[[configure]]` died on a phantom error), and `link = ["core"]` resolved the archive without flowing the sibling's declared includes into the consumer compile — subdirectory consumers failed "header not found" unless the shell accidentally added the working directory.
+
+### CI honesty
+
+The docs-examples workflow pre-warms the pinned toolchain outside the timed examples — the first compile in the job used to pay the zig download inside the example's own 300-second budget, failing `run main.c` for network weather rather than anything the code did.
+
 ## 0.132.0
 
 **Dependencies declare what consumers receive; release builds optimize across units; the toolchain tells the truth about its edges.**
