@@ -2154,6 +2154,23 @@ def _darwin_for_target(target):
 
 
 
+
+def _per_file_flags(project) -> dict:
+    """Resolve [per-file] override tables into a build-input mapping: keys are
+    project-relative in the toml (portable, reviewable) and absolute for the
+    builder's edge lookup. Overrides naming files the project does not compile
+    are typos the build should not silently ignore — but sources are globbed,
+    so membership is only checked when the key matches nothing at build time;
+    the builder simply never looks the key up then. Here the resolution is
+    purely mechanical."""
+    if project is None or not getattr(project, "per_file", None):
+        return {}
+    resolved = {}
+    for rel, table in project.per_file.items():
+        resolved[(project.root / rel).resolve()] = list(table.get("flags", []))
+    return resolved
+
+
 def _unity_batch_size(args, project) -> int:
     """Resolve the unity batch size: CLI beats config, true means the cmake-
     style default of eight translation units per batch — large enough to
@@ -8608,6 +8625,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 build_tag=project.name if project_override is not None else None,
                 generate=project.generate if project else None,
                 unity=_unity_batch_size(args, project),
+                per_file_flags=_per_file_flags(project),
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []

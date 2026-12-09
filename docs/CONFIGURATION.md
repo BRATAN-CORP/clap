@@ -124,6 +124,20 @@ unity = true                  # batch translation units into generated unity sou
 object_cache = true           # cache object files across builds (integrity-verified)
 ```
 
+### Per-file flag overrides
+
+Real projects always have one file that is special — third-party code that needs warnings off, a hot loop that needs `-O3`. Overrides ride exactly one compile edge:
+
+```toml
+[per-file."src/third_party.c"]
+flags = ["-w"]
+
+[per-file."src/hot.c"]
+flags = ["-O3", "-ffast-math"]
+```
+
+A file with overrides opts out of unity batching automatically — batching it would average the specialty away.
+
 ## Declared dependencies
 
 The top-level `[dependencies]` table pins vendored libraries declaratively — the reproducible form of `clap vendor`:

@@ -440,6 +440,7 @@ def _compile_objects(
     assembly: bool = False,
     preprocess: bool = False,
     progress=None,
+    per_file_flags: Optional[Dict] = None,
 ) -> Tuple[
     Optional[List[Path]],
     Optional[BuildResult],
@@ -458,12 +459,14 @@ def _compile_objects(
         source, object_file = pair
         if not dry_run:
             object_file.parent.mkdir(parents=True, exist_ok=True)
+        edge_extra = (per_file_flags or {}).get(Path(source).resolve())
+        edge_flags = [*flags, *edge_extra] if edge_extra else flags
         return object_file, _compile_object(
             source,
             object_file,
             is_cpp_file(source),
             toolchain,
-            flags,
+            edge_flags,
             target,
             language_standard(std, c_std, cpp_std, is_cpp_file(source)),
             cwd,
@@ -754,6 +757,7 @@ def _build_with_ninja(
     build_tag: Optional[str] = None,
     generate: Optional[Sequence[Dict]] = None,
     unity: int = 0,
+    per_file_flags: Optional[Dict] = None,
 ) -> BuildResult:
     ninja = find_ninja()
     if not ninja:
@@ -775,8 +779,14 @@ def _build_with_ninja(
     build_dir = output.parent / ninja_dirname
     object_dir = build_dir / "obj"
     object_dir.mkdir(parents=True, exist_ok=True)
+    overridden = set(per_file_flags or {})
     if unity and artifact not in {"asm", "preprocess", "object"} and len(files) > 1:
-        files = _apply_unity(files, build_dir / "unity", unity)
+        # a file with its own flags is special by definition — batching it
+        # would average the specialty away, so overrides opt out of unity
+        # and compile as their own edges.
+        unity_files = [f for f in files if f.resolve() not in overridden]
+        solo_files = [f for f in files if f.resolve() in overridden]
+        files = _apply_unity(unity_files, build_dir / "unity", unity) + solo_files if unity_files or solo_files else files
     object_suffix = object_file_suffix(target)
     compile_flags = list(flags)
     if (
@@ -870,15 +880,18 @@ def _build_with_ninja(
     compile_commands = []
     pending_cache_stores = []
     try:
+        per_file_flags = per_file_flags or {}
         for index, source in enumerate(files):
             object_file = object_files[index]
             depfile = object_file.with_suffix(".d")
+            edge_extra = per_file_flags.get(source.resolve())
+            edge_flags = [*compile_flags, *edge_extra] if edge_extra else compile_flags
             compile_command = _compile_command(
                 source,
                 object_file,
                 is_cpp_file(source),
                 toolchain,
-                compile_flags,
+                edge_flags,
                 target,
                 language_standard(std, c_std, cpp_std, is_cpp_file(source)),
                 depfile,
@@ -898,7 +911,7 @@ def _build_with_ninja(
                     cpp=is_cpp_file(source),
                     target=target,
                     std=language_standard(std, c_std, cpp_std, is_cpp_file(source)),
-                    flags=compile_flags,
+                    flags=edge_flags,
                     source=source,
                     environment=toolchain.environment,
                 )
@@ -1522,6 +1535,7 @@ def build(
     build_tag: Optional[str] = None,
     generate: Optional[Sequence[Dict]] = None,
     unity: int = 0,
+    per_file_flags: Optional[Dict] = None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -1578,6 +1592,7 @@ def build(
             build_tag=build_tag,
             generate=generate,
             unity=unity,
+            per_file_flags=per_file_flags,
         )
 
     for entry in (generate or []):
@@ -1676,6 +1691,7 @@ def build(
             artifact == "asm",
             artifact == "preprocess",
             progress=progress,
+            per_file_flags=per_file_flags,
         )
         if failure:
             if temporary:

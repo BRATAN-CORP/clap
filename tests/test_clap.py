@@ -6319,6 +6319,70 @@ def test_unity_invalid_value_fails_loudly(tmp_path, monkeypatch, capsys):
     assert "positive" in capsys.readouterr().err
 
 
+def test_per_file_flags_apply_to_one_edge_only(tmp_path, monkeypatch):
+    """the last configurability gap: real projects always have one file that
+    is special — third-party code needing warnings off, a hot file needing
+    -O3. the override rides exactly one compile edge, visible in the ninja
+    graph itself."""
+    (tmp_path / "lib.c").write_text("int helper(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int helper(void);\nextern int printf(const char*,...);\n"
+        "int main(void){\n#ifdef BOOST\nprintf(\"boost on\\n\");\n#else\nprintf(\"boost off\\n\");\n#endif\nreturn 0;}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "pftest"\nsources = ["*.c"]\n\n[per-file."main.c"]\nflags = ["-DBOOST"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    output = subprocess.run([str(tmp_path / "pftest")], capture_output=True, text=True)
+    assert "boost on" in output.stdout
+    ninja = (tmp_path / ".clap-ninja" / "build.ninja").read_text()
+    main_edge = ninja[ninja.find("main.o: clap"):]
+    assert "-DBOOST" in main_edge[:600]
+    lib_edge = ninja[ninja.find("lib.o: clap"):]
+    assert "-DBOOST" not in lib_edge[:600]
+
+
+def test_per_file_overrides_opt_out_of_unity(tmp_path, monkeypatch):
+    """a file with its own flags is special by definition — batching it would
+    average the specialty away, so it compiles as its own edge even when the
+    rest of the project unities."""
+    for i in range(3):
+        (tmp_path / f"m{i}.c").write_text(f"int g{i}(void){{return {i};}}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int g0(void);int g1(void);int g2(void);\nextern int printf(const char*,...);\n"
+        "int main(void){\n#ifdef BOOST\nprintf(\"boost\\n\");\n#endif\nprintf(\"%d\\n\", g0()+g1()+g2());return 0;}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "pfu"\nunity = true\nsources = ["*.c"]\n\n[per-file."main.c"]\nflags = ["-DBOOST"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    output = subprocess.run([str(tmp_path / "pfu")], capture_output=True, text=True)
+    assert "boost" in output.stdout
+
+
+def test_per_file_unknown_key_and_escaping_path_fail_loudly(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n[per-file."main.c"]\noptimize = true\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) != 0
+    assert "unknown" in capsys.readouterr().err
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n[per-file."../escape.c"]\nflags = ["-O0"]\n',
+        encoding="utf-8",
+    )
+    assert main(["build"]) != 0
+    assert "project-relative" in capsys.readouterr().err
+
+
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
