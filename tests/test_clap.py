@@ -7295,6 +7295,42 @@ def test_coverage_report_includes_branch_coverage(tmp_path, monkeypatch, capsys)
     assert line.attrib["condition-coverage"] == "50% (1/2)"
 
 
+def test_coverage_report_parses_crlf_gcov_output(tmp_path, monkeypatch):
+    """Windows gcov (the MinGW builds on the github runners) emits CRLF line
+    endings — the probe captured File 'main.c'\\r\\nLines executed:... byte
+    for byte on a real runner. the parser must tolerate both endings or every
+    windows coverage report parses to zero lines while the .gcov file visibly
+    exists — the failure mode that cost a full validation cycle to isolate."""
+    import clap_compiler.cli as cli_module
+
+    objdir = tmp_path / "obj"
+    objdir.mkdir()
+    note = objdir / "main.gcno"
+    note.write_bytes(b"gcno")
+    note.with_suffix(".gcda").write_bytes(b"gcda")
+    crlf = (
+        "File 'main.c'\r\nLines executed:100.00% of 4\r\n"
+        "Branches executed:100.00% of 2\r\nTaken at least once:50.00% of 2\r\n"
+        "No calls\r\nCreating 'main.c.gcov'\r\n"
+    )
+
+    class FakeCompleted:
+        returncode = 0
+        stdout = crlf
+        stderr = ""
+
+    monkeypatch.setattr(cli_module, "run_captured", lambda *a, **k: FakeCompleted())
+    monkeypatch.setattr(cli_module, "_coverage_tool", lambda name: ["gcov"])
+    dest = tmp_path / "cov"
+    cli_module._write_coverage_report(tmp_path / "out.bin", dest, "gcc", search_root=objdir)
+    summary = json.loads((dest / "coverage-summary.json").read_text())
+    assert summary["lines"] == 4
+    assert summary["covered_lines"] == 4
+    assert summary["branches"] == 2
+    assert summary["covered_branches"] == 1
+    assert summary["files"][0]["file"] == "main.c"
+
+
 def test_coverage_thresholds_fail_low_coverage(tmp_path, monkeypatch, capsys):
     require_compilers("gcc", "gcov")
     (tmp_path / "main.c").write_text(
