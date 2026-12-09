@@ -8174,11 +8174,8 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             # subprocess-win32.cc, the shape ninja's tree keeps) — so the build
             # list must be re-derived after the merge, not captured before it.
             # positional files keep exact control by contract and never merge.
-            base_count = len(sources)
-            merged = list(project.sources)
-            extra = [source for source in merged if source not in sources]
-            if extra:
-                sources = merged
+            if any(source not in sources for source in project.sources):
+                sources = list(project.sources)
     artifact = getattr(args, "artifact", None) or (
         project.artifact if project else "exe"
     )
