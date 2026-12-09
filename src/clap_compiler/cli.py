@@ -2824,6 +2824,14 @@ def _cmd_play(args) -> int:
             lan_ip = _lan_ipv4()
             if lan_ip:
                 print(f"on the network: http://{lan_ip}:{port}/", file=sys.stderr)
+                try:
+                    from .qrcode_gen import qr_terminal
+                    # the whole hall behind one code — scan it, pass the phone,
+                    # the room is in the arcade. every byte of a qr is encode
+                    # time, so the root url it is.
+                    print(qr_terminal(f"http://{lan_ip}:{port}/", color=sys.stderr.isatty()), file=sys.stderr)
+                except Exception:
+                    pass  # the url prints either way — the qr is a convenience, never a crash
         if os.environ.get("CLAP_WATCH_RESTART") != "1":
             threading.Timer(0.4, lambda: webbrowser.open(url)).start()
         try:
