@@ -934,7 +934,8 @@ def _build_with_ninja(
             edge_flags = [*compile_flags, *edge_extra] if edge_extra else compile_flags
             edge_flags = compile_flags
             edge_pch_input = None
-            if pch is not None and artifact not in {"asm", "preprocess"}:
+            overridden = Path(source).resolve() in (per_file_flags or {})
+            if pch is not None and not overridden and artifact not in {"asm", "preprocess"}:
                 pch_output = pch_outputs.get(is_cpp_file(source))
                 if pch_output is not None:
                     edge_flags = [*compile_flags, "-include", str(pch), "-include-pch", str(pch_output)]
