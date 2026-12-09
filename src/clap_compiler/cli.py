@@ -6981,19 +6981,7 @@ def _dist(args) -> int:
             args.json,
         )
         return 2
-    if project is not None and project.targets:
-        exe_count = sum(1 for entry in project.targets if entry.get("artifact", "exe") == "exe")
-        if exe_count:
-            # multi-target dist is a real feature — per-platform archives
-            # carrying every executable — and shipping the wrong thing here
-            # (every target overwriting one --output path) is worse than a
-            # loud honest refusal. implement it properly, never silently.
-            _print_error(
-                "clap dist does not support multi-target projects yet — build the matrix with "
-                "`clap build --profile <name>` per target and pack with your release tooling for now",
-                args.json,
-            )
-            return 2
+
     name = project.name if project is not None else files[0].stem
     version = project.version if project is not None else "0.1.0"
     root = project.root if project is not None else directory.resolve()
@@ -7013,34 +7001,73 @@ def _dist(args) -> int:
 
     built = []
     failures = []
+    multi_exe_targets = []
+    if project is not None and project.targets:
+        try:
+            multi_exe_targets = [
+                candidate.name
+                for candidate in materialize_targets(project)
+                if candidate.artifact == "exe"
+            ]
+        except ProjectError as exc:
+            _print_error(str(exc), args.json)
+            return 2
+        if not multi_exe_targets:
+            _print_error(
+                "clap dist packages executables; no [[targets]] entry builds one",
+                args.json,
+            )
+            return 2
     for profile in profiles:
         target_dir = staging / profile
         target_dir.mkdir(parents=True, exist_ok=True)
-        output_base = target_dir / name
-        argv = ["build"]
-        argv.extend(str(f) for f in files)
-        if not files:
-            argv.append(str(directory))
-        argv.extend(["--profile", profile, "--release", "--output", str(output_base)])
         if not args.json:
             print(f"=== dist: {profile} ===")
-        rc = main(argv)
-        produced = sorted(
-            p for p in target_dir.iterdir() if p.is_file() and not p.name.endswith((".pdb", ".ilk"))
-        )
+        produced = []
+        if multi_exe_targets:
+            # every executable target joins the one per-platform archive —
+            # the release of a multi-target project is the whole toolbox, not
+            # a lottery of which binary overwrote the others last.
+            rc = 0
+            for exe_name in multi_exe_targets:
+                argv = ["build", str(directory), "--profile", profile, "--release", "--only", exe_name]
+                rc = main(argv)
+                if rc != 0:
+                    break
+                suffix = ".exe" if "windows" in profile else ""
+                artifact_path = (project.root / "bin" / f"{exe_name}{suffix}")
+                if not artifact_path.is_file():
+                    artifact_path = (project.root / "bin" / exe_name)
+                if artifact_path.is_file():
+                    shutil.copy2(artifact_path, target_dir / artifact_path.name)
+                    produced.append(target_dir / artifact_path.name)
+                else:
+                    rc = 1
+                    break
+        else:
+            output_base = target_dir / name
+            argv = ["build"]
+            argv.extend(str(f) for f in files)
+            if not files:
+                argv.append(str(directory))
+            argv.extend(["--profile", profile, "--release", "--output", str(output_base)])
+            rc = main(argv)
+            produced = sorted(
+                p for p in target_dir.iterdir() if p.is_file() and not p.name.endswith((".pdb", ".ilk"))
+            )
         if rc != 0 or not produced:
             failures.append(profile)
             continue
-        binary = produced[0]
         payload = staging / f"payload-{profile}"
         if payload.exists():
             shutil.rmtree(payload)
         payload.mkdir()
-        binary_name = binary.name
-        if "windows" in profile and not binary_name.lower().endswith(".exe"):
-            binary_name += ".exe"
-        shutil.copy2(binary, payload / binary_name)
-        binary.unlink()
+        for binary in produced:
+            binary_name = binary.name
+            if "windows" in profile and not binary_name.lower().endswith(".exe"):
+                binary_name += ".exe"
+            shutil.copy2(binary, payload / binary_name)
+            binary.unlink()
         for extra in extras:
             shutil.copy2(extra, payload / extra.name)
         archive_base = f"{name}-{version}-{profile}"
@@ -7234,7 +7261,7 @@ def _build_or_run(args, program_args, project_override=None) -> int:
         for value in positional_files
     )
     if positional_files and args.action in {"build", "run"}:
-        if files_are_all_directories and project is not None and project.sources:
+        if files_are_all_directories and project is not None and (project.sources or project.targets):
             # A configured project already says what its sources are — expanding
             # the tree blindly would pull tests/ and every stray file into the
             # link (duplicate main). Bare `clap run .` must behave like `clap run`.
