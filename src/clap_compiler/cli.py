@@ -6890,6 +6890,59 @@ def _update(args) -> int:
         if wanted and name.lower() not in wanted:
             continue
         curated = CURATED_DEPENDENCIES.get(name.lower())
+        if dep.get("git"):
+            # git dependencies: the review question is whether the ref would
+            # resolve elsewhere today — answered read-only against the remote
+            # itself, compared with the sha the last sync recorded in the lock.
+            # applying means re-syncing, deliberately, exactly as documented.
+            ref = dep.get("ref") or ""
+            locked = None
+            lock_path = project.root / "clap.lock.json"
+            if lock_path.is_file():
+                try:
+                    lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+                    locked = (lock_data.get("dependencies") or {}).get(name, {}).get("resolved_sha")
+                except (OSError, ValueError):
+                    locked = None
+            probe = None
+            git_exe = shutil.which("git")
+            if git_exe and re.fullmatch(r"[0-9a-fA-F]{40}", ref.lower()) is None:
+                try:
+                    probe = subprocess.run(
+                        [git_exe, "ls-remote", dep["git"], f"refs/tags/{ref}", f"refs/heads/{ref}"],
+                        capture_output=True, text=True, timeout=30,
+                    )
+                except (OSError, subprocess.TimeoutExpired):
+                    probe = None
+            elif git_exe:
+                probe = "sha-pin"
+            if probe == "sha-pin" or (ref and re.fullmatch(r"[0-9a-fA-F]{40}", ref.lower())):
+                current.append(name)
+                continue
+            resolved = None
+            if probe is not None and probe.returncode == 0:
+                # tags preferred over branches, mirroring materialization
+                lines = [line.split() for line in probe.stdout.strip().splitlines() if line.strip()]
+                tag_hit = next((sha for sha, r in lines if r == f"refs/tags/{ref}"), None)
+                branch_hit = next((sha for sha, r in lines if r == f"refs/heads/{ref}"), None)
+                resolved = tag_hit or branch_hit
+            if resolved is None:
+                non_curated.append(name)
+            elif locked and resolved != locked:
+                updates.append({
+                    "name": name,
+                    "git": dep["git"],
+                    "ref": ref,
+                    "locked": locked,
+                    "available": resolved,
+                    "kind": "git",
+                })
+            elif locked is None:
+                # never synced or lock absent — nothing to compare honestly
+                non_curated.append(name)
+            else:
+                current.append(name)
+            continue
         # an explicit github key records the user's pinning intent — it beats the
         # curated registry even when the dependency shares a name with a curated pin,
         # because `clap add owner/repo@tag` means "track that ref", not the registry
@@ -6934,7 +6987,9 @@ def _update(args) -> int:
         if updates:
             print("updates available:")
             for item in updates:
-                if item.get("github") and item.get("ref"):
+                if item.get("kind") == "git":
+                    print(f"  {item['name']}: {item['ref']} would resolve {(item.get('available') or '?')[:12]} (locked {(item.get('locked') or '?')[:12]}) — upstream moved")
+                elif item.get("github") and item.get("ref"):
                     print(f"  {item['name']}: {item['github']} now resolves elsewhere — the ref was republished or retargeted upstream")
                 elif item.get("github"):
                     print(f"  {item['name']}: {item['github']} moved ahead — upstream has newer commits")
@@ -6955,6 +7010,16 @@ def _update(args) -> int:
         return 0
     failures = []
     applied = []
+    git_items = [item for item in updates if item.get("kind") == "git"]
+    if git_items:
+        # applying a git update is re-materializing the pin — the exact sync
+        # machinery, no second implementation.
+        sync_rc = _sync(args)
+        if sync_rc == 0:
+            applied.extend(item["name"] for item in git_items)
+        else:
+            failures.extend(item["name"] for item in git_items)
+        updates = [item for item in updates if item.get("kind") != "git"]
     for item in updates:
         if not args.json:
             print(f"updating {item['name']}…")
