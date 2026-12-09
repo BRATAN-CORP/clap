@@ -6981,6 +6981,19 @@ def _dist(args) -> int:
             args.json,
         )
         return 2
+    if project is not None and project.targets:
+        exe_count = sum(1 for entry in project.targets if entry.get("artifact", "exe") == "exe")
+        if exe_count:
+            # multi-target dist is a real feature — per-platform archives
+            # carrying every executable — and shipping the wrong thing here
+            # (every target overwriting one --output path) is worse than a
+            # loud honest refusal. implement it properly, never silently.
+            _print_error(
+                "clap dist does not support multi-target projects yet — build the matrix with "
+                "`clap build --profile <name>` per target and pack with your release tooling for now",
+                args.json,
+            )
+            return 2
     name = project.name if project is not None else files[0].stem
     version = project.version if project is not None else "0.1.0"
     root = project.root if project is not None else directory.resolve()
