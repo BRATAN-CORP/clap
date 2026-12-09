@@ -149,7 +149,7 @@ pip install clap-compiler
 clap play tetris
 ```
 
-- Machines: `snake`, `pong`, `breakout`, `tetris`, `invaders`, `asteroids`, `synth`, `simon`, `maze`, `racer`, `lander`, `dungeon`, `crossing`, `platform`, `shmup`, `plasma`, `missile`, `boulder` — the same thirteen templates `clap init` scaffolds, with the same attract modes, music and gamepad support.
+- Machines: `snake`, `pong`, `breakout`, `tetris`, `invaders`, `asteroids`, `synth`, `simon`, `maze`, `racer`, `lander`, `dungeon`, `crossing`, `platform`, `shmup`, `plasma`, `missile`, `boulder`, `lightcycle` — the same thirteen templates `clap init` scaffolds, with the same attract modes, music and gamepad support.
 - The first run pays the toolchain bootstrap plus one small compile; the machine is cached per clap version, so every later run is seconds.
 - `--host lan` serves on the network and prints the scan-to-play QR — the fastest way to put a machine in the hands of everyone in the room.
 - To make the machine your own, scaffold it for real: `clap init mygame --template wasm-tetris`.
