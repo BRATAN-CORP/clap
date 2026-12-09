@@ -6952,7 +6952,22 @@ def _install(args) -> int:
             args.json,
         )
         return 2
-    if project is not None and project.artifact != "exe":
+    multi_exe_names = []
+    if project is not None and project.targets:
+        from .project import materialize_targets
+
+        multi_exe_names = [
+            candidate.name
+            for candidate in materialize_targets(project)
+            if candidate.artifact == "exe"
+        ]
+        if not multi_exe_names:
+            _print_error(
+                "clap install copies executables; this project has no executable targets",
+                args.json,
+            )
+            return 2
+    elif project is not None and project.artifact != "exe":
         _print_error(
             f"clap install copies executables; this project's artifact is '{project.artifact}'",
             args.json,
@@ -6961,47 +6976,85 @@ def _install(args) -> int:
     name = project.name if project is not None else files[0].stem
     prefix = (args.prefix or (Path.home() / ".local")).expanduser().resolve()
     bin_dir = prefix / "bin"
-    staging = bin_dir / ".clap-staging"
-    staging.mkdir(parents=True, exist_ok=True)
-    output_base = staging / name
-    argv = ["build"]
-    argv.extend(str(f) for f in files)
-    if not files:
-        argv.append(str(directory))
-    argv.extend(["--release", "--output", str(output_base)])
-    if args.profile:
-        argv.extend(["--profile", args.profile])
-    rc = main(argv)
-    produced = sorted(p for p in staging.iterdir() if p.is_file()) if staging.exists() else []
-    if rc != 0 or not produced:
-        shutil.rmtree(staging, ignore_errors=True)
-        _print_error("build failed — nothing installed", args.json)
-        return 1
-    binary = produced[0]
-    binary_name = binary.name
-    # windows executables need the .exe suffix to be runnable at all —
-    # native windows builds are windows targets exactly like cross ones
     target_is_windows = bool(args.profile and "windows" in args.profile) or os.name == "nt"
-    if target_is_windows and not binary_name.lower().endswith(".exe"):
-        binary_name += ".exe"
-    destination = bin_dir / binary_name
-    shutil.copy2(binary, destination)
-    binary.unlink()
-    try:
-        staging.rmdir()
-    except OSError:
-        shutil.rmtree(staging, ignore_errors=True)
-    if os.name != "nt":
-        destination.chmod(destination.stat().st_mode | 0o111)
+    suffix = ".exe" if target_is_windows else ""
+    if multi_exe_names:
+        # multi-target projects already know where their artifacts live:
+        # build the tree and copy every executable target out of bin/.
+        argv = ["build", str(directory), "--release"]
+        if args.profile:
+            argv.extend(["--profile", args.profile])
+        rc = main(argv)
+        candidates = []
+        for exe_name in multi_exe_names:
+            artifact = project.root / "bin" / f"{exe_name}{suffix}"
+            if artifact.is_file():
+                candidates.append((artifact, f"{exe_name}{suffix}"))
+        if rc != 0 or not candidates:
+            _print_error("build failed — nothing installed", args.json)
+            return 1
+        binaries = candidates
+        cleanup = None
+    else:
+        staging = bin_dir / ".clap-staging"
+        staging.mkdir(parents=True, exist_ok=True)
+        output_base = staging / name
+        argv = ["build"]
+        argv.extend(str(f) for f in files)
+        if not files:
+            argv.append(str(directory))
+        argv.extend(["--release", "--output", str(output_base)])
+        if args.profile:
+            argv.extend(["--profile", args.profile])
+        rc = main(argv)
+        # the artifact is the staged file whose name starts with the output
+        # base name — never produced[0]: compile_commands fragments and pdbs
+        # share the staging directory and the first alphabetically is a lottery.
+        produced = []
+        if staging.exists():
+            for candidate in sorted(p for p in staging.iterdir() if p.is_file()):
+                if candidate.name == name or candidate.name.startswith(name + "."):
+                    if candidate.suffix.lower() in {".json", ".pdb", ".ilk", ".lib", ".exp"}:
+                        continue
+                    produced.append(candidate)
+        if rc != 0 or not produced:
+            shutil.rmtree(staging, ignore_errors=True)
+            _print_error("build failed — nothing installed", args.json)
+            return 1
+        binary = produced[0]
+        binary_name = binary.name
+        if target_is_windows and not binary_name.lower().endswith(".exe"):
+            binary_name += ".exe"
+        binaries = [(binary, binary_name)]
+        cleanup = staging
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    destinations = []
+    for source_binary, binary_name in binaries:
+        destination = bin_dir / binary_name
+        shutil.copy2(source_binary, destination)
+        if os.name != "nt":
+            destination.chmod(destination.stat().st_mode | 0o111)
+        destinations.append(destination)
+    if cleanup is not None:
+        for source_binary, _ in binaries:
+            try:
+                source_binary.unlink()
+            except OSError:
+                pass
+        try:
+            cleanup.rmdir()
+        except OSError:
+            shutil.rmtree(cleanup, ignore_errors=True)
     path_entries = os.environ.get("PATH", "").split(os.pathsep)
     on_path = any(Path(entry).resolve() == bin_dir for entry in path_entries if entry)
     if args.json:
-        print(json.dumps({"installed": str(destination), "on_path": on_path}, indent=2))
+        print(json.dumps({"installed": [str(d) for d in destinations], "on_path": on_path}, indent=2))
     else:
-        print(f"installed {destination}")
+        for destination in destinations:
+            print(f"installed {destination}")
         if not on_path:
             print(
-                f"note: {bin_dir} is not on your PATH — add it to run `{binary_name}` from anywhere",
+                f"note: {bin_dir} is not on your PATH — add it to run `{binaries[0][1]}` from anywhere",
                 file=sys.stderr,
             )
     return 0
