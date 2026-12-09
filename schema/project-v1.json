@@ -170,13 +170,40 @@
           "additionalProperties": false,
           "properties": {
             "windows": {
-              "$ref": "#/definitions/platformOverride"
+              "$ref": "#/definitions/platformOverride",
+              "properties": {
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Additional source files or globs merged into the build when targeting this platform — how projects select platform-specific units (subprocess-posix.c vs subprocess-win32.c)"
+                }
+              }
             },
             "linux": {
-              "$ref": "#/definitions/platformOverride"
+              "$ref": "#/definitions/platformOverride",
+              "properties": {
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Additional source files or globs merged into the build when targeting this platform — how projects select platform-specific units (subprocess-posix.c vs subprocess-win32.c)"
+                }
+              }
             },
             "macos": {
-              "$ref": "#/definitions/platformOverride"
+              "$ref": "#/definitions/platformOverride",
+              "properties": {
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Additional source files or globs merged into the build when targeting this platform — how projects select platform-specific units (subprocess-posix.c vs subprocess-win32.c)"
+                }
+              }
             }
           }
         },
@@ -186,7 +213,7 @@
           "default": "0.1.0"
         },
         "lto": {
-          "description": "Link-time optimization: true means thin (the modern default), 'thin' or 'full' explicitly, false or absent disables. With the bundled zig toolchain only ELF and wasm targets support LTO \u2014 windows and macos targets fail loudly because upstream zig resolves compiler-rt incorrectly there.",
+          "description": "Link-time optimization: true means thin (the modern default), 'thin' or 'full' explicitly, false or absent disables. With the bundled zig toolchain only ELF and wasm targets support LTO — windows and macos targets fail loudly because upstream zig resolves compiler-rt incorrectly there.",
           "oneOf": [
             {
               "type": "boolean"
@@ -216,7 +243,7 @@
     },
     "dependencies": {
       "type": "object",
-      "description": "Pinned dependencies vendored by `clap sync` \u2014 each sub-table is one dependency.",
+      "description": "Pinned dependencies vendored by `clap sync` — each sub-table is one dependency.",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
@@ -229,7 +256,7 @@
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$",
-            "description": "SHA-256 of the download, lowercase hex \u2014 verified on every sync."
+            "description": "SHA-256 of the download, lowercase hex — verified on every sync."
           },
           "include": {
             "type": "string",
@@ -240,7 +267,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Additional include directories inside the dependency tree beyond the single include root \u2014 needed when a library's headers live in more than one subtree (raylib: src plus src/external/glfw/include)."
+            "description": "Additional include directories inside the dependency tree beyond the single include root — needed when a library's headers live in more than one subtree (raylib: src plus src/external/glfw/include)."
           },
           "sources": {
             "type": [
@@ -250,22 +277,22 @@
             "items": {
               "type": "string"
             },
-            "description": "Compiled-in source files inside the dependency tree (cjson, sqlite, tiny-regex, inih style) \u2014 built with zero extra flags."
+            "description": "Compiled-in source files inside the dependency tree (cjson, sqlite, tiny-regex, inih style) — built with zero extra flags."
           },
           "file_path": {
             "type": "string",
-            "description": "Where a single-file dependency's payload lives inside vendor/<name>/ \u2014 preserves namespaced layouts (nlohmann/json.hpp) so idiomatic includes compile."
+            "description": "Where a single-file dependency's payload lives inside vendor/<name>/ — preserves namespaced layouts (nlohmann/json.hpp) so idiomatic includes compile."
           },
           "defines": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Preprocessor defines the dependency needs at compile time (for example Z_HAVE_UNISTD_H for zlib). They apply to the whole build \u2014 configuration macros by nature."
+            "description": "Preprocessor defines the dependency needs at compile time (for example Z_HAVE_UNISTD_H for zlib). They apply to the whole build — configuration macros by nature."
           },
           "github": {
             "type": "string",
-            "description": "Upstream GitHub coordinate recorded by `clap add owner/repo[@ref]` \u2014 clap update re-resolves this ref instead of inferring intent from the URL.",
+            "description": "Upstream GitHub coordinate recorded by `clap add owner/repo[@ref]` — clap update re-resolves this ref instead of inferring intent from the URL.",
             "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@[A-Za-z0-9_.-]+)?$"
           },
           "links": {
@@ -273,7 +300,7 @@
             "items": {
               "type": "string"
             },
-            "description": "System libraries the linker needs \u2014 plain names apply everywhere, windows:/linux:/macos: prefixes apply only when the target platform matches."
+            "description": "System libraries the linker needs — plain names apply everywhere, windows:/linux:/macos: prefixes apply only when the target platform matches."
           },
           "platforms": {
             "type": "array",
@@ -297,19 +324,19 @@
           },
           "path": {
             "type": "string",
-            "description": "Path to a sibling clap project built in place as a library dependency \u2014 the monorepo shape. Mutually exclusive with url/sha256: nothing is vendored, the tree is the source of truth."
+            "description": "Path to a sibling clap project built in place as a library dependency — the monorepo shape. Mutually exclusive with url/sha256: nothing is vendored, the tree is the source of truth."
           },
           "target": {
             "type": "string",
-            "description": "Which target of a multi-target path dependency to link \u2014 required when it declares several library targets. Must name a static/shared target."
+            "description": "Which target of a multi-target path dependency to link — required when it declares several library targets. Must name a static/shared target."
           },
           "git": {
             "type": "string",
-            "description": "Clone URL of a clap project dependency materialized into the cache by `clap sync` \u2014 the versioned answer to path dependencies. Requires ref."
+            "description": "Clone URL of a clap project dependency materialized into the cache by `clap sync` — the versioned answer to path dependencies. Requires ref."
           },
           "ref": {
             "type": "string",
-            "description": "Branch, tag, or commit sha pinning a git dependency \u2014 resolved against the remote at sync time; immutable between syncs."
+            "description": "Branch, tag, or commit sha pinning a git dependency — resolved against the remote at sync time; immutable between syncs."
           }
         },
         "anyOf": [
@@ -335,7 +362,7 @@
     },
     "dev-dependencies": {
       "type": "object",
-      "description": "Test-only dependencies with the same shape as [dependencies]. They are vendored by `clap sync` and visible to `clap test` builds only \u2014 never compiled or linked into production artifacts. This is where doctest, greatest, and other test harnesses belong.",
+      "description": "Test-only dependencies with the same shape as [dependencies]. They are vendored by `clap sync` and visible to `clap test` builds only — never compiled or linked into production artifacts. This is where doctest, greatest, and other test harnesses belong.",
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
@@ -348,7 +375,7 @@
           "sha256": {
             "type": "string",
             "pattern": "^[0-9a-f]{64}$",
-            "description": "SHA-256 of the download, lowercase hex \u2014 verified on every sync."
+            "description": "SHA-256 of the download, lowercase hex — verified on every sync."
           },
           "include": {
             "type": "string",
@@ -359,7 +386,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Additional include directories inside the dependency tree beyond the single include root \u2014 needed when a library's headers live in more than one subtree (raylib: src plus src/external/glfw/include)."
+            "description": "Additional include directories inside the dependency tree beyond the single include root — needed when a library's headers live in more than one subtree (raylib: src plus src/external/glfw/include)."
           },
           "sources": {
             "type": [
@@ -369,22 +396,22 @@
             "items": {
               "type": "string"
             },
-            "description": "Compiled-in source files inside the dependency tree (cjson, sqlite, tiny-regex, inih style) \u2014 built with zero extra flags."
+            "description": "Compiled-in source files inside the dependency tree (cjson, sqlite, tiny-regex, inih style) — built with zero extra flags."
           },
           "file_path": {
             "type": "string",
-            "description": "Where a single-file dependency's payload lives inside vendor/<name>/ \u2014 preserves namespaced layouts (nlohmann/json.hpp) so idiomatic includes compile."
+            "description": "Where a single-file dependency's payload lives inside vendor/<name>/ — preserves namespaced layouts (nlohmann/json.hpp) so idiomatic includes compile."
           },
           "defines": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Preprocessor defines the dependency needs at compile time (for example Z_HAVE_UNISTD_H for zlib). They apply to the whole build \u2014 configuration macros by nature."
+            "description": "Preprocessor defines the dependency needs at compile time (for example Z_HAVE_UNISTD_H for zlib). They apply to the whole build — configuration macros by nature."
           },
           "github": {
             "type": "string",
-            "description": "Upstream GitHub coordinate recorded by `clap add owner/repo[@ref]` \u2014 clap update re-resolves this ref instead of inferring intent from the URL.",
+            "description": "Upstream GitHub coordinate recorded by `clap add owner/repo[@ref]` — clap update re-resolves this ref instead of inferring intent from the URL.",
             "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(@[A-Za-z0-9_.-]+)?$"
           },
           "links": {
@@ -392,7 +419,7 @@
             "items": {
               "type": "string"
             },
-            "description": "System libraries the linker needs \u2014 plain names apply everywhere, windows:/linux:/macos: prefixes apply only when the target platform matches."
+            "description": "System libraries the linker needs — plain names apply everywhere, windows:/linux:/macos: prefixes apply only when the target platform matches."
           },
           "platforms": {
             "type": "array",
@@ -416,19 +443,19 @@
           },
           "path": {
             "type": "string",
-            "description": "Path to a sibling clap project built in place as a library dependency \u2014 the monorepo shape. Mutually exclusive with url/sha256: nothing is vendored, the tree is the source of truth."
+            "description": "Path to a sibling clap project built in place as a library dependency — the monorepo shape. Mutually exclusive with url/sha256: nothing is vendored, the tree is the source of truth."
           },
           "target": {
             "type": "string",
-            "description": "Which target of a multi-target path dependency to link \u2014 required when it declares several library targets. Must name a static/shared target."
+            "description": "Which target of a multi-target path dependency to link — required when it declares several library targets. Must name a static/shared target."
           },
           "git": {
             "type": "string",
-            "description": "Clone URL of a clap project dependency materialized into the cache by `clap sync` \u2014 the versioned answer to path dependencies. Requires ref."
+            "description": "Clone URL of a clap project dependency materialized into the cache by `clap sync` — the versioned answer to path dependencies. Requires ref."
           },
           "ref": {
             "type": "string",
-            "description": "Branch, tag, or commit sha pinning a git dependency \u2014 resolved against the remote at sync time; immutable between syncs."
+            "description": "Branch, tag, or commit sha pinning a git dependency — resolved against the remote at sync time; immutable between syncs."
           }
         },
         "anyOf": [
@@ -497,7 +524,7 @@
           "name": {
             "type": "string",
             "minLength": 1,
-            "description": "target name \u2014 artifacts land in bin/<name>, selected with --only"
+            "description": "target name — artifacts land in bin/<name>, selected with --only"
           },
           "sources": {
             "$ref": "#/definitions/stringOrList"
@@ -572,10 +599,10 @@
           },
           "link": {
             "$ref": "#/definitions/stringOrList",
-            "description": "sibling target names whose static/shared artifacts this target links \u2014 dependencies build first in topological order"
+            "description": "sibling target names whose static/shared artifacts this target links — dependencies build first in topological order"
           },
           "lto": {
-            "description": "Link-time optimization: true means thin (the modern default), 'thin' or 'full' explicitly, false or absent disables. With the bundled zig toolchain only ELF and wasm targets support LTO \u2014 windows and macos targets fail loudly because upstream zig resolves compiler-rt incorrectly there.",
+            "description": "Link-time optimization: true means thin (the modern default), 'thin' or 'full' explicitly, false or absent disables. With the bundled zig toolchain only ELF and wasm targets support LTO — windows and macos targets fail loudly because upstream zig resolves compiler-rt incorrectly there.",
             "oneOf": [
               {
                 "type": "boolean"

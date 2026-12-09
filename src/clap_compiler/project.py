@@ -571,6 +571,7 @@ def load_project(start: Path) -> Optional[Project]:
         "libraries",
         "library_paths",
         "packages",
+        "sources",
     }
     for platform_name, override in platform_table.items():
         if platform_name not in {"windows", "linux", "macos"}:
@@ -587,13 +588,25 @@ def load_project(start: Path) -> Optional[Project]:
                 f"{config_path}: unknown project.platform.{platform_name} keys: "
                 + ", ".join(unknown_platform_keys)
             )
-        platform_overrides[platform_name] = {
+        platform_values = {
             key: _string_list(
                 override.get(key, []), f"project.platform.{platform_name}.{key}"
             )
             for key in sorted(platform_keys)
             if key in override
         }
+        # platform sources are real sources: globs expand against the project
+        # tree exactly like base sources, so a windows unit selection spells
+        # itself the same way the base list does. a pattern matching nothing
+        # fails loudly — a typo'd platform file is a missing object at link
+        # time otherwise, the worst shape of configuration error.
+        if "sources" in platform_values:
+            platform_values["sources"] = expand_paths(
+                platform_values["sources"],
+                f"project.platform.{platform_name}.sources",
+                require_match=True,
+            )
+        platform_overrides[platform_name] = platform_values
     vcpkg_root = section.get("vcpkg_root")
     vcpkg_triplet = section.get("vcpkg_triplet")
     if vcpkg_root is not None:

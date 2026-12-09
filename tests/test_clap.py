@@ -12225,3 +12225,70 @@ def test_multi_target_directory_positional_does_not_explode_sources(tmp_path, mo
     names = [p.name for p in (tmp_path / "bin").iterdir() if p.is_file()]
     assert any(n.startswith("server") for n in names)
     assert any(n.startswith("client") for n in names)
+
+
+def test_platform_override_sources_join_the_matching_build(tmp_path, monkeypatch):
+    """real projects select units per platform — subprocess-posix.cc next to
+    subprocess-win32.cc, the shape ninja's own tree keeps. the override keys
+    already covered flags and libraries; sources were the missing half, and
+    the ordering bug hid it: the build list was captured BEFORE the override
+    merge, so even a correct implementation would have compiled nothing."""
+    (tmp_path / "main.c").write_text(
+        '#include "platform.h"\nextern int printf(const char*,...);\nint main(void){platform_specific();return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "platform.h").write_text("void platform_specific(void);\n", encoding="utf-8")
+    (tmp_path / "impl_linux.c").write_text(
+        'extern int printf(const char*,...);\nvoid platform_specific(void){printf("linux-side\\n");}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "impl_windows.c").write_text(
+        'extern int printf(const char*,...);\nvoid platform_specific(void){printf("windows-side\\n");}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[project.platform.linux]\nsources = ["impl_linux.c"]\n\n'
+        '[project.platform.windows]\nsources = ["impl_windows.c"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    output = subprocess.run([str(tmp_path / "x")], capture_output=True, text=True)
+    if sys.platform == "win32":
+        assert "windows-side" in output.stdout
+    else:
+        assert "linux-side" in output.stdout
+    binary = (tmp_path / ("x.exe" if sys.platform == "win32" else "x")).read_bytes()
+    if sys.platform != "win32":
+        assert b"windows-side" not in binary
+
+
+def test_platform_override_sources_cross_compile(tmp_path, monkeypatch):
+    """the platform key follows the TARGET, not the host: a windows cross-build
+    on a linux host takes the windows units — host-keying would make
+    cross-compilation meaningless."""
+    (tmp_path / "main.c").write_text(
+        '#include "platform.h"\nextern int printf(const char*,...);\nint main(void){platform_specific();return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "platform.h").write_text("void platform_specific(void);\n", encoding="utf-8")
+    (tmp_path / "impl_linux.c").write_text(
+        'extern int printf(const char*,...);\nvoid platform_specific(void){printf("linux\\n");}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "impl_windows.c").write_text(
+        'extern int printf(const char*,...);\nvoid platform_specific(void){printf("windows\\n");}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[project.platform.linux]\nsources = ["impl_linux.c"]\n\n'
+        '[project.platform.windows]\nsources = ["impl_windows.c"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--target", "x86_64-windows-gnu"]) == 0
+    exe = next(tmp_path.glob("*.exe"), None)
+    assert exe is not None
+    assert b"windows" in exe.read_bytes()
