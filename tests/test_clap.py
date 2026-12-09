@@ -6433,6 +6433,25 @@ def test_pch_edit_rebuilds_and_cache_invalidation_is_correct(tmp_path, monkeypat
     assert "magic 77" in out2.stdout
 
 
+def test_pch_carries_the_language_standard(tmp_path, monkeypatch):
+    """clang validates the consuming compile against the pch — language
+    standard is part of the contract, and -std rides per-edge through
+    language_standard rather than compile_flags, so the pch edge must spell
+    it explicitly. redis surfaced this: std = \"c11\" project, every consume
+    failed 'C17 was enabled in precompiled file but is currently disabled'."""
+    (tmp_path / "pch.h").write_text("#define MAGIC 42\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text("int main(void){return MAGIC;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "stdpch"\npch = "pch.h"\nstd = "c11"\nsources = ["main.c"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    ninja = (tmp_path / ".clap-ninja" / "build.ninja").read_text()
+    pch_edge = ninja[ninja.find("pch.c.gch: clap"):]
+    assert "-std=c11" in pch_edge[:600]
+
+
 def test_pch_database_carries_force_include_without_foreign_gch(tmp_path, monkeypatch):
     """clangd analyzes what the database says — a pch build without the
     force-include in compile_commands.json would leave the editor reporting
