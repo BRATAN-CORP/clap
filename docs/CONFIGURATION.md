@@ -267,6 +267,10 @@ unless = "HAVE_STRLCPY"
 
 `unless` drops the unit when the probe answers true; `if` inverts the sense. A conditional naming a probe no `[[check]]` declares fails the build loud — a typo must never silently compile the fallback forever. Adoption writes these entries itself: when `configure.ac` carries `AC_REPLACE_FUNCS` and the tree ships `compat/<func>.c`, the conditional wiring lands in the written manifest, reviewable like everything else adoption writes.
 
+### Probes write the link contract
+
+`AC_CHECK_LIB`/`AC_SEARCH_LIBS` probes that succeed through libraries put those libraries on the final link automatically — the probe answering through `-lutil` while the binary never links it was the automation gap that made tmux's `libraries` a manual edit. Search probes link exactly the chain length that answered: `flock` living in libc means no `-lbsd` ever appears, because overlinking a candidate the platform never needed is how portability bugs start.
+
 ### Compile-line defines — the `@DEFS@` shape
 
 Not every autoconf tree substitutes a config.h. tmux's shape is the other half of the vocabulary: probes feed `-DHAVE_*` flags straight onto the compile line through `@DEFS@`, and the sources test `#ifdef` against nothing but the command line. `define = true` on a check selects exactly that output shape:

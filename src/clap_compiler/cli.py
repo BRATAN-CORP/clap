@@ -9043,13 +9043,34 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             probe_cpp = False
             compiler_command = _base_command(toolchain, probe_cpp, target)
             object_dir_for_cache = (project.root / ".clap-ninja") if project.root else Path(".clap-ninja")
+            probe_meta: dict = {}
             check_values = run_checks(
                 project.checks,
                 compiler_command,
                 list(flags),
                 object_dir_for_cache / "configure-cache.json",
                 target=target,
+                probe_meta=probe_meta,
             ) if project.checks else {}
+            # probes that answer through libraries write the link contract
+            # themselves: AC_CHECK_LIB succeeding means the library belongs on
+            # the final link, and a search probe carries exactly the chain
+            # length that answered — no more, because overlinking a candidate
+            # the platform never needed is how portability bugs start.
+            for check in project.checks:
+                link_libs = check.get("link") or []
+                if not link_libs or str(check_values.get(check["var"], "0")) not in {"1", "true", "yes", "on"}:
+                    continue
+                meta = probe_meta.get(check["var"], {})
+                chain = meta.get("chain")
+                if check.get("search"):
+                    needed = link_libs[:chain] if chain is not None else []
+                else:
+                    needed = link_libs
+                for lib in needed:
+                    flag = f"-l{lib}"
+                    if flag not in link_flags:
+                        link_flags.append(flag)
             written = run_configure(project.configure, check_values, project.root) if project.configure else []
             if written and not args.json:
                 for path in written:

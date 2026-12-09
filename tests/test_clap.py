@@ -12973,3 +12973,32 @@ def test_foreign_dependency_adoption_follows_cmake_membership(tmp_path):
     assert "core.c" in manifest
     assert "unshipped.c" not in manifest
     assert "toolmain.c" not in manifest  # main-carrier, dropped before the vote
+
+
+def test_check_lib_success_writes_the_library_onto_the_link(tmp_path, monkeypatch):
+    """AC_CHECK_LIB succeeding means the library belongs on the final link —
+    the probe answering through -lutil and the binary not linking it is the
+    automation gap that made tmux's libraries a manual edit."""
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[check]]\nfunction = "forkpty"\nvar = "HAVE_FORKPTY"\nlink = ["util"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    ninja = (tmp_path / ".clap-ninja" / "build.ninja").read_text()
+    assert "-lutil" in ninja
+
+
+def test_search_probe_answering_in_libc_links_no_candidate(tmp_path, monkeypatch):
+    """flock lives in libc itself — a search probe that answers bare must not
+    overlink candidates the platform never needed."""
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[check]]\nfunction = "flock"\nvar = "HAVE_FLOCK"\nlink = ["bsd"]\nsearch = true\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    ninja = (tmp_path / ".clap-ninja" / "build.ninja").read_text()
+    assert "-lbsd" not in ninja
