@@ -12,6 +12,8 @@
 
 **Bare `clap play` opens the arcade hall.** The machine argument was mandatory — know the roster or get an argparse error. Now the zero-files funnel needs zero documentation: one dark-phosphor page, every cabinet a card with its teaching lesson, and warm cabinets PLAYING THEIR ATTRACT MODES LIVE in the gallery — the machine's own page embedded with the chrome injected away server-side, no shell edits, no second runtime, future machines embed themselves the day they exist. Cold machines compile on demand: the first visit answers a self-reloading interstitial while exactly one build thread warms the cache — a hundred refreshes still cause exactly one compile.
 
+**The hall meets you where you are.** Every cabinet card now carries its conversion line — the exact `clap init` incantation for that machine — and the hall prints a QR code in your terminal when it can, so the phone on the couch opens the same arcade. The hall also earned its own proof card on the demos page: five cabinets playing themselves in their doorways, the wall of sound included.
+
 **The coverage report annotates every source line.** The html report answered which FILE was cold, never which LINE. Now every source renders line by line beneath the summary: covered lines carry hit counts on green, uncovered lines the gcov `#####` marker on red, non-code lines dim. Same parser, same max-merge as the cobertura xml.
 
 **The arcade is twelve machines, every one self-playing, every one pure C.** `clap play` is one command from pip-install to the whole hall. The drift lock now guards twelve machines across every surface — and caught the tutorial enumeration missing dungeon within minutes of its integration.
