@@ -164,6 +164,8 @@ def main() -> int:
             ("cmake examples/cmake", "cmake cmake", examples),
             ("multi-target build", "build", examples / "multitarget"),
             ("multi-target run --only", "run --only server", examples / "multitarget"),
+            ("path-dependency build", "build", examples / "monorepo" / "app"),
+            ("path-dependency run", "run", examples / "monorepo" / "app"),
         ]
         for label, argv, cwd in tree_examples:
             rc, out = run(argv, cwd, env, timeout=420)

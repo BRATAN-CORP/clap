@@ -1,0 +1,4 @@
+app/app
+core/libcore.a
+.clap-ninja/
+bin/

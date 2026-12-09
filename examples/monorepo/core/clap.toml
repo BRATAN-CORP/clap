@@ -1,0 +1,4 @@
+[project]
+name = "core"
+artifact = "static"
+sources = ["src/*.c"]
