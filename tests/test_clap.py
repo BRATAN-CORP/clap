@@ -10530,3 +10530,10 @@ def test_multi_target_compile_commands_merge_at_project_root(tmp_path, monkeypat
     entries = json.loads(merged.read_text())
     files = {Path(entry["file"]).name for entry in entries}
     assert "shared.c" in files and "main.c" in files
+
+
+def test_dist_refuses_multi_target_projects_loudly(tmp_path, monkeypatch, capsys):
+    _write_linked_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["dist", "."]) == 2
+    assert "multi-target" in capsys.readouterr().err
