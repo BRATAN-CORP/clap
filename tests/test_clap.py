@@ -10572,6 +10572,36 @@ def _write_generate_project(tmp_path):
     )
 
 
+def test_embed_produces_compilable_c_pair(tmp_path, monkeypatch, capfd):
+    (tmp_path / "sprite.png").write_bytes(bytes(range(16)))
+    monkeypatch.chdir(tmp_path)
+    assert main(["embed", "sprite.png"]) == 0
+    assert (tmp_path / "sprite.c").is_file() and (tmp_path / "sprite.h").is_file()
+    c_text = (tmp_path / "sprite.c").read_text()
+    assert "const unsigned char sprite_data[]" in c_text
+    assert "const unsigned int sprite_size = 16u;" in c_text
+    assert "0x00, 0x01, 0x02" in c_text
+    (tmp_path / "main.c").write_text(
+        '#include <stdio.h>\n#include "sprite.h"\n'
+        "int main(void) { printf(\"%u:%u\\n\", sprite_size, sprite_data[15]); return 0; }\n"
+    )
+    assert main(["run", "main.c", "sprite.c"]) == 0
+    assert "16:15" in capfd.readouterr().out
+
+
+def test_embed_symbol_names_are_valid_c(tmp_path, monkeypatch):
+    (tmp_path / "3d-model.bin").write_bytes(b"x")
+    monkeypatch.chdir(tmp_path)
+    assert main(["embed", "3d-model.bin"]) == 0
+    assert (tmp_path / "_3d_model.c").is_file(), "digits and dashes must sanitize"
+
+
+def test_embed_missing_file_fails_loudly(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["embed", "nope.bin"]) == 2
+    assert "not a file" in capsys.readouterr().err
+
+
 def test_generate_output_compiles_and_links(tmp_path, monkeypatch, capfd):
     _write_generate_project(tmp_path)
     monkeypatch.chdir(tmp_path)
