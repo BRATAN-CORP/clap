@@ -10948,7 +10948,7 @@ def test_git_dependency_transitive_materialization(tmp_path, monkeypatch, capfd)
     make_repo(
         mid, "mid",
         "#include <base.h>\nint mid_answer(void) { return base_answer() + 30; }\n",
-        extra_toml=f'\n[dependencies]\nbase = {{ git = "file://{base}", ref = "v1.0.0" }}\n',
+        extra_toml=f'\n[dependencies]\nbase = {{ git = "file://{base.as_posix()}", ref = "v1.0.0" }}\n',
     )
     consumer = tmp_path / "consumer"
     consumer.mkdir()
