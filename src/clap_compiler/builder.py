@@ -414,8 +414,14 @@ def _shared_link_command(
     # literal path it was linked from — which chains the binary to the build
     # tree forever and makes rpath dead weight, because names containing a
     # slash are never searched. the soname is what makes the library
-    # redistributable at all.
-    soname = f"-Wl,-soname,{output.name}"
+    # redistributable at all. macos spells the same mechanism install_name
+    # and its ld errors on -soname outright — @rpath/ is the distributable
+    # form there exactly as the bare name is the distributable form in ELF.
+    from .project import _target_platform
+    if _target_platform(target) == "macos":
+        soname = f"-Wl,-install_name,@rpath/{output.name}"
+    else:
+        soname = f"-Wl,-soname,{output.name}"
     return [*command, "-shared", soname, *map(str, objects), "-o", str(output), *flags]
 
 

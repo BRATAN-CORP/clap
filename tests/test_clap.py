@@ -6205,6 +6205,21 @@ def test_object_cache_mtime_fastpath_skips_rehashing(tmp_path):
     assert object_cache._dependencies_match([legacy], tmp_path)
 
 
+def test_macos_shared_library_uses_install_name_not_soname(tmp_path, monkeypatch):
+    """native macos validation caught it: ld on macos errors on -soname
+    outright — the flag is ELF-only. the same redistribution mechanism is
+    spelled -install_name there, and @rpath/ is the distributable form."""
+    from clap_compiler import builder
+    objects = [tmp_path / "main.o"]
+    out = tmp_path / "libmain.dylib"
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    command = builder._shared_link_command(objects, out, False, toolchain, [], "x86_64-macos")
+    assert any("-install_name,@rpath/libmain.dylib" in part for part in command)
+    assert not any("-soname" in part for part in command)
+    linux = builder._shared_link_command(objects, out, False, toolchain, [], "x86_64-linux")
+    assert any("-soname,libmain.dylib" in part for part in linux)
+
+
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
