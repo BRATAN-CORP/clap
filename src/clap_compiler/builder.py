@@ -739,7 +739,19 @@ def _build_with_ninja(
                 "  command = "
                 + _ninja_value(
                     "cd "
-                    + shlex.quote(str(entry.get("cwd", gen_output.parent)))
+                    + (
+                        # ninja runs rule commands through cmd.exe on windows:
+                        # posix single-quote quoting there is not quoting at
+                        # all — the quotes join the path and every generate
+                        # step fails CreateProcess. cmd wants double quotes,
+                        # and /d because the cwd may sit on another drive.
+                        ("/d " if os.name == "nt" else "")
+                        + (
+                            '"' + str(entry.get("cwd", gen_output.parent)).replace('"', "") + '"'
+                            if os.name == "nt"
+                            else shlex.quote(str(entry.get("cwd", gen_output.parent)))
+                        )
+                    )
                     + " && "
                     + entry["command"]
                 ),
