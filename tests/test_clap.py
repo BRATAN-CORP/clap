@@ -7393,6 +7393,58 @@ def test_coverage_report_generates_gcov_and_summaries(tmp_path, monkeypatch, cap
     assert xml.find("./packages/package/classes/class").attrib["filename"].endswith("main.c")
 
 
+
+def test_coverage_report_writes_shields_badge_svg(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    (tmp_path / "main.c").write_text(
+        "#include <stdio.h>\nint main(void){puts(\"ok\");return 0;}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    report_dir = tmp_path / "cov"
+    assert (
+        main(
+            [
+                "run",
+                "main.c",
+                "--offline",
+                "--system",
+                "--compiler",
+                "gcc",
+                "--coverage-report",
+                str(report_dir),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    badge = (report_dir / "coverage-badge.svg").read_text(encoding="utf-8")
+    import xml.dom.minidom
+
+    xml.dom.minidom.parseString(badge)  # valid xml or raises
+    assert "coverage" in badge
+    assert "%" in badge
+    assert badge.index("coverage") < badge.index("%")  # label before value
+    # a full-coverage trivial program is the brightest tier
+    assert "#4c1" in badge
+
+
+def test_coverage_badge_color_tiers():
+    from clap_compiler.cli import _write_coverage_badge
+
+    tiers = {0.5: "#e05d44", 0.7: "#dfb317", 0.8: "#97ca00", 0.95: "#4c1"}
+    import tempfile
+    from pathlib import Path
+
+    for rate, color in tiers.items():
+        with tempfile.TemporaryDirectory() as td:
+            _write_coverage_badge(Path(td), rate)
+            svg = (Path(td) / "coverage-badge.svg").read_text(encoding="utf-8")
+            assert color in svg, f"rate {rate} should paint {color}"
+            assert f"{rate * 100:.0f}%" in svg
+
+
 def test_coverage_report_includes_branch_coverage(tmp_path, monkeypatch, capsys):
     require_compilers("gcc", "gcov")
     (tmp_path / "main.c").write_text(

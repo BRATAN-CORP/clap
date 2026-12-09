@@ -6154,6 +6154,46 @@ def _coverage_annotated_sources_html(report_dir: Path, html) -> str:
     return "<h2>Line by line</h2>" + "".join(sections)
 
 
+def _write_coverage_badge(destination: Path, line_rate: float) -> None:
+    """a shields-style svg badge next to the report — the coverage number as
+    a commitable asset, because every readme wants one and the alternative
+    is an external service reading your ci. zero dependencies, honest color:
+    red under 60, yellow under 75, green under 90, brightgreen above."""
+    percent = line_rate * 100
+    if percent < 60:
+        color = "#e05d44"
+    elif percent < 75:
+        color = "#dfb317"
+    elif percent < 90:
+        color = "#97ca00"
+    else:
+        color = "#4c1"
+    label = "coverage"
+    value = f"{percent:.0f}%"
+    # monospace width estimate: 6.7px per char at 11px verdana — close
+    # enough for a badge; shields does the same trick
+    lw = int(len(label) * 6.7) + 12
+    vw = int(len(value) * 6.7) + 12
+    total = lw + vw
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total}" height="20" role="img" aria-label="{label}: {value}">'
+        f'<linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>'
+        f'<clipPath id="r"><rect width="{total}" height="20" rx="3" fill="#fff"/></clipPath>'
+        f'<g clip-path="url(#r)">'
+        f'<rect width="{lw}" height="20" fill="#555"/>'
+        f'<rect x="{lw}" width="{vw}" height="20" fill="{color}"/>'
+        f'<rect width="{total}" height="20" fill="url(#s)"/>'
+        f'</g>'
+        f'<g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110">'
+        f'<text aria-hidden="true" x="{lw * 5}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="{(lw - 10) * 10}">{label}</text>'
+        f'<text x="{lw * 5}" y="140" transform="scale(.1)" fill="#fff" textLength="{(lw - 10) * 10}">{label}</text>'
+        f'<text aria-hidden="true" x="{(lw + vw // 2) * 10}" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="{(vw - 10) * 10}">{value}</text>'
+        f'<text x="{(lw + vw // 2) * 10}" y="140" transform="scale(.1)" fill="#fff" textLength="{(vw - 10) * 10}">{value}</text>'
+        f'</g></svg>'
+    )
+    (destination / "coverage-badge.svg").write_text(svg + "\n", encoding="utf-8")
+
+
 def _write_coverage_html(destination: Path, summary) -> None:
     import html
 
@@ -6322,6 +6362,7 @@ def _write_coverage_report(
     )
     (destination / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     _write_coverage_html(destination, summary)
+    _write_coverage_badge(destination, line_rate)
     _write_cobertura_xml(destination)
     return destination
 
@@ -6434,6 +6475,7 @@ def _write_multi_coverage_report(destination: Path, cases) -> Path:
     )
     (destination / "summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     _write_coverage_html(destination, summary)
+    _write_coverage_badge(destination, line_rate)
     _write_cobertura_xml(destination, recursive=True)
     return destination
 

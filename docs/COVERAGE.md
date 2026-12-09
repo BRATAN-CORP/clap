@@ -32,6 +32,7 @@ A report directory contains:
 | `coverage.xml` | Cobertura-compatible CI coverage ingestion |
 | `index.html` | small self-contained human-readable summary for build artifacts |
 | `coverage-summary.json` | scripts, agents, and custom dashboards |
+| `coverage-badge.svg` | a shields-style badge asset — commit or upload it, no external service needed |
 | `summary.txt` | humans reading job logs/artifacts |
 | `*.gcov` | detailed compiler-native annotated source output |
 
