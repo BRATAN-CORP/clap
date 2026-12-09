@@ -3921,8 +3921,8 @@ def _write_json_object(path: Path, data):
     )
 
 
-def _vscode_tasks():
-    return [
+def _vscode_tasks(project=None):
+    tasks = [
         {
             "label": "CLAP: Bootstrap",
             "type": "process",
@@ -4017,20 +4017,45 @@ def _vscode_tasks():
             "problemMatcher": [],
         },
     ]
+    if project is not None and project.targets:
+        for target in project.targets:
+            name = target.get("name")
+            if not name:
+                continue
+            tasks.append(
+                {
+                    "label": f"CLAP: Build {name}",
+                    "type": "process",
+                    "command": "clap",
+                    "args": ["build", "--only", name],
+                    "problemMatcher": "$gcc",
+                }
+            )
+            if target.get("artifact", "exe") == "exe":
+                tasks.append(
+                    {
+                        "label": f"CLAP: Run {name}",
+                        "type": "process",
+                        "command": "clap",
+                        "args": ["run", "--only", name],
+                        "problemMatcher": "$gcc",
+                    }
+                )
+    return tasks
 
 
-def _merge_vscode_tasks(existing):
+def _merge_vscode_tasks(existing, project=None):
     data = dict(existing)
     tasks = data.get("tasks", [])
     if not isinstance(tasks, list):
         raise ValueError("cannot safely merge tasks.json with non-list tasks")
-    labels = {task["label"] for task in _vscode_tasks()}
+    labels = {task["label"] for task in _vscode_tasks(project)}
     merged = [
         task
         for task in tasks
         if not (isinstance(task, dict) and task.get("label") in labels)
     ]
-    merged.extend(_vscode_tasks())
+    merged.extend(_vscode_tasks(project))
     data["version"] = data.get("version") or "2.0.0"
     data["tasks"] = merged
     return data
@@ -4170,9 +4195,15 @@ def _vscode(directory: Path, use_json: bool) -> int:
         "extensions": vscode_dir / "extensions.json",
         "settings": vscode_dir / "settings.json",
     }
+    project = None
+    if (root / "clap.toml").is_file():
+        try:
+            project = load_project(root)
+        except SystemExit:
+            project = None
     try:
         documents = {
-            "tasks": _merge_vscode_tasks(_read_json_object(paths["tasks"])),
+            "tasks": _merge_vscode_tasks(_read_json_object(paths["tasks"]), project),
             "launch": _merge_vscode_launch(_read_json_object(paths["launch"])),
             "cpp_properties": _merge_cpp_properties(
                 _read_json_object(paths["cpp_properties"])
@@ -4202,7 +4233,7 @@ def _vscode(directory: Path, use_json: bool) -> int:
                 {
                     "success": True,
                     "files": files,
-                    "tasks": [task["label"] for task in _vscode_tasks()],
+                    "tasks": [task["label"] for task in _vscode_tasks(project)],
                 },
                 ensure_ascii=False,
                 indent=2,

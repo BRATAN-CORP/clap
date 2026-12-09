@@ -10543,6 +10543,20 @@ def test_dist_multi_target_packs_every_executable(tmp_path, monkeypatch):
     assert "server" in names and "client" in names, names
 
 
+def test_vscode_tasks_cover_multi_target_projects(tmp_path, monkeypatch):
+    _write_linked_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["vscode", "."]) == 0
+    tasks = json.loads((tmp_path / ".vscode" / "tasks.json").read_text())["tasks"]
+    labels = [task["label"] for task in tasks]
+    assert "CLAP: Build core" in labels
+    assert "CLAP: Build server" in labels and "CLAP: Run server" in labels
+    # libraries never get a run task — there is nothing to execute
+    assert "CLAP: Run core" not in labels
+    by_label = {task["label"]: task for task in tasks}
+    assert by_label["CLAP: Build server"]["args"] == ["build", "--only", "server"]
+
+
 def test_multi_target_link_cross_compiles_to_windows(tmp_path, monkeypatch):
     """link injection must carry the exact archive path — -l conventions differ
     per target platform and silently break cross-compiles otherwise."""
