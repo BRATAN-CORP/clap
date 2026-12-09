@@ -6179,6 +6179,32 @@ def test_cmake_test_rejects_zig_coverage_report(tmp_path, monkeypatch, capsys):
     result = json.loads(capsys.readouterr().out)
     assert "Zig coverage instrumentation is not supported" in result["error"]
 
+def test_object_cache_mtime_fastpath_skips_rehashing(tmp_path):
+    """the fixed cost of cached builds is re-hashing every header of every
+    translation unit on every build. unchanged mtime+size means unchanged
+    content in the correctness model ninja itself uses — the hash is the
+    referee only when timestamps moved."""
+    from clap_compiler import object_cache
+    dep = tmp_path / "h.h"
+    dep.write_text("int x;\n" * 100)
+    stat = dep.stat()
+    entry = {
+        "path": str(dep),
+        "sha256": "not-the-real-hash-fastpath-never-consults",
+        "mtime_ns": stat.st_mtime_ns,
+        "size": stat.st_size,
+    }
+    assert object_cache._dependencies_match([entry], tmp_path)
+    import os
+    os.utime(dep, (stat.st_atime + 5, stat.st_mtime + 5))
+    assert not object_cache._dependencies_match([entry], tmp_path)
+    import hashlib
+    entry["sha256"] = hashlib.sha256(dep.read_bytes()).hexdigest()
+    assert object_cache._dependencies_match([entry], tmp_path)
+    legacy = {"path": str(dep), "sha256": entry["sha256"]}
+    assert object_cache._dependencies_match([legacy], tmp_path)
+
+
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
