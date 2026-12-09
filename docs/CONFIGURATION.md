@@ -160,7 +160,7 @@ A dependency entry can name a **path** instead of a url: another clap project ne
 core = { path = "../core" }
 ```
 
-The dependency must be a clap project (`clap.toml` — `clap init --adopt` writes one around existing sources) producing a **static or shared library**: a single-target library project works as-is; a multi-target project with exactly one library target is picked automatically; several library targets must be narrowed with `target = "<name>"` in the entry. Depending on an executable project is refused with the reason.
+The dependency must produce a **static or shared library**. Most foreign C libraries are not clap projects — a tree with no clap.toml is **adopted automatically**: clap writes the file around discovered sources (every `main()`-carrying unit drops out, since a dependency exists to be linked not run; `include/` and the root become the include path) and prints what it assumed, so depending on upstream repositories takes zero preparation. The written clap.toml is the reviewable artifact — pin the layout by editing it when the guess needs correction (`clap init --adopt` writes the same file by hand).: a single-target library project works as-is; a multi-target project with exactly one library target is picked automatically; several library targets must be narrowed with `target = "<name>"` in the entry. Depending on an executable project is refused with the reason.
 
 What the consumer's build does with it:
 
