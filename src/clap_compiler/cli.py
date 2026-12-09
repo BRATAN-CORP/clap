@@ -1196,6 +1196,13 @@ def _parser() -> argparse.ArgumentParser:
         help="kill a test binary that runs longer than this (default 300; 0 disables; env CLAP_TEST_TIMEOUT overrides)",
     )
     test.add_argument(
+        "-k",
+        "--filter",
+        dest="test_filter",
+        metavar="PATTERN",
+        help="run only test files whose names contain PATTERN (substring match, like pytest -k)",
+    )
+    test.add_argument(
         "--build-dir",
         type=Path,
         help="CMake build directory, relative to the project unless absolute",
@@ -6079,6 +6086,15 @@ def _project_support_sources(project_root: Path, exclude: set) -> list:
     return support
 
 
+def _filter_test_files(files, pattern):
+    """pytest -k semantics at the granularity clap tests have: the file. a
+    substring match against the file name — the test author's naming is the
+    interface, so the filter honors it verbatim (case-sensitive)."""
+    if not pattern:
+        return list(files)
+    return [path for path in files if pattern in Path(path).name]
+
+
 def _run_multiple_direct_tests(args, program_args, files) -> int:
     import concurrent.futures
 
@@ -6087,6 +6103,14 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
     if missing:
         _print_error("test source file not found: " + ", ".join(missing), args.json)
         return 2
+    filtered = _filter_test_files(files, getattr(args, "test_filter", None))
+    if getattr(args, "test_filter", None) and not filtered:
+        _print_error(
+            f"no test files match -k {args.test_filter!r} — the filter matched none of {len(files)} discovered test files",
+            args.json,
+        )
+        return 2
+    files = filtered
     support = _project_support_sources(files[0].resolve().parent if files else Path.cwd(), set(files))
     profile = BUILD_PROFILES.get(getattr(args, "profile", None) or "", {})
     target = getattr(args, "target", None) or profile.get("target")

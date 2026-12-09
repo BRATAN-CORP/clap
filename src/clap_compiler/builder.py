@@ -591,6 +591,25 @@ def write_compilation_database(
                 "arguments": [str(argument) for argument in arguments],
             }
         )
+    # merge with what already stands: a test run compiles different files than
+    # the build it follows, and clobbering the database each time would leave
+    # clangd blind to whichever half ran less recently. entries keyed by the
+    # absolute source path; the new write wins for files it compiled, stale
+    # entries for sources that no longer exist are dropped rather than
+    # immortalized.
+    fresh = {entry["file"] for entry in entries}
+    if destination.exists():
+        try:
+            existing = json.loads(destination.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            existing = []
+        for entry in existing if isinstance(existing, list) else []:
+            if not isinstance(entry, dict) or "file" not in entry:
+                continue
+            if entry["file"] in fresh or not Path(entry["file"]).exists():
+                continue
+            entries.append(entry)
+    entries.sort(key=lambda entry: entry["file"])
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(
         json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
