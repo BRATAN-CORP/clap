@@ -59,6 +59,64 @@ $ ./bin/lz4 --version
 
 The `link` edge resolves to the exact archive the sibling build produced — the same tree cross-compiles to windows with `--profile windows-x86_64` and links `liblz4lib.lib` with no flag surgery.
 
+
+## redis 7.2.4 — the whole dependency wave against a real server
+
+redis is the hardest adoption shape in the tree so far: 94 server translation units, four vendored libraries that are *not* clap projects (lua, hiredis, hdr_histogram, fpconv, linenoise), a shell-script codegen step, and a multi-binary layout. The whole thing builds from one `clap.toml` and answers the real protocol:
+
+```toml
+[project]
+name = "redis"
+sources = [ /* the 93 server units from the makefile's REDIS_SERVER_OBJ */ ]
+includes = ["../deps/lua/src", "../deps/hiredis", "../deps/hdr_histogram", "../deps/linenoise", "../deps/fpconv"]
+defines = ["_GNU_SOURCE"]
+libraries = ["m", "pthread", "dl"]
+std = "c11"
+unity = true
+
+[dependencies]
+lua = { path = "../deps/lua" }
+hiredis = { path = "../deps/hiredis" }
+hdr = { path = "../deps/hdr_histogram" }
+fpconv = { path = "../deps/fpconv" }
+linenoise = { path = "../deps/linenoise" }
+
+[[generate]]
+output = "release.h"
+command = "sh mkreleasehdr.sh"
+inputs = ["mkreleasehdr.sh"]
+
+[[targets]]
+name = "redis-server"
+
+[[targets]]
+name = "redis-cli"
+sources = [ /* the 17 cli units */ ]
+```
+
+```console
+$ clap build
+Built bin/redis-server with zig (private)
+Built bin/redis-cli with zig (private)
+$ ./bin/redis-server --port 7788 &
+$ printf 'PING\r\n' | nc localhost 7788
++PONG
+$ printf 'SET foo bar\r\nGET foo\r\n' | nc localhost 7788
++OK
+$3
+bar
+$ ./bin/redis-cli --version
+redis-cli 7.2.4
+```
+
+Every mechanism the dependency wave shipped earns its place in this one project:
+
+- **Foreign adoption** wrote reviewable clap.toml files into all five vendored trees automatically — main()-carrying units (lua.c, luac.c, hiredis's test.c) dropped out as designed. Two trees needed one review edit each, which is exactly the workflow: lua's `etc/` holds meta-files that are not the library (all.c is a hand-written unity build!), and redis's vendored hdr_histogram needs `-DHDR_MALLOC_INCLUDE` pointing at redis's own allocator shim.
+- **`[[generate]]`** drives `mkreleasehdr.sh` — the generated header orders every compile behind it through the ninja graph, no manual dependency bookkeeping.
+- **`unity = true`** compiles 94 units as 14 batches — and exposed the classic unity hazard in the wild: feature-test macros. anet.c defines them before its includes, but in a batch the first file's system headers already locked the feature set. The honest fix is project-level `-D_GNU_SOURCE`, which is what most glibc-targeting projects do anyway.
+- **`clap.toml` beats `CMakeLists.txt`** — hiredis ships both, and before this fix the cmake path silently drove adopted trees into ancient `cmake_minimum_required` failures.
+
+
 ## lz4 1.10.0 — a multi-directory production tool, zero edits
 
 
