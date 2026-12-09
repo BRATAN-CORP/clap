@@ -1,0 +1,9 @@
+[project]
+name = "app"
+sources = ["main.c"]
+
+# the sibling library is a clap project too — it builds in place,
+# incrementally, and its archive links directly. edit core/src/core.c
+# and the next build here rebuilds the library AND relinks this app.
+[dependencies]
+core = { path = "../core" }
