@@ -28,7 +28,39 @@ $ ./zstd-1.5.7 --version
 
 The one line is honest boundary, not a hack: `zlibWrapper/` is an optional shim that wraps *external* zlib — nothing in the zstd tree provides those symbols, because they are not zstd. The makefile links real zlib when building the gz-enabled CLI; adoption writes the baseline and one glob exclude drops the shim. Assembly needed zero configuration: the `.S` file was discovered, compiled without a language-standard flag and linked like any other unit.
 
+## lz4 1.10.0 as a multi-target project — the lib/programs shape, declared honestly
+
+lz4's real shape is a static library and a CLI linking it — the makefile knows, and now clap.toml can say it. Twenty lines of configuration, zero edits to the tree, verified end to end:
+
+```toml
+[[targets]]
+name = "lz4lib"
+artifact = "static"
+sources = ["lib/*.c"]
+includes = ["lib"]
+
+[[targets]]
+name = "lz4"
+sources = ["programs/*.c"]
+includes = ["lib"]
+link = ["lz4lib"]
+```
+
+```console
+$ clap build
+Built bin/liblz4lib.a with zig (private)
+Built bin/lz4 with zig (private)
+$ cat lib/*.c > big.bin && ./bin/lz4 -q -f big.bin big.zst
+$ ./bin/lz4 -q -d -f big.zst out.bin && cmp big.bin out.bin && echo identical
+identical
+$ ./bin/lz4 --version
+*** lz4 v1.10.0 64-bit single-thread, by Yann Collet ***
+```
+
+The `link` edge resolves to the exact archive the sibling build produced — the same tree cross-compiles to windows with `--profile windows-x86_64` and links `liblz4lib.lib` with no flag surgery.
+
 ## lz4 1.10.0 — a multi-directory production tool, zero edits
+
 
 [lz4](https://github.com/lz4/lz4) is the canonical lib/programs-shaped C project: the library in `lib/`, the CLI in `programs/`, glued by a makefile passing `-Ilib`. Exactly the shape adoption used to miss.
 

@@ -30,6 +30,37 @@ $ ./zstd-1.5.7 --version
 
 Одна строка — честная граница, а не хак: `zlibWrapper/` — опциональная прокладка, оборачивающая *внешний* zlib — ничто в дереве zstd не предоставляет эти символы, потому что они не zstd. Makefile линкует настоящий zlib при сборке gz-enabled CLI; усвоение пишет базовую линию, и один glob-исключение убирает прокладку. Ассемблер потребовал нулевой конфигурации: `.S` файл был обнаружен, скомпилирован без флага стандарта языка и слинкован как любая другая единица.
 
+## lz4 1.10.0 как мульти-таргетный проект — форма lib/programs, объявленная честно
+
+Настоящая форма lz4 — статическая библиотека и линкующий её CLI — makefile это знает, и теперь clap.toml может это сказать. Двадцать строк конфигурации, ноль правок дерева, проверено end-to-end:
+
+```toml
+[[targets]]
+name = "lz4lib"
+artifact = "static"
+sources = ["lib/*.c"]
+includes = ["lib"]
+
+[[targets]]
+name = "lz4"
+sources = ["programs/*.c"]
+includes = ["lib"]
+link = ["lz4lib"]
+```
+
+```console
+$ clap build
+Built bin/liblz4lib.a with zig (private)
+Built bin/lz4 with zig (private)
+$ cat lib/*.c > big.bin && ./bin/lz4 -q -f big.bin big.zst
+$ ./bin/lz4 -q -d -f big.zst out.bin && cmp big.bin out.bin && echo identical
+identical
+$ ./bin/lz4 --version
+*** lz4 v1.10.0 64-bit single-thread, by Yann Collet ***
+```
+
+Ребро `link` разрешается в точный архив, который собрал соседний таргет — то же дерево кросс-компилируется на windows через `--profile windows-x86_64` и линкует `liblz4lib.lib` без всякой хирургии флагов.
+
 ## lz4 1.10.0 — многокаталоговый продакшн-инструмент, ноль правок
 
 [lz4](https://github.com/lz4/lz4) — канонический C-проект формы lib/programs: библиотека в `lib/`, CLI в `programs/`, склеенные makefile'ом, передающим `-Ilib`. Точно та форма, которую усвоение раньше пропускало.
