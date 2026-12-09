@@ -169,6 +169,18 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
             value = values.get(var, "0")
             output_lines.append(f"#define {var} {1 if value.lower() in truthy else 0}")
             continue
+        if stripped.startswith("#undef") and len(stripped.split()) == 2:
+            # autoconf templates carry bare #undef lines for exactly the same
+            # purpose as cmakedefine — configure replaces them with the define
+            # or leaves them commented. supporting the dialect is what makes
+            # .in-only trees (the autotools half of the world) adoptable.
+            var = stripped.split(None, 1)[1].strip()
+            value = values.get(var)
+            if value is not None and value.lower() in truthy or (value is not None and value not in {"0", "false", "no", "off", ""}):
+                output_lines.append(f"#define {var} 1" if value.lower() in truthy else f"#define {var} {value}")
+            else:
+                output_lines.append(f"/* #undef {var} */")
+            continue
         if stripped.startswith("#cmakedefine"):
             rest = stripped[len("#cmakedefine"):].strip()
             parts = rest.split(None, 1)

@@ -4627,13 +4627,35 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             )
             return 2
         main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
+        ifdef_open = re.compile(r"^\s*#\s*if")
+        ifdef_close = re.compile(r"^\s*#\s*endif")
+
+        def _main_is_unconditional(text: str, main_start: int) -> bool:
+            # zlib keeps `int main` inside inflate.c under #ifdef TEST — a unit
+            # test entry point compiled out by default, in a file that is
+            # library code in every real build. treating that file as a main
+            # carrier excludes the compression engine itself from the library,
+            # which is the worst adoption outcome available: it links nothing
+            # and the failure only surfaces at first use. a main inside an
+            # unclosed preprocessor conditional is conditional code, and
+            # conditional mains do not disqualify library units.
+            depth = 0
+            for line in text[:main_start].splitlines():
+                if ifdef_open.match(line):
+                    depth += 1
+                elif ifdef_close.match(line):
+                    depth = max(0, depth - 1)
+            return depth == 0
+
         main_carriers = []
         for path in discovered:
             try:
-                if main_pattern.search(path.read_text(encoding="utf-8", errors="ignore")):
-                    main_carriers.append(path.relative_to(directory).as_posix())
+                text = path.read_text(encoding="utf-8", errors="ignore")
             except OSError:
                 continue
+            match = main_pattern.search(text)
+            if match and _main_is_unconditional(text, match.start()):
+                main_carriers.append(path.relative_to(directory).as_posix())
         excluded_mains = []
         if len(main_carriers) > 1:
             # One clap project builds one artifact, so exactly one entry point
@@ -4691,8 +4713,84 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         includes = ""
         if include_dirs:
             includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
+        # configure templates are part of the tree's build contract — a cmakein
+        # or .h.in that never substitutes is a header full of literal @VARS@ the
+        # compiler chokes on. detect them and write the [[configure]] entries
+        # adoption would otherwise demand by hand, deriving the probe set from
+        # the template itself: the HAVE_FOO_H / HAVE_BAR conventions are strong
+        # enough that the template literally names the checks it needs.
+        configure_block = ""
+        template_patterns = ("*.h.in", "*.hpp.in", "*.h.cmakein", "*.hpp.cmakein", "*.in.in")
+        found_templates = []
+        for pattern in template_patterns:
+            for candidate in sorted(directory.rglob(pattern)):
+                if any(part in skip_dirs for part in candidate.relative_to(directory).parts):
+                    continue
+                if candidate not in found_templates:
+                    found_templates.append(candidate)
+        derived_checks = []
+        seen_check_vars = set()
+        configure_entries = []
+        claimed_outputs = set()
+        def _template_preference(template):
+            # both dialects often ship side by side targeting the same output
+            # (zlib carries zconf.h.in AND zconf.h.cmakein) — the cmakein form
+            # is the dialect written for substitution engines, the plain .in
+            # is autoconf's; when they collide the cmakein wins, and a second
+            # claimant for the same output is dropped rather than clobbering.
+            return 0 if template.name.endswith(".cmakein") else 1
+        found_templates.sort(key=_template_preference)
+        for template in found_templates[:4]:
+            rel_template = template.relative_to(directory).as_posix()
+            if template.name.endswith(".cmakein"):
+                out_name = template.name[: -len(".cmakein")]
+            elif template.name.endswith(".in"):
+                out_name = template.name[: -len(".in")]
+            else:
+                out_name = template.name
+            rel_output = (template.parent.relative_to(directory) / out_name).as_posix()
+            if rel_output in claimed_outputs:
+                continue
+            claimed_outputs.add(rel_output)
+            configure_entries.append((rel_template, rel_output))
+            try:
+                template_text = template.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            for var in re.findall(r"#cmakedefine(?:01)?\s+([A-Z][A-Z0-9_]+)", template_text):
+                if var in seen_check_vars:
+                    continue
+                seen_check_vars.add(var)
+                # the convention carries vendor prefixes — zlib writes
+                # Z_HAVE_UNISTD_H where autoconf writes HAVE_UNISTD_H — so the
+                # anchor is the HAVE_ infix, not the string start. SYS_/bits of
+                # the name map to sys/ paths the same way either dialect means.
+                include_match = re.search(r"(?:^|_)HAVE_([A-Z0-9_]+)_H$", var)
+                if include_match:
+                    stem = include_match.group(1)
+                    if stem.startswith("SYS_"):
+                        header = "sys/" + stem[len("SYS_"):].lower().replace("_", "/") + ".h"
+                    else:
+                        header = stem.lower() + ".h"
+                    derived_checks.append(("include", header, var))
+                elif re.search(r"(?:^|_)HAVE_[A-Z0-9_]+$", var) and not var.endswith(("_H", "_HPP")):
+                    func = re.search(r"(?:^|_)HAVE_([A-Z0-9_]+)$", var).group(1).lower()
+                    derived_checks.append(("function", func, var))
+        if configure_entries:
+            chunks = []
+            for rel_template, rel_output in configure_entries:
+                chunks.append(f'[[configure]]\ninput = "{rel_template}"\noutput = "{rel_output}"\n')
+            for kind, subject, var in derived_checks[:24]:
+                chunks.append(f'[[check]]\n{kind} = "{subject}"\nvar = "{var}"\n')
+            configure_block = "\n" + "\n".join(chunks)
+        # a tree with no unconditional main is a library — defaulting the
+        # artifact to exe would produce a link error about a missing entry
+        # point on the very first build, which is adoption failing at the
+        # exact moment it promised zero setup. zlib is the canonical shape:
+        # fifteen units of library code, mains only under test ifdefs.
+        artifact_line = "" if main_carriers else 'artifact = "static"\n'
         toml_path.write_text(
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nsources = [{quoted}]\n{includes}warnings = true\n',
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}warnings = true\n{configure_block}',
             encoding="utf-8",
         )
         print(f"Created {toml_path} adopting {len(sources)} existing source file(s)")
