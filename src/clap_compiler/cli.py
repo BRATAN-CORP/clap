@@ -4828,7 +4828,9 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for name in excluded_mains:
                 print(f"  {name}", file=sys.stderr)
             print(
-                "one clap project links one executable; to build another tool, swap its source in for the kept one in clap.toml",
+                "this tree has several entry points — [[targets]] builds them all in one clap.toml: "
+                "give each tool its own target with the shared code as a static library target they link. "
+                "See the multi-target section of the configuration docs.",
                 file=sys.stderr,
             )
         print("Review the list, then: clap build .")

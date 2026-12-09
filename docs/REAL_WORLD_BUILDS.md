@@ -143,11 +143,42 @@ lua says: 5
 
 The adoption path works too — point `clap init --adopt` at an unpacked release
 tree and it writes only clap.toml around the discovered sources. The Lua tree
-ships two entry points (lua.c for the interpreter, luac.c for the compiler), and
-one clap project links one executable: since 0.77 adopt keeps the likely primary
-entry point on its own and excludes the rest with exact instructions for
-swapping — no manual edit needed, the project builds green immediately. Verified against lua-5.4.7 end to end: 33 sources, zero flags, and the
-result runs real Lua:
+ships two entry points (lua.c for the interpreter, luac.c for the compiler) —
+and since multi-target projects exist, the honest layout declares all of it:
+the interpreter and the compiler linking one shared static library, exactly
+what the makefile knows. Verified against lua-5.4.7 end to end — bytecode
+compiler and interpreter both real:
+
+```toml
+[[targets]]
+name = "lualib"
+artifact = "static"
+sources = ["src/*.c"]
+exclude_sources = ["src/lua.c", "src/luac.c", "src/onelua.c"]
+
+[[targets]]
+name = "lua"
+sources = ["src/lua.c"]
+link = ["lualib"]
+
+[[targets]]
+name = "luac"
+sources = ["src/luac.c"]
+link = ["lualib"]
+```
+
+```console
+$ clap build
+Built bin/liblualib.a with zig (private)
+Built bin/lua with zig (private)
+Built bin/luac with zig (private)
+$ ./bin/lua -e "print('hello from lua', 2^10)"
+hello from lua	1024.0
+$ echo 'return 1+1' > chunk.lua && ./bin/luac -o chunk.out chunk.lua && ls chunk.out
+chunk.out
+```
+
+The single-artifact adoption still works when that is what the tree is:
 
 ```console
 $ clap init --adopt .   # then remove src/luac.c from sources

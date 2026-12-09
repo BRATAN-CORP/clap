@@ -135,7 +135,38 @@ $ ./lua -e 'print("lua says: "..(2+3))'
 lua says: 5
 ```
 
-Путь усвоения тоже работает — направьте `clap init --adopt` на распакованное релизное дерево, и оно запишет только clap.toml вокруг обнаруженных исходников. Дерево Lua поставляет две точки входа (lua.c для интерпретатора, luac.c для компилятора), а один проект clap линкует один исполняемый файл: начиная с 0.77 adopt оставляет вероятную основную точку входа отдельно и исключает остальные с точными инструкциями по замене — ручная правка не нужна, проект собирается зелёным немедленно. Проверено на lua-5.4.7 end-to-end: 33 исходника, ноль флагов, и результат выполняет настоящий Lua:
+Путь усвоения тоже работает — направьте `clap init --adopt` на распакованное релизное дерево, и оно запишет только clap.toml вокруг обнаруженных исходников. Дерево Lua поставляет две точки входа (lua.c для интерпретатора, luac.c для компилятора) — и раз мульти-таргетные проекты существуют, честная компоновка объявляет всё: интерпретатор и компилятор, линкующие одну общую статическую библиотеку, ровно то что знает makefile. Проверено на lua-5.4.7 end-to-end — компилятор байткода и интерпретатор оба настоящие:
+
+```toml
+[[targets]]
+name = "lualib"
+artifact = "static"
+sources = ["src/*.c"]
+exclude_sources = ["src/lua.c", "src/luac.c", "src/onelua.c"]
+
+[[targets]]
+name = "lua"
+sources = ["src/lua.c"]
+link = ["lualib"]
+
+[[targets]]
+name = "luac"
+sources = ["src/luac.c"]
+link = ["lualib"]
+```
+
+```console
+$ clap build
+Built bin/liblualib.a with zig (private)
+Built bin/lua with zig (private)
+Built bin/luac with zig (private)
+$ ./bin/lua -e "print('hello from lua', 2^10)"
+hello from lua	1024.0
+$ echo 'return 1+1' > chunk.lua && ./bin/luac -o chunk.out chunk.lua && ls chunk.out
+chunk.out
+```
+
+Одно-артефактное усвоение по-прежнему работает, когда дерево именно таково. Старая одиночная компоновка:
 
 ```console
 $ clap init --adopt .   # затем удалите src/luac.c из sources
