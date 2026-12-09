@@ -10835,6 +10835,52 @@ def test_git_dependency_sync_materializes_and_build_links(tmp_path, monkeypatch,
     assert "pinned 77" in capfd.readouterr().out
 
 
+def test_git_dependency_transitive_materialization(tmp_path, monkeypatch, capfd):
+    """a git dependency's own git dependencies must materialize at the
+    consumer's sync — the dependency lives in the cache and nobody runs sync
+    inside a cache. without recursion the chain builds nothing and the error
+    teaches a remedy that cannot work."""
+    import subprocess as sp
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+    def make_repo(path, name, body, extra_toml=""):
+        (path / "src").mkdir(parents=True)
+        (path / "include").mkdir()
+        (path / "src" / "lib.c").write_text(body)
+        (path / "include" / f"{name}.h").write_text(f"int {name}_answer(void);\n")
+        (path / "clap.toml").write_text(
+            f'[project]\nname = "{name}"\nartifact = "static"\nsources = ["src/*.c"]\n' + extra_toml
+        )
+        sp.run(["git", "init", "-q"], cwd=path, env=env)
+        sp.run(["git", "add", "-A"], cwd=path, env=env)
+        sp.run(["git", "commit", "-qm", "v1"], cwd=path, env=env)
+        sp.run(["git", "tag", "v1.0.0"], cwd=path, env=env)
+
+    base = tmp_path / "base"
+    make_repo(base, "base", "int base_answer(void) { return 7; }\n")
+    mid = tmp_path / "mid"
+    make_repo(
+        mid, "mid",
+        "#include <base.h>\nint mid_answer(void) { return base_answer() + 30; }\n",
+        extra_toml=f'\n[dependencies]\nbase = {{ git = "file://{base}", ref = "v1.0.0" }}\n',
+    )
+    consumer = tmp_path / "consumer"
+    consumer.mkdir()
+    (consumer / "main.c").write_text(
+        "#include <mid.h>\n#include <stdio.h>\n"
+        "int main(void) { printf(\"transitive %d\\n\", mid_answer()); return 0; }\n"
+    )
+    (consumer / "clap.toml").write_text(
+        '[project]\nname = "consumer"\nsources = ["main.c"]\n\n'
+        f'[dependencies]\nmid = {{ git = "file://{mid}", ref = "v1.0.0" }}\n'
+    )
+    monkeypatch.chdir(consumer)
+    assert main(["sync"]) == 0
+    assert main(["run"]) == 0
+    assert "transitive 37" in capfd.readouterr().out
+
+
 def test_git_dependency_lock_records_resolved_sha(tmp_path, monkeypatch):
     """the movement upstream refs make at sync time must be reviewable in a
     diff — the lock is the difference between a visible reviewed line and an

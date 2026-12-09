@@ -9996,6 +9996,33 @@ def _dependency_source_paths(project, include_dev=False, target=None):
     return paths, problems
 
 
+def _materialize_git_dependencies_transitive(checkout, offline, depth=0):
+    """a git dependency's own git dependencies must materialize too — the
+    consumer's sync is the only sync there is, because the dependency lives
+    in the cache and nobody runs sync inside a cache. recursion depth is
+    bounded by the dependency chain itself; cycles in git space resolve to
+    the same url-keyed checkout, so already-materialized entries cost one
+    ls-remote and nothing more."""
+    if depth > 8:
+        return ["transitive git dependency chain deeper than 8 levels — this is almost certainly a cycle or a mistake"]
+    errors = []
+    nested_project = load_project(checkout)
+    if nested_project is None:
+        return errors
+    tables = [nested_project.dependencies or {}, nested_project.dev_dependencies or {}]
+    for table in tables:
+        for name, entry in table.items():
+            if not isinstance(entry, dict) or not entry.get("git"):
+                continue
+            nested_checkout, _sha, error = _materialize_git_dependency(name, entry, offline=offline)
+            if error is not None:
+                errors.append(f"transitive git dependency '{name}' of {checkout.name}: {error}")
+                continue
+            if (nested_checkout / "clap.toml").is_file():
+                errors.extend(_materialize_git_dependencies_transitive(nested_checkout, offline, depth + 1))
+    return errors
+
+
 def _record_git_dependency_lock(project, git_results):
     """write resolved git dependency shas into clap.lock.json so the movement
     upstream refs make at sync time is reviewable in the diff — the lock is
@@ -10078,6 +10105,10 @@ def _sync(args) -> int:
                     "error": f"git dependency at {checkout} has no clap.toml — git dependencies are clap projects",
                 })
             else:
+                for transitive_error in _materialize_git_dependencies_transitive(
+                    checkout, getattr(args, "offline", False)
+                ):
+                    failures.append({"name": name, "error": transitive_error})
                 results.append({
                     "name": name, "status": "synced", "path": str(checkout),
                     "kind": "git", "resolved_sha": resolved_sha, "ref": dep["ref"],
