@@ -28,7 +28,7 @@ import re
 import clap_compiler.cli as cli
 import clap_compiler.cmake_backend as cmake_backend
 from clap_compiler import __version__
-from clap_compiler.cli import _target_matches_host, main
+from clap_compiler.cli import _target_matches_host, _watch_candidates, main
 from clap_compiler.builder import library_flag, object_file_suffix
 from clap_compiler.cmake_backend import _cache_needs_reset, cmake_system_settings
 from clap_compiler.models import BuildResult, Toolchain
@@ -10877,6 +10877,24 @@ def test_git_dependency_requires_ref(tmp_path):
     except ProjectError as exc:
         raised = str(exc)
     assert raised is not None and "ref" in raised
+
+
+def test_watch_candidates_include_path_dependency_trees(tmp_path, monkeypatch):
+    """a dependency edit must restart watch mode — the consumer links the
+    dependency archive, so the dependency tree is a build input exactly like
+    the consumer's own sources. before this, watch shipped stale artifacts."""
+    core, app = _write_path_dep_tree(tmp_path)
+    monkeypatch.chdir(app)
+
+    class FakeArgs:
+        files = []
+        paths = []
+        directory = app
+
+    candidates = _watch_candidates(FakeArgs())
+    assert (core / "src" / "core.c").resolve() in candidates or (core / "src" / "core.c") in candidates
+    # dependency build artifacts must not self-trigger the loop
+    assert not any(".clap-ninja" in str(path) for path in candidates)
 
 
 def test_path_dependency_output_override_is_followed(tmp_path, monkeypatch, capfd):

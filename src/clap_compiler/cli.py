@@ -8957,6 +8957,40 @@ def _watch_candidates(args) -> set:
                 watched.add(path)
     # generation inputs are build inputs exactly like sources: editing the
     # generator or its data must rebuild, or watch mode ships stale artifacts.
+    # path/git dependency trees are build inputs the same way — the consumer
+    # links their archives, so editing them must rebuild the consumer too.
+    dependency_roots = []
+    seen_deps = set()
+
+    def collect_dependency_roots(project):
+        for entry in (project.dependencies or {}).values():
+            if not isinstance(entry, dict):
+                continue
+            dep_root = None
+            if entry.get("path") and entry.get("resolved_path"):
+                dep_root = Path(entry["resolved_path"])
+            elif entry.get("git"):
+                # the cache path suffix is the url digest — the leading name
+                # is unknown here, so resolve by the digest tail.
+                digest = hashlib.sha1(entry["git"].encode("utf-8")).hexdigest()[:12]
+                gitdeps = cache_root() / "gitdeps"
+                if gitdeps.is_dir():
+                    matches = [d for d in gitdeps.iterdir() if d.name.endswith(digest)]
+                    dep_root = matches[0] if matches else None
+            if dep_root is None or not dep_root.is_dir():
+                continue
+            key = str(dep_root.resolve())
+            if key in seen_deps:
+                continue
+            seen_deps.add(key)
+            dependency_roots.append(dep_root)
+            try:
+                nested = load_project(dep_root)
+            except SystemExit:
+                nested = None
+            if nested is not None:
+                collect_dependency_roots(nested)
+
     for root in sorted(roots):
         try:
             project = load_project(root)
@@ -8967,6 +9001,15 @@ def _watch_candidates(args) -> set:
                 for dep in entry.get("inputs", []):
                     if Path(dep).is_file():
                         watched.add(Path(dep).resolve())
+            collect_dependency_roots(project)
+    for dep_root in dependency_roots:
+        for path in dep_root.rglob("*"):
+            if not path.is_file():
+                continue
+            if any(part in _WATCH_SKIP_DIRS or part.startswith("build") or part == "bin" for part in path.parts):
+                continue
+            if path.suffix.lower() in _WATCH_SOURCE_EXTENSIONS or path.name == "clap.toml":
+                watched.add(path)
     return watched
 
 
