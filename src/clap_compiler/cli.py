@@ -9779,12 +9779,19 @@ def _dependency_name_for_url(url: str) -> str:
 
 
 def _remove_dependency_block(text: str, name: str) -> str:
-    """Drop an existing [dependencies.<name>] table; such tables hold scalar
-    keys only, so the block ends at the next table header or EOF."""
+    """Drop a dependency in either spelling: the [dependencies.<name>] table
+    form (scalar keys, block ends at the next header) or the inline form
+    `name = { ... }` inside [dependencies]/[dev-dependencies] — which is what
+    clap add writes, so remove must understand it or the workflow round-trips
+    into a lie."""
     lines = text.splitlines(keepends=True)
     header_re = re.compile(r"^\[(?:dev-)?dependencies\." + re.escape(name) + r"\]\s*(#.*)?$")
+    section_re = re.compile(r"^\[(dev-)?dependencies\]\s*(#.*)?$")
+    any_header_re = re.compile(r"^\[")
+    inline_re = re.compile(r"^" + re.escape(name) + r"\s*=")
     out = []
     skipping = False
+    in_deps_section = False
     for line in lines:
         stripped = line.strip()
         if header_re.match(stripped):
@@ -9792,6 +9799,10 @@ def _remove_dependency_block(text: str, name: str) -> str:
             continue
         if skipping and stripped.startswith("["):
             skipping = False
+        if any_header_re.match(stripped):
+            in_deps_section = bool(section_re.match(stripped))
+        if in_deps_section and inline_re.match(stripped):
+            continue
         if not skipping:
             out.append(line)
     result = "".join(out)

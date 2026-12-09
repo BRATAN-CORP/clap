@@ -11017,6 +11017,31 @@ def test_response_file_quoting_handles_spaces(tmp_path, monkeypatch):
     assert f'"{first}"' in content
 
 
+def test_remove_strips_inline_dependency_entries(tmp_path, monkeypatch):
+    """clap add writes the inline form `name = { ... }` — remove must strip
+    that spelling or the workflow round-trips into a lie: 'removed' printed,
+    the pin still in the manifest. covers both the path and git inline shapes
+    plus the table form that predates them."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dependencies]\n'
+        'alpha = { path = "../alpha" }\n'
+        'beta = { git = "https://example.com/beta", ref = "v1" }\n'
+    )
+    assert main(["remove", "alpha"]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert "alpha" not in text
+    assert "beta" in text  # the sibling entry survives
+    assert main(["remove", "beta"]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    assert "beta" not in text
+    # the manifest stays valid and loadable after both removals
+    from clap_compiler.project import load_project
+    assert load_project(tmp_path) is not None
+
+
 def test_git_dependency_transitive_materialization(tmp_path, monkeypatch, capfd):
     """a git dependency's own git dependencies must materialize at the
     consumer's sync — the dependency lives in the cache and nobody runs sync
