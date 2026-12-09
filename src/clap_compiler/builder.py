@@ -865,10 +865,31 @@ def _build_with_ninja(
         phony_inputs = " ".join(_ninja_path(item, build_dir, absolute_ninja_paths) for item in objects)
     else:
         output_name = _ninja_path(output, build_dir, absolute_ninja_paths)
+        # direct file paths in link flags — sibling-target archives, path
+        # dependency archives, user-pinned .a files — are real inputs of the
+        # link edge. without them ninja considers the output fresh when only
+        # the archive changed, and the consumer keeps yesterday's symbols:
+        # the staleness bug windows validation triage surfaced. implicit
+        # inputs (after |) trigger the rebuild without joining $in.
+        implicit_inputs = []
+        for part in (link_flags or []):
+            if part.startswith("-"):
+                continue
+            candidate = Path(part)
+            if candidate.is_file() and candidate.suffix.lower() in {".a", ".lib", ".so", ".dylib", ".o", ".obj"}:
+                resolved = candidate.resolve()
+                if resolved not in implicit_inputs:
+                    implicit_inputs.append(resolved)
+        implicit_suffix = ""
+        if implicit_inputs:
+            implicit_suffix = " | " + " ".join(
+                _ninja_path(item, build_dir, absolute_ninja_paths) for item in implicit_inputs
+            )
         lines.extend(
             [
                 f"build {output_name}: clap "
-                + " ".join(_ninja_path(item, build_dir, absolute_ninja_paths) for item in objects),
+                + " ".join(_ninja_path(item, build_dir, absolute_ninja_paths) for item in objects)
+                + implicit_suffix,
                 "  command = " + _ninja_value(_shell_command(final_command)),
                 "  description = linking " + output.name,
                 "",

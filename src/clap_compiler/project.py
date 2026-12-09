@@ -283,12 +283,31 @@ def _parse_dependency_table(data: dict, table_key: str, config_path: Path) -> Di
             )
         if not isinstance(dep, dict):
             raise ProjectError(f"{config_path}: {table_key}.{dep_name} must be a table")
-        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "extra_includes", "sources", "file_path", "defines", "links", "github", "platforms", "archive_root", "hint"})
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "extra_includes", "sources", "file_path", "defines", "links", "github", "platforms", "archive_root", "hint", "path", "target"})
         if unknown_dep_keys:
             raise ProjectError(
                 f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
             )
         dep_github = dep.get("github")
+        dep_path = dep.get("path")
+        if dep_path is not None:
+            dep_path = _string(dep_path, f"{table_key}.{dep_name}.path")
+            if not dep_path:
+                raise ProjectError(f"{config_path}: {table_key}.{dep_name}.path must not be empty")
+            if dep.get("url") or dep.get("sha256"):
+                raise ProjectError(
+                    f"{config_path}: {table_key}.{dep_name} cannot combine path with url/sha256 — "
+                    "a path dependency is built in place, nothing is downloaded"
+                )
+            entry = {"path": dep_path}
+            dep_target = dep.get("target")
+            if dep_target is not None:
+                entry["target"] = _string(dep_target, f"{table_key}.{dep_name}.target")
+            dep_base = config_path.parent
+            resolved_dep = (dep_base / dep_path).resolve() if not os.path.isabs(dep_path) else Path(dep_path).resolve()
+            entry["resolved_path"] = str(resolved_dep)
+            parsed[dep_name] = entry
+            continue
         dep_url = _string(dep.get("url", ""), f"{table_key}.{dep_name}.url")
         if not dep_url.startswith("https://"):
             raise ProjectError(
