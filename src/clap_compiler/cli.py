@@ -4819,17 +4819,70 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         link_line += "\nsearch = true"
                 chunks.append(f'[[check]]\n{probe["kind"]} = "{probe["subject"]}"\nvar = "{probe["var"]}"{define_line}{link_line}\n')
             configure_block = "\n" + "\n".join(chunks)
+        # platform-named units are the tree telling you the selection out
+        # loud: osdep-linux.c, subprocess-win32.cc, posix-shim.c. adoption
+        # writes them as platform sources instead of base units — compiling
+        # osdep-darwin.c on linux is never the right default, which is why
+        # the posix/unix alias lands in both unix platform tables and units
+        # for platforms clap does not target drop out with a review note
+        # rather than silently poisoning every build.
+        platform_token_map = {
+            "linux": ["linux"],
+            "macos": ["macos"],
+            "windows": ["windows"],
+            "posix": ["linux", "macos"],
+            "unix": ["linux", "macos"],
+        }
+        token_aliases = {
+            "darwin": "macos", "macosx": "macos", "osx": "macos",
+            "win32": "windows", "cygwin": "windows", "mingw": "windows",
+        }
+        unsupported_tokens = {"freebsd", "netbsd", "openbsd", "dragonfly", "aix", "hpux", "sunos", "solaris", "haiku"}
+        base_sources = []
+        platform_units = {}
+        dropped_platform_units = []
+        for rel in sources:
+            stem = Path(rel).stem.lower()
+            segments = [seg for seg in re.split(r"[-_]", stem) if seg]
+            token = segments[-1] if segments else ""
+            token = token_aliases.get(token, token)
+            if token in platform_token_map and len(segments) >= 2:
+                for platform in platform_token_map[token]:
+                    platform_units.setdefault(platform, []).append(rel)
+            elif token in unsupported_tokens and len(segments) >= 2:
+                dropped_platform_units.append(rel)
+            else:
+                base_sources.append(rel)
+        platform_block = ""
+        if platform_units:
+            chunks = []
+            for platform in ("windows", "linux", "macos"):
+                units = platform_units.get(platform)
+                if not units:
+                    continue
+                quoted_units = ", ".join(f'"{unit}"' for unit in units)
+                chunks.append(f'[project.platform.{platform}]\nsources = [{quoted_units}]\n')
+            platform_block = "\n\n" + "\n\n".join(chunks)
         # a tree with no unconditional main is a library — defaulting the
         # artifact to exe would produce a link error about a missing entry
         # point on the very first build, which is adoption failing at the
         # exact moment it promised zero setup. zlib is the canonical shape:
         # fifteen units of library code, mains only under test ifdefs.
         artifact_line = "" if main_carriers else 'artifact = "static"\n'
+        if platform_units:
+            quoted = ", ".join(f'"{source}"' for source in base_sources)
+            sources = base_sources
         toml_path.write_text(
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}warnings = true\n{configure_block}',
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}warnings = true\n{configure_block}{platform_block}',
             encoding="utf-8",
         )
-        print(f"Created {toml_path} adopting {len(sources)} existing source file(s)")
+        total_units = len(sources) + sum(len(units) for units in platform_units.values())
+        print(f"Created {toml_path} adopting {total_units} existing source file(s)")
+        if dropped_platform_units:
+            print(
+                "dropped units naming platforms clap does not target — restore any you need: "
+                + ", ".join(dropped_platform_units[:8])
+            )
         for name in sources[:12]:
             print(f"  {name}")
         if len(sources) > 12:
