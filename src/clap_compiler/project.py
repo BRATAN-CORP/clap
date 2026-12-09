@@ -93,6 +93,7 @@ TARGET_ALLOWED_KEYS = {
     "link",
     "lto",
     "unity",
+    "pch",
 }
 
 
