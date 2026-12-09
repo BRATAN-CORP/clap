@@ -605,6 +605,7 @@ def write_compilation_database(
     c_std: Optional[str] = None,
     cpp_std: Optional[str] = None,
     destination: Optional[Path] = None,
+    pch: Optional[Path] = None,
 ) -> Path:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -614,12 +615,21 @@ def write_compilation_database(
     entries = []
     for index, source in enumerate(files):
         object_file = object_dir / f"{index}-{source.stem}{object_suffix}"
+        entry_flags = normalize_search_path_flags(list(flags or []), Path.cwd())
+        if pch is not None:
+            # the database must carry the force-include — without it clangd
+            # analyzes a file that does not compile as written. the -include-pch
+            # half stays out deliberately: the gch is a zig-build artifact whose
+            # format is version-locked to the clang that wrote it, while the
+            # user's clangd is a different clang entirely — feeding it a foreign
+            # pch risks hard errors where plain reparsing costs only time.
+            entry_flags = [*entry_flags, "-include", str(pch)]
         arguments = _compile_command(
             source,
             object_file,
             is_cpp_file(source),
             toolchain,
-            normalize_search_path_flags(list(flags or []), Path.cwd()),
+            entry_flags,
             target,
             language_standard(std, c_std, cpp_std, is_cpp_file(source)),
             object_file.with_suffix(".d"),

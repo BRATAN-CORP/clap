@@ -8625,6 +8625,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 progress=_compile_progress_printer(progress_enabled) if progress_enabled else None,
             )
     else:
+        resolved_pch = _pch_path(args, project)
         with _activity(progress_message, slow_hint, progress_enabled):
             result = build(
                 sources,
@@ -8649,7 +8650,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 generate=project.generate if project else None,
                 unity=_unity_batch_size(args, project),
                 per_file_flags=_per_file_flags(project),
-                pch=_pch_path(args, project),
+                pch=resolved_pch,
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []
@@ -8727,6 +8728,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                     # the artifact itself is directed.
                     else (project.root / "compile_commands.json" if project is not None else None)
                 ),
+                pch=_pch_path(args, project),
             )
         except (OSError, ValueError) as exc:
             result.success = False

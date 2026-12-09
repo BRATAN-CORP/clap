@@ -6436,6 +6436,28 @@ def test_pch_edit_rebuilds_and_cache_invalidation_is_correct(tmp_path, monkeypat
     assert "magic 77" in out2.stdout
 
 
+def test_pch_database_carries_force_include_without_foreign_gch(tmp_path, monkeypatch):
+    """clangd analyzes what the database says — a pch build without the
+    force-include in compile_commands.json would leave the editor reporting
+    undefined symbols on a correct build. the -include-pch half stays out on
+    purpose: the gch is version-locked to the zig clang that wrote it and
+    the user's clangd is a different clang entirely."""
+    (tmp_path / "pch.h").write_text("#define MAGIC 42\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text("int main(void){return MAGIC;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "pchdb"\npch = "pch.h"\nsources = ["main.c"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    entries = json.loads((tmp_path / "compile_commands.json").read_text())
+    assert entries
+    arguments = entries[0]["arguments"] if "arguments" in entries[0] else entries[0]["command"].split()
+    joined = " ".join(arguments)
+    assert "-include" in joined and "pch.h" in joined
+    assert "-include-pch" not in joined
+
+
 def test_pch_rejects_non_header_and_missing_file(tmp_path, monkeypatch, capsys):
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
     (tmp_path / "clap.toml").write_text(
