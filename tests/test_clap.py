@@ -10543,6 +10543,16 @@ def test_dist_multi_target_packs_every_executable(tmp_path, monkeypatch):
     assert "server" in names and "client" in names, names
 
 
+def test_multi_target_link_cross_compiles_to_windows(tmp_path, monkeypatch):
+    """link injection must carry the exact archive path — -l conventions differ
+    per target platform and silently break cross-compiles otherwise."""
+    _write_linked_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--profile", "windows-x86_64"]) == 0
+    assert (tmp_path / "bin" / "server.exe").exists()
+    assert (tmp_path / "bin" / "libcore.lib").exists()
+
+
 def test_multi_target_directory_positional_does_not_explode_sources(tmp_path, monkeypatch):
     """`clap build .` must build the declared targets — not expand the whole
     tree into one impossible link of every main() in the project."""
