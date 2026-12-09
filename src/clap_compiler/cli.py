@@ -7780,7 +7780,14 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         )
         return 2
 
-    missing_sources = [str(path) for path in sources if not Path(path).is_file()]
+    generated_outputs = (
+        {entry["output"] for entry in project.generate} if project and project.generate else set()
+    )
+    missing_sources = [
+        str(path)
+        for path in sources
+        if not Path(path).is_file() and Path(path).resolve() not in generated_outputs
+    ]
     if missing_sources:
         # the builder would catch these too — but only after the human-facing
         # "Checking and building N source file(s)" line already printed, which
@@ -7879,6 +7886,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 ),
                 progress=_compile_progress_printer(progress_enabled) if progress_enabled else None,
                 build_tag=project.name if project_override is not None else None,
+                generate=project.generate if project else None,
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []

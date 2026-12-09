@@ -363,7 +363,21 @@
     }
    }
   },
-  "targets": {
+  "generate": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["output", "command"],
+        "additionalProperties": false,
+        "properties": {
+          "output": {"type": "string"},
+          "command": {"type": "string"},
+          "inputs": {"oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]}
+        }
+      }
+    },
+    "targets"
+: {
    "type": "array",
    "description": "Multi-target projects: each entry is one artifact inheriting [project] defaults and replacing them per key. `clap build` compiles every target; `clap run --only NAME` runs one.",
    "items": {

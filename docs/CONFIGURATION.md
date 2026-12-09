@@ -19,6 +19,19 @@ output = "bin/myapp"          # explicit output path; default derives from name/
 artifact = "exe"              # exe | object | static | shared | asm | preprocess
 ```
 
+## Generated sources
+
+Real projects generate code: version stamps, embedded assets, protocol bindings. `[[generate]]` entries declare it in the build graph instead of a wiki page of manual steps:
+
+```toml
+[[generate]]
+output = "src/generated/version.c"
+command = "python3 tools/genversion.py"
+inputs = ["VERSION", "tools/genversion.py"]
+```
+
+The output joins the project sources and compiles like a hand-written file — multi-target projects inherit it through the ordinary `[[targets]]` rules. The command runs in the project root exactly when the output is missing or an input is newer; ninja tracks the staleness, so a no-op build stays a no-op. Outputs must stay inside the project and be compilable sources (`.c`/`.cpp`) — generated headers need no declaration at all, since real sources already include them. Write-on-change generators keep downstream recompiles minimal.
+
 ## Multi-target projects
 
 Real projects produce more than one artifact — a server and its client, a library and its tools. Declare every artifact as a `[[targets]]` entry; each inherits the `[project]` defaults and replaces them per key:

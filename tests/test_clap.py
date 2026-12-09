@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import textwrap
 import os
 import shutil
 import signal
@@ -10541,6 +10542,111 @@ def test_dist_multi_target_packs_every_executable(tmp_path, monkeypatch):
     assert archives, "the matrix profile must produce an archive"
     names = tarfile.open(archives[0]).getnames()
     assert "server" in names and "client" in names, names
+
+
+def _write_generate_project(tmp_path):
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "tools").mkdir(exist_ok=True)
+    (tmp_path / "src" / "main.c").write_text(
+        "int generated_value(void);\n"
+        "#include <stdio.h>\n"
+        "int main(void) { printf(\"value=%d\\n\", generated_value()); return 0; }\n"
+    )
+    (tmp_path / "tools" / "gen.py").write_text(
+        "import pathlib\n"
+        "pathlib.Path(\"src/generated.c\").write_text(\"int generated_value(void) { return 42; }\\n\")\n"
+    )
+    (tmp_path / "clap.toml").write_text(
+        textwrap.dedent(
+            """\
+            [project]
+            name = "gen"
+            sources = ["src/**/*.c"]
+
+            [[generate]]
+            output = "src/generated.c"
+            command = "python3 tools/gen.py"
+            inputs = ["tools/gen.py"]
+            """
+        )
+    )
+
+
+def test_generate_output_compiles_and_links(tmp_path, monkeypatch, capfd):
+    _write_generate_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["run"]) == 0
+    assert "value=42" in capfd.readouterr().out
+
+
+def test_generate_staleness_follows_inputs(tmp_path, monkeypatch):
+    _write_generate_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    generated = tmp_path / "src" / "generated.c"
+    first_mtime = generated.stat().st_mtime_ns
+    assert main(["build"]) == 0
+    assert generated.stat().st_mtime_ns == first_mtime, "no-op rebuild must not regenerate"
+    import time
+    time.sleep(0.02)
+    (tmp_path / "tools" / "gen.py").touch()
+    assert main(["build"]) == 0
+    assert generated.stat().st_mtime_ns != first_mtime, "newer input must regenerate"
+
+
+def test_generate_output_joins_multi_target_sources(tmp_path, monkeypatch):
+    _write_generate_project(tmp_path)
+    config = (tmp_path / "clap.toml").read_text()
+    config = config.replace(
+        'sources = ["src/**/*.c"]',
+        'sources = ["src/**/*.c"]\n\n[[targets]]\nname = "gen"',
+    )
+    (tmp_path / "clap.toml").write_text(config)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    assert (tmp_path / "bin" / "gen").exists() or (tmp_path / "bin" / "gen.exe").exists()
+
+
+def test_generate_rejects_non_source_output(tmp_path, monkeypatch, capsys):
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "src" / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        textwrap.dedent(
+            """\
+            [project]
+            name = "gen"
+            sources = ["src/**/*.c"]
+
+            [[generate]]
+            output = "src/generated.h"
+            command = "echo hi"
+            """
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "not a compilable source" in capsys.readouterr().err
+
+
+def test_generate_rejects_escaping_output(tmp_path, monkeypatch, capsys):
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "src" / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        textwrap.dedent(
+            """\
+            [project]
+            name = "gen"
+            sources = ["src/**/*.c"]
+
+            [[generate]]
+            output = "../evil.c"
+            command = "echo hi"
+            """
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "inside the project" in capsys.readouterr().err
 
 
 def test_vscode_tasks_cover_multi_target_projects(tmp_path, monkeypatch):

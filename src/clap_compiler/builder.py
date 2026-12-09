@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from .cmake_backend import find_ninja
 from .diagnostics import parse
@@ -657,6 +657,7 @@ def _build_with_ninja(
     object_cache: bool = False,
     progress=None,
     build_tag: Optional[str] = None,
+    generate: Optional[Sequence[Dict]] = None,
 ) -> BuildResult:
     ninja = find_ninja()
     if not ninja:
@@ -710,9 +711,38 @@ def _build_with_ninja(
     process_cwd = short_process_cwd(build_dir)
     absolute_ninja_paths = process_cwd != build_dir
     lines = ["ninja_required_version = 1.5"]
+    generate = list(generate or [])
+    generated_outputs = {Path(entry["output"]).resolve() for entry in generate}
     if absolute_ninja_paths:
         lines.append("builddir = " + _ninja_path(build_dir, build_dir, absolute=True))
     lines.extend(["", "rule clap", "  command = false", ""])
+    # Generated sources are ordinary ninja edges: the producing command runs
+    # exactly when the output is missing or an input is newer, and the compile
+    # edge consuming the generated file orders behind it automatically because
+    # the file itself is the input.
+    generation_index = {}
+    for entry in generate:
+        gen_output = Path(entry["output"]).resolve()
+        gen_inputs = " ".join(
+            _ninja_path(Path(dep).resolve(), build_dir, absolute_ninja_paths)
+            for dep in entry.get("inputs", [])
+        )
+        suffix = " " + gen_inputs if gen_inputs else ""
+        lines.extend(
+            [
+                f"build {_ninja_path(gen_output, build_dir, absolute_ninja_paths)}: clap{suffix}",
+                "  command = "
+                + _ninja_value(
+                    "cd "
+                    + shlex.quote(str(entry.get("cwd", gen_output.parent)))
+                    + " && "
+                    + entry["command"]
+                ),
+                "  description = generating " + gen_output.name,
+                "",
+            ]
+        )
+        generation_index[gen_output] = entry
     objects = []
     compile_commands = []
     pending_cache_stores = []
@@ -1334,10 +1364,18 @@ def build(
     object_cache: bool = False,
     progress=None,
     build_tag: Optional[str] = None,
+    generate: Optional[Sequence[Dict]] = None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
-    missing = [str(path) for path in files if not path.is_file()]
+    generated_outputs = {
+        Path(entry["output"]).resolve() for entry in (generate or [])
+    }
+    missing = [
+        str(path)
+        for path in files
+        if not path.is_file() and path not in generated_outputs
+    ]
     if missing:
         return _error("source file not found: " + ", ".join(missing), output, toolchain)
     unsupported = [
@@ -1375,8 +1413,26 @@ def build(
             object_cache,
             progress=progress,
             build_tag=build_tag,
+            generate=generate,
         )
 
+    for entry in (generate or []):
+        gen_output = Path(entry["output"]).resolve()
+        if gen_output.is_file() and all(
+            not Path(dep).is_file() or gen_output.stat().st_mtime >= Path(dep).stat().st_mtime
+            for dep in entry.get("inputs", [])
+        ):
+            continue
+        gen_output.parent.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.run(
+            entry["command"], shell=True, cwd=str(entry.get("cwd", output.parent)), capture_output=True, text=True
+        )
+        if proc.returncode != 0:
+            return _error(
+                "generation failed for " + gen_output.name + ": " + (proc.stderr or proc.stdout).strip(),
+                output,
+                toolchain,
+            )
     if artifact not in {"exe", "object", "static", "shared", "asm", "preprocess"}:
         return _error(
             "artifact must be one of: exe, object, static, shared, asm, preprocess",

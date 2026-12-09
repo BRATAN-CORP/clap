@@ -53,6 +53,7 @@ class Project:
     version: str = "0.1.0"
     targets: List[Dict] = field(default_factory=list)
     link: List[str] = field(default_factory=list)
+    generate: List[Dict] = field(default_factory=list)
 
 
 # Keys a [[targets]] entry may override; anything else in the table is a typo
@@ -586,6 +587,53 @@ def load_project(start: Path) -> Optional[Project]:
             f"{config_path}: project.output cannot be combined with [[targets]] — "
             "a single output path shared by every target would overwrite itself; set output per target"
         )
+    generate_table = data.get("generate", [])
+    if not isinstance(generate_table, list) or not all(isinstance(item, dict) for item in generate_table):
+        raise ProjectError(f"{config_path}: [[generate]] must be an array of tables")
+    SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".c++"}
+    seen_outputs = set()
+    validated_generate = []
+    for entry in generate_table:
+        if not isinstance(entry.get("command"), str) or not entry["command"].strip():
+            raise ProjectError(f"{config_path}: every [[generate]] entry needs a non-empty command")
+        output_value = entry.get("output")
+        if not isinstance(output_value, str) or not output_value.strip():
+            raise ProjectError(f"{config_path}: every [[generate]] entry needs an output path")
+        output_path = Path(output_value)
+        if output_path.is_absolute() or ".." in output_path.parts:
+            raise ProjectError(
+                f"{config_path}: generate output {output_value!r} must stay inside the project"
+            )
+        resolved_output = (root / output_path).resolve()
+        if not resolved_output.is_relative_to(root.resolve()):
+            raise ProjectError(
+                f"{config_path}: generate output {output_value!r} escapes the project"
+            )
+        if resolved_output.suffix.lower() not in SOURCE_SUFFIXES:
+            raise ProjectError(
+                f"{config_path}: generate output {output_value!r} is not a compilable source — "
+                "generated headers are included by real sources; list a .c/.cpp output"
+            )
+        if resolved_output in seen_outputs:
+            raise ProjectError(f"{config_path}: duplicate generate output {output_value!r}")
+        seen_outputs.add(resolved_output)
+        inputs_value = entry.get("inputs", [])
+        if isinstance(inputs_value, str):
+            inputs_value = [inputs_value]
+        if not isinstance(inputs_value, list) or not all(isinstance(i, str) for i in inputs_value):
+            raise ProjectError(f"{config_path}: generate inputs must be a string or list of strings")
+        validated_generate.append(
+            {
+                "command": entry["command"],
+                "output": resolved_output,
+                "inputs": [(root / i).resolve() for i in inputs_value],
+                "cwd": root.resolve(),
+            }
+        )
+        # generated sources compile like hand-written ones: they join the project
+        # sources so targets inherit them through the ordinary materialize path.
+        if resolved_output not in sources:
+            sources.append(resolved_output)
     return Project(
         root,
         config_path,
@@ -622,6 +670,7 @@ def load_project(start: Path) -> Optional[Project]:
         dev_dependencies=dev_dependencies,
         version=version,
         targets=targets_table,
+        generate=validated_generate,
     )
 
 
