@@ -676,11 +676,27 @@ def load_project(start: Path) -> Optional[Project]:
         if var in seen_check_vars:
             raise ProjectError(f"{config_path}: duplicate check var {var!r}")
         seen_check_vars.add(var)
+        define_flag_value = entry.get("define", False)
+        if not isinstance(define_flag_value, bool):
+            raise ProjectError(f"{config_path}: check define must be true or false")
+        link_libs = entry.get("link", [])
+        if isinstance(link_libs, str):
+            link_libs = [link_libs]
+        if not isinstance(link_libs, list) or not all(isinstance(lib, str) for lib in link_libs):
+            raise ProjectError(f"{config_path}: check link must be a library name or list of names")
+        if link_libs and kind != "function":
+            raise ProjectError(f"{config_path}: check link only means anything on function probes — AC_CHECK_LIB's shape")
         validated_checks.append({
             "kind": kind,
             "subject": subject.strip(),
             "headers": headers,
             "var": var,
+            # autoconf's other output shape: instead of a config.h the project
+            # compiles with -DHAVE_* straight from the probe results (the
+            # @DEFS@ idiom — tmux is the canonical tree). define = true marks
+            # the probe for compile-line emission instead of substitution.
+            "define": define_flag_value,
+            "link": link_libs,
         })
     vcpkg_root = section.get("vcpkg_root")
     vcpkg_triplet = section.get("vcpkg_triplet")

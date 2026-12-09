@@ -4784,12 +4784,38 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 elif re.search(r"(?:^|_)HAVE_[A-Z0-9_]+$", var) and not var.endswith(("_H", "_HPP")):
                     func = re.search(r"(?:^|_)HAVE_([A-Z0-9_]+)$", var).group(1).lower()
                     derived_checks.append(("function", func, var))
-        if configure_entries:
+        # autoconf's other shape: configure.ac carries the probe set literally.
+        # AC_CHECK_HEADERS/AC_CHECK_FUNCS/AC_REPLACE_FUNCS are fixed-vocabulary
+        # macros — parsing them recovers exactly what a configure run probes,
+        # no m4 understanding required. when the tree never ships a config.h
+        # template the defines travel on the compile line instead (the @DEFS@
+        # idiom — tmux's shape), which is what define = true means.
+        autoconf_checks = []
+        configure_ac = directory / "configure.ac"
+        if configure_ac.is_file():
+            try:
+                from .configure import parse_configure_ac
+                ac_text = configure_ac.read_text(encoding="utf-8", errors="ignore")
+                ac_result = parse_configure_ac(ac_text)
+                template_var_names = {var for _, _, var in derived_checks}
+                for probe in ac_result["checks"]:
+                    if probe["var"] in template_var_names:
+                        continue
+                    autoconf_checks.append(probe)
+            except OSError:
+                pass
+        if configure_entries or autoconf_checks:
             chunks = []
             for rel_template, rel_output in configure_entries:
                 chunks.append(f'[[configure]]\ninput = "{rel_template}"\noutput = "{rel_output}"\n')
             for kind, subject, var in derived_checks[:24]:
                 chunks.append(f'[[check]]\n{kind} = "{subject}"\nvar = "{var}"\n')
+            for probe in autoconf_checks[:64]:
+                define_line = "\ndefine = true" if not configure_entries else ""
+                link_line = ""
+                if probe.get("link"):
+                    link_line = "\nlink = [" + ", ".join(f'"{lib}"' for lib in probe["link"]) + "]"
+                chunks.append(f'[[check]]\n{probe["kind"]} = "{probe["subject"]}"\nvar = "{probe["var"]}"{define_line}{link_line}\n')
             configure_block = "\n" + "\n".join(chunks)
         # a tree with no unconditional main is a library — defaulting the
         # artifact to exe would produce a link error about a missing entry
@@ -8810,6 +8836,19 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             if written and not args.json:
                 for path in written:
                     print(f"configured {path.relative_to(project.root)}")
+            # the @DEFS@ output shape: checks marked define = true emit their
+            # result straight onto the compile line instead of into a header —
+            # the tree never includes a config.h because it never had one
+            # (tmux is the canonical project). absent probes emit nothing, the
+            # autoconf semantic exactly: undefined means no.
+            for check in project.checks:
+                if not check.get("define"):
+                    continue
+                if str(check_values.get(check["var"], "0")) not in {"1", "true", "yes", "on"}:
+                    continue
+                flag = define_flag(toolchain, check["var"])
+                if flag not in flags:
+                    flags.append(flag)
         with _activity(progress_message, slow_hint, progress_enabled):
             result = build(
                 sources,

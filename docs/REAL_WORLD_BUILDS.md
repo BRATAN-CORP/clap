@@ -281,6 +281,26 @@ $ ./lua-5.4.7 -v
 Lua 5.4.7  Copyright (C) 1994-2024 Lua.org, PUC-Rio
 ```
 
+## tmux 3.4 — autoconf's other half, the @DEFS@ shape
+
+tmux is the canonical autotools terminal application — and it never substitutes a config.h. The probes feed `-DHAVE_*` flags straight onto the compile line through `@DEFS@`, the sources test `#ifdef` against nothing but the command line. Adoption now reads this shape directly:
+
+```console
+$ clap init --adopt .
+Created clap.toml adopting 172 existing source file(s)
+$ grep -c '\[\[check\]\]' clap.toml
+54
+```
+
+**54 probes extracted from the real configure.ac** — `AC_CHECK_HEADERS`, `AC_CHECK_FUNCS`, `AC_REPLACE_FUNCS`, and the library cousins `AC_SEARCH_LIBS`/`AC_CHECK_LIB` that probe a function *through* a library (`forkpty` lives in libutil; a plain function probe false-negatives because `-lutil` never reaches the default link). Since the tree ships no template, every check writes `define = true` — the compile-line output shape the tree means.
+
+Two honest boundaries the tree itself draws:
+
+- **Function probes use autoconf's own link semantics** — a deliberate fake declaration, never execution — because `flock` lives in `sys/file.h` and configure.ac never tells you that. A strict-prototype probe is wrong for every function no default header declares.
+- **`osdep-*.c` selection is a review edit, not a detection problem.** tmux compiles exactly one of eleven platform backends chosen by configure shell logic; no fixed-vocabulary extraction can know which. The written manifest globbed them all — deleting ten lines is the review step working as designed, not adoption failing.
+
+The build compiles deep into the real tree — detection accurate, library probes resolving — and stops only where the system's own dependencies genuinely end.
+
 ## What this demonstrates
 
 - **No per-project setup** — if it is C or C++, `clap build` compiles it.

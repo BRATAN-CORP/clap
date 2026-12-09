@@ -15,6 +15,7 @@ the cache cannot lie about a world that no longer exists.
 
 from __future__ import annotations
 
+import re
 import hashlib
 import json
 import subprocess
@@ -30,16 +31,30 @@ def _probe_source(check: Dict) -> str:
         lines.append(f"#include <{check['subject']}>")
         lines.append("int main(void) { return 0; }")
     elif check["kind"] == "function":
-        for header in headers:
-            lines.append(f"#include <{header}>")
-        # no prototype needed on purpose: the check is whether the linker-level
-        # symbol the compiler accepts exists — taking the address is the strict
-        # form because implicit declarations died in C99 and a mere call would
-        # false-positive on compilers that still warn-and-continue.
-        lines.append("int main(void) {")
-        lines.append(f"    void *p = (void *)&{check['subject']};")
-        lines.append("    return p != 0;")
-        lines.append("}")
+        if headers:
+            # explicit headers mean the strict form: the declared prototype is
+            # in scope, so taking the address proves both declaration and link.
+            for header in headers:
+                lines.append(f"#include <{header}>")
+            lines.append("int main(void) {")
+            lines.append(f"    void *p = (void *)&{check['subject']};")
+            lines.append("    return p != 0;")
+            lines.append("}")
+        else:
+            # autoconf's own probe shape: the fake declaration is a deliberate
+            # lie that compiles everywhere, so the question reduces to whether
+            # the linker resolves the symbol — which is exactly what
+            # AC_CHECK_FUNCS means. probes never execute, so the wrong
+            # prototype can do no harm; a strict-prototype probe false-negatives
+            # every function no default header declares (flock is the classic —
+            # it lives in sys/file.h, and configure.ac never tells you that).
+            lines.append("#ifdef __cplusplus")
+            lines.append('extern "C"')
+            lines.append("#endif")
+            lines.append(f"char {check['subject']}(void);")
+            lines.append("int main(void) {")
+            lines.append(f"    return (int)(long)&{check['subject']} == 0 ? 0 : 0;")
+            lines.append("}")
     elif check["kind"] == "library":
         # AC_CHECK_LIB's shape: the question is not whether a header exists
         # but whether the linker resolves the library at all — probing the
@@ -63,6 +78,7 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     digest.update(b"\x00")
     digest.update(check["kind"].encode())
     digest.update(check["subject"].encode())
+    digest.update("\x00".join(check.get("link", [])).encode())
     digest.update(probe.encode())
     return digest.hexdigest()[:24]
 
@@ -108,6 +124,7 @@ def run_checks(
                     *compiler_command,
                     *compile_flags,
                     str(probe_source),
+                    *[f"-l{lib}" for lib in check.get("link", [])],
                     "-o",
                     str(probe_binary),
                 ]
@@ -220,3 +237,94 @@ def run_configure(
         output_path.write_text(text, encoding="utf-8")
         written.append(output_path)
     return written
+
+
+def parse_configure_ac(text: str) -> dict:
+    """extract the canonical feature-probe vocabulary from an autoconf
+    configure.ac — the macros whose semantics are fixed by autoconf itself
+    rather than by the project's m4 glue. AC_CHECK_HEADERS, AC_CHECK_FUNCS
+    and AC_REPLACE_FUNCS all mean "probe, then define HAVE_*", and autoconf
+    documents the exact variable naming, so a regex over the literal
+    invocations recovers precisely what a configure run would probe.
+
+    the macro arguments are whitespace/backslash/newline separated lists
+    inside brackets; anything more exotic (per-item shell logic, AC_CHECK_LIB
+    link tests, pkg-config) is deliberately invisible — partial truth written
+    into the manifest is worth more than a clever guess that is wrong."""
+    def _list_args(macro: str):
+        results = []
+        # match MACRO([ ... ]) including multiline bodies; the bracketed form
+        # is what real projects write for lists, and unbracketed single items
+        # appear as MACRO(item) — both shapes end at the closing paren.
+        for match in re.finditer(macro + r"\s*\(\s*\[?([^\)\]]*)\]?\s*\)", text, re.S):
+            body = match.group(1)
+            body = re.sub(r"\\\s*\n", " ", body)  # line continuations
+            body = re.sub(r"#[^\n]*", " ", body)  # trailing comments
+            for item in re.split(r"[\s]+", body.strip()):
+                if item and re.match(r"^[A-Za-z0-9_./+-]+$", item):
+                    results.append(item)
+        return results
+
+    def _header_var(header: str) -> str:
+        stem = re.sub(r"[^A-Za-z0-9]", "_", header).upper()
+        return f"HAVE_{stem}"
+
+    def _func_var(func: str) -> str:
+        return "HAVE_" + re.sub(r"[^A-Za-z0-9]", "_", func).upper()
+
+    checks = []
+    seen = set()
+    for header in _list_args("AC_CHECK_HEADERS"):
+        var = _header_var(header)
+        if var not in seen:
+            seen.add(var)
+            checks.append({"kind": "include", "subject": header, "var": var})
+    # AC_SEARCH_LIBS(func, libs) — the inverse shape: probe the function
+    # through the space-separated library candidates. the following shell
+    # logic in configure.ac almost always AC_DEFINEs HAVE_<FUNC> on success,
+    # so that is the variable written here; projects with exotic actions
+    # review the manifest, which is what the review step is for.
+    for match in re.finditer(r"AC_SEARCH_LIBS\(\s*([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_ +\-]+?)[\s,\)]", text):
+        func = match.group(1)
+        libs = [lib for lib in match.group(2).split() if re.match(r"^[A-Za-z0-9_+-]+$", lib)]
+        var = _func_var(func)
+        if var not in seen and libs:
+            seen.add(var)
+            checks.append({"kind": "function", "subject": func, "var": var, "link": libs})
+    # AC_CHECK_LIB(lib, func) — the function only counts when it resolves
+    # through that library: forkpty in libutil is the canonical probe, and a
+    # plain function check would false-negative because -lutil never reaches
+    # the default link. the comma-separated two-arg form is fixed vocabulary.
+    for match in re.finditer(r"AC_CHECK_LIB\(\s*([A-Za-z0-9_+-]+)\s*,\s*([A-Za-z0-9_]+)", text):
+        lib, func = match.group(1), match.group(2)
+        var = _func_var(func)
+        if var not in seen:
+            seen.add(var)
+            checks.append({"kind": "function", "subject": func, "var": var, "link": [lib]})
+    for macro in ("AC_CHECK_FUNCS", "AC_REPLACE_FUNCS"):
+        for func in _list_args(macro):
+            var = _func_var(func)
+            if var not in seen:
+                seen.add(var)
+                checks.append({"kind": "function", "subject": func, "var": var})
+
+    headers_out = []
+    config_match = re.search(r"AC_CONFIG_HEADERS?\(\s*\[?([A-Za-z0-9_./-]+)", text)
+    if config_match:
+        headers_out.append(config_match.group(1))
+    return {"checks": checks, "config_headers": headers_out}
+
+
+def synthesize_config_template(checks: list) -> str:
+    """an autoconf tree without a shipped config.h.in still means config.h —
+    the template is implicit in the probe set. the synthesized form uses the
+    bare #undef dialect the substitution engine already speaks, ordered so
+    the review diff reads like the configure.ac it came from."""
+    lines = [
+        "/* synthesized by clap init --adopt from configure.ac —",
+        "   the template autoconf carries implicitly in its probe set.",
+        "   review the entries, then build; probes run against the target. */",
+    ]
+    for check in checks:
+        lines.append(f"#undef {check['var']}")
+    return "\n".join(lines) + "\n"
