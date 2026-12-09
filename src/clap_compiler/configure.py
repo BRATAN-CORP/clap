@@ -82,6 +82,10 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     digest.update(check["subject"].encode())
     digest.update("\x00".join(check.get("link", [])).encode())
     digest.update(str(check.get("search", False)).encode())
+    # chain-encoding-v2: probe outcomes for link checks now record how much
+    # of the chain the answer needed — cached bare answers predate the
+    # encoding and must re-probe once rather than guess.
+    digest.update(b"chainv2" if check.get("link") else b"")
     digest.update(probe.encode())
     return digest.hexdigest()[:24]
 
@@ -142,6 +146,13 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
             check=False,
         )
         outcome = "1" if completed.returncode == 0 else "0"
+        if outcome == "1" and check["kind"] == "function" and check.get("link"):
+            # record how much of the chain the answer needed: bare success
+            # means the function lives in libc and NO candidate library
+            # belongs on the final link — that distinction is the whole
+            # point of encoding it.
+            needed = 0 if check.get("search") else len(check.get("link", []))
+            outcome = f"1:{needed}"
         if outcome == "0" and check["kind"] == "function" and check.get("link"):
             # AC_SEARCH_LIBS order: the no-library link is tried first —
             # flock lives in libc itself, and requiring the candidate
@@ -164,7 +175,7 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
                     check=False,
                 )
                 if retry.returncode == 0:
-                    outcome = "1"
+                    outcome = f"1:{count}"
                     break
     except (OSError, subprocess.SubprocessError):
         outcome = "0"
@@ -183,6 +194,7 @@ def run_checks(
     compile_flags: List[str],
     cache_path: Path,
     target: Optional[str] = None,
+    probe_meta: Optional[Dict] = None,
 ) -> Dict[str, str]:
     """Compile-only probes against the TARGET toolchain, cached by content.
 
@@ -204,12 +216,20 @@ def run_checks(
     results: Dict[str, str] = {}
     cache_path.parent.mkdir(parents=True, exist_ok=True)
 
+    def _record(var, raw):
+        # cache entries for link-probes carry the chain length after a
+        # colon; the variable answer itself stays the autoconf truth.
+        answer = raw.split(":", 1)[0]
+        results[var] = answer
+        if probe_meta is not None and raw.startswith("1"):
+            probe_meta[var] = {"chain": int(raw.split(":", 1)[1]) if ":" in raw else None}
+
     pending = []
     for check in checks:
         probe = _probe_source(check)
         key = _cache_key(compiler_command, compile_flags, check, probe)
         if key in cache:
-            results[check["var"]] = cache[key]
+            _record(check["var"], cache[key])
         else:
             pending.append((check, key))
 
@@ -230,7 +250,7 @@ def run_checks(
                 cache[key] = outcome
                 outcomes[key] = outcome
         for check, key in pending:
-            results[check["var"]] = outcomes[key]
+            _record(check["var"], outcomes[key])
         cache_path.write_text(json.dumps(cache, indent=2, sort_keys=True), encoding="utf-8")
     return results
 
