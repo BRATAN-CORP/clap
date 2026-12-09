@@ -5875,6 +5875,7 @@ def _direct_test_case_payload(source: Path, payload, exit_status: int, child_std
         "stdout": run.get("stdout") or "",
         "stderr": run.get("stderr") or payload.get("stderr") or child_stderr,
         "error": payload.get("error"),
+        "diagnostics": payload.get("diagnostics") or [],
         "command": payload.get("command"),
         "commands": payload.get("commands") or [],
         "toolchain": payload.get("toolchain") or {},
@@ -6196,9 +6197,33 @@ def _run_multiple_direct_tests(args, program_args, files) -> int:
                 detail = case.get("error") or (
                     f"exit code {case['exit_code']}"
                     if case.get("exit_code") is not None
-                    else "test failed"
+                    else (
+                        # exit_code None means the binary never ran — the build
+                        # itself failed, and that is what the report must say.
+                        "build failed"
+                        if any(
+                            isinstance(d, dict) and d.get("severity") == "error"
+                            for d in case.get("diagnostics") or []
+                        )
+                        else "test failed"
+                    )
                 )
                 print(f"FAIL {case['name']}: {detail}")
+                # a test that never ran because its build failed carries the
+                # compiler's own verdicts — without them the report is "test
+                # failed" with zero information, undebuggable by construction.
+                for diagnostic in case.get("diagnostics") or []:
+                    if not isinstance(diagnostic, dict):
+                        continue
+                    if diagnostic.get("severity") not in ("error", "warning"):
+                        continue
+                    location = ""
+                    if diagnostic.get("file"):
+                        location = str(diagnostic["file"])
+                        if diagnostic.get("line"):
+                            location += f":{diagnostic['line']}"
+                        location += ": "
+                    print(f"  {diagnostic['severity']}: {location}{diagnostic.get('message', '')}")
                 # The test author wrote this output precisely for the failure
                 # case — swallowing it would make multi-test runs undebuggable.
                 for stream_name in ("stdout", "stderr"):
