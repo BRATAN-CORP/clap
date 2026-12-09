@@ -10907,6 +10907,36 @@ def test_compilation_database_carries_path_dependency_includes(tmp_path, monkeyp
     assert str((core / "include").resolve()) in command
 
 
+def test_dev_path_dependency_visible_to_test_builds_only(tmp_path, monkeypatch, capfd):
+    """dev-dependencies in project form are exactly as legitimate as vendored
+    doctest: test builds see both tables, production builds must not — the
+    scope rule is the whole point of the dev table."""
+    core, app = _write_path_dep_tree(tmp_path)
+    # move the dependency into the dev table
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dev-dependencies]\ncore = { path = "../core" }\n',
+        encoding="utf-8",
+    )
+    # a test that uses the dev dependency
+    (app / "tests").mkdir(exist_ok=True)
+    (app / "tests" / "test_core.c").write_text(
+        "#include <core.h>\n#include <stdio.h>\n"
+        "int main(void) { if (core_answer() != 42) { printf(\"bad\\n\"); return 1; } printf(\"core ok\\n\"); return 0; }\n"
+    )
+    monkeypatch.chdir(app)
+    # the test executable links the dev dependency archive and passes —
+    # the runner captures the binary's own stdout, so the passing verdict
+    # is the proof the symbols resolved.
+    assert main(["test"]) == 0
+    assert "1 passed" in capfd.readouterr().out
+    # production build must NOT see it — main.c includes core.h so this fails
+    (app / "main.c").write_text(
+        "#include <core.h>\nint main(void) { return core_answer(); }\n"
+    )
+    assert main(["build"]) != 0
+
+
 def test_add_path_dependency_pins_and_builds(tmp_path, monkeypatch, capsys):
     """`clap add ../core` is the one-command form of the path dependency —
     no hand-edited toml between the user and the sibling library."""
