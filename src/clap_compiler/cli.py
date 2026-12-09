@@ -4889,11 +4889,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # template the defines travel on the compile line instead (the @DEFS@
         # idiom — tmux's shape), which is what define = true means.
         autoconf_checks = []
+        ac_wants_gnu_source = False
         configure_ac = directory / "configure.ac"
         if configure_ac.is_file():
             try:
                 from .configure import parse_configure_ac
                 ac_text = configure_ac.read_text(encoding="utf-8", errors="ignore")
+                # AC_USE_SYSTEM_EXTENSIONS is fixed vocabulary: on glibc it
+                # is what puts _GNU_SOURCE on every compile line, and without
+                # it vasprintf/ppoll/signalfd probes false-negative while the
+                # units using them fail on implicit declarations.
+                ac_wants_gnu_source = "AC_USE_SYSTEM_EXTENSIONS" in ac_text or "AC_GNU_SOURCE" in ac_text
                 ac_result = parse_configure_ac(ac_text)
                 template_var_names = {var for _, _, var in derived_checks}
                 for probe in ac_result["checks"]:
@@ -5011,8 +5017,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # not the pre-split glob the quoted string was first built from.
         quoted = ", ".join(f'"{source}"' for source in base_sources)
         sources = base_sources
+        if platform_units:
+            quoted = ", ".join(f'"{source}"' for source in base_sources)
+            sources = base_sources
+        gnu_defines = 'defines = ["_GNU_SOURCE"]\n' if ac_wants_gnu_source else ""
         toml_path.write_text(
             f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}warnings = true\n{configure_block}{platform_block}{conditional_block}',
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}warnings = true\n{configure_block}{platform_block}',
             encoding="utf-8",
         )
         total_units = len(sources) + sum(len(units) for units in platform_units.values())

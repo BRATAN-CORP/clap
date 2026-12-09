@@ -13002,3 +13002,17 @@ def test_search_probe_answering_in_libc_links_no_candidate(tmp_path, monkeypatch
     assert main(["build"]) == 0
     ninja = (tmp_path / ".clap-ninja" / "build.ninja").read_text()
     assert "-lbsd" not in ninja
+
+
+def test_adopt_system_extensions_writes_gnu_source(tmp_path, monkeypatch):
+    """AC_USE_SYSTEM_EXTENSIONS is what puts _GNU_SOURCE on every compile
+    line in glibc-shaped trees — without it vasprintf/ppoll probes
+    false-negative and the units fail on implicit declarations."""
+    (tmp_path / "configure.ac").write_text(
+        "AC_INIT([fake], [1.0])\nAC_USE_SYSTEM_EXTENSIONS\nAC_CHECK_FUNCS([vasprintf])\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'defines = ["_GNU_SOURCE"]' in manifest
