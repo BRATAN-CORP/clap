@@ -18,7 +18,9 @@ from __future__ import annotations
 import re
 import hashlib
 import json
+import os
 import subprocess
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -84,6 +86,97 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     return digest.hexdigest()[:24]
 
 
+def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
+    """one probe, end to end: write the source, compile/link, clean up.
+
+    isolated as a unit so run_checks can fan probes out across threads —
+    each probe is a subprocess against unique file names, so the only
+    shared state is the compiler's own cache, which zig/cc compilers
+    already mediate for parallel ninja invocations."""
+    probe = _probe_source(check)
+    suffix = ".c"
+    probe_source = probe_dir / f"probe-{key}{suffix}"
+    probe_object = probe_dir / f"probe-{key}.o"
+    probe_binary = probe_dir / f"probe-{key}.bin"
+    probe_source.write_text(probe, encoding="utf-8")
+    outcome = "0"
+    try:
+        if check["kind"] == "function":
+            # AC_SEARCH_LIBS semantics: the bare link answers first — the
+            # candidate libraries chain on failure, never gate the libc
+            # answer. AC_CHECK_LIB (a single link entry) means "through
+            # this library only", which is the same loop with the bare
+            # attempt skipped — autoconf distinguishes the two macros, and
+            # the extraction marks search-derived probes accordingly.
+            bare_first = not check.get("link") or check.get("search")
+            command = [
+                *compiler_command,
+                *compile_flags,
+                str(probe_source),
+                *([] if bare_first else [f"-l{lib}" for lib in check.get("link", [])]),
+                "-o",
+                str(probe_binary),
+            ]
+        elif check["kind"] == "library":
+            command = [
+                *compiler_command,
+                *compile_flags,
+                str(probe_source),
+                f"-l{check['subject']}",
+                "-o",
+                str(probe_binary),
+            ]
+        else:
+            command = [
+                *compiler_command,
+                *compile_flags,
+                "-c",
+                str(probe_source),
+                "-o",
+                str(probe_object),
+            ]
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        outcome = "1" if completed.returncode == 0 else "0"
+        if outcome == "0" and check["kind"] == "function" and check.get("link"):
+            # AC_SEARCH_LIBS order: the no-library link is tried first —
+            # flock lives in libc itself, and requiring the candidate
+            # library for a symbol libc already ships is a false negative
+            # on every system without libbsd. the candidates then chain
+            # progressively, exactly as configure's loop does.
+            for count in range(1, len(check["link"]) + 1):
+                chained = [
+                    *compiler_command,
+                    *compile_flags,
+                    str(probe_source),
+                    *[f"-l{lib}" for lib in check["link"][:count]],
+                    "-o",
+                    str(probe_binary),
+                ]
+                retry = subprocess.run(
+                    chained,
+                    capture_output=True,
+                    timeout=60,
+                    check=False,
+                )
+                if retry.returncode == 0:
+                    outcome = "1"
+                    break
+    except (OSError, subprocess.SubprocessError):
+        outcome = "0"
+    finally:
+        for artifact in (probe_source, probe_object, probe_binary):
+            try:
+                artifact.unlink()
+            except OSError:
+                pass
+    return outcome
+
+
 def run_checks(
     checks: List[Dict],
     compiler_command: List[str],
@@ -97,7 +190,11 @@ def run_checks(
     but a function answer is a link question: the header may declare what the
     library does not ship. Compile failures and link failures both mean 0,
     which is the autoconf semantics and the only honest one.
-    """
+
+    Probes are subprocess-bound and independent, so they fan out across a
+    thread pool sized by cpu count: tmux's 54-probe cold configure is the
+    shape this exists for — serial probing would spend the whole configure
+    inside one compiler at a time while fifteen cores idle."""
     cache: Dict[str, str] = {}
     if cache_path.is_file():
         try:
@@ -105,100 +202,38 @@ def run_checks(
         except (OSError, json.JSONDecodeError):
             cache = {}
     results: Dict[str, str] = {}
-    dirty = False
     cache_path.parent.mkdir(parents=True, exist_ok=True)
+
+    pending = []
     for check in checks:
         probe = _probe_source(check)
         key = _cache_key(compiler_command, compile_flags, check, probe)
         if key in cache:
             results[check["var"]] = cache[key]
-            continue
-        suffix = ".c"
-        probe_source = cache_path.parent / f"probe-{key}{suffix}"
-        probe_object = cache_path.parent / f"probe-{key}.o"
-        probe_binary = cache_path.parent / f"probe-{key}.bin"
-        probe_source.write_text(probe, encoding="utf-8")
-        outcome = "0"
-        try:
-            if check["kind"] == "function":
-                # AC_SEARCH_LIBS semantics: the bare link answers first — the
-                # candidate libraries chain on failure, never gate the libc
-                # answer. AC_CHECK_LIB (a single link entry) means "through
-                # this library only", which is the same loop with the bare
-                # attempt skipped — autoconf distinguishes the two macros, and
-                # the extraction marks search-derived probes accordingly.
-                bare_first = not check.get("link") or check.get("search")
-                command = [
-                    *compiler_command,
-                    *compile_flags,
-                    str(probe_source),
-                    *([] if bare_first else [f"-l{lib}" for lib in check.get("link", [])]),
-                    "-o",
-                    str(probe_binary),
-                ]
-            elif check["kind"] == "library":
-                command = [
-                    *compiler_command,
-                    *compile_flags,
-                    str(probe_source),
-                    f"-l{check['subject']}",
-                    "-o",
-                    str(probe_binary),
-                ]
-            else:
-                command = [
-                    *compiler_command,
-                    *compile_flags,
-                    "-c",
-                    str(probe_source),
-                    "-o",
-                    str(probe_object),
-                ]
-            completed = subprocess.run(
-                command,
-                capture_output=True,
-                timeout=60,
-                check=False,
-            )
-            outcome = "1" if completed.returncode == 0 else "0"
-            if outcome == "0" and check["kind"] == "function" and check.get("link"):
-                # AC_SEARCH_LIBS order: the no-library link is tried first —
-                # flock lives in libc itself, and requiring the candidate
-                # library for a symbol libc already ships is a false negative
-                # on every system without libbsd. the candidates then chain
-                # progressively, exactly as configure's loop does.
-                for count in range(1, len(check["link"]) + 1):
-                    chained = [
-                        *compiler_command,
-                        *compile_flags,
-                        str(probe_source),
-                        *[f"-l{lib}" for lib in check["link"][:count]],
-                        "-o",
-                        str(probe_binary),
-                    ]
-                    retry = subprocess.run(
-                        chained,
-                        capture_output=True,
-                        timeout=60,
-                        check=False,
-                    )
-                    if retry.returncode == 0:
-                        outcome = "1"
-                        break
-        except (OSError, subprocess.SubprocessError):
-            outcome = "0"
-        finally:
-            for artifact in (probe_source, probe_object, probe_binary):
+        else:
+            pending.append((check, key))
+
+    if pending:
+        workers = min(len(pending), max(2, (os.cpu_count() or 4)))
+        outcomes: Dict[str, str] = {}
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {
+                pool.submit(_execute_probe, check, compiler_command, compile_flags, key, cache_path.parent): (check, key)
+                for check, key in pending
+            }
+            for future in as_completed(futures):
+                check, key = futures[future]
                 try:
-                    artifact.unlink()
-                except OSError:
-                    pass
-        cache[key] = outcome
-        results[check["var"]] = outcome
-        dirty = True
-    if dirty:
+                    outcome = future.result()
+                except Exception:
+                    outcome = "0"
+                cache[key] = outcome
+                outcomes[key] = outcome
+        for check, key in pending:
+            results[check["var"]] = outcomes[key]
         cache_path.write_text(json.dumps(cache, indent=2, sort_keys=True), encoding="utf-8")
     return results
+
 
 
 def substitute_template(template: str, values: Dict[str, str]) -> str:
