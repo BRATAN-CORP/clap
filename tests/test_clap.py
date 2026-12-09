@@ -10835,6 +10835,66 @@ def test_git_dependency_sync_materializes_and_build_links(tmp_path, monkeypatch,
     assert "pinned 77" in capfd.readouterr().out
 
 
+def test_foreign_path_dependency_adopts_and_links(tmp_path, monkeypatch, capfd):
+    """most C libraries in the wild are not clap projects — the dependency
+    workflow that refuses them walls itself off from the ecosystem. a tree
+    with sources and no clap.toml is adopted loudly: every main-carrier
+    drops out (a dependency exists to be linked, not run), include/ and the
+    root become the include path, the written clap.toml is the reviewable
+    artifact."""
+    upstream = tmp_path / "upstream"
+    (upstream / "src").mkdir(parents=True)
+    (upstream / "include").mkdir()
+    (upstream / "include" / "magic.h").write_text("int magic_answer(void);\n")
+    (upstream / "src" / "magic.c").write_text("#include <magic.h>\nint magic_answer(void) { return 42; }\n")
+    (upstream / "src" / "tool.c").write_text('#include <stdio.h>\nint main(void) { printf("tool\\n"); return 0; }\n')
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text(
+        "#include <magic.h>\n#include <stdio.h>\n"
+        'int main(void) { printf("answer %d\\n", magic_answer()); return 0; }\n'
+    )
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dependencies]\nmagic = { path = "../upstream" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["sync"]) == 0
+    adopted = (upstream / "clap.toml").read_text()
+    assert 'artifact = "static"' in adopted
+    assert "magic.c" in adopted
+    assert "tool.c" not in adopted
+    assert main(["run"]) == 0
+    assert "answer 42" in capfd.readouterr().out
+
+
+def test_foreign_git_dependency_adopts_in_cache(tmp_path, monkeypatch, capfd):
+    upstream = tmp_path / "upstream"
+    (upstream / "src").mkdir(parents=True)
+    (upstream / "include").mkdir()
+    (upstream / "include" / "magic.h").write_text("int magic_answer(void);\n")
+    (upstream / "src" / "magic.c").write_text("#include <magic.h>\nint magic_answer(void) { return 42; }\n")
+    import subprocess as sp
+    sp.run(["git", "init", "-q"], cwd=upstream, check=True)
+    sp.run(["git", "add", "-A"], cwd=upstream, check=True)
+    sp.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "v1"], cwd=upstream, check=True)
+    sp.run(["git", "tag", "v1.0.0"], cwd=upstream, check=True)
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text(
+        "#include <magic.h>\n#include <stdio.h>\n"
+        'int main(void) { printf("answer %d\\n", magic_answer()); return 0; }\n'
+    )
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        f'[dependencies]\nmagic = {{ git = "file://{upstream.as_posix()}", ref = "v1.0.0" }}\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["sync"]) == 0
+    assert main(["run"]) == 0
+    assert "answer 42" in capfd.readouterr().out
+
+
 def test_git_dependency_transitive_materialization(tmp_path, monkeypatch, capfd):
     """a git dependency's own git dependencies must materialize at the
     consumer's sync — the dependency lives in the cache and nobody runs sync

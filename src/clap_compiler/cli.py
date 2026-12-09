@@ -7678,6 +7678,65 @@ def _materialize_git_dependency(name, dep, offline=False):
 _path_dep_cache = {}
 
 
+def _adopt_foreign_dependency(dep_root: Path, name: str):
+    """Adopt a dependency tree that has no clap.toml by writing one.
+
+    Most C libraries in the wild are not clap projects — refusing them
+    outright would wall the dependency workflow off from the actual
+    ecosystem. The adoption reuses the init --adopt heuristics with one
+    dependency-specific difference: EVERY main()-carrying translation unit
+    drops out, because a dependency exists to be linked, not run — the lua
+    tree keeps lua.c/luac.c out of liblua exactly this way. The written file
+    is the reviewable artifact: pin the layout by editing it.
+    """
+    skip_dirs = {
+        "build", "vendor", ".git", "out", ".clap-ninja", "__pycache__", "node_modules",
+        "test", "tests", "testing", "example", "examples", "contrib", "bench", "benchmarks",
+        "ossfuzz", "fuzz", "doc", "docs", ".github", "cmake", "scripts", "tools",
+    }
+    discovered = []
+    for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx"):
+        discovered.extend(sorted(dep_root.rglob(pattern)))
+    discovered = [
+        path
+        for path in discovered
+        if not any(part in skip_dirs for part in path.relative_to(dep_root).parts)
+    ]
+    if not discovered:
+        return None
+    main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
+    sources = []
+    for path in discovered:
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if main_pattern.search(text):
+            continue
+        sources.append(path.relative_to(dep_root).as_posix())
+    if not sources:
+        return None
+    includes = []
+    if (dep_root / "include").is_dir():
+        includes.append("include")
+    includes.append(".")
+    quoted = ", ".join(f'"{source}"' for source in sources)
+    quoted_includes = ", ".join(f'"{item}"' for item in includes)
+    toml_text = (
+        "# adopted by clap as a dependency — review and pin the layout\n"
+        "[project]\n"
+        f'name = "{name}"\n'
+        'artifact = "static"\n'
+        f"sources = [{quoted}]\n"
+        f"includes = [{quoted_includes}]\n"
+    )
+    try:
+        (dep_root / "clap.toml").write_text(toml_text, encoding="utf-8")
+    except OSError:
+        return "unwritable"
+    return len(sources)
+
+
 def _resolve_path_dependencies(project, args, target, dependencies=None):
     """build a project's path dependencies in place and flatten their
     archives/includes into the consuming build.
@@ -7700,14 +7759,17 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
             # cache: sync materializes them, the build consumes exactly the
             # same in-place semantics. unmaterialized means unsynced.
             cached = _git_dep_cache_path(name, entry)
+            if not (cached / "clap.toml").is_file() and (cached / ".git").exists():
+                # materialized but foreign — adopt in place the same way sync
+                # would have; the cache tree is ours to write.
+                adopted = _adopt_foreign_dependency(cached, name)
+                if not isinstance(adopted, int):
+                    return [], [], (
+                        f"git dependency '{name}' materialized at {cached} but has no clap.toml "
+                        "and no adoptable C/C++ sources"
+                    )
             if not (cached / "clap.toml").is_file():
-                remedy = (
-                    f"git dependency '{name}' is not materialized — run `clap sync`"
-                    if cached.exists() is False or not (cached / ".git").exists()
-                    else f"git dependency '{name}' materialized but has no clap.toml at {cached} — "
-                    "git dependencies are clap projects, like path dependencies"
-                )
-                return [], [], remedy
+                return [], [], f"git dependency '{name}' is not materialized — run `clap sync`"
             resolved_entry = dict(entry)
             resolved_entry["resolved_path"] = str(cached)
             entries.append((name, resolved_entry))
@@ -7733,10 +7795,23 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
         if not dep_root.is_dir():
             return [], [], f"dependency '{name}' path does not exist: {dep_root}"
         if not (dep_root / "clap.toml").is_file():
-            return [], [], (
-                f"dependency '{name}' path has no clap.toml: {dep_root} — "
-                "path dependencies are clap projects; run clap init --adopt there first"
-            )
+            adopted = _adopt_foreign_dependency(dep_root, name)
+            if adopted is None:
+                return [], [], (
+                    f"dependency '{name}' path has no clap.toml and no adoptable C/C++ sources: {dep_root} — "
+                    "run clap init --adopt there to pin the layout by hand"
+                )
+            if adopted == "unwritable":
+                return [], [], (
+                    f"dependency '{name}' path has no clap.toml and the tree is not writable: {dep_root} — "
+                    "run clap init --adopt there yourself, or make the tree writable"
+                )
+            if not getattr(args, "json", False):
+                print(
+                    f"dependency '{name}' is not a clap project — adopted {adopted} sources as a static library "
+                    f"(wrote {dep_root / 'clap.toml'}; review and pin the layout)",
+                    file=sys.stderr,
+                )
         dep_project = load_project(dep_root)
         if dep_project is None:
             return [], [], f"dependency '{name}' at {dep_root} has no clap.toml"
@@ -10382,7 +10457,11 @@ def _sync(args) -> int:
             if (dep_root / "clap.toml").is_file():
                 results.append({"name": name, "status": "up-to-date", "path": str(dep_root), "kind": "path"})
             else:
-                failures.append({"name": name, "error": f"path dependency tree is not a clap project: {dep_root}"})
+                adopted = _adopt_foreign_dependency(dep_root, name)
+                if isinstance(adopted, int):
+                    results.append({"name": name, "status": "adopted", "path": str(dep_root), "kind": "path"})
+                else:
+                    failures.append({"name": name, "error": f"path dependency tree is not a clap project and has no adoptable sources: {dep_root}"})
             continue
         if dep.get("git"):
             checkout, resolved_sha, git_error = _materialize_git_dependency(
@@ -10391,10 +10470,21 @@ def _sync(args) -> int:
             if git_error is not None:
                 failures.append({"name": name, "error": git_error})
             elif not (checkout / "clap.toml").is_file():
-                failures.append({
-                    "name": name,
-                    "error": f"git dependency at {checkout} has no clap.toml — git dependencies are clap projects",
-                })
+                adopted = _adopt_foreign_dependency(checkout, name)
+                if isinstance(adopted, int):
+                    for transitive_error in _materialize_git_dependencies_transitive(
+                        checkout, getattr(args, "offline", False)
+                    ):
+                        failures.append({"name": name, "error": transitive_error})
+                    results.append({
+                        "name": name, "status": "adopted", "path": str(checkout),
+                        "kind": "git", "resolved_sha": resolved_sha, "ref": dep["ref"],
+                    })
+                else:
+                    failures.append({
+                        "name": name,
+                        "error": f"git dependency at {checkout} has no clap.toml and no adoptable sources",
+                    })
             else:
                 for transitive_error in _materialize_git_dependencies_transitive(
                     checkout, getattr(args, "offline", False)
