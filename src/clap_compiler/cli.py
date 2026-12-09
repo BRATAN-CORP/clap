@@ -3840,6 +3840,14 @@ def _inspect(directory: Path) -> int:
             "vcpkg_triplet": project.vcpkg_triplet if project else None,
             "object_cache": project.object_cache if project else False,
             "platform_overrides": project.platform_overrides if project else {},
+            "generate": [
+                {
+                    "output": str(entry["output"]),
+                    "command": entry["command"],
+                    "inputs": [str(dep) for dep in entry.get("inputs", [])],
+                }
+                for entry in (project.generate if project else [])
+            ],
             "profiles": sorted(BUILD_PROFILES),
             "targets": [
                 {
@@ -8519,6 +8527,18 @@ def _watch_candidates(args) -> set:
                 "clap.lock.json",
             } or path.suffix == ".cmake":
                 watched.add(path)
+    # generation inputs are build inputs exactly like sources: editing the
+    # generator or its data must rebuild, or watch mode ships stale artifacts.
+    for root in sorted(roots):
+        try:
+            project = load_project(root)
+        except SystemExit:
+            project = None
+        if project is not None:
+            for entry in project.generate:
+                for dep in entry.get("inputs", []):
+                    if Path(dep).is_file():
+                        watched.add(Path(dep).resolve())
     return watched
 
 
