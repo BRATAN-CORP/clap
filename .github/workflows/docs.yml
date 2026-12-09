@@ -51,6 +51,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install -e '.[dev]'
+      # the first compile pays the pinned toolchain download inside the
+      # example's own timeout — on a congested runner that exceeds 300s and
+      # fails `run main.c` for network weather, not for anything the example
+      # did. warm the toolchain outside the timed examples.
+      - run: clap bootstrap
       - run: python scripts/verify_docs_examples.py
       - run: python scripts/check_doc_parity.py
 
