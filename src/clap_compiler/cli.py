@@ -9,6 +9,7 @@ import json
 import os
 import platform
 import re
+from dataclasses import replace
 try:
     import tomllib
 except ModuleNotFoundError:  # python 3.10
@@ -5864,6 +5865,23 @@ def _project_support_sources(project_root: Path, exclude: set) -> list:
         project = load_project(project_root)
     except ProjectError:
         return []
+    if project is not None and project.targets:
+        # Multi-target projects keep their sources in the target tables, so the
+        # project-level list is usually empty — but tests still need the code
+        # under test. Every target's non-main translation units are support
+        # code here: the test supplies its own main and links everything else,
+        # exactly like the single-artifact semantics.
+        try:
+            materialized = materialize_targets(project)
+        except ProjectError:
+            return []
+        pooled = []
+        for candidate in materialized:
+            for source in candidate.sources:
+                if source not in pooled:
+                    pooled.append(source)
+        if pooled:
+            project = replace(project, sources=pooled)
     if project is None or not project.sources:
         return []
     main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
