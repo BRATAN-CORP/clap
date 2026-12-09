@@ -10286,3 +10286,138 @@ def test_readme_portable_pin_count_matches_registry():
         assert f"all {portable} portable pins" in text or f"все {portable} портируемых" in text, (
             f"{readme} portable-pin count drifted — registry has {portable} windows-portable pins"
         )
+
+def _write_multi_target_project(tmp_path):
+    (tmp_path / "src" / "common").mkdir(parents=True)
+    (tmp_path / "src" / "server").mkdir(parents=True)
+    (tmp_path / "src" / "client").mkdir(parents=True)
+    (tmp_path / "src" / "common" / "shared.c").write_text("int shared_answer(void) { return 42; }\n")
+    (tmp_path / "src" / "server" / "main.c").write_text(
+        '#include <stdio.h>\nint shared_answer(void);\nint main(void) { printf("server:%d\\n", shared_answer()); return 0; }\n'
+    )
+    (tmp_path / "src" / "client" / "main.c").write_text(
+        '#include <stdio.h>\nint shared_answer(void);\n'
+        '#ifdef CLIENT_BUILD\nint main(void) { printf("client:%d\\n", shared_answer()); return 0; }\n'
+        '#else\nint main(void) { printf("client-nodef\\n"); return 1; }\n#endif\n'
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "myproj"\n\n'
+        '[[targets]]\nname = "server"\nsources = ["src/common/*.c", "src/server/*.c"]\n\n'
+        '[[targets]]\nname = "client"\nsources = ["src/common/*.c", "src/client/*.c"]\ndefines = ["CLIENT_BUILD"]\n'
+    )
+
+
+def test_multi_target_build_produces_every_artifact_in_bin(tmp_path, monkeypatch):
+    _write_multi_target_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    server = tmp_path / "bin" / ("server.exe" if os.name == "nt" else "server")
+    client = tmp_path / "bin" / ("client.exe" if os.name == "nt" else "client")
+    assert server.is_file() and client.is_file()
+    out = subprocess.run([str(server)], capture_output=True, text=True).stdout
+    assert "server:42" in out
+    out = subprocess.run([str(client)], capture_output=True, text=True).stdout
+    assert "client:42" in out
+
+
+def test_multi_target_run_requires_only_when_ambiguous(tmp_path, monkeypatch, capsys):
+    _write_multi_target_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["run"]) == 2
+    err = capsys.readouterr().err
+    assert "--only" in err
+    assert "server" in err and "client" in err
+
+
+def test_multi_target_run_only_executes_the_selected_target(tmp_path, monkeypatch, capfd):
+    _write_multi_target_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "--only", "client"]) == 0
+    assert "client:42" in capfd.readouterr().out
+
+
+def test_multi_target_only_unknown_name_teaches_the_roster(tmp_path, monkeypatch, capsys):
+    _write_multi_target_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--only", "nope"]) == 2
+    err = capsys.readouterr().err
+    assert "server" in err and "client" in err and "nope" in err
+
+
+def test_multi_target_duplicate_names_rejected(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[targets]]\nname = "a"\n\n[[targets]]\nname = "a"\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "duplicate" in capsys.readouterr().err
+
+
+def test_multi_target_unknown_key_rejected(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[targets]]\nname = "a"\nsorces = ["main.c"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "sorces" in capsys.readouterr().err
+
+
+def test_multi_target_project_output_collision_rejected(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\noutput = "app"\n\n'
+        '[[targets]]\nname = "a"\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "output" in capsys.readouterr().err
+
+
+def test_multi_target_static_lib_gets_lib_prefix(tmp_path, monkeypatch):
+    (tmp_path / "lib.c").write_text("int answer(void) { return 42; }\n")
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\n\n'
+        '[[targets]]\nname = "core"\nartifact = "static"\nsources = ["lib.c"]\n\n'
+        '[[targets]]\nname = "app"\nsources = ["main.c", "lib.c"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    names = [path.name for path in (tmp_path / "bin").iterdir() if path.is_file()]
+    assert any(name.startswith("libcore") for name in names), names
+
+
+def test_multi_target_single_exe_runs_without_only(tmp_path, monkeypatch, capfd):
+    _write_multi_target_project(tmp_path)
+    text = (tmp_path / "clap.toml").read_text()
+    text = text[:text.index('[[targets]]\nname = "client"')]
+    (tmp_path / "clap.toml").write_text(text)
+    monkeypatch.chdir(tmp_path)
+    assert main(["run"]) == 0
+    assert "server:42" in capfd.readouterr().out
+
+
+def test_multi_target_inherits_project_sources_when_omitted(tmp_path, monkeypatch):
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["main.c"]\n\n'
+        '[[targets]]\nname = "one"\n\n[[targets]]\nname = "two"\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    names = [path.name for path in (tmp_path / "bin").iterdir() if path.is_file()]
+    assert any(name.startswith("one") for name in names)
+    assert any(name.startswith("two") for name in names)
+
+
+def test_multi_target_object_dirs_are_scoped_per_target(tmp_path, monkeypatch):
+    _write_multi_target_project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    scoped = [p.name for p in (tmp_path / "bin").iterdir() if p.is_dir()]
+    assert ".clap-ninja-server" in scoped
+    assert ".clap-ninja-client" in scoped

@@ -19,6 +19,38 @@ output = "bin/myapp"          # explicit output path; default derives from name/
 artifact = "exe"              # exe | object | static | shared | asm | preprocess
 ```
 
+## Multi-target projects
+
+Real projects produce more than one artifact — a server and its client, a library and its tools. Declare every artifact as a `[[targets]]` entry; each inherits the `[project]` defaults and replaces them per key:
+
+```toml
+[project]
+name = "myproj"
+flags = ["-O2"]               # shared by every target
+
+[[targets]]
+name = "core"                 # artifact = "static" produces bin/libcore.a
+artifact = "static"
+sources = ["src/common/*.c"]
+
+[[targets]]
+name = "server"               # produces bin/server
+sources = ["src/common/*.c", "src/server/*.c"]
+
+[[targets]]
+name = "client"               # produces bin/client
+sources = ["src/common/*.c", "src/client/*.c"]
+defines = ["CLIENT_BUILD"]    # applies to this target only
+```
+
+- `clap build` compiles **every** target; `clap build --only server` compiles one.
+- `clap run` executes the target when exactly one is an executable, and otherwise asks for `--only` — `clap run --only client`.
+- Target keys **replace** the project-level value rather than merging with it — the only semantics you can predict without reading the implementation. Sharing common sources is one glob line away, as above.
+- A target that omits `sources` inherits the project-level list.
+- Artifacts land in `bin/<name>` by default (static/shared libraries gain the conventional `lib` prefix); set `output` per target to override. `project.output` cannot be combined with `[[targets]]` — one shared path would overwrite itself.
+- Each target compiles in its own scoped build directory, so two targets may compile the same source with different flags without ever mixing objects.
+- `clap inspect --json` reports the materialized targets under `project.targets`.
+
 ## Compilation
 
 ```toml

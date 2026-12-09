@@ -51,7 +51,7 @@ from .processes import (
     terminate_process_tree,
     windows_executable_image,
 )
-from .project import ProjectError, _target_platform, apply_platform_overrides, load_project
+from .project import ProjectError, _target_platform, apply_platform_overrides, load_project, materialize_targets
 from .sbom import (
     SbomError,
     _load_cmake_targets,
@@ -869,6 +869,12 @@ def _parser() -> argparse.ArgumentParser:
                 "exposed to the network unless asked)",
             )
         command.add_argument("files", nargs="*", type=Path)
+        command.add_argument(
+            "--only",
+            metavar="NAME",
+            help="multi-target projects only: build or run just the [[targets]] entry named NAME "
+            "(default: build compiles every target; run/test need exactly one)",
+        )
         command.add_argument("-o", "--output", type=Path)
         command.add_argument("--compiler", help="compiler executable or name")
         command.add_argument(
@@ -3818,6 +3824,17 @@ def _inspect(directory: Path) -> int:
             "object_cache": project.object_cache if project else False,
             "platform_overrides": project.platform_overrides if project else {},
             "profiles": sorted(BUILD_PROFILES),
+            "targets": [
+                {
+                    "name": candidate.name,
+                    "artifact": candidate.artifact,
+                    "sources": [str(path) for path in candidate.sources],
+                    "output": str(candidate.output) if candidate.output else None,
+                }
+                for candidate in (materialize_targets(project) if project else [])
+            ]
+            if project and project.targets
+            else [],
         },
         "toolchain": _toolchain_json(toolchain),
         "toolchain_error": bootstrap_error,
@@ -7079,7 +7096,7 @@ def _execute_test_process(command, executable, cwd, env, capture, timeout):
         return None, stdout or "", stderr or "", True
 
 
-def _build_or_run(args, program_args) -> int:
+def _build_or_run(args, program_args, project_override=None) -> int:
     profiles = getattr(args, "profile", None)
     if isinstance(profiles, list):
         if len(profiles) > 1:
@@ -7123,7 +7140,7 @@ def _build_or_run(args, program_args) -> int:
         else getattr(args, "directory", Path.cwd())
     )
     try:
-        project = load_project(project_start) or load_project(Path.cwd())
+        project = project_override or load_project(project_start) or load_project(Path.cwd())
     except ProjectError as exc:
         _print_error(str(exc), args.json)
         return 2
@@ -7146,6 +7163,66 @@ def _build_or_run(args, program_args) -> int:
         else:
             args.files = _expand_source_arguments(positional_files)
             positional_files = args.files
+    if (
+        project is not None
+        and project.targets
+        and project_override is None
+        and not positional_files
+        # test discovery has its own semantics — tests/ executables are
+        # independent of the shipped targets, and intercepting them here would
+        # demand --only for a selection that means nothing to a test run.
+        and args.action in {"build", "run"}
+    ):
+        try:
+            materialized = materialize_targets(project)
+        except ProjectError as exc:
+            _print_error(str(exc), args.json)
+            return 2
+        only = getattr(args, "only", None)
+        if only is not None:
+            matched = [candidate for candidate in materialized if candidate.name == only]
+            if not matched:
+                names = ", ".join(candidate.name for candidate in materialized)
+                _print_error(
+                    f"no target named {only!r} — this project declares: {names}",
+                    args.json,
+                )
+                return 2
+            materialized = matched
+        if args.action in {"run", "test"} and len(materialized) > 1:
+            # A library-plus-tool layout should not force --only on every run:
+            # when exactly one target is executable, it is the only thing run
+            # could possibly mean.
+            exe_targets = [candidate for candidate in materialized if candidate.artifact == "exe"]
+            if len(exe_targets) == 1 and only is None:
+                materialized = exe_targets
+            elif len(materialized) > 1:
+                names = ", ".join(candidate.name for candidate in materialized)
+                _print_error(
+                    f"this project builds {len(materialized)} targets ({names}) — "
+                    f"pick one with `clap {args.action} --only <name>`",
+                    args.json,
+                )
+                return 2
+        if args.action == "build" and len(materialized) > 1:
+            failures = []
+            for target_project in materialized:
+                sub_args = argparse.Namespace(**vars(args))
+                if not args.json:
+                    print(f"=== target {target_project.name} ===")
+                result = _build_or_run(sub_args, program_args, project_override=target_project)
+                if result != 0:
+                    failures.append(target_project.name)
+            if failures:
+                if not args.json:
+                    print(
+                        "multi-target build failed for: " + ", ".join(failures),
+                        file=sys.stderr,
+                    )
+                return 1
+            return 0
+        return _build_or_run(args, program_args, project_override=materialized[0])
+
     sources = (
         [path.resolve() for path in positional_files]
         if positional_files
@@ -7617,6 +7694,7 @@ def _build_or_run(args, program_args) -> int:
                     or bool(project and project.object_cache)
                 ),
                 progress=_compile_progress_printer(progress_enabled) if progress_enabled else None,
+                build_tag=project.name if project_override is not None else None,
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []
@@ -7665,7 +7743,12 @@ def _build_or_run(args, program_args) -> int:
                 std=args.std or (project.std if project else None),
                 c_std=args.c_std or (project.c_std if project else None),
                 cpp_std=args.cpp_std or (project.cpp_std if project else None),
-                destination=getattr(args, "compile_commands_output", None),
+                destination=getattr(args, "compile_commands_output", None)
+                or (
+                    output.parent / f"compile_commands-{project.name}.json"
+                    if project_override is not None and project is not None
+                    else None
+                ),
             )
         except (OSError, ValueError) as exc:
             result.success = False

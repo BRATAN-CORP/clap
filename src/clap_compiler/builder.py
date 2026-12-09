@@ -656,6 +656,7 @@ def _build_with_ninja(
     jobs: Optional[int] = None,
     object_cache: bool = False,
     progress=None,
+    build_tag: Optional[str] = None,
 ) -> BuildResult:
     ninja = find_ninja()
     if not ninja:
@@ -670,7 +671,11 @@ def _build_with_ninja(
             output,
             toolchain,
         )
-    build_dir = output.parent / ".clap-ninja"
+    # Multi-target projects share output.parent across targets; object files
+    # keyed by source name would collide when two targets compile one source
+    # with different flags. The build tag scopes the whole ninja directory.
+    ninja_dirname = ".clap-ninja" + (f"-{build_tag}" if build_tag else "")
+    build_dir = output.parent / ninja_dirname
     object_dir = build_dir / "obj"
     object_dir.mkdir(parents=True, exist_ok=True)
     object_suffix = object_file_suffix(target)
@@ -1328,6 +1333,7 @@ def build(
     dry_run: bool = False,
     object_cache: bool = False,
     progress=None,
+    build_tag: Optional[str] = None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -1368,6 +1374,7 @@ def build(
             jobs,
             object_cache,
             progress=progress,
+            build_tag=build_tag,
         )
 
     if artifact not in {"exe", "object", "static", "shared", "asm", "preprocess"}:

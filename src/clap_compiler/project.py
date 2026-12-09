@@ -51,6 +51,127 @@ class Project:
     dependencies: Dict[str, Dict[str, str]] = field(default_factory=dict)
     dev_dependencies: Dict[str, Dict[str, str]] = field(default_factory=dict)
     version: str = "0.1.0"
+    targets: List[Dict] = field(default_factory=list)
+
+
+# Keys a [[targets]] entry may override; anything else in the table is a typo
+# and must fail loudly instead of being silently ignored.
+TARGET_ALLOWED_KEYS = {
+    "name",
+    "sources",
+    "exclude_sources",
+    "entry",
+    "output",
+    "flags",
+    "link_flags",
+    "includes",
+    "defines",
+    "libraries",
+    "library_paths",
+    "packages",
+    "std",
+    "c_std",
+    "cpp_std",
+    "artifact",
+    "sanitizers",
+    "target",
+    "release",
+    "debug",
+}
+
+
+def materialize_targets(project: Project) -> List[Project]:
+    """Expand a project's [[targets]] array into one Project per target.
+
+    A target key replaces the project-level value entirely when present;
+    absent keys inherit. Replacement (not merging) is the rule because it is
+    the only semantics a user can predict without reading the implementation —
+    sharing common sources is one glob line away.
+    """
+    if not project.targets:
+        return [project]
+    materialized = []
+    for target_table in project.targets:
+        target_name = target_table["name"]
+        updates: Dict = {"name": target_name, "targets": []}
+        root = project.root
+
+        def expand(values, key: str, require_match: bool) -> List[Path]:
+            expanded = []
+            for source in _string_list(values, key):
+                if glob.has_magic(source):
+                    pattern = source if os.path.isabs(source) else str(root / source)
+                    matches = sorted(
+                        Path(match).resolve()
+                        for match in glob.glob(pattern, recursive=True)
+                        if Path(match).is_file()
+                    )
+                    if require_match and not matches:
+                        raise ProjectError(
+                            f"{project.config_path}: targets.{target_name}.{key} pattern matched no files: {source}"
+                        )
+                    expanded.extend(matches)
+                else:
+                    expanded.append((root / source).resolve())
+            return list(dict.fromkeys(expanded))
+
+        if "sources" in target_table or "entry" in target_table:
+            source_values = target_table.get("sources", target_table.get("entry", []))
+            sources = expand(source_values, "sources", require_match=True)
+        else:
+            sources = list(project.sources)
+        if "exclude_sources" in target_table:
+            excluded = set(expand(target_table["exclude_sources"], "exclude_sources", require_match=False))
+        elif sources is not project.sources:
+            # Replacement sources must not inherit exclusions written against
+            # the project-level list — a target listing its files explicitly
+            # means exactly those files.
+            excluded = set()
+        else:
+            excluded = None
+        if excluded is not None:
+            sources = [source for source in sources if source not in excluded]
+        if not sources:
+            raise ProjectError(
+                f"{project.config_path}: targets.{target_name} has no sources — "
+                "list them or inherit project.sources by omitting the key"
+            )
+        updates["sources"] = sources
+
+        if "output" in target_table:
+            updates["output"] = (root / _string(target_table["output"], f"targets.{target_name}.output")).resolve()
+        else:
+            # A project-level output path shared by every target would overwrite
+            # itself, and a bare <root>/<name> collides with the conventional
+            # src-layout directories targets are usually named after. Multi-target
+            # artifacts default to bin/<name> — predictable, collision-free, and
+            # one directory holds everything the project produces.
+            stem = target_name
+            target_artifact = target_table.get("artifact", project.artifact)
+            if target_artifact in {"static", "shared"} and not stem.startswith("lib"):
+                stem = "lib" + stem
+            updates["output"] = (root / "bin" / stem).resolve()
+
+        for key in ("flags", "link_flags", "includes", "defines", "libraries", "library_paths", "packages", "sanitizers"):
+            if key in target_table:
+                updates[key] = _string_list(target_table[key], f"targets.{target_name}.{key}")
+        for key in ("std", "c_std", "cpp_std", "target"):
+            if key in target_table:
+                updates[key] = _string(target_table[key], f"targets.{target_name}.{key}")
+        if "artifact" in target_table:
+            artifact = _string(target_table["artifact"], f"targets.{target_name}.artifact")
+            if artifact not in {"exe", "object", "static", "shared", "asm", "preprocess"}:
+                raise ProjectError(
+                    f"targets.{target_name}.artifact must be one of: exe, object, static, shared, asm, preprocess"
+                )
+            updates["artifact"] = artifact
+        for key in ("release", "debug"):
+            if key in target_table:
+                updates[key] = _bool(target_table[key], f"targets.{target_name}.{key}")
+        if updates.get("release", project.release) and updates.get("debug", project.debug):
+            raise ProjectError(f"targets.{target_name}: release and debug cannot both be true")
+        materialized.append(replace(project, **updates))
+    return materialized
 
 
 def find_config(start: Path) -> Optional[Path]:
@@ -393,6 +514,31 @@ def load_project(start: Path) -> Optional[Project]:
         target = _string(target, "project.target")
     if compiler is not None:
         compiler = _string(compiler, "project.compiler")
+    targets_table = data.get("targets", [])
+    if not isinstance(targets_table, list) or not all(isinstance(item, dict) for item in targets_table):
+        raise ProjectError(f"{config_path}: [[targets]] must be an array of tables")
+    seen_target_names = set()
+    for target_table in targets_table:
+        target_name = target_table.get("name")
+        if not isinstance(target_name, str) or not target_name.strip():
+            raise ProjectError(f"{config_path}: every [[targets]] entry needs a non-empty name")
+        if any(sep in target_name for sep in ("/", "\\", "..")):
+            raise ProjectError(
+                f"{config_path}: target name {target_name!r} is invalid; use a plain directory-safe name"
+            )
+        if target_name in seen_target_names:
+            raise ProjectError(f"{config_path}: duplicate target name {target_name!r}")
+        seen_target_names.add(target_name)
+        unknown_target_keys = sorted(set(target_table) - TARGET_ALLOWED_KEYS)
+        if unknown_target_keys:
+            raise ProjectError(
+                f"{config_path}: unknown targets.{target_name} keys: " + ", ".join(unknown_target_keys)
+            )
+    if targets_table and output_value:
+        raise ProjectError(
+            f"{config_path}: project.output cannot be combined with [[targets]] — "
+            "a single output path shared by every target would overwrite itself; set output per target"
+        )
     return Project(
         root,
         config_path,
@@ -428,6 +574,7 @@ def load_project(start: Path) -> Optional[Project]:
         dependencies,
         dev_dependencies=dev_dependencies,
         version=version,
+        targets=targets_table,
     )
 
 
