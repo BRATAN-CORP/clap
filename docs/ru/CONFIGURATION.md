@@ -120,6 +120,7 @@ jobs = 8                      # параллельные джобы компил
 compile_commands = true       # всегда писать compile_commands.json для редакторного тулинга
 sbom = true                   # писать software bill of materials с каждой сборкой
 lto = true                    # link-time optimization: thin по умолчанию, "full" для whole-program; zig — только ELF/wasm цели
+unity = true                  # батчинг единиц трансляции в генерируемые unity-исходники (по 8, или своё число)
 object_cache = true           # кэшировать объектные файлы между сборками (с проверкой целостности)
 ```
 

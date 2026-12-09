@@ -1115,6 +1115,14 @@ def _parser() -> argparse.ArgumentParser:
             choices=sorted(BUILD_PROFILES),
             help="build preset: debug, release, or a documented cross target; repeat for a multi-target matrix build",
         )
+        command.add_argument(
+            "--unity",
+            nargs="?",
+            const=8,
+            type=int,
+            metavar="N",
+            help="unity build: batch N translation units per generated unity source (default 8) — fewer compiler invocations, shared header parsing",
+        )
     cmake = sub.add_parser("cmake", help="configure and build a CMake project")
     cmake.add_argument("directory", nargs="?", type=Path, default=Path("."))
     cmake.add_argument(
@@ -2143,6 +2151,21 @@ def _darwin_for_target(target):
     if target:
         return "darwin" in target.lower() or "apple" in target.lower() or "macos" in target.lower()
     return sys.platform == "darwin"
+
+
+
+def _unity_batch_size(args, project) -> int:
+    """Resolve the unity batch size: CLI beats config, true means the cmake-
+    style default of eight translation units per batch — large enough to
+    amortize header parsing, small enough that one edited file does not
+    recompile the whole project."""
+    cli_value = getattr(args, "unity", None)
+    value = cli_value if cli_value is not None else (project.unity if project else None)
+    if value is None or value is False:
+        return 0
+    if value is True:
+        return 8
+    return value
 
 
 def _artifact_suffix(artifact, target):
@@ -8584,6 +8607,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 progress=_compile_progress_printer(progress_enabled) if progress_enabled else None,
                 build_tag=project.name if project_override is not None else None,
                 generate=project.generate if project else None,
+                unity=_unity_batch_size(args, project),
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []
