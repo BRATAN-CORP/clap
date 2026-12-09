@@ -712,7 +712,6 @@ def _build_with_ninja(
     absolute_ninja_paths = process_cwd != build_dir
     lines = ["ninja_required_version = 1.5"]
     generate = list(generate or [])
-    generated_outputs = {Path(entry["output"]).resolve() for entry in generate}
     if absolute_ninja_paths:
         lines.append("builddir = " + _ninja_path(build_dir, build_dir, absolute=True))
     lines.extend(["", "rule clap", "  command = false", ""])
