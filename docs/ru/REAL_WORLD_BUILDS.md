@@ -61,6 +61,60 @@ $ ./bin/lz4 --version
 
 Ребро `link` разрешается в точный архив, который собрал соседний таргет — то же дерево кросс-компилируется на windows через `--profile windows-x86_64` и линкует `liblz4lib.lib` без всякой хирургии флагов.
 
+
+## redis 7.2.4 — вся волна зависимостей против настоящего сервера
+
+redis — самая сложная форма адопшна в дереве: 94 единицы трансляции сервера, четыре vendored-библиотеки которые *не* clap-проекты (lua, hiredis, hdr_histogram, fpconv, linenoise), шелл-скрипт кодогенерации и мультибинарный лэйаут. Всё собирается из одного `clap.toml` и отвечает настоящим протоколом:
+
+```toml
+[project]
+name = "redis"
+sources = [ /* 93 серверные единицы из REDIS_SERVER_OBJ мейкфайла */ ]
+includes = ["../deps/lua/src", "../deps/hiredis", "../deps/hdr_histogram", "../deps/linenoise", "../deps/fpconv"]
+defines = ["_GNU_SOURCE"]
+libraries = ["m", "pthread", "dl"]
+std = "c11"
+unity = true
+
+[dependencies]
+lua = { path = "../deps/lua" }
+hiredis = { path = "../deps/hiredis" }
+hdr = { path = "../deps/hdr_histogram" }
+fpconv = { path = "../deps/fpconv" }
+linenoise = { path = "../deps/linenoise" }
+
+[[generate]]
+output = "release.h"
+command = "sh mkreleasehdr.sh"
+inputs = ["mkreleasehdr.sh"]
+
+[[targets]]
+name = "redis-server"
+
+[[targets]]
+name = "redis-cli"
+sources = [ /* 17 единиц cli */ ]
+```
+
+```console
+$ clap build
+Built bin/redis-server with zig (private)
+Built bin/redis-cli with zig (private)
+$ ./bin/redis-server --port 7788 &
+$ printf 'PING\r\n' | nc localhost 7788
++PONG
+$ ./bin/redis-cli --version
+redis-cli 7.2.4
+```
+
+Каждый механизм зависимостной волны отрабатывает в этом одном проекте:
+
+- **Foreign adoption** сам записал ревьюбельные clap.toml во все пять vendored-деревьев — main()-единицы (lua.c, luac.c, test.c hiredis) выбыли как задумано. Два дерева потребовали по одной правке ревью — и это ровно тот workflow: `etc/` lua хранит мета-файлы а не библиотеку (all.c это рукописный unity-билд!), а vendored hdr_histogram требует `-DHDR_MALLOC_INCLUDE` на аллокаторную прокладку redis.
+- **`[[generate]]`** ведёт `mkreleasehdr.sh` — генерируемый хедер упорядочивает каждый compile за собой через ninja-граф без ручной бухгалтерии.
+- **`unity = true`** компилирует 94 единицы как 14 батчей — и вскрыл классическую unity-опасность в диком виде: feature-test макросы. anet.c определяет их перед своими инклюдами, но в батче системные хедеры первого файла уже зафиксировали набор фич. Честный фикс — проектный `-D_GNU_SOURCE`, что большинство glibc-проектов и так делают.
+- **`clap.toml` бьёт `CMakeLists.txt`** — hiredis несёт оба, и до этого фикса cmake-путь молча гнал adopted-деревья в древние cmake_minimum_required фейлы.
+
+
 ## lz4 1.10.0 — многокаталоговый продакшн-инструмент, ноль правок
 
 [lz4](https://github.com/lz4/lz4) — канонический C-проект формы lib/programs: библиотека в `lib/`, CLI в `programs/`, склеенные makefile'ом, передающим `-Ilib`. Точно та форма, которую усвоение раньше пропускало.
