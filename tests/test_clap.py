@@ -10858,7 +10858,7 @@ def _write_git_dep_tree(tmp_path):
     (consumer / "clap.toml").write_text(
         '[project]\nname = "consumer"\nsources = ["main.c"]\n\n'
         "[dependencies]\n"
-        f'pinned = {{ git = "file://{upstream.as_posix()}", ref = "v1.0.0" }}\n'
+        f'pinned = {{ git = "{upstream.as_uri()}", ref = "v1.0.0" }}\n'
     )
     return upstream, consumer, env
 
@@ -11001,7 +11001,7 @@ def test_foreign_git_dependency_adopts_in_cache(tmp_path, monkeypatch, capfd):
     )
     (app / "clap.toml").write_text(
         '[project]\nname = "app"\nsources = ["main.c"]\n\n'
-        f'[dependencies]\nmagic = {{ git = "file://{upstream.as_posix()}", ref = "v1.0.0" }}\n'
+        f'[dependencies]\nmagic = {{ git = "{upstream.as_uri()}", ref = "v1.0.0" }}\n'
     )
     monkeypatch.chdir(app)
     assert main(["sync"]) == 0
@@ -11147,7 +11147,7 @@ def test_git_dependency_transitive_materialization(tmp_path, monkeypatch, capfd)
     make_repo(
         mid, "mid",
         "#include <base.h>\nint mid_answer(void) { return base_answer() + 30; }\n",
-        extra_toml=f'\n[dependencies]\nbase = {{ git = "file://{base.as_posix()}", ref = "v1.0.0" }}\n',
+        extra_toml=f'\n[dependencies]\nbase = {{ git = "{base.as_uri()}", ref = "v1.0.0" }}\n',
     )
     consumer = tmp_path / "consumer"
     consumer.mkdir()
@@ -11157,7 +11157,7 @@ def test_git_dependency_transitive_materialization(tmp_path, monkeypatch, capfd)
     )
     (consumer / "clap.toml").write_text(
         '[project]\nname = "consumer"\nsources = ["main.c"]\n\n'
-        f'[dependencies]\nmid = {{ git = "file://{mid.as_posix()}", ref = "v1.0.0" }}\n'
+        f'[dependencies]\nmid = {{ git = "{mid.as_uri()}", ref = "v1.0.0" }}\n'
     )
     monkeypatch.chdir(consumer)
     assert main(["sync"]) == 0
@@ -11495,7 +11495,7 @@ def test_add_git_dependency_pins_head_and_materializes(tmp_path, monkeypatch):
     head_sha = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=upstream, capture_output=True, text=True
     ).stdout.strip()
-    assert main(["add", "--git", f"file://{upstream.as_posix()}"]) == 0
+    assert main(["add", "--git", f"{upstream.as_uri()}"]) == 0
     text = (consumer / "clap.toml").read_text(encoding="utf-8")
     assert f'ref = "{head_sha}"' in text
     # materialized in the same command — the one-command form means usable now
