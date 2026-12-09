@@ -9,6 +9,13 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 ## Recently completed
 
+- Multi-target projects: `[[targets]]` in clap.toml — server plus client plus the library they share in one project, per-key inheritance, isolated ninja directories per target, `link = ["core"]` resolving to direct archive paths in topological order, `--only` narrowing, tests pooling every target's non-main translation units, merged compile_commands.json for clangd, per-target VS Code tasks, the `multi` scaffold template, and dist/install packing or installing every executable target (0.130.0).
+- Generated sources in the build graph: `[[generate]]` entries run producing commands as ordinary ninja edges — staleness follows the declared inputs, no-op builds stay no-op, and outputs join every target's sources so overriding layouts cannot silently orphan them (0.130.0).
+- `clap embed` — binary assets as compilable C arrays, the only way data reaches targets with no runtime filesystem (0.130.0).
+- `clap install` learned libraries: static/shared targets land in `<prefix>/lib`, the project `include/` tree installs into `<prefix>/include`, and a pkg-config entry closes the downstream loop — verified by compiling a consumer against the installed header and archive. `--only` accepts library targets too.
+- Path dependencies: `core = { path = "../core" }` — sibling clap projects build in place, incrementally, for the consumer's target, and link as libraries; transitive dependencies flatten, cycles fail loudly, and editing a dependency rebuilds it *and* relinks the consumer because archives are real inputs of the link edge (the same staleness fix covered the multi-target link feature).
+- Windows cross-compile suffix correctness: explicit targets decide platform-ness — no more `.exe`-suffixed Linux binaries on Windows hosts — found by native Windows validation of 0.130.0, exactly what the validation workflow exists for.
+
 - Coverage enforceable in ordinary CI: the 3.10 unit leg runs the suite under subprocess-aware measurement (test-spawned CLI processes carry most of the product logic — without them completion.py reads 6% instead of its real 98%) and scripts/coverage-gate.sh fails under a ratcheted floor measured from the real baseline.
 - `clap play <machine>`: the instant arcade — one command materializes any of the six wasm machines in the clap cache (zero files in the working directory), compiles once per version and opens the browser; warm launch is sub-second. The browser dev server injects live-reload into served html only (shipped pages stay clean): a `--watch` rebuild bumps the artifact token and the page reloads itself.
 - tone(freq, ms) rides the contract as a sixth import shape and the arcade is musical: tetris plays Korobeiniki off a pure-C frequency/duration table through a monophonic sequencer, invaders carries the four-note bass loop whose interval collapses with the same invader count that drives the grid speed (the sound that invented tension), asteroids heartbeats lub-dub as the field clears. Verified with oscillator spies in real chromium, note-for-note against the score.
@@ -110,6 +117,8 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
 - Validate more real pkg-config dependency shapes on Windows/macOS without implying that vcpkg or system package installation is automatic.
+- Path dependencies landed for sibling checkouts; the open frontier is *versioned* project dependencies — pinning a clap project by git URL plus ref, materialized into the cache rather than vendored, with the same build-in-place linking semantics.
+- Follow explicit `output` overrides in path dependencies instead of the honest not-yet-followed error.
 
 ### 2. Build performance and cache behavior
 
