@@ -119,6 +119,7 @@ ninja = true                  # принудительно ninja вкл/выкл
 jobs = 8                      # параллельные джобы компиляции
 compile_commands = true       # всегда писать compile_commands.json для редакторного тулинга
 sbom = true                   # писать software bill of materials с каждой сборкой
+lto = true                    # link-time optimization: thin по умолчанию, "full" для whole-program; zig — только ELF/wasm цели
 object_cache = true           # кэшировать объектные файлы между сборками (с проверкой целостности)
 ```
 
