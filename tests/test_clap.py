@@ -10955,6 +10955,69 @@ def test_git_dependency_requires_ref(tmp_path):
     assert raised is not None and "ref" in raised
 
 
+def test_compile_commands_merges_test_entries_with_build_entries(tmp_path, monkeypatch):
+    """clap test compiles different files than clap build — the database must
+    be their union, or clangd goes blind to whichever half ran less recently."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.c").write_text("int helper(void);\nint main(void){return helper();}\n")
+    (tmp_path / "helper.c").write_text("int helper(void){return 0;}\n")
+    (tmp_path / "clap.toml").write_text('[project]\nname = "mergedb"\nsources = ["main.c", "helper.c"]\n')
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_helper.c").write_text("int main(void){return 0;}\n")
+    assert main(["build"]) == 0
+    assert main(["test"]) == 0
+    import json as jsonlib
+    db = jsonlib.loads((tmp_path / "compile_commands.json").read_text())
+    names = sorted(Path(entry["file"]).name for entry in db)
+    assert "main.c" in names
+    assert "helper.c" in names
+    assert "test_helper.c" in names
+
+
+def test_compile_commands_drops_entries_for_deleted_sources(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "gone.c").write_text("int gone(void){return 1;}\n")
+    (tmp_path / "clap.toml").write_text('[project]\nname = "staledb"\nsources = ["main.c", "gone.c"]\n')
+    assert main(["build"]) == 0
+    (tmp_path / "gone.c").unlink()
+    (tmp_path / "clap.toml").write_text('[project]\nname = "staledb"\nsources = ["main.c"]\n')
+    assert main(["build"]) == 0
+    import json as jsonlib
+    db = jsonlib.loads((tmp_path / "compile_commands.json").read_text())
+    names = [Path(entry["file"]).name for entry in db]
+    assert "gone.c" not in names
+
+
+def test_test_filter_selects_matching_files(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "clap.toml").write_text('[project]\nname = "filterproj"\nsources = ["main.c"]\n')
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_alpha.c").write_text("int main(void){return 0;}\n")
+    (tests / "test_beta.c").write_text("int main(void){return 0;}\n")
+    rc = main(["test", "-k", "alpha"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "test_alpha" in out
+    assert "test_beta" not in out
+
+
+def test_test_filter_matching_nothing_is_a_loud_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "clap.toml").write_text('[project]\nname = "filterproj2"\nsources = ["main.c"]\n')
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_alpha.c").write_text("int main(void){return 0;}\n")
+    rc = main(["test", "-k", "zzz-no-such-test"])
+    assert rc == 2
+    err = capsys.readouterr().err
+    assert "no test files match" in err
+
+
 def test_project_build_emits_compilation_database_by_default(tmp_path, monkeypatch):
     """clangd must understand a clap project without any opt-in flag — an
     editor that needs configuration before it resolves the project is not
