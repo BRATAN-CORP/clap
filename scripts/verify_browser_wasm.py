@@ -133,9 +133,13 @@ def main() -> int:
 
             # restart the round, then steer down inside the window the snake
             # survives going right — input responsiveness proven by geometry
-            page.keyboard.down("Enter"); page.wait_for_timeout(100); page.keyboard.up("Enter")
+            page.keyboard.down("Enter")
+            page.wait_for_timeout(100)
+            page.keyboard.up("Enter")
             page.wait_for_timeout(250)
-            page.keyboard.down("ArrowDown"); page.wait_for_timeout(250); page.keyboard.up("ArrowDown")
+            page.keyboard.down("ArrowDown")
+            page.wait_for_timeout(250)
+            page.keyboard.up("ArrowDown")
             for _ in range(5):
                 samples.append(page.evaluate(HEAD_JS))
                 page.wait_for_timeout(400)
@@ -150,7 +154,9 @@ def main() -> int:
             # the fake pad and prove the snake turns exactly as it did for
             # the keyboard. the game cannot tell the difference, which is
             # the point of the contract.
-            page.keyboard.down("Enter"); page.wait_for_timeout(100); page.keyboard.up("Enter")
+            page.keyboard.down("Enter")
+            page.wait_for_timeout(100)
+            page.keyboard.up("Enter")
             page.wait_for_timeout(250)
             page.evaluate("window.__pad.buttons[13] = 1")
             pad_samples = []
