@@ -8208,7 +8208,11 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             # a dist'd binary moves machines. $ORIGIN rpath plus a copy of
             # the shared library beside the executable is the relocatable
             # answer every linux distribution of bundled libraries uses.
-            rpath_flag = "-Wl,-rpath,$ORIGIN"
+            rpath_flag = (
+                "-Wl,-rpath,@loader_path"
+                if _target_platform(target) == "macos"
+                else "-Wl,-rpath,$ORIGIN"
+            )
             if rpath_flag not in link_flags and not _windows_for_target(target):
                 link_flags.append(rpath_flag)
     packages = [*(project.packages if project else []), *args.package]
