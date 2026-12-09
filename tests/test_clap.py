@@ -11133,6 +11133,35 @@ def test_add_git_dependency_pins_head_and_materializes(tmp_path, monkeypatch):
     assert main(["build"]) == 0
 
 
+def test_update_reports_git_dependency_movement_read_only(tmp_path, monkeypatch, capsys):
+    """the review workflow: see upstream movement before syncing it in.
+    update answers read-only against the remote, compared with the sha the
+    last sync locked; --apply re-materializes through the sync machinery."""
+    upstream, consumer, env = _write_git_dep_tree(tmp_path)
+    monkeypatch.chdir(consumer)
+    assert main(["sync"]) == 0
+    # nothing moved — nothing reported
+    assert main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert "up to date: pinned" in out
+    # move the tag upstream
+    import subprocess as sp
+    (upstream / "src" / "lib.c").write_text("int pinned_answer(void) { return 88; }\n")
+    sp.run(["git", "add", "-A"], cwd=upstream, check=True, env=env)
+    sp.run(["git", "commit", "-qm", "v2"], cwd=upstream, check=True, env=env)
+    sp.run(["git", "tag", "-f", "v1.0.0"], cwd=upstream, check=True, env=env)
+    assert main(["update"]) == 0
+    out = capsys.readouterr().out
+    assert "upstream moved" in out and "v1.0.0" in out
+    # and crucially — reporting did not move the checkout: read-only means
+    # read-only, the lock still records the first resolution
+    lock = json.loads((consumer / "clap.lock.json").read_text(encoding="utf-8"))
+    first_sha = lock["dependencies"]["pinned"]["resolved_sha"]
+    assert main(["update", "--apply"]) == 0
+    lock = json.loads((consumer / "clap.lock.json").read_text(encoding="utf-8"))
+    assert lock["dependencies"]["pinned"]["resolved_sha"] != first_sha
+
+
 def test_inspect_reports_dependency_tables(tmp_path, monkeypatch, capsys):
     """agents read inspect to understand the project before acting — an
     inspect blind to the dependency tables sends them rebuilding what sync
