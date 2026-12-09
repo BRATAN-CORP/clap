@@ -138,6 +138,15 @@ flags = ["-O3", "-ffast-math"]
 
 A file with overrides opts out of unity batching automatically — batching it would average the specialty away.
 
+### Precompiled headers
+
+Heavy prologues — standard library, platform headers, the project's stable core — cost the same parse in every translation unit. `pch` compiles the header once and force-includes it everywhere:
+
+[project]
+pch = "src/pch.h"
+
+Measured on template-heavy C++ (vector/iostream/map/algorithm/memory prologue): 0.68s → 0.16s per translation unit. Editing the header recompiles everything that consumed it — the pch output is an implicit input of every compile edge, so incremental correctness comes from the graph, not from hope. Requires ninja.
+
 ## Declared dependencies
 
 The top-level `[dependencies]` table pins vendored libraries declaratively — the reproducible form of `clap vendor`:

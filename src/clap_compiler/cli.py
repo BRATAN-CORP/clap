@@ -1123,6 +1123,11 @@ def _parser() -> argparse.ArgumentParser:
             metavar="N",
             help="unity build: batch N translation units per generated unity source (default 8) — fewer compiler invocations, shared header parsing",
         )
+        command.add_argument(
+            "--pch",
+            metavar="HEADER",
+            help="precompile HEADER once and force-include it in every compile edge — the heavy prologue parsed once instead of per translation unit",
+        )
     cmake = sub.add_parser("cmake", help="configure and build a CMake project")
     cmake.add_argument("directory", nargs="?", type=Path, default=Path("."))
     cmake.add_argument(
@@ -2169,6 +2174,24 @@ def _per_file_flags(project) -> dict:
     for rel, table in project.per_file.items():
         resolved[(project.root / rel).resolve()] = list(table.get("flags", []))
     return resolved
+
+
+
+def _pch_path(args, project):
+    """Resolve the precompiled header: --pch beats config. The path is
+    project-relative in the toml and absolute for the builder, matching how
+    every other project input crosses the cli boundary."""
+    cli_value = getattr(args, "pch", None)
+    value = cli_value if cli_value is not None else (project.pch if project else None)
+    if not value:
+        return None
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        base = project.root if project else Path.cwd()
+        candidate = base / candidate
+    if not candidate.is_file():
+        raise ProjectError(f"precompiled header not found: {value}")
+    return candidate.resolve()
 
 
 def _unity_batch_size(args, project) -> int:
@@ -8626,6 +8649,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 generate=project.generate if project else None,
                 unity=_unity_batch_size(args, project),
                 per_file_flags=_per_file_flags(project),
+                pch=_pch_path(args, project),
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []
@@ -11045,7 +11069,11 @@ def _main(argv=None) -> int:
             support = _project_support_sources(args.files[0].resolve().parent, {args.files[0].resolve()})
             if support:
                 args.files = list(args.files) + support
-    return _build_or_run(args, program_args)
+    try:
+        return _build_or_run(args, program_args)
+    except ProjectError as exc:
+        _print_error(str(exc), getattr(args, "json", False))
+        return 2
 
 
 if __name__ == "__main__":

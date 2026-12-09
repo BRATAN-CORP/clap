@@ -62,6 +62,7 @@ class Project:
     interface_defines: List[str] = field(default_factory=list)
     interface_link: List[str] = field(default_factory=list)
     interface_declared: bool = False
+    pch: Optional[str] = None
 
 
 # Keys a [[targets]] entry may override; anything else in the table is a typo
@@ -186,6 +187,8 @@ def materialize_targets(project: Project) -> List[Project]:
             updates["artifact"] = artifact
         if "lto" in target_table:
             updates["lto"] = _lto(target_table["lto"], project.config_path, f"targets.{target_name}.lto")
+        if "pch" in target_table:
+            updates["pch"] = _pch(target_table["pch"], project.config_path, f"targets.{target_name}.pch")
         if "unity" in target_table:
             updates["unity"] = _unity(target_table["unity"], project.config_path, f"targets.{target_name}.unity")
         for key in ("release", "debug"):
@@ -486,6 +489,7 @@ def load_project(start: Path) -> Optional[Project]:
         "version",
         "lto",
         "unity",
+        "pch",
     }
     unknown = sorted(set(section) - allowed)
     if unknown:
@@ -801,6 +805,7 @@ def load_project(start: Path) -> Optional[Project]:
         generate=validated_generate,
         unity=_unity(section.get("unity"), config_path, "project.unity"),
         per_file=per_file,
+        pch=_pch(section.get("pch"), config_path, "project.pch"),
         interface_includes=interface_includes,
         interface_defines=interface_defines,
         interface_link=interface_link,
@@ -839,6 +844,26 @@ def _unity(value, config_path, key):
     raise ProjectError(
         f"{config_path}: {key} must be true, false, or a positive batch size — got {value!r}"
     )
+
+
+
+def _pch(value, config_path, key):
+    """precompiled header: the heavy prologue every translation unit shares —
+    standard library, platform headers, the project's own stable core. parsed
+    once, reused everywhere. the value is a project-relative header path;
+    anything fancier is a design smell, not a feature gap."""
+    if value in (None, False):
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise ProjectError(f"{key} in {config_path} must be a project-relative header path")
+    import os
+    from pathlib import PurePosixPath
+    if os.path.isabs(value) or ".." in PurePosixPath(value).parts:
+        raise ProjectError(f"{key} in {config_path} must stay inside the project tree")
+    suffix = PurePosixPath(value).suffix.lower()
+    if suffix not in {".h", ".hh", ".hpp", ".hxx"}:
+        raise ProjectError(f"{key} in {config_path} must name a header (.h/.hh/.hpp/.hxx), got {value}")
+    return value
 
 
 def _target_platform(target: Optional[str] = None) -> str:

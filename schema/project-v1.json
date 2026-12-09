@@ -619,6 +619,10 @@
           }
         }
       }
+    },
+    "pch": {
+      "type": "string",
+      "description": "Precompiled header: a project-relative header path compiled once and force-included into every compile edge. The heavy prologue parsed once instead of per translation unit."
     }
   }
 }
