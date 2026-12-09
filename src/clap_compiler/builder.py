@@ -758,6 +758,7 @@ def _build_with_ninja(
     generate: Optional[Sequence[Dict]] = None,
     unity: int = 0,
     per_file_flags: Optional[Dict] = None,
+    pch: Optional[Path] = None,
 ) -> BuildResult:
     ninja = find_ninja()
     if not ninja:
@@ -876,6 +877,41 @@ def _build_with_ninja(
         for gen_output in generation_index
         if gen_output.suffix.lower() in {".h", ".hh", ".hpp", ".hxx"}
     ]
+    pch_outputs: Dict[str, Path] = {}
+    if pch is not None:
+        languages_present = {is_cpp_file(source) for source in files}
+        for is_cpp in sorted(languages_present):
+            language_tag = "c++" if is_cpp else "c"
+            pch_output = object_dir / f"pch.{language_tag}.gch"
+            pch_outputs[is_cpp] = pch_output
+            pch_compile = [
+                *_base_command(toolchain, is_cpp, target),
+                *compile_flags,
+                "-x", "c++-header" if is_cpp else "c-header",
+                str(pch),
+                "-o", str(pch_output),
+            ]
+            # the gch rides as an implicit input of every compile edge of its
+            # language: regenerating it recompiles the world that consumed it,
+            # which is precisely correct — the pch IS the flags-and-headers
+            # prologue of every translation unit.
+            lines.extend(
+                [
+                    f"build {_ninja_path(pch_output, build_dir, absolute_ninja_paths)}: clap {_ninja_path(pch, build_dir, absolute_ninja_paths)}"
+                    + (
+                        " | "
+                        + " ".join(
+                            _ninja_path(header, build_dir, absolute_ninja_paths)
+                            for header in generated_headers
+                        )
+                        if generated_headers
+                        else ""
+                    ),
+                    "  command = " + _ninja_value(_shell_command(pch_compile)),
+                    "  description = precompiling " + pch.name,
+                    "",
+                ]
+            )
     objects = []
     compile_commands = []
     pending_cache_stores = []
@@ -886,6 +922,13 @@ def _build_with_ninja(
             depfile = object_file.with_suffix(".d")
             edge_extra = per_file_flags.get(source.resolve())
             edge_flags = [*compile_flags, *edge_extra] if edge_extra else compile_flags
+            edge_flags = compile_flags
+            edge_pch_input = None
+            if pch is not None and artifact not in {"asm", "preprocess"}:
+                pch_output = pch_outputs.get(is_cpp_file(source))
+                if pch_output is not None:
+                    edge_flags = [*compile_flags, "-include", str(pch), "-include-pch", str(pch_output)]
+                    edge_pch_input = pch_output
             compile_command = _compile_command(
                 source,
                 object_file,
@@ -981,10 +1024,10 @@ def _build_with_ninja(
                         + (
                             " | "
                             + " ".join(
-                                _ninja_path(header, build_dir, absolute_ninja_paths)
-                                for header in generated_headers
+                                _ninja_path(input_path, build_dir, absolute_ninja_paths)
+                                for input_path in [*generated_headers, *([edge_pch_input] if edge_pch_input else [])]
                             )
-                            if generated_headers
+                            if generated_headers or edge_pch_input
                             else ""
                         ),
                         "  command = " + _ninja_value(_shell_command(executed_command)),
@@ -1536,6 +1579,7 @@ def build(
     generate: Optional[Sequence[Dict]] = None,
     unity: int = 0,
     per_file_flags: Optional[Dict] = None,
+    pch: Optional[Path] = None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -1573,6 +1617,12 @@ def build(
             output,
             toolchain,
         )
+    if pch is not None and not (use_ninja or (use_ninja is None and not dry_run and ninja_available)):
+        return _error(
+            "precompiled headers require ninja — the fallback driver compiles files one by one by design",
+            output,
+            toolchain,
+        )
     if use_ninja or (use_ninja is None and not dry_run and ninja_available):
         return _build_with_ninja(
             files,
@@ -1593,6 +1643,7 @@ def build(
             generate=generate,
             unity=unity,
             per_file_flags=per_file_flags,
+            pch=pch,
         )
 
     for entry in (generate or []):

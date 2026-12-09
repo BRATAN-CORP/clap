@@ -6319,6 +6319,7 @@ def test_unity_invalid_value_fails_loudly(tmp_path, monkeypatch, capsys):
     assert "positive" in capsys.readouterr().err
 
 
+<<<<<<< HEAD
 def test_per_file_flags_apply_to_one_edge_only(tmp_path, monkeypatch):
     """the last configurability gap: real projects always have one file that
     is special — third-party code needing warnings off, a hot file needing
@@ -6383,6 +6384,76 @@ def test_per_file_unknown_key_and_escaping_path_fail_loudly(tmp_path, monkeypatc
     assert "project-relative" in capsys.readouterr().err
 
 
+||||||| parent of c86f871 (precompiled headers: the heavy prologue parsed once, not per translation unit)
+=======
+def test_pch_compiles_once_and_edges_carry_force_include(tmp_path, monkeypatch):
+    """the heavy prologue every translation unit shares — standard library,
+    platform headers — parsed once instead of per file. the pch is a real
+    graph citizen: its own edge, its output an implicit input of every
+    compile of its language."""
+    (tmp_path / "pch.h").write_text("#define MAGIC 42\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        'extern int printf(const char*,...);\nint main(void){printf("magic %d\\n", MAGIC);return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "other.c").write_text("int other(void){return MAGIC+1;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "pchtest"\npch = "pch.h"\nsources = ["*.c"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    output = subprocess.run([str(tmp_path / "pchtest")], capture_output=True, text=True)
+    assert "magic 42" in output.stdout
+    ninja = (tmp_path / ".clap-ninja" / "build.ninja").read_text()
+    assert "pch.c.gch" in ninja
+    main_edge = ninja[ninja.find("main.o: clap"):]
+    assert "-include-pch" in main_edge[:800]
+    # other.c never included pch.h — it compiles because the pch is force-included,
+    # which is exactly the designed semantic of the feature
+
+
+def test_pch_edit_rebuilds_and_cache_invalidation_is_correct(tmp_path, monkeypatch):
+    """a precompiled header is the flags-and-headers prologue of every unit —
+    editing it must recompile the world, and the object cache must not serve
+    objects compiled against yesterday's constants."""
+    (tmp_path / "main.c").write_text(
+        'extern int printf(const char*,...);\nint main(void){printf("magic %d\\n", MAGIC);return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "pch.h").write_text("#define MAGIC 42\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "pchtest"\npch = "pch.h"\nsources = ["main.c"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--object-cache"]) == 0
+    out1 = subprocess.run([str(tmp_path / "pchtest")], capture_output=True, text=True)
+    assert "magic 42" in out1.stdout
+    (tmp_path / "pch.h").write_text("#define MAGIC 77\n", encoding="utf-8")
+    assert main(["build", "--object-cache"]) == 0
+    out2 = subprocess.run([str(tmp_path / "pchtest")], capture_output=True, text=True)
+    assert "magic 77" in out2.stdout
+
+
+def test_pch_rejects_non_header_and_missing_file(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\npch = "main.c"\nsources = ["main.c"]\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) != 0
+    assert "header" in capsys.readouterr().err
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\npch = "missing.h"\nsources = ["main.c"]\n',
+        encoding="utf-8",
+    )
+    assert main(["build"]) != 0
+    assert "not found" in capsys.readouterr().err
+
+
+>>>>>>> c86f871 (precompiled headers: the heavy prologue parsed once, not per translation unit)
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
