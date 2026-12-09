@@ -6319,7 +6319,6 @@ def test_unity_invalid_value_fails_loudly(tmp_path, monkeypatch, capsys):
     assert "positive" in capsys.readouterr().err
 
 
-<<<<<<< HEAD
 def test_per_file_flags_apply_to_one_edge_only(tmp_path, monkeypatch):
     """the last configurability gap: real projects always have one file that
     is special — third-party code needing warnings off, a hot file needing
@@ -6384,8 +6383,6 @@ def test_per_file_unknown_key_and_escaping_path_fail_loudly(tmp_path, monkeypatc
     assert "project-relative" in capsys.readouterr().err
 
 
-||||||| parent of c86f871 (precompiled headers: the heavy prologue parsed once, not per translation unit)
-=======
 def test_pch_compiles_once_and_edges_carry_force_include(tmp_path, monkeypatch):
     """the heavy prologue every translation unit shares — standard library,
     platform headers — parsed once instead of per file. the pch is a real
@@ -6475,7 +6472,6 @@ def test_pch_rejects_non_header_and_missing_file(tmp_path, monkeypatch, capsys):
     assert "not found" in capsys.readouterr().err
 
 
->>>>>>> c86f871 (precompiled headers: the heavy prologue parsed once, not per translation unit)
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
