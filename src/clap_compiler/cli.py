@@ -5770,6 +5770,61 @@ def _write_cobertura_xml(destination: Path, recursive: bool = False) -> Path:
     )
     return destination_xml
 
+def _coverage_annotated_sources_html(report_dir: Path, html) -> str:
+    """per-line annotated source sections for the coverage html report.
+    gcov already tells which lines are code and how often each ran — the
+    source text itself comes from the files on disk. counts merge across
+    objects by max, matching the cobertura aggregation: a line covered in
+    any test binary is covered."""
+    hits_by_source = {}
+    for gcov_file in sorted(report_dir.rglob("*.gcov")):
+        source, line_hits, _branches = _parse_gcov_file(gcov_file)
+        if not source:
+            continue
+        merged = hits_by_source.setdefault(source, {})
+        for number, hits in line_hits.items():
+            merged[number] = max(hits, merged.get(number, 0))
+    sections = []
+    for source in sorted(hits_by_source):
+        line_hits = hits_by_source[source]
+        source_path = Path(source)
+        if not source_path.is_file():
+            continue
+        try:
+            source_lines = source_path.read_text(
+                encoding="utf-8", errors="replace"
+            ).splitlines()
+        except OSError:
+            continue
+        rendered = []
+        for number, text in enumerate(source_lines, start=1):
+            esc = html.escape(text)
+            if number in line_hits:
+                hits = line_hits[number]
+                if hits > 0:
+                    rendered.append(
+                        f'<div class="ln cov"><span class=no>{number:>5}</span>'
+                        f'<span class=ct>{hits:>5}</span>{esc}</div>'
+                    )
+                else:
+                    rendered.append(
+                        f'<div class="ln unc"><span class=no>{number:>5}</span>'
+                        f'<span class=ct>#####</span>{esc}</div>'
+                    )
+            else:
+                rendered.append(
+                    f'<div class="ln dim"><span class=no>{number:>5}</span>'
+                    f'<span class=ct></span>{esc}</div>'
+                )
+        if rendered:
+            sections.append(
+                f"<h3>{html.escape(source)}</h3><div class=src>{''.join(rendered)}</div>"
+            )
+    if not sections:
+        return ""
+    return "<h2>Line by line</h2>" + "".join(sections)
+
+
 def _write_coverage_html(destination: Path, summary) -> None:
     import html
 
@@ -5812,13 +5867,14 @@ def _write_coverage_html(destination: Path, summary) -> None:
     aggregation_html = (
         f"<p class=note>{html.escape(aggregation)}</p>" if aggregation else ""
     )
+    annotated = _coverage_annotated_sources_html(destination, html)
     document = f"""<!doctype html>
 <html lang=en>
 <head>
 <meta charset=utf-8>
 <title>CLAP coverage report</title>
 <style>
-body{{font-family:system-ui,sans-serif;margin:2rem;color:#172033;background:#fbfcff}}main{{max-width:1100px;margin:auto}}h1{{margin-bottom:.25rem}}.cards{{display:flex;gap:1rem;flex-wrap:wrap;margin:1.5rem 0}}.card{{border:1px solid #d8e0f0;border-radius:10px;padding:1rem 1.25rem;background:white;min-width:15rem}}.metric{{font-size:1.8rem;font-weight:700}}table{{border-collapse:collapse;width:100%;background:white}}th,td{{padding:.55rem .7rem;border-bottom:1px solid #e2e8f0;text-align:left}}th{{background:#edf2fa}}td{{font-family:ui-monospace,Consolas,monospace;font-size:.9rem}}td:first-child{{font-family:inherit}}.note{{color:#5b6478}}
+body{{font-family:system-ui,sans-serif;margin:2rem;color:#172033;background:#fbfcff}}main{{max-width:1100px;margin:auto}}h1{{margin-bottom:.25rem}}.cards{{display:flex;gap:1rem;flex-wrap:wrap;margin:1.5rem 0}}.card{{border:1px solid #d8e0f0;border-radius:10px;padding:1rem 1.25rem;background:white;min-width:15rem}}.metric{{font-size:1.8rem;font-weight:700}}table{{border-collapse:collapse;width:100%;background:white}}th,td{{padding:.55rem .7rem;border-bottom:1px solid #e2e8f0;text-align:left}}th{{background:#edf2fa}}td{{font-family:ui-monospace,Consolas,monospace;font-size:.9rem}}td:first-child{{font-family:inherit}}.note{{color:#5b6478}}.src{{background:#0d1117;color:#c9d1d9;border-radius:8px;padding:.5rem 0;font-family:ui-monospace,Consolas,monospace;font-size:.82rem;line-height:1.45;overflow-x:auto;margin-bottom:1.5rem}}.ln{{white-space:pre}}.ln .no,.ln .ct{{display:inline-block;width:3.6rem;text-align:right;padding-right:.6rem;color:#556;user-select:none}}.cov{{background:rgba(63,185,80,.10)}}.unc{{background:rgba(248,81,73,.16)}}.dim{{color:#8b949e}}
 </style>
 </head>
 <body><main>
@@ -5832,6 +5888,7 @@ body{{font-family:system-ui,sans-serif;margin:2rem;color:#172033;background:#fbf
 <h2>Files</h2>
 <table><thead><tr><th>File</th><th>Line coverage</th><th>Branch coverage</th></tr></thead><tbody>{''.join(rows)}</tbody></table>
 {test_section}
+{annotated}
 </main></body></html>
 """
     (destination / "index.html").write_text(document, encoding="utf-8")
