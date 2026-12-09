@@ -40,6 +40,12 @@ def _probe_source(check: Dict) -> str:
         lines.append(f"    void *p = (void *)&{check['subject']};")
         lines.append("    return p != 0;")
         lines.append("}")
+    elif check["kind"] == "library":
+        # AC_CHECK_LIB's shape: the question is not whether a header exists
+        # but whether the linker resolves the library at all — probing the
+        # link is the only honest answer, since a library can be present
+        # and still wrong for the target.
+        lines.append("int main(void) { return 0; }")
     elif check["kind"] == "symbol":
         for header in headers:
             lines.append(f"#include <{header}>")
@@ -102,6 +108,15 @@ def run_checks(
                     *compiler_command,
                     *compile_flags,
                     str(probe_source),
+                    "-o",
+                    str(probe_binary),
+                ]
+            elif check["kind"] == "library":
+                command = [
+                    *compiler_command,
+                    *compile_flags,
+                    str(probe_source),
+                    f"-l{check['subject']}",
                     "-o",
                     str(probe_binary),
                 ]
