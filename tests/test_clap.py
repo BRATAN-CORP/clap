@@ -1252,6 +1252,43 @@ def test_all_seven_shells_register_tone_and_the_musical_machines_compose(tmp_pat
             assert 'import_name("tone")' in game, f"{machine}: even silent machines declare the import so user code can compose"
 
 
+def test_every_machine_is_registered_on_every_surface(tmp_path):
+    """the arcade machine list is a distributed system: the same enumeration
+    lives in the argparse choices, the materials switch, the vscode picker,
+    both arcade switchers, both commands references, the docs/public embeds,
+    and the readme lists. every machine that ever joined the family missed at
+    least one of those surfaces in its first pr — this test is the drift lock
+    so the next machine cannot."""
+    import clap_compiler.cli as cli_module
+
+    repo = Path(__file__).resolve().parent.parent
+    machines = list(cli_module.WASM_MACHINE_TEMPLATES)
+    assert len(machines) >= 7, "the family shrank — something was deleted, not drifted"
+
+    surfaces = {
+        "arcade switcher (en)": (repo / "docs" / "index.md", 'data-arcade-pick="/{m}/index.html"'),
+        "arcade switcher (ru)": (repo / "docs" / "ru" / "index.md", 'data-arcade-pick="/{m}/index.html"'),
+        "commands reference (en)": (repo / "docs" / "COMMANDS.md", "`{m}`"),
+        "commands reference (ru)": (repo / "docs" / "ru" / "COMMANDS.md", "`{m}`"),
+        "vscode template picker": (repo / "editors" / "vscode" / "src" / "extension.ts", '"{t}"'),
+        "wasm tutorial (en)": (repo / "docs" / "WASM_GAME_TUTORIAL.md", "--template {t}"),
+        "wasm tutorial (ru)": (repo / "docs" / "ru" / "WASM_GAME_TUTORIAL.md", "--template {t}"),
+    }
+    for surface, (path, needle) in surfaces.items():
+        text = path.read_text(encoding="utf-8")
+        for machine in machines:
+            template = cli_module.WASM_MACHINE_TEMPLATES[machine]
+            # surfaces speak either in machine names (urls, commands) or in
+            # template names (picker, tutorial) — snake is wasm-game there
+            token = needle.format(m=machine, t=template)
+            assert token in text, f"{surface}: {machine} ({token}) missing — a new machine must be enumerated here"
+
+    for machine in machines:
+        embed = repo / "docs" / "public" / machine
+        assert (embed / "index.html").is_file(), f"docs/public/{machine}/index.html missing — the live site's arcade switcher will 404"
+        assert (embed / f"{machine}.wasm").is_file(), f"docs/public/{machine}/{machine}.wasm missing — the live embed will not boot"
+
+
 def test_wasm_game_template_wasm_binary_carries_the_contract(tmp_path, monkeypatch):
     """End-to-end at the level CI can prove: the scaffold builds and the wasm
     binary carries the import/export names the loader page depends on — a
