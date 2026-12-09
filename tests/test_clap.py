@@ -13016,3 +13016,24 @@ def test_adopt_system_extensions_writes_gnu_source(tmp_path, monkeypatch):
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
     assert 'defines = ["_GNU_SOURCE"]' in manifest
+
+
+def test_adopt_pkg_check_modules_write_resolvable_packages(tmp_path, monkeypatch):
+    """PKG_CHECK_MODULES is fixed vocabulary: modules the host pkg-config
+    resolves write into packages; the rest print as a review note rather
+    than poisoning the build for alternatives configure probes in shell."""
+    import shutil as sh
+    (tmp_path / "configure.ac").write_text(
+        "AC_INIT([fake], [1.0])\nPKG_CHECK_MODULES(LE, [libevent >= 2])\nPKG_CHECK_MODULES(NOPE, [clap-nonexistent-pkg])\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    if sh.which("pkg-config"):
+        import subprocess as sp
+        if sp.run(["pkg-config", "--exists", "libevent"], capture_output=True).returncode == 0:
+            assert '"libevent"' in manifest
+        assert "clap-nonexistent-pkg" not in manifest
+        # version constraint tokens never leak as module names
+        assert '"2"' not in manifest

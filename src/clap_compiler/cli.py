@@ -4890,6 +4890,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # idiom — tmux's shape), which is what define = true means.
         autoconf_checks = []
         ac_wants_gnu_source = False
+        ac_packages = []
         configure_ac = directory / "configure.ac"
         if configure_ac.is_file():
             try:
@@ -4901,6 +4902,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # units using them fail on implicit declarations.
                 ac_wants_gnu_source = "AC_USE_SYSTEM_EXTENSIONS" in ac_text or "AC_GNU_SOURCE" in ac_text
                 ac_result = parse_configure_ac(ac_text)
+                ac_packages = ac_result.get("packages", [])
                 template_var_names = {var for _, _, var in derived_checks}
                 for probe in ac_result["checks"]:
                     if probe["var"] in template_var_names:
@@ -5021,9 +5023,37 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             quoted = ", ".join(f'"{source}"' for source in base_sources)
             sources = base_sources
         gnu_defines = 'defines = ["_GNU_SOURCE"]\n' if ac_wants_gnu_source else ""
+        packages_line = ""
+        if ac_packages:
+            # pkg-config modules admit no static truth about alternatives —
+            # tmux probes ncurses variants inside shell fallbacks, and writing
+            # every candidate would fail the build on whichever the host
+            # lacks. adoption resolves against the host pkg-config: modules
+            # that answer write into packages, the rest print as a review
+            # note. host-relative truth is exactly right here because
+            # adoption is a host-local operation.
+            import shutil as _shutil
+            import subprocess as _sp
+            resolvable = []
+            skipped = []
+            if _shutil.which("pkg-config"):
+                for pkg in ac_packages:
+                    probe = _sp.run(["pkg-config", "--exists", pkg], capture_output=True, check=False)
+                    (resolvable if probe.returncode == 0 else skipped).append(pkg)
+            else:
+                skipped = list(ac_packages)
+            if resolvable:
+                quoted_packages = ", ".join(f'"{pkg}"' for pkg in resolvable[:8])
+                packages_line = f"packages = [{quoted_packages}]\n"
+            if skipped:
+                print(
+                    "pkg-config modules configure.ac names but the host cannot resolve — review: "
+                    + ", ".join(skipped)
+                )
         toml_path.write_text(
             f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}warnings = true\n{configure_block}{platform_block}{conditional_block}',
             f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}warnings = true\n{configure_block}{platform_block}',
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}',
             encoding="utf-8",
         )
         total_units = len(sources) + sum(len(units) for units in platform_units.values())
