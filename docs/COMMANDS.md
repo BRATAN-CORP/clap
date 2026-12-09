@@ -142,7 +142,7 @@ clap build main.c --profile windows-x86_64 --profile macos-arm64 --profile linux
 
 ## `clap play` — the instant arcade
 
-`clap play` is the zero-files demo: no scaffolding, no project directory, nothing written where you stand. The machine materializes inside the clap cache, compiles once, and the browser opens on it:
+`clap play` is the zero-files demo: no scaffolding, no project directory, nothing written where you stand. Bare `clap play` opens the arcade hall — one page, every cabinet, each compiling on demand the first time you open its door. `clap play <machine>` goes straight to one machine: it materializes inside the clap cache, compiles once, and the browser opens on it:
 
 ```bash
 pip install clap-compiler

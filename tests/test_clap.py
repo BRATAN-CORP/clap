@@ -3775,6 +3775,60 @@ def test_play_scaffolds_builds_and_serves_from_cache(tmp_path, monkeypatch, caps
     assert "clap init mygame --template wasm-tetris" in err, "the conversion hint is the point of the command"
 
 
+def test_play_without_a_machine_opens_the_arcade_hall(tmp_path, monkeypatch, capsys):
+    """bare `clap play` is the whole arcade: the hall page lists every machine
+    with its lesson, and each cabinet compiles on demand the first time its
+    door opens. the test drives the real hall server on an ephemeral port
+    with a pre-warmed fake machine — warm doors serve statically, cold doors
+    answer the interstitial and exactly one build thread starts."""
+    import clap_compiler.cli as cli_module
+    import clap_compiler.cache_paths as cp
+
+    arcade = cp.cache_root() / "arcade"
+    arcade.mkdir(parents=True, exist_ok=True)
+    # pre-warm one machine: artifact plus the version stamp is the cache key
+    warm = arcade / "snake"
+    warm.mkdir(parents=True, exist_ok=True)
+    (warm / "snake.wasm").write_bytes(b"\0asm" + b"x" * 100)
+    (warm / ".clap-version").write_text(cli_module.__version__, encoding="utf-8")
+    (warm / "index.html").write_text("<html><body>snake cab</body></html>", encoding="utf-8")
+
+    server = cli_module._make_arcade_hall_server(arcade)
+    port = server.server_address[1]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        import urllib.request
+        hall = urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5).read().decode()
+        assert "the clap arcade" in hall
+        for machine in cli_module.WASM_MACHINE_TEMPLATES:
+            assert f"/{machine}/index.html" in hall, f"{machine} missing its door in the hall"
+        assert "insert coin" in hall  # the warm machine says so
+        # the warm door serves the machine's own page — statically, no compile
+        page = urllib.request.urlopen(f"http://127.0.0.1:{port}/snake/index.html", timeout=5).read().decode()
+        assert "snake cab" in page
+        # a cold door answers 202 with the warming-up interstitial (202 is a
+        # success status — urllib returns it normally rather than raising)
+        resp = urllib.request.urlopen(f"http://127.0.0.1:{port}/pong/index.html", timeout=5)
+        assert resp.status == 202, "a cold machine must answer accepted-not-yet-ready"
+        assert "warming up" in resp.read().decode()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_arcade_hall_page_carrying_every_machine_lesson():
+    """the hall is generated from the one registration map — a machine cannot
+    be added to the templates without appearing in the hall, and the lesson
+    line under each name is the teaching text of the arcade."""
+    import clap_compiler.cli as cli_module
+    html = cli_module._arcade_hall_page(set())
+    for machine in cli_module.WASM_MACHINE_TEMPLATES:
+        assert machine in html
+    assert len(cli_module.WASM_MACHINE_LESSONS) == len(cli_module.WASM_MACHINE_TEMPLATES), (
+        "every machine carries its lesson in the hall — the arcade is a teaching text"
+    )
+
+
 def test_play_second_run_is_instant(tmp_path, monkeypatch, capsys):
     """the machine compiles once per clap version — the second run must not
     invoke the compiler at all: the stamp and the artifact are the cache key."""

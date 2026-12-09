@@ -1345,8 +1345,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     play.add_argument(
         "machine",
+        nargs="?",
         choices=["snake", "pong", "breakout", "tetris", "invaders", "asteroids", "synth", "simon", "maze", "racer", "lander"],
-        help="which cabinet to roll up",
+        help="which cabinet to roll up — omit it for the whole arcade hall",
     )
     play.add_argument(
         "--host",
@@ -2597,12 +2598,237 @@ def _scaffold_wasm_machine(directory: Path, machine: str) -> Path:
     return directory
 
 
+WASM_MACHINE_LESSONS = {
+    "snake": "grid logic — sprites decoded from bit-packed data, attract autopilot",
+    "pong": "continuous physics — paddle english, a beatable ai, two players one keyboard",
+    "breakout": "the tile map — brick collision as data, particles from a fixed pool",
+    "tetris": "rotation bitmaps and the seven-bag — plays korobeiniki off a pure-c table",
+    "invaders": "the armada as one organism — the bass loop that invented tension",
+    "asteroids": "the vector machine — inertia on a torus, the lub-dub heartbeat",
+    "synth": "the keyboard is the instrument — equal temperament as integer ratios",
+    "simon": "the sequence is data and memory is the game — four pads, four pitches",
+    "maze": "the enemy is not a system but four personalities in forty lines",
+    "racer": "the third dimension is one pinhole — scanlines, curves, the engine note",
+    "lander": "physics is the gameplay — gravity never stops, thrust costs fuel, the score is the fuel you did not burn",
+}
+
+
+_ARCADE_EMBED_CHROME = """<style>
+/* embed mode: the doorway screen in the arcade hall — chrome gone, canvas fills */
+body { margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
+h3, p, #gameprint, header, footer, a { display: none !important; }
+canvas { width: 100vw !important; height: 100vh !important; object-fit: contain;
+         border: none !important; border-radius: 0 !important; display: block !important; }
+</style>
+"""
+
+
+def _arcade_hall_page(built):
+    """the arcade hall: one page, every cabinet, each a doorway into its own
+    compiled machine. dark phosphor because it is an arcade; the lesson under
+    each name because every machine is a teaching text, not a toy."""
+    cards = []
+    for machine in sorted(WASM_MACHINE_TEMPLATES):
+        lesson = WASM_MACHINE_LESSONS.get(machine, "")
+        state = "ready" if machine in built else "cold"
+        screen = (
+            f'<iframe class="screen" src="/{machine}/embed" loading="lazy" tabindex="-1" '
+            f'title="{machine} attract mode" scrolling="no"></iframe>'
+            if machine in built else ""
+        )
+        cards.append(
+            f'<a class="card {state}" href="/{machine}/index.html">'
+            f"{screen}"
+            f"<h2>{machine}</h2><p>{lesson}</p>"
+            f'<span class="state">{"insert coin" if machine in built else "warms up on first visit"}</span></a>'
+        )
+    return """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>the clap arcade</title>
+<style>
+body { background: #0a0c10; color: #c9d1d9; font-family: ui-monospace, Menlo, Consolas, monospace; margin: 0; padding: 2rem; }
+h1 { color: #50fa7b; font-weight: 600; font-size: 1.4rem; margin: 0 0 .25rem; }
+.sub { color: #6272a4; margin-bottom: 2rem; font-size: .85rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; max-width: 1100px; }
+a.card { display: block; background: #11151c; border: 1px solid #1e2634; border-radius: 10px; padding: 1rem 1.1rem; text-decoration: none; color: inherit; transition: border-color .15s, transform .15s; }
+a.card:hover { border-color: #50fa7b; transform: translateY(-2px); }
+a.card h2 { margin: 0 0 .4rem; color: #50fa7b; font-size: 1.05rem; }
+a.card.cold h2 { color: #6272a4; }
+a.card p { margin: 0 0 .7rem; font-size: .78rem; line-height: 1.45; color: #8b949e; min-height: 3.4em; }
+iframe.screen { width: 100%; height: 130px; border: none; border-radius: 6px; background: #000;
+  display: block; margin-bottom: .6rem; pointer-events: none; }
+.state { font-size: .7rem; color: #444c5c; letter-spacing: .08em; text-transform: uppercase; }
+a.card.ready .state { color: #50fa7b; }
+</style></head>
+<body>
+<h1>the clap arcade</h1>
+<p class="sub">every cabinet is pure C compiled to freestanding WebAssembly, on demand — a cold machine compiles the first time you open its door. zero files in your directory, ever.</p>
+<div class="grid">
+""" + "".join(cards) + """
+</div>
+</body></html>"""
+
+
+def _arcade_interstitial(machine):
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="refresh" content="3">
+<title>{machine} — warming up</title>
+<style>
+body {{ background: #0a0c10; color: #c9d1d9; font-family: ui-monospace, Menlo, Consolas, monospace; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }}
+.box {{ text-align: center; }}
+h1 {{ color: #50fa7b; font-size: 1.3rem; }}
+p {{ color: #6272a4; font-size: .85rem; max-width: 34rem; line-height: 1.5; }}
+</style></head>
+<body><div class="box">
+<h1>{machine} is warming up</h1>
+<p>the compiler is running in the clap cache — a cold machine builds once per clap version and stays warm forever after. this page reloads itself every few seconds.</p>
+</div></body></html>"""
+
+
+def _make_arcade_hall_server(arcade_root: Path, bind_host: str = "127.0.0.1"):
+    """the arcade hall server: the gallery at /, machines compiled on demand.
+
+    a cold machine's first request spawns its build in a thread and answers
+    an interstitial that reloads itself; once the artifact exists the machine
+    is served statically like any warm one. one lock per machine — a hundred
+    refreshes still cause exactly one compile."""
+    import http.server
+
+    builds = {}
+    builds_lock = threading.Lock()
+
+    def machine_state(machine):
+        root = arcade_root / machine
+        artifact = root / (machine + ".wasm")
+        stamp = root / ".clap-version"
+        if stamp.is_file() and artifact.is_file() and stamp.read_text(encoding="utf-8", errors="replace") == __version__:
+            return "ready"
+        with builds_lock:
+            return builds.get(machine, "cold")
+
+    def kick_build(machine):
+        with builds_lock:
+            if builds.get(machine) == "building":
+                return
+            builds[machine] = "building"
+
+        def work():
+            import subprocess
+            root = arcade_root / machine
+            try:
+                _scaffold_wasm_machine(root, machine)
+                proc = subprocess.run(
+                    [sys.executable, "-m", "clap_compiler", "build"],
+                    cwd=str(root), capture_output=True, timeout=600,
+                )
+                artifact = root / (machine + ".wasm")
+                if proc.returncode == 0 and artifact.is_file():
+                    try:
+                        (root / ".clap-version").write_text(__version__, encoding="utf-8")
+                    except OSError:
+                        pass
+            except Exception:
+                pass
+            finally:
+                with builds_lock:
+                    builds[machine] = "done" if (arcade_root / machine / (machine + ".wasm")).is_file() else "cold"
+
+        threading.Thread(target=work, daemon=True).start()
+
+    class HallHandler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=str(arcade_root), **kw)
+
+        def log_message(self, fmt, *fmt_args):
+            pass
+
+        def _answer_html(self, html, status=200):
+            body = html.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            clean = self.path.split("?", 1)[0].strip("/")
+            if clean in ("", "index.html"):
+                built = {
+                    m for m in WASM_MACHINE_TEMPLATES
+                    if (arcade_root / m / (m + ".wasm")).is_file()
+                    and (arcade_root / m / ".clap-version").is_file()
+                    and (arcade_root / m / ".clap-version").read_text(encoding="utf-8", errors="replace") == __version__
+                }
+                self._answer_html(_arcade_hall_page(built))
+                return
+            machine = clean.split("/", 1)[0]
+            if machine in WASM_MACHINE_TEMPLATES:
+                state = machine_state(machine)
+                if state != "ready":
+                    kick_build(machine)
+                    self._answer_html(_arcade_interstitial(machine), status=202)
+                    return
+                if clean == machine + "/embed":
+                    # the hall's doorway screen: the machine's own page with the
+                    # chrome injected away — no shell edits, no second runtime,
+                    # future machines embed themselves the day they exist.
+                    page = (arcade_root / machine / "index.html").read_text(encoding="utf-8", errors="replace")
+                    if "</body>" in page:
+                        page = page.replace("</body>", _ARCADE_EMBED_CHROME + "</body>", 1)
+                    self._answer_html(page)
+                    return
+                # warm: rewrite the directory index so /machine/ lands on its page
+                if clean == machine:
+                    self.path = "/" + machine + "/index.html"
+                super().do_GET()
+                return
+            super().do_GET()
+
+    server = None
+    for candidate_port in range(8000, 8011):
+        try:
+            server = http.server.ThreadingHTTPServer((bind_host, candidate_port), HallHandler)
+            break
+        except OSError:
+            continue
+    if server is None:
+        server = http.server.ThreadingHTTPServer((bind_host, 0), HallHandler)
+    return server
+
+
 def _cmd_play(args) -> int:
     """clap play — the arcade without the scaffolding. Zero files appear in
     the working directory: the machine materializes inside the clap cache,
     compiles once, and the browser opens. The first run is the toolchain
     bootstrap plus one small compile; every later run is seconds."""
     machine = args.machine
+    if machine is None:
+        # the arcade hall: no cabinet chosen, so open all of them — one page,
+        # every machine, each compiling on demand the first time its door opens
+        arcade_root = cache_root() / "arcade"
+        arcade_root.mkdir(parents=True, exist_ok=True)
+        import webbrowser
+        lan = getattr(args, "host", "localhost") == "lan"
+        server = _make_arcade_hall_server(arcade_root, bind_host="0.0.0.0" if lan else "127.0.0.1")
+        port = server.server_address[1]
+        url = f"http://localhost:{port}/"
+        print(f"the arcade hall is open at {url} — Ctrl+C to close", file=sys.stderr)
+        print("(every cabinet compiles on demand the first time you open its door; warm machines open instantly)", file=sys.stderr)
+        if lan:
+            lan_ip = _lan_ipv4()
+            if lan_ip:
+                print(f"on the network: http://{lan_ip}:{port}/", file=sys.stderr)
+        if os.environ.get("CLAP_WATCH_RESTART") != "1":
+            threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
+        return 0
     root = cache_root() / "arcade" / machine
     stamp = root / ".clap-version"
     artifact = root / (machine + ".wasm")
