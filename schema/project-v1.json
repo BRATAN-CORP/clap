@@ -199,6 +199,18 @@
               ]
             }
           ]
+        },
+        "unity": {
+          "description": "Unity build: batch translation units into generated unity sources. true means the cmake-style default of eight per batch, a positive integer sets the batch size, false or absent compiles every file its own unit. Requires the ninja driver.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer",
+              "minimum": 1
+            }
+          ]
         }
       }
     },
@@ -574,6 +586,18 @@
                   "thin",
                   "full"
                 ]
+              }
+            ]
+          },
+          "unity": {
+            "description": "Unity build: batch translation units into generated unity sources. true means the cmake-style default of eight per batch, a positive integer sets the batch size, false or absent compiles every file its own unit. Requires the ninja driver.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer",
+                "minimum": 1
               }
             ]
           }

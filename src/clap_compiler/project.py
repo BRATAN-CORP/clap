@@ -55,6 +55,7 @@ class Project:
     link: List[str] = field(default_factory=list)
     generate: List[Dict] = field(default_factory=list)
     lto: Optional[str] = None
+    unity: Optional[int] = None
 
     interface_includes: List[str] = field(default_factory=list)
     interface_defines: List[str] = field(default_factory=list)
@@ -87,6 +88,7 @@ TARGET_ALLOWED_KEYS = {
     "debug",
     "link",
     "lto",
+    "unity",
 }
 
 
@@ -183,6 +185,8 @@ def materialize_targets(project: Project) -> List[Project]:
             updates["artifact"] = artifact
         if "lto" in target_table:
             updates["lto"] = _lto(target_table["lto"], project.config_path, f"targets.{target_name}.lto")
+        if "unity" in target_table:
+            updates["unity"] = _unity(target_table["unity"], project.config_path, f"targets.{target_name}.unity")
         for key in ("release", "debug"):
             if key in target_table:
                 updates[key] = _bool(target_table[key], f"targets.{target_name}.{key}")
@@ -480,6 +484,7 @@ def load_project(start: Path) -> Optional[Project]:
         "platform",
         "version",
         "lto",
+        "unity",
     }
     unknown = sorted(set(section) - allowed)
     if unknown:
@@ -773,6 +778,7 @@ def load_project(start: Path) -> Optional[Project]:
         version=version,
         targets=targets_table,
         generate=validated_generate,
+        unity=_unity(section.get("unity"), config_path, "project.unity"),
         interface_includes=interface_includes,
         interface_defines=interface_defines,
         interface_link=interface_link,
@@ -794,6 +800,22 @@ def _lto(value, config_path, key):
         return value
     raise ProjectError(
         f"{config_path}: {key} must be true, false, \"thin\", or \"full\" — got {value!r}"
+    )
+
+
+def _unity(value, config_path, key):
+    """Normalize the unity setting: true means the cmake-style default batch
+    of eight translation units, an integer sets the batch size directly,
+    false or absent compiles every file its own unit. Zero and negatives are
+    rejected — a batch of nothing is a typo, not a choice."""
+    if value is None or value is False:
+        return None
+    if value is True:
+        return 8
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    raise ProjectError(
+        f"{config_path}: {key} must be true, false, or a positive batch size — got {value!r}"
     )
 
 

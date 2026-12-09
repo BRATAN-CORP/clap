@@ -6260,6 +6260,65 @@ def test_lto_zig_windows_target_fails_with_explanation(tmp_path, monkeypatch, ca
     assert "unsupported" in err and "windows" in err
 
 
+def test_unity_build_collapses_sources_into_batches(tmp_path, monkeypatch):
+    """the point of unity: fewer compiler invocations, shared header parsing.
+    six sources with the default batch compile as one generated unity edge
+    whose depfile still names every member — correctness rides the
+    preprocessor's own tracking."""
+    for i in range(1, 7):
+        (tmp_path / f"mod{i}.c").write_text(f"int f{i}(void){{return {i};}}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int f1(void);int f2(void);int f3(void);int f4(void);int f5(void);int f6(void);\n"
+        'extern int printf(const char*, ...);\n'
+        'int main(void){printf("%d\\n", f1()+f2()+f3()+f4()+f5()+f6());return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "unitydemo"\nunity = true\nsources = ["*.c"]\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    unity_dir = tmp_path / ".clap-ninja" / "unity"
+    assert (unity_dir / "unity_c_0.c").is_file()
+    objects = list((tmp_path / ".clap-ninja" / "obj").glob("*.o"))
+    assert len(objects) == 1, f"expected one batched object, got {len(objects)}"
+    output = subprocess.run([str(tmp_path / "unitydemo")], capture_output=True, text=True)
+    assert "21" in output.stdout
+
+
+def test_unity_batch_member_edit_rebuilds_correctly(tmp_path, monkeypatch):
+    for i in range(1, 4):
+        (tmp_path / f"mod{i}.c").write_text(f"int f{i}(void){{return {i};}}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int f1(void);int f2(void);int f3(void);\n"
+        'extern int printf(const char*, ...);\n'
+        'int main(void){printf("%d\\n", f1()+f2()+f3());return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "unityinc"\nunity = true\nsources = ["*.c"]\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    first = subprocess.run([str(tmp_path / "unityinc")], capture_output=True, text=True).stdout
+    assert "6" in first
+    time.sleep(1.05)
+    (tmp_path / "mod2.c").write_text("int f2(void){return 100;}\n", encoding="utf-8")
+    assert main(["build"]) == 0
+    second = subprocess.run([str(tmp_path / "unityinc")], capture_output=True, text=True).stdout
+    assert "104" in second
+
+
+def test_unity_invalid_value_fails_loudly(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nunity = -3\nsources = ["main.c"]\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) != 0
+    assert "positive" in capsys.readouterr().err
+
+
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"

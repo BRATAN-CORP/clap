@@ -704,6 +704,38 @@ def _build_lock(path: Path):
     return held()
 
 
+def _apply_unity(files: Sequence[Path], unity_dir: Path, batch_size: int) -> List[Path]:
+    """Collapse translation units into batched unity sources.
+
+    Each batch becomes one generated file of #include lines — the preprocessor
+    does the concatenation, so dependency tracking keeps working for free:
+    the compiler-written depfile names every batch member, and ninja rebuilds
+    the batch object when any member changes. Batches are per-language because
+    C sources do not compile as C++. A single-file batch compiles the file
+    itself — wrapping it would only rename the object.
+
+    The write is content-compared: rewriting an unchanged unity file would
+    refresh its mtime and recompile the batch for nothing, and no-op builds
+    are the whole point of incremental compilation.
+    """
+    c_files = [f for f in files if not is_cpp_file(f)]
+    cpp_files = [f for f in files if is_cpp_file(f)]
+    unity_dir.mkdir(parents=True, exist_ok=True)
+    out: List[Path] = []
+    for lang_files, suffix, tag in ((c_files, ".c", "c"), (cpp_files, ".cpp", "cpp")):
+        for start in range(0, len(lang_files), batch_size):
+            chunk = lang_files[start:start + batch_size]
+            if len(chunk) == 1:
+                out.append(chunk[0])
+                continue
+            unity_file = unity_dir / f"unity_{tag}_{start // batch_size}{suffix}"
+            content = "".join(f'#include "{source}"\n' for source in chunk)
+            if not unity_file.is_file() or unity_file.read_text(encoding="utf-8") != content:
+                unity_file.write_text(content, encoding="utf-8")
+            out.append(unity_file)
+    return out
+
+
 def _build_with_ninja(
     files: Sequence[Path],
     output: Path,
@@ -721,6 +753,7 @@ def _build_with_ninja(
     progress=None,
     build_tag: Optional[str] = None,
     generate: Optional[Sequence[Dict]] = None,
+    unity: int = 0,
 ) -> BuildResult:
     ninja = find_ninja()
     if not ninja:
@@ -742,6 +775,8 @@ def _build_with_ninja(
     build_dir = output.parent / ninja_dirname
     object_dir = build_dir / "obj"
     object_dir.mkdir(parents=True, exist_ok=True)
+    if unity and artifact not in {"asm", "preprocess", "object"} and len(files) > 1:
+        files = _apply_unity(files, build_dir / "unity", unity)
     object_suffix = object_file_suffix(target)
     compile_flags = list(flags)
     if (
@@ -1486,6 +1521,7 @@ def build(
     progress=None,
     build_tag: Optional[str] = None,
     generate: Optional[Sequence[Dict]] = None,
+    unity: int = 0,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -1517,6 +1553,12 @@ def build(
     link_flags = normalize_search_path_flags(list(link_flags or []), cwd)
 
     ninja_available = find_ninja() is not None
+    if unity and not (use_ninja or (use_ninja is None and not dry_run and ninja_available)):
+        return _error(
+            "unity builds require ninja — the fallback driver compiles files one by one by design",
+            output,
+            toolchain,
+        )
     if use_ninja or (use_ninja is None and not dry_run and ninja_available):
         return _build_with_ninja(
             files,
@@ -1535,6 +1577,7 @@ def build(
             progress=progress,
             build_tag=build_tag,
             generate=generate,
+            unity=unity,
         )
 
     for entry in (generate or []):
