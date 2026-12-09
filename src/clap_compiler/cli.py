@@ -7127,6 +7127,42 @@ def _execute_test_process(command, executable, cwd, env, capture, timeout):
         return None, stdout or "", stderr or "", True
 
 
+
+def _merge_target_compilation_databases(materialized, project) -> None:
+    """clangd reads one compile_commands.json at the project root; multi-target
+    builds write per-target databases because each target is its own
+    compilation. When the target builds produced them, merge every entry into
+    the canonical file — a source compiled differently per target keeps its
+    first entry, which is exactly how clangd treats duplicates anyway."""
+    try:
+        fragments = []
+        for candidate in materialized:
+            if candidate.output is None:
+                continue
+            fragment = candidate.output.parent / f"compile_commands-{candidate.name}.json"
+            if fragment.is_file():
+                try:
+                    entries = json.loads(fragment.read_text(encoding="utf-8"))
+                    if isinstance(entries, list):
+                        fragments.extend(entries)
+                except (OSError, ValueError):
+                    continue
+        if not fragments:
+            return
+        seen = set()
+        merged = []
+        for entry in fragments:
+            key = (entry.get("file"), entry.get("output"))
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(entry)
+        destination = project.root / "compile_commands.json"
+        destination.write_text(json.dumps(merged, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _build_or_run(args, program_args, project_override=None) -> int:
     profiles = getattr(args, "profile", None)
     if isinstance(profiles, list):
@@ -7294,6 +7330,7 @@ def _build_or_run(args, program_args, project_override=None) -> int:
                     )
                 return 1
             if run_target is None:
+                _merge_target_compilation_databases(materialized, project)
                 return 0
         return _build_or_run(args, program_args, project_override=run_target or materialized[0])
 

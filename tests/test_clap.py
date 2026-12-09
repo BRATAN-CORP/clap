@@ -10516,3 +10516,17 @@ def test_init_template_multi_scaffolds_a_linked_workspace(tmp_path, monkeypatch)
     assert any(n.startswith("server") for n in names), names
     assert any(n.startswith("client") for n in names), names
     assert main(["test"]) == 0
+
+
+def test_multi_target_compile_commands_merge_at_project_root(tmp_path, monkeypatch):
+    _write_linked_project(tmp_path)
+    text = (tmp_path / "clap.toml").read_text()
+    text = text.replace('[project]\nname = "myproj"', '[project]\nname = "myproj"\ncompile_commands = true')
+    (tmp_path / "clap.toml").write_text(text)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    merged = tmp_path / "compile_commands.json"
+    assert merged.is_file(), "clangd reads one database at the project root"
+    entries = json.loads(merged.read_text())
+    files = {Path(entry["file"]).name for entry in entries}
+    assert "shared.c" in files and "main.c" in files
