@@ -12325,16 +12325,18 @@ def test_configure_substitution_and_probes(tmp_path, monkeypatch):
     """autoconf/cmake-shaped feature detection: compile-only probes answer
     what the TARGET provides, cmakedefine substitution writes the config
     header, and negative results are as load-bearing as positive ones —
-    glibc genuinely has no strlcpy, and a probe that lied about it would
-    break every downstream #ifdef."""
+    the negative case probes a function no libc will ever ship — strlcpy
+    turned out platform-dependent truth (glibc 2.38 added it, and the
+    ubuntu-24.04 CI image proved the assumption wrong), so honesty about
+    absence needs a subject that cannot exist anywhere."""
     (tmp_path / "config.h.in").write_text(
-        "#cmakedefine HAVE_PTHREAD_H\n#cmakedefine HAVE_STRLCPY\n#cmakedefine01 HAVE_EPOLL\n#define PROJECT_VERSION \"@VERSION@\"\n",
+        "#cmakedefine HAVE_PTHREAD_H\n#cmakedefine HAVE_CLAP_NOEXIST\n#cmakedefine01 HAVE_EPOLL\n#define PROJECT_VERSION \"@VERSION@\"\n",
         encoding="utf-8",
     )
     (tmp_path / "main.c").write_text(
         '#include "config.h"\n#include <stdio.h>\nint main(void){\n'
         '#ifdef HAVE_PTHREAD_H\nprintf("pthread yes\\n");\n#endif\n'
-        '#ifdef HAVE_STRLCPY\nprintf("strlcpy yes\\n");\n#endif\n'
+        '#ifdef HAVE_CLAP_NOEXIST\nprintf("noexist yes\\n");\n#endif\n'
         '#if HAVE_EPOLL\nprintf("epoll yes\\n");\n#endif\n'
         'printf("version %s\\n", PROJECT_VERSION);return 0;}\n',
         encoding="utf-8",
@@ -12344,7 +12346,7 @@ def test_configure_substitution_and_probes(tmp_path, monkeypatch):
         '[[configure]]\ninput = "config.h.in"\noutput = "config.h"\n\n'
         '[configure.vars]\nVERSION = "3.1"\n\n'
         '[[check]]\ninclude = "pthread.h"\n\n'
-        '[[check]]\nfunction = "strlcpy"\n\n'
+        '[[check]]\nfunction = "clap_nonexistent_probe_func"\nvar = "HAVE_CLAP_NOEXIST"\n\n'
         '[[check]]\nsymbol = "EPOLLIN"\nheaders = ["sys/epoll.h"]\nvar = "HAVE_EPOLL"\n',
         encoding="utf-8",
     )
@@ -12354,7 +12356,7 @@ def test_configure_substitution_and_probes(tmp_path, monkeypatch):
     if sys.platform != "win32":
         assert "#define HAVE_PTHREAD_H" in config
         assert "#define HAVE_EPOLL 1" in config
-    assert "/* #undef HAVE_STRLCPY */" in config
+    assert "/* #undef HAVE_CLAP_NOEXIST */" in config
     assert '#define PROJECT_VERSION "3.1"' in config
     output = subprocess.run(
         [str(tmp_path / ("x.exe" if sys.platform == "win32" else "x"))],
@@ -12363,7 +12365,7 @@ def test_configure_substitution_and_probes(tmp_path, monkeypatch):
     assert "version 3.1" in output.stdout
     if sys.platform != "win32":
         assert "pthread yes" in output.stdout
-        assert "strlcpy yes" not in output.stdout
+        assert "noexist yes" not in output.stdout
 
 
 def test_configure_probes_cache_and_restay_silent(tmp_path, monkeypatch):
