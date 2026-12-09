@@ -60,11 +60,24 @@ The dependency wave made libraries consumable; 0.131 makes them shippable:
 - **Consumers link with `$ORIGIN` rpath and the shared artifact copies beside the binary on every platform** — windows because the loader knows no other way, linux because a dist'd binary moves machines.
 - **`clap dist` packs the adjacent dlls/sos into the archives** — multi-target included — so the extracted release actually starts. Verified by execution at every step: relocated linux binaries running with the original tree hidden, windows zips extracted into a clean directory running under wine.
 
+### Foreign dependency adoption
+
+The dependency workflow no longer requires clap projects. A tree without clap.toml is adopted automatically — clap writes the file around the discovered sources: every `main()`-carrying unit drops out (a dependency exists to be linked, not run — this is how `lua.c`/`luac.c` stay out of liblua), `include/` and the root become the include path, and the written clap.toml is the reviewable artifact. Both forms verified end to end: a foreign tree and a tagged git repository link and execute.
+
+### Header-only dependencies
+
+The stb/nlohmann shape — half the ecosystem is headers with nothing to compile. Adoption writes an empty-sources static project; resolution recognizes the interface library and skips the build entirely while includes flow. No archive exists or is needed.
+
+### Test workflow honesty
+
+- **`clap test -k PATTERN`** filters test files by name substring — the pytest reflex — and a pattern matching nothing exits loudly instead of reading as a green run.
+- **A test whose build fails surfaces the compiler diagnostics** under the FAIL line instead of an empty "test failed" — the detail reads "build failed" when the binary never ran.
+- **`compile_commands.json` survives test runs** — the test compilation merges into the database keyed by absolute path instead of clobbering it: build and test halves coexist, entries for deleted sources drop out, and clangd never goes blind between a build and a test.
+- **`clap remove` actually removes inline-form pins** — the section-aware stripping covers both dependency syntaxes, and the roundtrip is honest.
+
 ### Platform correctness
 
 - **Windows-host builds repaired end to end** — the windows validation wave caught what only real windows execution can: modern ninja invokes rule commands through CreateProcess directly (no cmd /c anywhere in the chain — shell builtins simply do not exist there), so every `[[generate]]` step died before starting; windows paths written into clap.toml by `clap add` were TOML escape introducers and corrupted the file. Both fixed at the root, plus test-suite portability — validation evidence 554 passed on real windows.
-### Platform correctness
-
 - **Cross-compile artifact suffixes follow the target, not the host** — native Windows validation of 0.130.0 caught every cross-compile on a Windows host producing `.exe`-suffixed Linux binaries. Exactly what the validation workflow exists for.
 - **Dependencies follow target-table cross pins** — a target table can pin the cross triple with no `--target` on the command line, and the dependency built for the host while the consumer linked for aarch64. Mixed-architecture projects (firmware plus its host tools) now cross-compile their dependencies correctly.
 - **Dev-table path/git dependencies resolve in test builds** — test-only libraries in project form are exactly as legitimate as vendored doctest, with the same scope rule: production builds never see them.
