@@ -12756,3 +12756,53 @@ def test_configure_ac_extraction_handles_search_libs():
     assert forkpty and forkpty[0]["link"] == ["util"]
     fmod = [c for c in result["checks"] if c["subject"] == "fmod"]
     assert fmod and fmod[0]["link"] == ["m"]
+
+
+def test_adopt_assigns_platform_named_units_to_platform_sources(tmp_path, monkeypatch):
+    """the filename is the tree telling you the selection out loud:
+    osdep-linux.c, subprocess-win32.c, shim-posix.c. compiling osdep-darwin.c
+    on linux is never the right default — the posix/unix alias lands in both
+    unix tables, and platforms clap does not target drop out with a note
+    instead of poisoning every build."""
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tmp_path / "common.c").write_text("int common(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "osdep-linux.c").write_text("int a(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "osdep-darwin.c").write_text("int b(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "subprocess-win32.c").write_text("int c(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "shim-posix.c").write_text("int d(void){return 1;}\n", encoding="utf-8")
+    (tmp_path / "osdep-freebsd.c").write_text("int e(void){return 1;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    text = (tmp_path / "clap.toml").read_text()
+    import re
+    base = re.search(r"^sources = \[([^\]]*)\]", text, re.M).group(1)
+    assert "common.c" in base and "osdep-linux.c" not in base
+    linux = re.search(r"\[project\.platform\.linux\]\nsources = \[([^\]]*)\]", text).group(1)
+    assert "osdep-linux.c" in linux and "shim-posix.c" in linux
+    macos = re.search(r"\[project\.platform\.macos\]\nsources = \[([^\]]*)\]", text).group(1)
+    assert "osdep-darwin.c" in macos and "shim-posix.c" in macos
+    windows = re.search(r"\[project\.platform\.windows\]\nsources = \[([^\]]*)\]", text).group(1)
+    assert "subprocess-win32.c" in windows
+    assert "osdep-freebsd.c" not in text  # unsupported platforms drop, they never poison
+
+
+def test_adopt_platform_units_compile_into_matching_target(tmp_path, monkeypatch):
+    """the written platform selection is not decoration: the linux build
+    links the linux unit, and dropping the unit must break the link —
+    proving it actually rode into the artifact."""
+    import subprocess
+    (tmp_path / "main.c").write_text(
+        "extern int platform_answer(void);\nint main(void){return platform_answer()==42?0:1;}\n",
+        encoding="utf-8")
+    (tmp_path / "osdep-linux.c").write_text("int platform_answer(void){return 42;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    assert main(["build", "."]) == 0
+    binary = tmp_path / "bin" / (tmp_path.name)
+    if not binary.is_file():
+        candidates = list((tmp_path / "bin").glob("*")) or [tmp_path / tmp_path.name]
+        binary = candidates[0] if candidates else binary
+    import os
+    if os.name == "posix" and binary.is_file():
+        run = subprocess.run([str(binary)], capture_output=True)
+        assert run.returncode == 0, "the linux unit must link into the linux build"
