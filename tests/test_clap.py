@@ -1237,6 +1237,7 @@ def test_all_seven_shells_register_tone_and_the_musical_machines_compose(tmp_pat
         ("invaders", "WASM_INVADERS_INDEX_HTML", "WASM_INVADERS_GAME_C", True),
         ("asteroids", "WASM_ASTEROIDS_INDEX_HTML", "WASM_ASTEROIDS_GAME_C", True),
         ("synth", "WASM_SYNTH_INDEX_HTML", "WASM_SYNTH_GAME_C", True),
+        ("simon", "WASM_SIMON_INDEX_HTML", "WASM_SIMON_GAME_C", True),
     ]
     for machine, html_const, game_const, musical in shells:
         html = getattr(cli_module, html_const)
