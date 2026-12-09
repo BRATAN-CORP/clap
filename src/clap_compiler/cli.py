@@ -1401,6 +1401,8 @@ def _parser() -> argparse.ArgumentParser:
     add.add_argument("--include", help="include root inside the dependency tree when auto-detection is wrong")
     add.add_argument("--force", action="store_true", help="replace the pin when the name is already declared")
     add.add_argument("--dev", action="store_true", help="pin into [dev-dependencies] — available to test builds only, never compiled into production artifacts")
+    add.add_argument("--git", action="store_true", help="treat the argument as a git dependency: a clap project cloned into the cache and built in place, instead of a vendored archive")
+    add.add_argument("--ref", help="git ref to pin (tag, branch, or commit) — with --git; defaults to the remote's current HEAD commit")
     add.add_argument("--json", action="store_true", help="machine-readable output")
     add.add_argument("directory", nargs="?", type=Path, default=Path("."))
     sync = sub.add_parser(
@@ -8485,6 +8487,10 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         args.compile_commands
         or bool(getattr(args, "compile_commands_output", None))
         or bool(project and project.compile_commands)
+        # project-context builds always feed clangd: the database is already
+        # computed for the build itself, and an editor that needs a flag
+        # before it understands the project is not zero-setup.
+        or project is not None
     )
     if result.success and wants_compile_commands and not getattr(args, "check", False):
         try:
@@ -8501,7 +8507,10 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 or (
                     output.parent / f"compile_commands-{project.name}.json"
                     if project_override is not None and project is not None
-                    else None
+                    # single-target project builds write the canonical database
+                    # clangd reads — at the project root regardless of where
+                    # the artifact itself is directed.
+                    else (project.root / "compile_commands.json" if project is not None else None)
                 ),
             )
         except (OSError, ValueError) as exc:
@@ -8898,7 +8907,12 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                     )
             if sbom_path:
                 print(f"SBOM written to {sbom_path}")
-            if compile_commands_path:
+            if compile_commands_path and (
+                args.compile_commands or getattr(args, "compile_commands_output", None)
+            ):
+                # default-on project databases are a byproduct like object
+                # files — silent. the confirmation is earned when the user
+                # asked for the database explicitly.
                 print(f"Compilation database written to {compile_commands_path}")
             if junit_path:
                 print(f"JUnit XML written to {junit_path}")
@@ -9607,6 +9621,140 @@ def _print_curated_listing(rows: list[dict], query: str = "", platform: str = ""
     print("Anything else on GitHub pins just as easily: clap add owner/repo")
 
 
+def _add_write_block(args, project, name, block, kind):
+    """shared tail of `clap add` for the project-dependency forms: replace or
+    refuse on collision exactly like the vendored form, then persist."""
+    existing = project.dependencies.get(name) or project.dev_dependencies.get(name)
+    if existing and not args.force:
+        _print_error(
+            f"{name!r} is already declared in clap.toml; pass --force to replace the pin",
+            args.json,
+        )
+        return 1
+    config_path = project.config_path
+    try:
+        text = config_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        _print_error(f"cannot read {config_path}: {exc}", args.json)
+        return 2
+    if existing:
+        try:
+            text = _remove_dependency_block(text, name)
+        except ValueError as exc:
+            _print_error(str(exc), args.json)
+            return 2
+    table_key = "dev-dependencies" if getattr(args, "dev", False) else "dependencies"
+    block = f"[{table_key}.{name}]\n" + block
+    text = text.rstrip("\n") + "\n\n" + block
+    try:
+        config_path.write_text(text + "\n", encoding="utf-8")
+    except OSError as exc:
+        _print_error(f"cannot write {config_path}: {exc}", args.json)
+        return 2
+    return 0
+
+
+def _add_path_dependency(args, dep_path) -> int:
+    """`clap add ../core` — the sibling-project form. Nothing downloads and
+    nothing vendors: the pin is the path itself, and the dependency builds in
+    place on the consumer's next build."""
+    directory = args.directory.resolve()
+    try:
+        project = load_project(directory)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    if project is None:
+        _print_error("no clap.toml found — run `clap init` first, then add dependencies to the project", args.json)
+        return 2
+    dep_project = load_project(dep_path)
+    if dep_project is None:
+        _print_error(
+            f"{dep_path} is not a clap project — path dependencies point at sibling clap projects; "
+            "run `clap init --adopt` inside it first, or pin the library as a vendored url instead",
+            args.json,
+        )
+        return 2
+    name = args.name or dep_project.name
+    if not name or any(sep in name for sep in ("/", "\\", "..")) or name.startswith("."):
+        _print_error(f"dependency name {name!r} is invalid; pass --name with a plain directory-safe name", args.json)
+        return 2
+    try:
+        rel = os.path.relpath(dep_path, directory)
+    except ValueError:
+        # windows: different drives cannot be relative — keep the absolute path
+        rel = str(dep_path)
+    rel = rel.replace(os.sep, "/")
+    block = f"path = \"{rel}\"\n"
+    rc = _add_write_block(args, project, name, block, "path")
+    if rc != 0:
+        return rc
+    result = {"name": name, "kind": "path", "path": rel, "status": "pinned"}
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"pinned {name} as a path dependency ({rel}) — it builds in place on your next `clap build`")
+    return 0
+
+
+def _add_git_dependency(args, url) -> int:
+    """`clap add --git <url>` — the cloned-project form. Without --ref the
+    remote's current HEAD commit is pinned, because a pin that moves by itself
+    is not a pin."""
+    directory = args.directory.resolve()
+    try:
+        project = load_project(directory)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    if project is None:
+        _print_error("no clap.toml found — run `clap init` first, then add dependencies to the project", args.json)
+        return 2
+    if not url:
+        _print_error("--git needs the repository url: clap add --git https://github.com/example/core --ref v1.0.0", args.json)
+        return 2
+    if not (url.startswith("https://") or url.startswith("git@") or url.startswith("file://")):
+        _print_error("git dependency URLs must use https, ssh (git@…) or file — the clone must be authenticated or local", args.json)
+        return 2
+    ref = getattr(args, "ref", None)
+    if not ref:
+        try:
+            probe = subprocess.run(
+                ["git", "ls-remote", url, "HEAD"],
+                capture_output=True, text=True, timeout=30,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            probe = None
+        if probe is None or probe.returncode != 0 or not probe.stdout.strip():
+            _print_error(
+                f"could not resolve the remote HEAD of {url} — pass --ref with a tag, branch or commit explicitly",
+                args.json,
+            )
+            return 1
+        ref = probe.stdout.split()[0]
+    name = args.name or url.rstrip("/").rsplit("/", 1)[-1].removesuffix(".git").lower()
+    if not name or any(sep in name for sep in ("/", "\\", "..")) or name.startswith("."):
+        _print_error(f"dependency name {name!r} is invalid; pass --name with a plain directory-safe name", args.json)
+        return 2
+    block = f"git = \"{url}\"\nref = \"{ref}\"\n"
+    rc = _add_write_block(args, project, name, block, "git")
+    if rc != 0:
+        return rc
+    # one-command form means the pin is usable immediately — materialize now
+    # exactly like the vendored form vendors on add.
+    dep = {"git": url, "ref": ref}
+    cache_path, sha, error = _materialize_git_dependency(name, dep, offline=getattr(args, "offline", False))
+    if error:
+        _print_error(f"pinned in clap.toml but the first clone failed: {error} — `clap sync` retries", args.json)
+        return 1
+    result = {"name": name, "kind": "git", "git": url, "ref": ref, "resolved_sha": sha, "status": "materialized"}
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"pinned {name} as a git dependency ({ref} → {sha[:12]}) and cloned it into the cache")
+    return 0
+
+
 def _add(args) -> int:
     import hashlib
 
@@ -9624,6 +9772,15 @@ def _add(args) -> int:
             return 0
         _print_curated_listing(rows)
         return 0
+    # sibling-project forms dispatch before url interpretation: an existing
+    # directory is a path dependency (`clap add ../core`), and --git opts into
+    # the cloned-project form. neither downloads bytes into vendor/.
+    if getattr(args, "git", False):
+        return _add_git_dependency(args, url)
+    if url and "://" not in url and not re.fullmatch(r"[A-Za-z0-9_.-]+", url):
+        candidate_path = (Path.cwd() / url).resolve() if not Path(url).is_absolute() else Path(url)
+        if candidate_path.is_dir():
+            return _add_path_dependency(args, candidate_path)
     github_spec = None
     shorthand = re.fullmatch(r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:@([A-Za-z0-9_.-]+))?", url or "")
     if shorthand and "://" not in url and curated is None:
