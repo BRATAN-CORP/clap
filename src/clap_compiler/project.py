@@ -283,12 +283,40 @@ def _parse_dependency_table(data: dict, table_key: str, config_path: Path) -> Di
             )
         if not isinstance(dep, dict):
             raise ProjectError(f"{config_path}: {table_key}.{dep_name} must be a table")
-        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "extra_includes", "sources", "file_path", "defines", "links", "github", "platforms", "archive_root", "hint", "path", "target"})
+        unknown_dep_keys = sorted(set(dep) - {"url", "sha256", "include", "extra_includes", "sources", "file_path", "defines", "links", "github", "platforms", "archive_root", "hint", "path", "target", "git", "ref"})
         if unknown_dep_keys:
             raise ProjectError(
                 f"{config_path}: unknown dependencies.{dep_name} keys: " + ", ".join(unknown_dep_keys)
             )
         dep_github = dep.get("github")
+        dep_git = dep.get("git")
+        if dep_git is not None:
+            dep_git = _string(dep_git, f"{table_key}.{dep_name}.git")
+            if not dep_git.startswith(("https://", "git@", "file://")):
+                raise ProjectError(
+                    f"{config_path}: {table_key}.{dep_name}.git must be an https, ssh, or file clone URL — "
+                    "unauthenticated transports are not dependency sources"
+                )
+            if dep.get("url") or dep.get("sha256") or dep.get("path"):
+                raise ProjectError(
+                    f"{config_path}: {table_key}.{dep_name} cannot combine git with url/sha256/path — "
+                    "one dependency, one source of truth"
+                )
+            dep_ref = dep.get("ref")
+            if dep_ref is None:
+                raise ProjectError(
+                    f"{config_path}: {table_key}.{dep_name}.ref is required for git dependencies — "
+                    "an unpinned moving target is not a dependency, it is a surprise"
+                )
+            dep_ref = _string(dep_ref, f"{table_key}.{dep_name}.ref")
+            if not dep_ref:
+                raise ProjectError(f"{config_path}: {table_key}.{dep_name}.ref must not be empty")
+            entry = {"git": dep_git, "ref": dep_ref}
+            dep_target = dep.get("target")
+            if dep_target is not None:
+                entry["target"] = _string(dep_target, f"{table_key}.{dep_name}.target")
+            parsed[dep_name] = entry
+            continue
         dep_path = dep.get("path")
         if dep_path is not None:
             dep_path = _string(dep_path, f"{table_key}.{dep_name}.path")

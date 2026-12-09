@@ -3764,10 +3764,14 @@ def _print_deps(data) -> None:
         print("vendored dependencies:")
         for entry in vendored:
             scope = f" [{entry['scope']}]" if entry.get("scope") == "dev" else ""
-            if entry.get("kind") == "path":
-                print(f"  {entry['name']}: {entry['status']}{scope} (path: {entry['path']})")
+            if entry.get("kind") in {"path", "git"}:
+                label = "path" if entry["kind"] == "path" else "git"
+                print(f"  {entry['name']}: {entry['status']}{scope} ({label}: {entry['path']})")
                 if entry["status"] != "synced":
-                    print("    action: restore the dependency tree or fix the path in clap.toml")
+                    if entry["kind"] == "git":
+                        print("    action: run `clap sync`")
+                    else:
+                        print("    action: restore the dependency tree or fix the path in clap.toml")
             else:
                 print(f"  {entry['name']}: {entry['status']}{scope} ({entry['url']})")
                 if entry["status"] != "synced":
@@ -7495,6 +7499,93 @@ def _merge_target_compilation_databases(materialized, project) -> None:
         pass
 
 
+def _git_dep_cache_path(name, dep):
+    """where a git dependency materializes: keyed by url so two projects
+    pinning the same library share one checkout, suffixed by name so two
+    different forks-as-dependencies never collide."""
+    digest = hashlib.sha1(dep["git"].encode("utf-8")).hexdigest()[:12]
+    return cache_root() / "gitdeps" / f"{name}-{digest}"
+
+
+def _materialize_git_dependency(name, dep, offline=False):
+    """clone or refresh a git dependency into the cache and check out the
+    pinned ref. returns (checkout_path, resolved_sha, error)."""
+    destination = _git_dep_cache_path(name, dep)
+    git = shutil.which("git")
+    if git is None:
+        return None, None, "git executable not found on PATH — git dependencies materialize through git"
+    if not destination.is_dir():
+        if offline:
+            return None, None, (
+                f"git dependency '{name}' is not materialized and --offline forbids cloning — "
+                "run `clap sync` online first"
+            )
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        clone = subprocess.run(
+            [git, "clone", "--quiet", dep["git"], str(destination)],
+            capture_output=True, text=True,
+        )
+        if clone.returncode != 0:
+            return None, None, f"git clone of '{name}' failed: {(clone.stderr or '').strip()[:200]}"
+    # resolve the ref against the remote itself: a branch moves, a tag can be
+    # re-pushed, and only ls-remote answers what the ref means upstream right
+    # now. a 40-hex ref is immutable by construction and skips the question.
+    ref = dep["ref"]
+    resolved_sha = None
+    is_sha_pin = len(ref) == 40 and all(ch in "0123456789abcdef" for ch in ref.lower())
+    if is_sha_pin:
+        resolved_sha = ref.lower()
+    elif not offline:
+        remote = subprocess.run(
+            [git, "-C", str(destination), "ls-remote", "origin", ref],
+            capture_output=True, text=True,
+        )
+        exact = None
+        for line in remote.stdout.splitlines():
+            sha_part, _, refname = line.partition("\t")
+            if refname in {f"refs/heads/{ref}", f"refs/tags/{ref}", ref}:
+                exact = sha_part
+                if refname == f"refs/tags/{ref}":
+                    break
+        if exact is None and remote.returncode == 0 and remote.stdout.strip():
+            exact = remote.stdout.splitlines()[0].partition("\t")[0]
+        if exact:
+            resolved_sha = exact
+    if resolved_sha is None:
+        if offline:
+            # offline sync cannot ask the remote what the ref means — fall
+            # back to whatever the local clone already knows.
+            local = subprocess.run(
+                [git, "-C", str(destination), "rev-parse", "--verify", f"{ref}^{{commit}}"],
+                capture_output=True, text=True,
+            )
+            if local.returncode == 0:
+                resolved_sha = local.stdout.strip()
+        if resolved_sha is None:
+            return None, None, (
+                f"git dependency '{name}' ref '{ref}' does not resolve upstream — "
+                "check the ref or run `clap sync` online"
+            )
+    if not offline:
+        subprocess.run(
+            [git, "-C", str(destination), "fetch", "--quiet", "origin",
+             "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"],
+            capture_output=True, text=True,
+        )
+    checkout = subprocess.run(
+        [git, "-C", str(destination), "checkout", "--quiet", "--force", "--detach", resolved_sha],
+        capture_output=True, text=True,
+    )
+    if checkout.returncode != 0:
+        return None, None, (
+            f"git dependency '{name}' cannot check out {resolved_sha[:10]} — "
+            f"{(checkout.stderr or '').strip()[:160]}"
+        )
+    # a detached checkout is the point: the dependency is a pinned input,
+    # never a working tree the build secretly edits.
+    return destination, resolved_sha, None
+
+
 _path_dep_cache = {}
 
 
@@ -7507,11 +7598,28 @@ def _resolve_path_dependencies(project, args, target):
     or copied: the dependency is built where it lives, incrementally, for the
     same target as the consumer, and its archive links directly. returns
     (include_dirs, archive_paths, error)."""
-    entries = [
-        (name, entry)
-        for name, entry in (project.dependencies or {}).items()
-        if isinstance(entry, dict) and entry.get("path")
-    ]
+    entries = []
+    for name, entry in (project.dependencies or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("path"):
+            entries.append((name, entry))
+        elif entry.get("git"):
+            # git dependencies are path dependencies whose tree lives in the
+            # cache: sync materializes them, the build consumes exactly the
+            # same in-place semantics. unmaterialized means unsynced.
+            cached = _git_dep_cache_path(name, entry)
+            if not (cached / "clap.toml").is_file():
+                remedy = (
+                    f"git dependency '{name}' is not materialized — run `clap sync`"
+                    if cached.exists() is False or not (cached / ".git").exists()
+                    else f"git dependency '{name}' materialized but has no clap.toml at {cached} — "
+                    "git dependencies are clap projects, like path dependencies"
+                )
+                return [], [], remedy
+            resolved_entry = dict(entry)
+            resolved_entry["resolved_path"] = str(cached)
+            entries.append((name, resolved_entry))
     if not entries:
         return [], [], None
     include_dirs = []
@@ -9190,10 +9298,16 @@ def _dependency_status(project, include_dev=False):
     for name in sorted(active):
         dep = active[name]
         destination = project.root / "vendor" / name
-        if dep.get("path"):
-            # path dependencies are built in place — nothing is vendored,
-            # nothing can drift: the sibling tree is the source of truth.
-            dep_root = Path(dep["resolved_path"])
+        if dep.get("path") or dep.get("git"):
+            # path and git dependencies are built in place — nothing is
+            # vendored, nothing can drift. the only difference is where the
+            # tree lives: next door, or materialized in the cache by sync.
+            if dep.get("git"):
+                dep_root = _git_dep_cache_path(name, dep)
+                kind = "git"
+            else:
+                dep_root = Path(dep["resolved_path"])
+                kind = "path"
             include_root = dep_root / "include"
             entries.append({
                 "name": name,
@@ -9201,7 +9315,7 @@ def _dependency_status(project, include_dev=False):
                 "include_root": str(include_root) if include_root.is_dir() else None,
                 "status": "synced" if (dep_root / "clap.toml").is_file() else "missing",
                 "scope": "dev" if name in project.dev_dependencies else "production",
-                "kind": "path",
+                "kind": kind,
             })
             continue
         entry = {
@@ -9874,6 +9988,23 @@ def _sync(args) -> int:
             else:
                 failures.append({"name": name, "error": f"path dependency tree is not a clap project: {dep_root}"})
             continue
+        if dep.get("git"):
+            checkout, resolved_sha, git_error = _materialize_git_dependency(
+                name, dep, offline=getattr(args, "offline", False)
+            )
+            if git_error is not None:
+                failures.append({"name": name, "error": git_error})
+            elif not (checkout / "clap.toml").is_file():
+                failures.append({
+                    "name": name,
+                    "error": f"git dependency at {checkout} has no clap.toml — git dependencies are clap projects",
+                })
+            else:
+                results.append({
+                    "name": name, "status": "synced", "path": str(checkout),
+                    "kind": "git", "resolved_sha": resolved_sha, "ref": dep["ref"],
+                })
+            continue
         url = dep["url"]
         sha256 = dep["sha256"]
         file_name = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1] or "vendored.h"
@@ -9971,6 +10102,9 @@ def _sync(args) -> int:
             suffix = " (already up to date)" if entry["status"] == "up-to-date" else ""
             if entry.get("kind") == "path":
                 print(f"{entry['name']}: path dependency at {entry['path']}{suffix}")
+            elif entry.get("kind") == "git":
+                sha = (entry.get("resolved_sha") or "unknown")[:10]
+                print(f"{entry['name']}: git dependency at {entry['path']} ({entry.get('ref')} → {sha}){suffix}")
             else:
                 print(f"{entry['name']}: vendored in {entry['path']}{suffix}")
         for failure in failures:
