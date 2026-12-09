@@ -3817,6 +3817,11 @@ def test_play_without_a_machine_opens_the_arcade_hall(tmp_path, monkeypatch, cap
         resp = urllib.request.urlopen(f"http://127.0.0.1:{port}/pong/index.html", timeout=5)
         assert resp.status == 202, "a cold machine must answer accepted-not-yet-ready"
         assert "warming up" in resp.read().decode()
+        # the doorways carry your own bests back to you: the hall reads the
+        # same localStorage keys the machines write — same origin, no server
+        # state, nothing leaves the browser
+        assert 'data-best-key="snake-best"' in hall
+        assert "your best" in hall
     finally:
         server.shutdown()
         server.server_close()

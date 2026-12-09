@@ -2654,7 +2654,8 @@ def _arcade_hall_page(built):
             f"{screen}"
             f"<h2>{machine}</h2><p>{lesson}</p>"
             f'<span class="state">{"insert coin" if machine in built else "warms up on first visit"}</span>'
-            f'<span class="make">clap init {machine} --template {template}</span></a>'
+            f'<span class="make">clap init {machine} --template {template}</span>'
+            f'<span class="best" data-best-key="{machine}-best"></span></a>'
         )
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -2676,6 +2677,8 @@ iframe.screen { width: 100%; height: 130px; border: none; border-radius: 6px; ba
   display: block; margin-bottom: .6rem; pointer-events: none; }
 .state { font-size: .7rem; color: #444c5c; letter-spacing: .08em; text-transform: uppercase; }
 a.card.ready .state { color: #50fa7b; }
+.best:not(:empty) { display: block; margin-top: .3rem; font-size: .68rem; color: #ffb86c; letter-spacing: .04em; }
+.best:empty { display: none; }
 </style></head>
 <body>
 <h1>the clap arcade</h1>
@@ -2683,6 +2686,17 @@ a.card.ready .state { color: #50fa7b; }
 <div class="grid">
 """ + "".join(cards) + """
 </div>
+<script>
+/* your bests, in your doorways: the same localStorage the machines write
+   their report_score bests into — the hall reads them back, same origin,
+   no server state, nothing leaves your browser. */
+for (const el of document.querySelectorAll(".best[data-best-key]")) {
+  try {
+    const v = parseInt(localStorage.getItem(el.dataset.bestKey) || "0", 10);
+    if (v > 0) el.textContent = "your best: " + v;
+  } catch (e) { /* storage can be disabled — a bonus, never a crash */ }
+}
+</script>
 </body></html>"""
 
 
