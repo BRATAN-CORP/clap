@@ -156,6 +156,10 @@ clap play tetris
 - `--host lan` serves on the network and prints the scan-to-play QR — the fastest way to put a machine in the hands of everyone in the room.
 - To make the machine your own, scaffold it for real: `clap init mygame --template wasm-tetris`.
 
+## `clap embed` — binary assets as C arrays
+
+Games and wasm modules cannot read files at runtime — assets must compile in. `clap embed sprite.png` writes `sprite.c` + `sprite.h` next to the asset: a byte array and its size, valid C identifiers derived from the file name, ready for the project sources. Pair it with `[[generate]]` to regenerate automatically when the asset changes.
+
 ## `clap dist` — release packaging
 
 `clap dist` is the release-engineering command: it cross-compiles the project for a matrix of targets and packs each binary into a distributable archive, in one invocation:
