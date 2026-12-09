@@ -10572,6 +10572,19 @@ def _write_generate_project(tmp_path):
     )
 
 
+def test_multi_target_output_collision_fails_loudly(tmp_path, monkeypatch, capsys):
+    """two targets writing one output path overwrite each other silently every
+    build — the exact lie the output collision validation exists to name."""
+    _write_multi_target_project(tmp_path)
+    config = (tmp_path / "clap.toml").read_text()
+    config = config.replace('name = "client"', 'name = "client"\noutput = "bin/server"')
+    (tmp_path / "clap.toml").write_text(config)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    err = capsys.readouterr().err
+    assert "share output" in err and "server" in err and "client" in err
+
+
 def test_install_only_installs_one_executable_target(tmp_path, monkeypatch):
     _write_linked_project(tmp_path)
     prefix = tmp_path / "prefix"
