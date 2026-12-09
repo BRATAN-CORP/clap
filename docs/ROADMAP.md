@@ -139,7 +139,7 @@ Goal: make non-trivial C/C++ projects reproducible without turning CLAP into ano
 Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior and make regressions visible.
 
 - Unity builds, precompiled headers and LTO landed with target-level opt-outs (0.131–0.132); redis 7.2.4 cold-builds in about two seconds. The remaining frontier is honest measurement infrastructure — zig cc is a caching compiler, so naive wall-clock comparisons lie, and benchmark methodology needs the cache-aware rigor the pch measurements established.
-- Coverage deserves its honest entry here: it is **research-blocked**, not merely unimplemented. zig cc ships no profiling runtime (neither gcov-style `--coverage` nor clang source-based coverage link), so a zero-setup coverage feature would have to vendor compiler-rt's profile runtime or implement sancov callbacks plus debug-info line mapping — both are large enough that the project should say so rather than silently never ship coverage.
+- Coverage already ships for GCC/Clang toolchains (line/branch reports, Cobertura XML, enforceable thresholds); the honest gap is the **zig toolchain**, which ships no profiling runtime — neither gcov-style `--coverage` nor clang source-based coverage links under zig cc. Closing it means vendoring compiler-rt's profile runtime or implementing sancov callbacks plus debug-info line mapping, both large enough that the project should name the cost rather than silently leave zero-setup users without coverage.
 - Keep per-edge timing semantics conservative: cache hits and no-op edges must not be presented as fresh compiler work.
 
 ### 3. IDE integration
