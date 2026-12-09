@@ -12933,3 +12933,43 @@ def test_adopt_glob_stands_when_makefile_has_no_object_lists(tmp_path, monkeypat
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
     assert '"extra.c"' in manifest
+
+
+def test_cmake_parse_extracts_target_sources_with_set_indirection():
+    """the fixed vocabulary: add_library/add_executable lists, set()
+    indirection, headers dropped, generator expressions invisible."""
+    from clap_compiler.cmake_parse import parse_cmake_sources
+    text = (
+        "set(SOURCES core.c util.c)\n"
+        "set(HEADERS core.h)\n"
+        'add_library("${LIB}" STATIC "${HEADERS}" "${SOURCES}")\n'
+        "add_executable(tool main.c $<TARGET_OBJECTS:whatever>)\n"
+    )
+    units = parse_cmake_sources(text)
+    assert "core.c" in units and "util.c" in units and "main.c" in units
+    assert not any(unit.endswith(".h") for unit in units)
+    assert not any(unit.startswith("$") for unit in units)
+
+
+def test_foreign_dependency_adoption_follows_cmake_membership(tmp_path):
+    """a cmake dependency tree's clap.toml compiles what the CMakeLists
+    declares — not every non-main unit that happens to sit in the tree."""
+    dep = tmp_path / "dep"
+    dep.mkdir()
+    (dep / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "set(SOURCES core.c)\n"
+        'add_library(core STATIC "${SOURCES}")\n'
+        "add_executable(tool toolmain.c)\n"
+    )
+    (dep / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (dep / "toolmain.c").write_text("int main(void){ return 0; }\n")
+    # a unit the cmake tree never ships — the glob would compile it, the
+    # vote must not.
+    (dep / "unshipped.c").write_text("int unshipped(void){ return 0; }\n")
+    from clap_compiler.cli import _adopt_foreign_dependency
+    assert _adopt_foreign_dependency(dep, "dep")  # truthy — returns the adopted unit count
+    manifest = (dep / "clap.toml").read_text()
+    assert "core.c" in manifest
+    assert "unshipped.c" not in manifest
+    assert "toolmain.c" not in manifest  # main-carrier, dropped before the vote

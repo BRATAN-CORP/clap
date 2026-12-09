@@ -7945,6 +7945,30 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         if main_pattern.search(text):
             continue
         sources.append(path.relative_to(dep_root).as_posix())
+    # cmake trees declare the library membership literally — compiling every
+    # non-main unit in the tree sweeps in utilities, alternative backends and
+    # platform units the library never ships. when the tree carries a
+    # CMakeLists.txt, its add_library/add_executable vocabulary votes the
+    # membership down to what the project itself says it is.
+    # every CMakeLists.txt in the tree votes — add_subdirectory is how real
+    # cmake projects structure themselves, and each file's paths resolve
+    # against its own directory. a unit is matched by stem, which keeps the
+    # vote robust against the relative-path spelling differences between
+    # cmake declarations and the discovered set.
+    from .cmake_parse import parse_cmake_sources
+    cmake_stems = set()
+    for cmake_file in sorted(dep_root.rglob("CMakeLists.txt")):
+        if any(part in skip_dirs for part in cmake_file.relative_to(dep_root).parts):
+            continue
+        try:
+            cmake_units = parse_cmake_sources(cmake_file.read_text(encoding="utf-8", errors="ignore"))
+        except OSError:
+            continue
+        cmake_stems.update(Path(unit).stem for unit in cmake_units)
+    if cmake_stems:
+        voted = [rel for rel in sources if Path(rel).stem in cmake_stems]
+        if voted:
+            sources = voted
     includes = []
     if (dep_root / "include").is_dir():
         includes.append("include")
