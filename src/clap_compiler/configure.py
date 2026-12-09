@@ -406,7 +406,19 @@ def parse_configure_ac(text: str) -> dict:
     config_match = re.search(r"AC_CONFIG_HEADERS?\(\s*\[?([A-Za-z0-9_./-]+)", text)
     if config_match:
         headers_out.append(config_match.group(1))
-    return {"checks": checks, "config_headers": headers_out}
+    # PKG_CHECK_MODULES(PREFIX, [module >= version]) — pkg-config shaped
+    # dependencies, fixed vocabulary. the module name strips brackets and
+    # version constraints; what pkg-config cannot find at build time fails
+    # there, which is exactly where the honest answer lives.
+    packages = []
+    for match in re.finditer(r"PKG_CHECK_MODULES\(\s*[A-Za-z0-9_]+\s*,\s*\[?([A-Za-z0-9_ +<>=.-]+?)\]?\s*[,\)]", text, re.S):
+        for token in match.group(1).split():
+            # drop version constraints and operators: `libevent_core >= 2`
+            # splits into the module, the operator (already excluded), and
+            # a bare version number that matches the name regex.
+            if re.match(r"^[A-Za-z_][A-Za-z0-9_.+-]*$", token) and token not in packages:
+                packages.append(token)
+    return {"checks": checks, "config_headers": headers_out, "packages": packages}
 
 
 def synthesize_config_template(checks: list) -> str:
