@@ -1249,6 +1249,7 @@ def test_every_shell_registers_tone_and_the_musical_machines_compose(tmp_path):
         ("missile", "WASM_MISSILE_INDEX_HTML", "WASM_MISSILE_GAME_C", True),
         ("boulder", "WASM_BOULDER_INDEX_HTML", "WASM_BOULDER_GAME_C", True),
         ("lightcycle", "WASM_LIGHTCYCLE_INDEX_HTML", "WASM_LIGHTCYCLE_GAME_C", True),
+        ("sokoban", "WASM_SOKOBAN_INDEX_HTML", "WASM_SOKOBAN_GAME_C", True),
     ]
     for machine, html_const, game_const, musical in shells:
         html = getattr(cli_module, html_const)
@@ -1328,6 +1329,7 @@ def test_every_shell_names_its_own_machine_and_no_other(tmp_path):
         "missile": "WASM_MISSILE_INDEX_HTML",
         "boulder": "WASM_BOULDER_INDEX_HTML",
         "lightcycle": "WASM_LIGHTCYCLE_INDEX_HTML",
+        "sokoban": "WASM_SOKOBAN_INDEX_HTML",
     }
     for machine, constant in machines.items():
         shell = getattr(cli, constant)
