@@ -189,6 +189,7 @@ async function initProject(): Promise<boolean> {
     { label: "C++ executable", description: "cpp", template: "cpp" },
     { label: "Mixed C/C++ executable", description: "mixed", template: "mixed" },
     { label: "C library", description: "library", template: "library" },
+    { label: "multi-target workspace", description: "multi — library plus executables linking it, the real-project layout", template: "multi" },
     { label: "CMake executable", description: "cmake", template: "cmake" },
     { label: "CMake library", description: "cmake-library", template: "cmake-library" },
     { label: "Direct test project", description: "test", template: "test" },
