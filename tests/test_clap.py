@@ -6472,6 +6472,57 @@ def test_pch_rejects_non_header_and_missing_file(tmp_path, monkeypatch, capsys):
     assert "not found" in capsys.readouterr().err
 
 
+def test_clap_toml_beats_cmakelists_in_same_tree(tmp_path, monkeypatch):
+    """the foreign-adoption workflow writes clap.toml into libraries that ship
+    their own CMakeLists.txt — hiredis, zlib, half the ecosystem. if the cmake
+    path wins, the reviewed layout is ignored (or the build dies on ancient
+    cmake_minimum_required that modern cmake refuses). explicit beats derived:
+    clap.toml is the manifest when both exist."""
+    (tmp_path / "lib.c").write_text("int answer(void){return 42;}\n", encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "int answer(void);\nextern int printf(const char*,...);\nint main(void){printf(\"%d\\n\", answer());return 0;}\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "both"\nsources = ["main.c", "lib.c"]\n', encoding="utf-8"
+    )
+    # an ancient cmake minimum that modern cmake refuses outright — if the
+    # cmake path drives this tree the build cannot succeed at all
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 2.8)\nproject(both C)\nadd_executable(both main.c lib.c)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "."]) == 0
+    output = subprocess.run([str(tmp_path / "both")], capture_output=True, text=True)
+    assert "42" in output.stdout
+
+
+def test_generated_headers_stay_out_of_multi_target_sources(tmp_path, monkeypatch):
+    """headers are included, not compiled — but the multi-target materialize
+    appended every [[generate]] output to target sources, so version.h hit the
+    compile set and the build died 'unsupported source file type'. surfaced by
+    adopting redis: mkreleasehdr.sh is exactly this shape."""
+    (tmp_path / "main.c").write_text(
+        '#include "version.h"\nextern int printf(const char*,...);\nint main(void){printf("v%s\\n", VERSION);return 0;}\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "gen.py").write_text(
+        'open("version.h", "w").write(\'#define VERSION "9.9"\\n\')\n', encoding="utf-8"
+    )
+    generator = sys.executable.replace("\\", "/")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "mt"\nsources = ["main.c"]\n\n'
+        '[[generate]]\noutput = "version.h"\ncommand = "' + generator + ' gen.py"\ninputs = ["gen.py"]\n\n'
+        '[[targets]]\nname = "mt-one"\n\n[[targets]]\nname = "mt-two"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    output = subprocess.run([str(tmp_path / "bin" / "mt-one")], capture_output=True, text=True)
+    assert "v9.9" in output.stdout
+
+
 def test_object_cache_rebuilds_when_header_content_changes(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     cache = tmp_path / "cache"
