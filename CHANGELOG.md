@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.128.0
+
+**Three new machines, an arcade that plays itself in its doorways, and coverage you can finally read line by line.**
+
+**wasm-racer — the tenth machine: the third dimension is one pinhole.** Every machine before it was flat — grid, vector, ring, maze. The road is pseudo-3D the way 1986 did it: no gpu, no polygons, just scanlines and one pinhole camera. Road width grows linearly down the screen because 1/z is linear in screen-y; curves are accumulated curvature walked bottom-to-top once per frame. Centrifugal drift pushes with the square of your speed — you do not hold the racing line, you negotiate it — and the engine note is the speed, pitch as telemetry.
+
+**wasm-lander — the eleventh machine: physics is the gameplay.** The oldest game in the arcade: gravity never stops, thrust costs fuel, and the score is literally the fuel you did not burn. No floats anywhere — fixed-point integration, the way the guidance computer did it with fifteen-bit words. The attract autopilot is a proportional controller in fifteen lines — kill the drift, center over the pad, flare at the end — the same loop the astronauts flew by hand. Verified live: the autopilot scored 190, a real landing with fuel to spare.
+
+**wasm-dungeon — the twelfth machine: the dungeon is not drawn, it is generated.** Rogue (1980) taught the medium that content can be an algorithm. Rooms and corridors grown from the seed at runtime, integer bresenham line-of-sight, and the fog of war as memory: sight is bright, memory dim, the rest does not exist. Monsters are not one brain but a switch statement; the attract autopilot explores by flood fill over the remembered map toward the nearest frontier. Depth is the score.
+
+**Bare `clap play` opens the arcade hall.** The machine argument was mandatory — know the roster or get an argparse error. Now the zero-files funnel needs zero documentation: one dark-phosphor page, every cabinet a card with its teaching lesson, and warm cabinets PLAYING THEIR ATTRACT MODES LIVE in the gallery — the machine's own page embedded with the chrome injected away server-side, no shell edits, no second runtime, future machines embed themselves the day they exist. Cold machines compile on demand: the first visit answers a self-reloading interstitial while exactly one build thread warms the cache — a hundred refreshes still cause exactly one compile.
+
+**The coverage report annotates every source line.** The html report answered which FILE was cold, never which LINE. Now every source renders line by line beneath the summary: covered lines carry hit counts on green, uncovered lines the gcov `#####` marker on red, non-code lines dim. Same parser, same max-merge as the cobertura xml.
+
+**The arcade is twelve machines, every one self-playing, every one pure C.** `clap play` is one command from pip-install to the whole hall. The drift lock now guards twelve machines across every surface — and caught the tutorial enumeration missing dungeon within minutes of its integration.
+
+
 ## 0.127.0
 
 **Two machines join the arcade, and Windows coverage tells the truth.**
