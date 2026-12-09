@@ -10879,6 +10879,80 @@ def test_git_dependency_requires_ref(tmp_path):
     assert raised is not None and "ref" in raised
 
 
+def test_project_build_emits_compilation_database_by_default(tmp_path, monkeypatch):
+    """clangd must understand a clap project without any opt-in flag — an
+    editor that needs configuration before it resolves the project is not
+    zero-setup. the database is computed for the build anyway."""
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "ccdemo"\nsources = ["main.c"]\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    db_path = tmp_path / "compile_commands.json"
+    assert db_path.is_file()
+    entries = json.loads(db_path.read_text(encoding="utf-8"))
+    assert any(entry["file"].endswith("main.c") for entry in entries)
+
+
+def test_compilation_database_carries_path_dependency_includes(tmp_path, monkeypatch):
+    """a dependency's include/ flags are part of the consumer's real compile
+    lines, so they must appear in the database or clangd cannot resolve the
+    dependency headers the build itself resolves."""
+    core, app = _write_path_dep_tree(tmp_path)
+    monkeypatch.chdir(app)
+    assert main(["build"]) == 0
+    entries = json.loads((app / "compile_commands.json").read_text(encoding="utf-8"))
+    command = " ".join(entries[0].get("arguments", []))
+    assert str((core / "include").resolve()) in command
+
+
+def test_add_path_dependency_pins_and_builds(tmp_path, monkeypatch, capsys):
+    """`clap add ../core` is the one-command form of the path dependency —
+    no hand-edited toml between the user and the sibling library."""
+    core, app = _write_path_dep_tree(tmp_path)
+    # strip the hand-written dependency so add can prove itself
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(app)
+    assert main(["add", "../core"]) == 0
+    text = (app / "clap.toml").read_text(encoding="utf-8")
+    assert 'path = "../core"' in text
+    assert main(["build"]) == 0
+    binary = app / "app"
+    assert binary.is_file()
+
+
+def test_add_path_dependency_refuses_non_clap_directory(tmp_path, monkeypatch, capsys):
+    core, app = _write_path_dep_tree(tmp_path)
+    notaclproject = tmp_path / "randomlib"
+    notaclproject.mkdir()
+    (notaclproject / "core.c").write_text("int x;\n")
+    monkeypatch.chdir(app)
+    assert main(["add", "../randomlib"]) == 2
+    err = capsys.readouterr().err
+    assert "not a clap project" in err
+
+
+def test_add_git_dependency_pins_head_and_materializes(tmp_path, monkeypatch):
+    """`clap add --git` without --ref pins the remote HEAD commit — a pin
+    that moves by itself is not a pin — and clones in the same command."""
+    upstream, consumer, _env = _write_git_dep_tree(tmp_path)
+    (consumer / "clap.toml").write_text(
+        '[project]\nname = "consumer"\nsources = ["main.c"]\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(consumer)
+    head_sha = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=upstream, capture_output=True, text=True
+    ).stdout.strip()
+    assert main(["add", "--git", f"file://{upstream}"]) == 0
+    text = (consumer / "clap.toml").read_text(encoding="utf-8")
+    assert f'ref = "{head_sha}"' in text
+    # materialized in the same command — the one-command form means usable now
+    assert main(["build"]) == 0
+
+
 def test_watch_candidates_include_path_dependency_trees(tmp_path, monkeypatch):
     """a dependency edit must restart watch mode — the consumer links the
     dependency archive, so the dependency tree is a build input exactly like

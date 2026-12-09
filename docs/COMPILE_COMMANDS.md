@@ -5,7 +5,9 @@ title: Compilation databases and agent workflows
 
 # Compilation databases and agent workflows
 
-CLAP can emit a Clang compilation database (`compile_commands.json`) for direct builds. CMake builds already export the same database into the CMake build directory because CLAP configures them with `CMAKE_EXPORT_COMPILE_COMMANDS=ON`.
+CLAP emits a Clang compilation database (`compile_commands.json`) on every project build: single-target projects write it straight to the project root where clangd reads it, and multi-target projects merge every target's fragment there — a source compiled differently per target keeps its first entry, exactly how clangd treats duplicates. The database is computed for the build anyway; an editor that needs a flag before it understands your project is not zero-setup. Entries carry the exact compile lines, so consumers of path and git dependencies get their dependency `include/` flags in the database too and clangd resolves those headers out of the box.
+
+Direct (projectless) builds emit the database on request. CMake builds already export the same database into the CMake build directory because CLAP configures them with `CMAKE_EXPORT_COMPILE_COMMANDS=ON`.
 
 Generate it explicitly for a direct build:
 
