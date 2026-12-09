@@ -2,7 +2,7 @@ import glob
 import os
 import sys
 from dataclasses import dataclass, field, replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Dict, List, Optional
 
 try:
@@ -54,6 +54,11 @@ class Project:
     targets: List[Dict] = field(default_factory=list)
     link: List[str] = field(default_factory=list)
     generate: List[Dict] = field(default_factory=list)
+
+    interface_includes: List[str] = field(default_factory=list)
+    interface_defines: List[str] = field(default_factory=list)
+    interface_link: List[str] = field(default_factory=list)
+    interface_declared: bool = False
 
 
 # Keys a [[targets]] entry may override; anything else in the table is a typo
@@ -705,6 +710,24 @@ def load_project(start: Path) -> Optional[Project]:
         # sources so targets inherit them through the ordinary materialize path.
         if resolved_output not in sources:
             sources.append(resolved_output)
+    interface_table = data.get("interface", {}) or {}
+    if not isinstance(interface_table, dict):
+        raise ProjectError("interface must be a table")
+    for key in interface_table:
+        if key not in {"includes", "defines", "link"}:
+            raise ProjectError(
+                "unknown interface key '" + str(key) + "' — the interface table declares what "
+                "consumers receive: includes, defines, link"
+            )
+    interface_includes = _string_list(interface_table.get("includes", []), "interface.includes")
+    interface_defines = _string_list(interface_table.get("defines", []), "interface.defines")
+    interface_link = _string_list(interface_table.get("link", []), "interface.link")
+    for entry in interface_includes:
+        if os.path.isabs(entry) or ".." in PurePosixPath(entry).parts:
+            raise ProjectError(
+                "interface.includes entries must stay inside the project — got '" + entry + "'"
+            )
+    interface_declared = bool(interface_table)
     return Project(
         root,
         config_path,
@@ -742,6 +765,10 @@ def load_project(start: Path) -> Optional[Project]:
         version=version,
         targets=targets_table,
         generate=validated_generate,
+        interface_includes=interface_includes,
+        interface_defines=interface_defines,
+        interface_link=interface_link,
+        interface_declared=interface_declared
     )
 
 

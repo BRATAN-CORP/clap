@@ -168,6 +168,20 @@ What the consumer's build does with it:
 - adds the dependency's `include/` directory to the compile — the same convention `clap install` consumes, so a project is consumable both ways
 - links the produced archive **directly by path** — and the archive is a real input of the consumer's link edge: editing the dependency's sources rebuilds it *and* relinks the consumer on the next build (static archives never embed — when the dependency itself has path dependencies, their archives flatten into the consumer's link transitively)
 
+### Declaring the interface — `[interface]` in the dependency
+
+The convention guesses `include/` because most libraries grow that shape — but a library whose public headers live in `src/`, or that needs consumers compiled with a define, or that requires a system library at link time, is unguessable. The dependency author knows the surface; `[interface]` is where they declare it:
+
+```toml
+# in the DEPENDENCY's clap.toml
+[interface]
+includes = ["src", "include/public"]   # replaces the include/ convention entirely
+defines = ["CORE_THREADSAFE"]          # compile defines every consumer receives
+link = ["m", "pthread"]                # system libraries every consumer links
+```
+
+A declared `includes` **replaces** the convention guess — not extends it — because partial metadata is worse than none. Paths must stay inside the dependency project. Defines and link entries propagate verbatim into every consumer, transitively through dependency chains. When the table is absent the convention behaves exactly as before.
+
 Cycles are impossible to build and fail loudly naming the cycle. `clap sync` verifies the tree is a clap project without vendoring anything; `clap deps` reports path dependencies with their scope. `path` cannot combine with `url`/`sha256` — one dependency, one source of truth.
 
 ## Git dependencies — versioned clap projects

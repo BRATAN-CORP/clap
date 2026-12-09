@@ -10868,6 +10868,57 @@ def test_foreign_path_dependency_adopts_and_links(tmp_path, monkeypatch, capfd):
     assert "answer 42" in capfd.readouterr().out
 
 
+def test_interface_table_replaces_convention_and_propagates(tmp_path, monkeypatch, capfd):
+    """the roadmap frontier: registry-quality dependency metadata. a library
+    whose public headers do not live in include/ is unguessable by convention —
+    the [interface] table is the author declaring the surface: includes replace
+    the guess entirely, defines and link libraries flow into the consumer."""
+    upstream = tmp_path / "libcore"
+    (upstream / "src").mkdir(parents=True)
+    (upstream / "src" / "core.h").write_text("int core_answer(void);\n#define CORE_MAGIC 42\n")
+    (upstream / "src" / "core.c").write_text('#include "core.h"\nint core_answer(void) { return CORE_MAGIC; }\n')
+    (upstream / "clap.toml").write_text(
+        '[project]\nname = "core"\nartifact = "static"\nsources = ["src/core.c"]\n\n'
+        '[interface]\nincludes = ["src"]\ndefines = ["CORE_CONSUMER"]\nlink = ["m"]\n'
+    )
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text(
+        '#include <stdio.h>\n#include "core.h"\n'
+        '#ifndef CORE_CONSUMER\n#error "define did not propagate"\n#endif\n'
+        'int main(void) { printf("iface %d\\n", core_answer()); return 0; }\n'
+    )
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dependencies]\ncore = { path = "../libcore" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["run"]) == 0
+    assert "iface 42" in capfd.readouterr().out
+
+
+def test_interface_includes_reject_escaping_paths(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "bad"\nsources = ["main.c"]\n\n'
+        '[interface]\nincludes = ["../outside"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "must stay inside the project" in capsys.readouterr().err
+
+
+def test_interface_unknown_key_fails_loudly(tmp_path, monkeypatch, capsys):
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "bad"\nsources = ["main.c"]\n\n'
+        '[interface]\nincludez = ["src"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 2
+    assert "unknown interface key" in capsys.readouterr().err
+
+
 def test_header_only_dependency_needs_no_compilation(tmp_path, monkeypatch, capfd):
     """the stb/nlohmann shape — half the ecosystem is headers with nothing
     to compile. adoption writes an empty-sources static project, resolution
