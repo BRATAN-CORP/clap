@@ -189,7 +189,6 @@ def run_configure(
         # downstream compile edges keyed on mtime stay no-op — a configure
         # that re-stamps an identical header rebuilds the world for nothing.
         if output_path.is_file() and output_path.read_text(encoding="utf-8") == text:
-            written.append(output_path)
             continue
         output_path.write_text(text, encoding="utf-8")
         written.append(output_path)
