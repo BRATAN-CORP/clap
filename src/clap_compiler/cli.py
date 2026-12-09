@@ -5325,7 +5325,10 @@ def _clean(args) -> int:
         build_dir.resolve(),
     ]
     if args.cache:
-        candidates.extend([cache_root() / "toolchains", cache_root() / "objects"])
+        # gitdeps are reproducible from the pins exactly like toolchains and
+        # objects — a cache clean that leaves dependency clones behind is not
+        # a clean slate.
+        candidates.extend([cache_root() / "toolchains", cache_root() / "objects", cache_root() / "gitdeps"])
     removed = []
     for candidate in candidates:
         if candidate.exists():
@@ -7698,8 +7701,13 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
         # build the dependency in place, for the consumer's target — its own
         # incremental cache makes repeat resolution nearly free.
         argv = ["build", str(dep_root)]
-        if getattr(args, "target", None):
-            argv.extend(["--target", args.target])
+        # the dependency builds for the consumer's EFFECTIVE target — the
+        # resolved triple, not the raw flags: a target table can pin the
+        # cross triple with no --target anywhere on the command line, and a
+        # host-architecture dependency archive is a link failure, not a
+        # fallback.
+        if target:
+            argv.extend(["--target", target])
         elif getattr(args, "profile", None):
             for profile_name in args.profile:
                 argv.extend(["--profile", profile_name])

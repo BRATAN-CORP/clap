@@ -10907,6 +10907,31 @@ def test_compilation_database_carries_path_dependency_includes(tmp_path, monkeyp
     assert str((core / "include").resolve()) in command
 
 
+def test_path_dependency_follows_target_table_cross_pin(tmp_path, monkeypatch):
+    """the dependency builds for the consumer's EFFECTIVE target: a target
+    table can pin the cross triple with no --target on the command line, and
+    a host-architecture dependency archive is a link failure, not a fallback."""
+    core, app = _write_path_dep_tree(tmp_path)
+    (app / "src").mkdir(exist_ok=True)
+    (app / "src" / "main.c").write_text(
+        (app / "main.c").read_text(encoding="utf-8")
+    )
+    (app / "main.c").unlink()
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\n\n'
+        '[[targets]]\nname = "firmware"\nsources = ["src/*.c"]\ntarget = "aarch64-linux-gnu"\n\n'
+        '[dependencies]\ncore = { path = "../core" }\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(app)
+    assert main(["build"]) == 0
+    firmware = app / "bin" / "firmware"
+    assert firmware.is_file()
+    header = firmware.read_bytes()[:20]
+    # ELF machine field for aarch64 is 0xB7 at offset 18
+    assert header[18] == 0xB7, "firmware is not aarch64 — dependency linked the wrong architecture"
+
+
 def test_dev_path_dependency_visible_to_test_builds_only(tmp_path, monkeypatch, capfd):
     """dev-dependencies in project form are exactly as legitimate as vendored
     doctest: test builds see both tables, production builds must not — the
