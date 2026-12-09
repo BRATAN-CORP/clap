@@ -248,6 +248,10 @@ var = "HAVE_EPOLL"
 
 The template dialect is cmake's: `@VAR@` substitutes values, `#cmakedefine VAR` becomes `#define` or `/* #undef VAR */`, `#cmakedefine01 VAR` becomes `0` or `1`. Probes cache keyed by probe content plus compiler plus flags — a no-op build re-probes nothing, and a changed toolchain or flag set re-probes honestly. Compile failures mean `0`: glibc genuinely has no strlcpy, and a probe that lied would break every downstream `#ifdef`. Because the probes run against the cross toolchain, `EPOLLIN` correctly answers absent when targeting windows — the answers follow the target, not the host.
 
+### Makefile-informed source selection
+
+Hand-written makes carry upstream's own source selection in object-list variables (`REDIS_SERVER_OBJ = adlist.o quicklist.o …` is the canonical shape), and globbing every `.c` in the tree pulls units the project never compiles — benchmark tools, test harnesses, alternative implementations. Adoption parses the fixed vocabulary — simple `VAR = obj.o` assignments, backslash continuations, `$(VAR)` indirection — and every object stem votes for its source; units no list votes for drop out with a printed review note. When the makefile carries no extraction vocabulary (pattern rules, recursive invocations), the glob stands: a wrong guess is worse than an honest extra unit.
+
 ### Probe-conditional sources — the compat-unit shape
 
 Autoconf's `AC_REPLACE_FUNCS` means "the tree ships a fallback — compile it exactly when the platform lacks the function". clap expresses the same wiring directly on the unit:

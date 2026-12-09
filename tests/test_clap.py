@@ -12898,3 +12898,35 @@ def test_adopt_root_resolved_includes_write_root_include(tmp_path, monkeypatch):
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
     assert '"."' in manifest.split("includes")[1].split("\n")[0]
+
+
+def test_adopt_prunes_units_no_makefile_object_list_votes_for(tmp_path, monkeypatch):
+    """hand-written makes carry upstream's own source selection — globbing
+    every .c pulls benchmark tools and test harnesses the project never
+    compiles. fixed-vocabulary extraction of object-list variables votes,
+    and unvoted units drop out with a review note."""
+    (tmp_path / "Makefile").write_text(
+        "SERVER_OBJ=core.o util.o extra2.o\n$(SERVER_OBJ): .PHONY\nall: $(SERVER_OBJ)\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    (tmp_path / "util.c").write_text("int util(void){ return 1; }\n")
+    (tmp_path / "extra2.c").write_text("int extra2(void){ return 1; }\n")
+    (tmp_path / "benchmark_tool.c").write_text("int bench(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '"core.c"' in manifest and '"util.c"' in manifest
+    assert "benchmark_tool.c" not in manifest
+
+
+def test_adopt_glob_stands_when_makefile_has_no_object_lists(tmp_path, monkeypatch):
+    """pattern-rule makes carry no extraction vocabulary — a wrong guess is
+    worse than an honest extra unit, so the glob stands."""
+    (tmp_path / "Makefile").write_text("all:\n\tcc -o x *.c\n")
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    (tmp_path / "extra.c").write_text("int extra(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '"extra.c"' in manifest

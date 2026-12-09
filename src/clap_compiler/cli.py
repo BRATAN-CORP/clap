@@ -4684,6 +4684,67 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for path in discovered
             if path.relative_to(directory).as_posix() not in excluded_set
         )
+        # makefile-informed pruning: hand-written makes carry upstream's own
+        # source selection in object-list variables (redis REDIS_SERVER_OBJ is
+        # the canonical shape), and globbing every .c in the tree pulls units
+        # the project never compiles — benchmark tools, test harnesses,
+        # alternative implementations. parse simple VAR = obj.o assignments
+        # (backslash continuations, $(VAR) indirection — fixed vocabulary, the
+        # same way configure.ac extraction works), and any object stem named
+        # by any variable votes for its source. sources no variable votes for
+        # drop out with a review note. when extraction finds nothing — pattern
+        # rules, recursive invocations, generated lists — the glob stands,
+        # because a wrong guess is worse than an honest extra unit.
+        def _makefile_object_stems(root):
+            for candidate in (root / "GNUmakefile", root / "makefile", root / "Makefile", root / "src" / "Makefile"):
+                if not candidate.is_file():
+                    continue
+                try:
+                    text = candidate.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                # strip comments, join continuations
+                text = re.sub(r"#[^\n]*", "", text)
+                text = re.sub(r"\\\n", " ", text)
+                assignments = {}
+                for match in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)\s*[:+]?=\s*(.+)$", text):
+                    assignments[match.group(1)] = match.group(2).strip()
+                # resolve $(VAR)/${VAR} indirection, bounded passes
+                def _resolve(value, depth=0):
+                    if depth > 10:
+                        return value
+                    def _sub(m):
+                        return assignments.get(m.group(1) or m.group(2), m.group(0))
+                    expanded = re.sub(r"\$\(([A-Za-z0-9_]+)\)|\$\{([A-Za-z0-9_]+)\}", _sub, value)
+                    return _resolve(expanded, depth + 1) if expanded != value else value
+                stems = set()
+                for var, raw in assignments.items():
+                    resolved = _resolve(raw)
+                    for token in resolved.split():
+                        if token.endswith((".o", ".obj")):
+                            stem = Path(token).stem
+                            if re.match(r"^[A-Za-z0-9_+.-]+$", stem):
+                                stems.add(stem)
+                if len(stems) >= 3:
+                    return stems
+            return set()
+
+        object_stems = _makefile_object_stems(directory)
+        if object_stems:
+            stem_index = {}
+            for rel in sources:
+                stem_index.setdefault(Path(rel).stem, []).append(rel)
+            voted = set()
+            for stem in object_stems:
+                for rel in stem_index.get(stem, []):
+                    voted.add(rel)
+            pruned = [rel for rel in sources if rel not in voted]
+            if voted and pruned:
+                sources = [rel for rel in sources if rel in voted]
+                print(
+                    f"makefile selection: {len(pruned)} unit(s) no object list votes for dropped "
+                    f"({', '.join(pruned[:4])}{'…' if len(pruned) > 4 else ''}) — review clap.toml"
+                )
         quoted = ", ".join(f'"{name}"' for name in sources)
         include_dirs = []
         if (directory / "include").is_dir():
