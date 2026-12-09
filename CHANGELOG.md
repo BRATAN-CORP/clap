@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.130.0
+
+**Multi-target projects: one clap.toml, every artifact your project really has.**
+
+clap.toml described exactly one artifact per project — the structural frontier of the whole design. Real projects are a server and its client, a library and its tools; every build system since make exists because one artifact is never the whole story. `[[targets]]` closes it:
+
+```toml
+[[targets]]
+name = "core"
+artifact = "static"
+sources = ["src/core/*.c"]
+
+[[targets]]
+name = "server"
+sources = ["src/server/*.c"]
+link = ["core"]
+```
+
+- **Inherit project defaults, replace per key** — the only semantics you can predict without reading the implementation; sharing common sources is one glob line away.
+- **`clap build` compiles every target** into `bin/<name>` (static/shared gain the conventional lib prefix); `clap build --only server` narrows. Each target compiles in its own scoped build directory — two targets may compile one source with different flags and never mix objects.
+- **`link = ["core"]` wires sibling libraries in** — topological build order, automatic transitive dependency builds even under `--only`, and cycles/unknown names/non-library links fail loudly naming the real mistake.
+- **`clap run` knows what running means** — the single executable target runs unprompted; several executables teach `--only` in the error itself.
+- **Tests link the code under test** — tests/ executables compile every target's non-main translation units as support code, the same semantics single-artifact projects always had.
+- **One compile_commands.json for clangd** — per-target databases merge at the project root, deduplicated first-wins exactly like clangd itself treats duplicates.
+- **`clap init --template multi`** scaffolds the whole layout — core library, server, client, headers, a passing test — discoverable in one command.
+- **Inter-target links cross-compile correctly** — `link` edges resolve to the exact archive path the sibling build produced, never `-l` search: library naming conventions differ per target platform and only the real path is always correct. `clap build --profile windows-x86_64` in a linked project produces `server.exe` + `client.exe` + `libcore.lib` with no flag surgery.
+- **`clap dist` packs the whole toolbox** — every executable target joins the per-platform archives; the release of a multi-target project is all of it, not a lottery of which binary overwrote the others last.
+- **`clap install` understands the layout** — every executable target lands in the prefix; libraries stay behind as build inputs, and compile_commands fragments are never again mistaken for the artifact.
+- **VS Code grows the same surface** — `clap vscode` emits `CLAP: Build <name>` per target and `CLAP: Run <name>` for executables.
+- **The `examples/multitarget` tree** ships the pattern as living code, built and run by the documentation verifier on every pass.
+- Loud rejections everywhere silence would lie: duplicate target names, unknown keys, project.output shared across targets.
+
+Schema, inspect JSON, and the configuration documentation in both languages grew with the feature; eighteen regression tests guard the matrix.
+
+**`[[generate]]` — generated sources as first-class citizens of the build graph.** Real projects generate code: version stamps, embedded assets, protocol bindings. Until now the answer was a manual step the build did not know about — forget it once and the binary ships stale, wire it wrong and every build recompiles the world. The output joins the project sources and compiles like a hand-written file, inheriting through `[[targets]]` like everything else; the command runs exactly when the output is missing or an input is newer, because ninja tracks the staleness and a no-op build stays a no-op. Outputs must stay inside the project and be compilable — escaping paths and header-only outputs fail loudly with the reason.
+
+**`clap embed` — binary assets as C arrays, zero setup.** Games and wasm modules cannot read files at runtime — assets compile in or they do not exist. `clap embed sprite.png` writes a compilable `.c`/`.h` pair next to the asset: byte array plus size, identifiers sanitized from the file name, verified end to end by compiling and running the result. Pairs with `[[generate]]` for automatic regeneration when the asset changes.
+
 ## 0.129.0
 
 **Ten new machines, best scores in the doorways, and a coverage badge that answers in one svg.**
