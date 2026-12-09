@@ -3876,6 +3876,10 @@ def _inspect(directory: Path) -> int:
                 }
                 for entry in (project.generate if project else [])
             ],
+            # agents read inspect to understand the project before acting —
+            # an inspect blind to the dependency tables sends them rebuilding
+            # what sync already knows. same shape `clap deps --json` reports.
+            "dependencies": _dependency_status(project, include_dev=True) if project else [],
             "profiles": sorted(BUILD_PROFILES),
             "targets": [
                 {

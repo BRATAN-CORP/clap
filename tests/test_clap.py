@@ -11133,6 +11133,18 @@ def test_add_git_dependency_pins_head_and_materializes(tmp_path, monkeypatch):
     assert main(["build"]) == 0
 
 
+def test_inspect_reports_dependency_tables(tmp_path, monkeypatch, capsys):
+    """agents read inspect to understand the project before acting — an
+    inspect blind to the dependency tables sends them rebuilding what sync
+    already knows."""
+    core, app = _write_path_dep_tree(tmp_path)
+    monkeypatch.chdir(app)
+    assert main(["inspect", "--json", "."]) == 0
+    data = json.loads(capsys.readouterr().out)
+    deps = data["project"]["dependencies"]
+    assert any(d["name"] == "core" and d["kind"] == "path" and d["status"] == "synced" for d in deps)
+
+
 def test_watch_candidates_include_path_dependency_trees(tmp_path, monkeypatch):
     """a dependency edit must restart watch mode — the consumer links the
     dependency archive, so the dependency tree is a build input exactly like
