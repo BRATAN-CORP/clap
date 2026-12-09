@@ -146,6 +146,7 @@ Every mechanism the dependency wave shipped earns its place in this one project:
 - **`[[generate]]`** drives `mkreleasehdr.sh` — the generated header orders every compile behind it through the ninja graph, no manual dependency bookkeeping.
 - **`unity = true`** compiles 94 units as 14 batches — and exposed the classic unity hazard in the wild: feature-test macros. anet.c defines them before its includes, but in a batch the first file's system headers already locked the feature set. The honest fix is project-level `-D_GNU_SOURCE`, which is what most glibc-targeting projects do anyway.
 - **`clap.toml` beats `CMakeLists.txt`** — hiredis ships both, and before this fix the cmake path silently drove adopted trees into ancient `cmake_minimum_required` failures.
+- **per-target `pch = false` / `unity = false`** exist because of this exact tree: redis-cli.c re-declares statics (`dictSdsHash` and friends) that server.h exports non-static, so pre-including the server pch — or batching the cli units — into the cli target is a compile error *in upstream's own code*, not a clap opinion. The cli target opts out of both; the server keeps them. Full cold build of server+cli+deps lands in about two seconds with pch on versus 2.1 without — pch matters less here than in template-heavy C++ (4.3x there) because redis is C and unity already amortizes the prologue, and the docs say so rather than inflating the number.
 
 
 ## lz4 1.10.0 — a multi-directory production tool, zero edits

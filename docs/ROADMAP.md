@@ -122,6 +122,8 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 - `clap test` in browser-wasm projects compiles `test_*.c` into a test variant of the module and drives every exported `test_*` entry point in real headless chromium — the named roadmap gap closed (0.122).
 - Windows native validation: first fully green full-suite pass (490 tests, zero failures) with the toolchain cache making iterations 27-minute affairs; the suite now runs 4-way parallel on free runners (0.122–0.123).
 
+- The adoption wave: platform-specific source selection (`[project.platform.windows] sources`/`exclude_sources`, chosen by target not host — proven by cross-building ninja itself and running it under wine), configure-time feature detection (`[[check]]` compile-only probes against the target toolchain, `[[configure]]` template substitution in both cmake and autoconf dialects, content-keyed caching with restat semantics), zero-edit adoption of foreign trees (template detection, check derivation from vendor-prefixed macro names, conditional-main analysis so library trees adopt as libraries), and per-target pch/unity opt-outs — every step validated against real upstreams: zlib 1.3.1 byte-identical gzip roundtrips, redis 7.2.4 server+cli answering RESP, ninja 1.12.1 cross-compiled and executed (0.133).
+
 ## Active engineering priorities
 
 ### 1. Dependency workflows
@@ -129,14 +131,15 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
 
 - Validate more real pkg-config dependency shapes on Windows/macOS without implying that vcpkg or system package installation is automatic.
-- Path and git dependencies landed for sibling checkouts and versioned pins; the open frontier is registry-quality dependency metadata — what a dependency's public include layout and link requirements are — so consumption needs zero convention guesses even for projects that do not follow the `include/` convention.
-- Follow `ref` movement policy deliberately: a lockfile recording resolved shas would make re-sync diffs reviewable before they land.
+- Path and git dependencies, interface metadata (`[interface]` in a dependency's own clap.toml), foreign-tree adoption, and the lockfile all landed (0.130–0.133); the frontier is adoption quality across the long tail of real packaging shapes — autotools feature detection now exists via `[[check]]`/`[[configure]]`, and the proof list is zlib, lz4, redis and lua. The next honest question is where detection stops paying: at some point a vendored pregenerated config.h is the right answer, and the docs should say so plainly.
+- Validate more real pkg-config dependency shapes on Windows/macOS without implying that vcpkg or system package installation is automatic.
 
 ### 2. Build performance and cache behavior
 
 Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior and make regressions visible.
 
-- Reduce the fixed overhead visible in object-cache hits for many small translation units; measurements now distinguish fixed startup/restore/link cost from compile scaling.
+- Unity builds, precompiled headers and LTO landed with target-level opt-outs (0.131–0.132); redis 7.2.4 cold-builds in about two seconds. The remaining frontier is honest measurement infrastructure — zig cc is a caching compiler, so naive wall-clock comparisons lie, and benchmark methodology needs the cache-aware rigor the pch measurements established.
+- Coverage deserves its honest entry here: it is **research-blocked**, not merely unimplemented. zig cc ships no profiling runtime (neither gcov-style `--coverage` nor clang source-based coverage link), so a zero-setup coverage feature would have to vendor compiler-rt's profile runtime or implement sancov callbacks plus debug-info line mapping — both are large enough that the project should say so rather than silently never ship coverage.
 - Keep per-edge timing semantics conservative: cache hits and no-op edges must not be presented as fresh compiler work.
 
 ### 3. IDE integration
