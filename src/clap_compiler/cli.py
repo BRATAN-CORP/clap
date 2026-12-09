@@ -2640,11 +2640,13 @@ def _arcade_hall_page(built):
             f'title="{machine} attract mode" scrolling="no"></iframe>'
             if machine in built else ""
         )
+        template = WASM_MACHINE_TEMPLATES[machine]
         cards.append(
             f'<a class="card {state}" href="/{machine}/index.html">'
             f"{screen}"
             f"<h2>{machine}</h2><p>{lesson}</p>"
-            f'<span class="state">{"insert coin" if machine in built else "warms up on first visit"}</span></a>'
+            f'<span class="state">{"insert coin" if machine in built else "warms up on first visit"}</span>'
+            f'<span class="make">clap init {machine} --template {template}</span></a>'
         )
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -2660,6 +2662,8 @@ a.card:hover { border-color: #50fa7b; transform: translateY(-2px); }
 a.card h2 { margin: 0 0 .4rem; color: #50fa7b; font-size: 1.05rem; }
 a.card.cold h2 { color: #6272a4; }
 a.card p { margin: 0 0 .7rem; font-size: .78rem; line-height: 1.45; color: #8b949e; min-height: 3.4em; }
+.make { display: block; margin-top: .4rem; font-size: .62rem; color: #333d4d; letter-spacing: .02em; }
+a.card:hover .make { color: #6272a4; }
 iframe.screen { width: 100%; height: 130px; border: none; border-radius: 6px; background: #000;
   display: block; margin-bottom: .6rem; pointer-events: none; }
 .state { font-size: .7rem; color: #444c5c; letter-spacing: .08em; text-transform: uppercase; }
