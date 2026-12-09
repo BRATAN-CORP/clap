@@ -1,5 +1,76 @@
 # Changelog
 
+## 0.131.0
+
+**Projects depending on projects: path dependencies, git dependencies, and libraries that install.**
+
+The dependency workflow grew the shape real codebases have. Vendored single-file and archive pins cover third-party libraries; they never covered *your* projects — the sibling library checkout, the monorepo, the pinned upstream you do not control but build from source. 0.131 closes that, and makes libraries first-class installable artifacts on the way.
+
+### Path dependencies
+
+```toml
+[dependencies]
+core = { path = "../core" }
+```
+
+- **Sibling clap projects build in place, incrementally, for the consumer's target** — cross-compiling the consumer cross-compiles the dependency. Nothing is vendored or copied: the tree is the source of truth.
+- **`include/` flows into the compile** — the same convention `clap install` consumes, so a project is consumable both ways — and the produced archive links directly by path.
+- **Editing a dependency rebuilds it *and* relinks the consumer** — direct archives in link flags are now real inputs of the ninja link edge. The same staleness bug class lived in the multi-target `link` feature; both are fixed and regression-locked.
+- **Transitive path dependencies flatten** — static archives never embed, so a dependency's own dependencies join the consumer's link. Cycles fail loudly naming the cycle; depending on an executable project is refused with the requirement.
+- **Multi-target dependencies** resolve their single library target automatically, or narrow with `target = "<name>"`; explicit output overrides are followed exactly.
+- **`clap watch` follows dependency trees** — editing the dependency restarts the consumer through the full rebuild-relink chain.
+
+### Git dependencies
+
+```toml
+[dependencies]
+pinned = { git = "https://github.com/example/core", ref = "v1.0.0" }
+```
+
+The versioned answer, same machinery: `clap sync` materializes the pin into the cache, the build consumes it with exactly the in-place semantics of path dependencies.
+
+- **Honest pinning in both directions** — the ref resolves against the remote itself at sync time (`ls-remote` answers what branches and re-pushed tags mean *now*), and the checkout is immutable between syncs: builds never fetch, so offline builds and CI are reproducible by construction. A 40-hex sha pin is immutable even across syncs.
+- **Updates arrive deliberately** — re-running `clap sync` after upstream movement re-resolves and the next build picks up the change visibly.
+- **Resolutions record into `clap.lock.json`** — commit it and upstream movement becomes a reviewable diff line instead of an invisible one; records merge into the same file the pkg-config lock workflow already uses.
+- **Transitive git dependencies materialize at the consumer's sync** — a git dependency's own git pins are cloned recursively, because the dependency lives in the cache and nobody runs sync inside a cache; verified through a two-level git-in-git chain.
+
+### `clap add` for project dependencies
+
+```bash
+clap add ../core                                 # path dependency, no hand-edited toml
+clap add --git https://github.com/example/core   # git dependency
+```
+
+`clap add` writes the project-dependency forms in one command: the path form verifies the target is a clap project and derives the name from its own clap.toml; the git form resolves the remote's current HEAD commit when no `--ref` is given — a pin that moves by itself is not a pin — and clones in the same command.
+
+### `compile_commands.json` on every project build
+
+clangd understands a clap project without a single flag: single-target projects write the database straight to the project root, multi-target projects merge every target's fragment there. Entries carry the exact compile lines, so dependency `include/` flags land in the database and clangd resolves path/git dependency headers out of the box. The write is silent — a byproduct like object files.
+
+### `clap install` for libraries
+
+- **Static/shared targets install meaningfully**: the artifact into `<prefix>/lib`, the project's `include/` tree into `<prefix>/include` preserving structure, and a pkg-config entry into `<prefix>/lib/pkgconfig/<name>.pc` — downstream consumers link with `pkg-config --cflags --libs <name>`.
+- Verified by the loop the feature exists for: install a library, compile a downstream consumer against the installed header and the installed archive, run it.
+
+### Shared dependencies that redistribute
+
+The dependency wave made libraries consumable; 0.131 makes them shippable:
+
+- **Shared artifacts build with `-Wl,-soname`** — without it consumers record the literal build-tree path, chaining the binary to where it was compiled forever (and because names containing a slash are never searched, rpath alone was dead weight).
+- **Consumers link with `$ORIGIN` rpath and the shared artifact copies beside the binary on every platform** — windows because the loader knows no other way, linux because a dist'd binary moves machines.
+- **`clap dist` packs the adjacent dlls/sos into the archives** — multi-target included — so the extracted release actually starts. Verified by execution at every step: relocated linux binaries running with the original tree hidden, windows zips extracted into a clean directory running under wine.
+
+### Platform correctness
+
+- **Windows-host builds repaired end to end** — the windows validation wave caught what only real windows execution can: modern ninja invokes rule commands through CreateProcess directly (no cmd /c anywhere in the chain — shell builtins simply do not exist there), so every `[[generate]]` step died before starting; windows paths written into clap.toml by `clap add` were TOML escape introducers and corrupted the file. Both fixed at the root, plus test-suite portability — validation evidence 554 passed on real windows.
+### Platform correctness
+
+- **Cross-compile artifact suffixes follow the target, not the host** — native Windows validation of 0.130.0 caught every cross-compile on a Windows host producing `.exe`-suffixed Linux binaries. Exactly what the validation workflow exists for.
+- **Dependencies follow target-table cross pins** — a target table can pin the cross triple with no `--target` on the command line, and the dependency built for the host while the consumer linked for aarch64. Mixed-architecture projects (firmware plus its host tools) now cross-compile their dependencies correctly.
+- **Dev-table path/git dependencies resolve in test builds** — test-only libraries in project form are exactly as legitimate as vendored doctest, with the same scope rule: production builds never see them.
+- **Target outputs cannot collide** — two targets writing one output path fail loudly naming both offenders.
+- **`clap clean --cache` covers the gitdeps clone cache** — dependency clones are reproducible from the pins exactly like toolchains and objects.
+
 ## 0.130.0
 
 **Multi-target projects: one clap.toml, every artifact your project really has.**

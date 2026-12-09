@@ -1,4 +1,5 @@
 app/app
 core/libcore.a
-.clap-ninja/
+.clap-ninja*/
 bin/
+compile_commands*.json

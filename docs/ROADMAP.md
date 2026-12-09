@@ -9,6 +9,10 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 ## Recently completed
 
+- `compile_commands.json` on every project build — clangd understands a clap project with zero flags: single-target projects write the database at the root, multi-target merge every target's fragment there, and dependency `include/` flags ride the exact compile lines so clangd resolves dependency headers out of the box (0.131.0).
+- `clap add` for project dependencies: `clap add ../core` pins a sibling clap project without hand-edited toml; `clap add --git <url>` resolves the remote HEAD commit when no `--ref` is given — a pin that moves by itself is not a pin — and materializes the clone in the same command (0.131.0).
+- Git dependency resolutions record into `clap.lock.json` — upstream movement becomes a reviewable diff line — and transitive git dependencies materialize at the consumer's sync, because nobody runs sync inside a cache (0.131.0).
+- Shared dependencies redistributable end to end: `-Wl,-soname` on shared artifacts, `$ORIGIN` rpath plus a copy beside the binary on every platform, dist packing the adjacent dlls/sos — verified by executing relocated linux binaries and clean-room-extracted windows zips under wine (0.131.0).
 - Multi-target projects: `[[targets]]` in clap.toml — server plus client plus the library they share in one project, per-key inheritance, isolated ninja directories per target, `link = ["core"]` resolving to direct archive paths in topological order, `--only` narrowing, tests pooling every target's non-main translation units, merged compile_commands.json for clangd, per-target VS Code tasks, the `multi` scaffold template, and dist/install packing or installing every executable target (0.130.0).
 - Generated sources in the build graph: `[[generate]]` entries run producing commands as ordinary ninja edges — staleness follows the declared inputs, no-op builds stay no-op, and outputs join every target's sources so overriding layouts cannot silently orphan them (0.130.0).
 - `clap embed` — binary assets as compilable C arrays, the only way data reaches targets with no runtime filesystem (0.130.0).
