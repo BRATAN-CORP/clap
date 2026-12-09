@@ -8125,6 +8125,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             if dep_suffix and not dep_path.name.lower().endswith(dep_suffix):
                 dep_path = Path(str(dep_path) + dep_suffix)
             link_flags.append(str(dep_path))
+    dep_shared_artifacts = []
     if project is not None and any(
         isinstance(entry, dict) and (entry.get("path") or entry.get("git"))
         for entry in (scoped_dependencies or {}).values()
@@ -8138,6 +8139,11 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         for dep_archive in dep_archives:
             if dep_archive not in link_flags:
                 link_flags.append(dep_archive)
+        if _windows_for_target(target):
+            dep_shared_artifacts.extend(
+                archive for archive in dep_archives
+                if archive.lower().endswith(".dll")
+            )
     packages = [*(project.packages if project else []), *args.package]
     if packages:
         try:
@@ -8512,6 +8518,20 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         # before it understands the project is not zero-setup.
         or project is not None
     )
+    if result.success and dep_shared_artifacts and result.output:
+        # windows has no full-path NEEDED mechanism the way ELF records one:
+        # the loader searches beside the executable and in PATH, so a shared
+        # dependency must travel to the binary or the binary cannot start.
+        # copying is what every windows build system converges on.
+        output_path = Path(result.output)
+        for shared_artifact in dep_shared_artifacts:
+            source = Path(shared_artifact)
+            destination = output_path.parent / source.name
+            try:
+                if source.is_file() and source.resolve() != destination.resolve():
+                    shutil.copy2(source, destination)
+            except OSError:
+                pass
     if result.success and wants_compile_commands and not getattr(args, "check", False):
         try:
             compile_commands_path = write_compilation_database(
