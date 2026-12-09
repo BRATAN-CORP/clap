@@ -10572,6 +10572,20 @@ def _write_generate_project(tmp_path):
     )
 
 
+def test_install_multi_target_installs_every_executable(tmp_path, monkeypatch):
+    _write_linked_project(tmp_path)
+    prefix = tmp_path / "prefix"
+    monkeypatch.chdir(tmp_path)
+    assert main(["install", "--prefix", str(prefix)]) == 0
+    suffix = ".exe" if os.name == "nt" else ""
+    assert (prefix / "bin" / f"server{suffix}").is_file()
+    # the library is a build input, not something a user runs — never installed
+    assert not (prefix / "bin" / f"libcore.a").exists()
+    # compile_commands fragments share the build directory and must never
+    # be mistaken for the artifact
+    assert not list((prefix / "bin").glob("*.json"))
+
+
 def test_embed_produces_compilable_c_pair(tmp_path, monkeypatch, capfd):
     (tmp_path / "sprite.png").write_bytes(bytes(range(16)))
     monkeypatch.chdir(tmp_path)
