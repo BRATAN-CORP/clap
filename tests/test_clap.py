@@ -7366,6 +7366,62 @@ def test_coverage_report_includes_branch_coverage(tmp_path, monkeypatch, capsys)
     assert line.attrib["condition-coverage"] == "50% (1/2)"
 
 
+def test_coverage_html_annotates_every_source_line(tmp_path, monkeypatch, capsys):
+    """the html report is the one a human opens — a summary table alone
+    cannot answer WHICH line is cold. the report annotates every source
+    line: covered green with its hit count, uncovered red with the gcov
+    ##### marker, non-code dim. the test program calls classify(7) and
+    classify(20) but never a value of five or less — so `return 3` is the
+    one cold line and the report must say exactly that."""
+    require_compilers("gcc", "gcov")
+    (tmp_path / "main.c").write_text(
+        "#include <stdio.h>\n"
+        "int classify(int x) {\n"
+        "    if (x > 10) return 1;\n"
+        "    if (x > 5) return 2;\n"
+        "    return 3;\n"
+        "}\n"
+        "int main(void) {\n"
+        '    printf("%d\\n", classify(7) + classify(20));\n'
+        "    return 0;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    report_dir = tmp_path / "cov"
+    assert (
+        main(
+            [
+                "run",
+                "main.c",
+                "--offline",
+                "--system",
+                "--compiler",
+                "gcc",
+                "--coverage-report",
+                str(report_dir),
+                "--json",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    html_report = (report_dir / "index.html").read_text(encoding="utf-8")
+    assert "Line by line" in html_report
+    assert "main.c" in html_report
+    # the cold line carries the gcov marker and the uncovered styling
+    cold = [m for m in html_report.split("<div") if "return 3;" in m]
+    assert cold, "the annotated source must render every line of the program"
+    assert any('class="ln unc"' in m and "#####" in m for m in cold), (
+        "return 3 never ran — the report must mark it uncovered"
+    )
+    # covered lines carry their hit counts — classify itself ran twice
+    warm = [m for m in html_report.split("<div") if "classify(int x)" in m]
+    assert any('class="ln cov"' in m for m in warm)
+    # non-code lines (the include, the braces) render dim without counts
+    assert 'class="ln dim"' in html_report
+
+
 def test_coverage_report_parses_crlf_gcov_output(tmp_path, monkeypatch):
     """Windows gcov (the MinGW builds on the github runners) emits CRLF line
     endings — the probe captured File 'main.c'\\r\\nLines executed:... byte
