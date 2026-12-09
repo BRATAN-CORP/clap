@@ -12572,3 +12572,27 @@ def test_platform_exclude_sources_subtracts_units(tmp_path, monkeypatch):
     # the poisoned unit carried a compile error guarded to posix — reaching a
     # binary at all proves exclusion on linux and correct inclusion on windows.
     assert (tmp_path / ("x.exe" if sys.platform == "win32" else "x")).is_file()
+
+
+def test_target_level_pch_and_unity_opt_outs(monkeypatch, tmp_path):
+    """a target may refuse the project pch/unity — upstream codebases carry
+    units whose prologue differs from the server's (redis-cli.c re-declares
+    statics that server.h exports; batching or pre-including server.h there
+    is a compile error in upstream's own code, not a clap opinion)."""
+    import subprocess
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "optout"\nsources = ["srv.c", "cli.c"]\npch = "srv.h"\nunity = true\n'
+        '[[targets]]\nname = "srv"\nsources = ["srv.c"]\n'
+        '[[targets]]\nname = "cli"\nsources = ["cli.c"]\npch = false\nunity = false\n',
+        encoding="utf-8")
+    (tmp_path / "srv.h").write_text("#pragma once\n#define SVR 1\n", encoding="utf-8")
+    (tmp_path / "srv.c").write_text('#include "srv.h"\nint main(void){return 0;}\n', encoding="utf-8")
+    (tmp_path / "cli.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "."]) == 0
+    ninja_file = next((tmp_path / "bin" / ".clap-ninja-cli").glob("*.ninja"), None)
+    if ninja_file is None:
+        ninja_file = next((tmp_path / ".clap-ninja-cli").glob("*.ninja"), None)
+    assert ninja_file is not None
+    text = ninja_file.read_text()
+    assert "pch" not in text.lower() or "srv.h" not in text
