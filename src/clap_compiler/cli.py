@@ -7591,7 +7591,7 @@ def _materialize_git_dependency(name, dep, offline=False):
 _path_dep_cache = {}
 
 
-def _resolve_path_dependencies(project, args, target):
+def _resolve_path_dependencies(project, args, target, dependencies=None):
     """build a project's path dependencies in place and flatten their
     archives/includes into the consuming build.
 
@@ -7599,9 +7599,11 @@ def _resolve_path_dependencies(project, args, target):
     sibling-checkout shape real C projects actually have. nothing is vendored
     or copied: the dependency is built where it lives, incrementally, for the
     same target as the consumer, and its archive links directly. returns
-    (include_dirs, archive_paths, error)."""
+    (include_dirs, archive_paths, error). `dependencies` is the scoped table —
+    test builds pass the merged production+dev view because test-only libraries
+    in project form are exactly as legitimate as vendored doctest."""
     entries = []
-    for name, entry in (project.dependencies or {}).items():
+    for name, entry in (dependencies if dependencies is not None else project.dependencies or {}).items():
         if not isinstance(entry, dict):
             continue
         if entry.get("path"):
@@ -7709,14 +7711,21 @@ def _resolve_path_dependencies(project, args, target):
             argv.append("--offline")
         argv.extend(only_args)
         os.environ["CLAP_DEP_CHAIN"] = os.pathsep.join([*chain_items, str((project.root or Path.cwd()).resolve())])
+        # the dependency build is machinery, not the consumer's story: its
+        # chatter is captured and only surfaces when the build fails. test
+        # builds depend on this literally — interleaved progress lines corrupt
+        # the test-result stream the parser reads.
+        captured = io.StringIO()
         try:
-            rc = main(argv)
+            with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(captured):
+                rc = main(argv)
         finally:
             if chain:
                 os.environ["CLAP_DEP_CHAIN"] = chain
             else:
                 os.environ.pop("CLAP_DEP_CHAIN", None)
         if rc != 0:
+            sys.stderr.write(captured.getvalue())
             return [], [], f"dependency '{name}' failed to build — its output is above"
         # locate the produced archive exactly where the dependency's own
         # layout puts it. materialized targets carry their output resolution —
@@ -8108,8 +8117,11 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             if dep_suffix and not dep_path.name.lower().endswith(dep_suffix):
                 dep_path = Path(str(dep_path) + dep_suffix)
             link_flags.append(str(dep_path))
-    if project is not None and project.dependencies:
-        dep_includes, dep_archives, dep_error = _resolve_path_dependencies(project, args, target)
+    if project is not None and any(
+        isinstance(entry, dict) and (entry.get("path") or entry.get("git"))
+        for entry in (scoped_dependencies or {}).values()
+    ):
+        dep_includes, dep_archives, dep_error = _resolve_path_dependencies(project, args, target, dependencies=scoped_dependencies)
         if dep_error is not None:
             _print_error(dep_error, args.json)
             return 2
