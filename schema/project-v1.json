@@ -448,6 +448,10 @@
      },
      "debug": {
       "type": "boolean"
+     },
+     "link": {
+      "$ref": "#/definitions/stringOrList",
+      "description": "sibling target names whose static/shared artifacts this target links \u2014 dependencies build first in topological order"
      }
     }
    }
