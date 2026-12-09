@@ -299,7 +299,9 @@ Two honest boundaries the tree itself draws:
 - **Function probes use autoconf's own link semantics** — a deliberate fake declaration, never execution — because `flock` lives in `sys/file.h` and configure.ac never tells you that. A strict-prototype probe is wrong for every function no default header declares.
 - **`osdep-*.c` selection is a review edit, not a detection problem.** tmux compiles exactly one of eleven platform backends chosen by configure shell logic; no fixed-vocabulary extraction can know which. The written manifest globbed them all — deleting ten lines is the review step working as designed, not adoption failing.
 
-The build compiles deep into the real tree — detection accurate, library probes resolving — and stops only where the system's own dependencies genuinely end.
+Carried through with the documented review edits — one osdep backend kept of eleven, glibc-provided compat units dropped, off-by-default sixel units removed, the configure-custom probes (`getdelim`, `curses.h`) added by hand — the tree compiles its 154 units clean and reaches the link. What remains there is upstream's own portability tangle (glibc ships `__b64_ntop` versioned, aliased only inside resolv.h) — the kind of per-project knowledge no extraction can carry, and the honest line where `clap sync`-style reproducibility hands off to a maintainer's review.
+
+- **`AC_SEARCH_LIBS` order matters**: the bare libc link answers first, candidate libraries chain on failure — `flock` lives in libc itself, and requiring libbsd for it false-negatives every system without one. Search-derived probes write `search = true`; `AC_CHECK_LIB` keeps through-this-library-only semantics.
 
 ## What this demonstrates
 

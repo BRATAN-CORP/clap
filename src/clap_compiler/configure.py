@@ -79,6 +79,7 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     digest.update(check["kind"].encode())
     digest.update(check["subject"].encode())
     digest.update("\x00".join(check.get("link", [])).encode())
+    digest.update(str(check.get("search", False)).encode())
     digest.update(probe.encode())
     return digest.hexdigest()[:24]
 
@@ -120,11 +121,18 @@ def run_checks(
         outcome = "0"
         try:
             if check["kind"] == "function":
+                # AC_SEARCH_LIBS semantics: the bare link answers first — the
+                # candidate libraries chain on failure, never gate the libc
+                # answer. AC_CHECK_LIB (a single link entry) means "through
+                # this library only", which is the same loop with the bare
+                # attempt skipped — autoconf distinguishes the two macros, and
+                # the extraction marks search-derived probes accordingly.
+                bare_first = not check.get("link") or check.get("search")
                 command = [
                     *compiler_command,
                     *compile_flags,
                     str(probe_source),
-                    *[f"-l{lib}" for lib in check.get("link", [])],
+                    *([] if bare_first else [f"-l{lib}" for lib in check.get("link", [])]),
                     "-o",
                     str(probe_binary),
                 ]
@@ -153,6 +161,30 @@ def run_checks(
                 check=False,
             )
             outcome = "1" if completed.returncode == 0 else "0"
+            if outcome == "0" and check["kind"] == "function" and check.get("link"):
+                # AC_SEARCH_LIBS order: the no-library link is tried first —
+                # flock lives in libc itself, and requiring the candidate
+                # library for a symbol libc already ships is a false negative
+                # on every system without libbsd. the candidates then chain
+                # progressively, exactly as configure's loop does.
+                for count in range(1, len(check["link"]) + 1):
+                    chained = [
+                        *compiler_command,
+                        *compile_flags,
+                        str(probe_source),
+                        *[f"-l{lib}" for lib in check["link"][:count]],
+                        "-o",
+                        str(probe_binary),
+                    ]
+                    retry = subprocess.run(
+                        chained,
+                        capture_output=True,
+                        timeout=60,
+                        check=False,
+                    )
+                    if retry.returncode == 0:
+                        outcome = "1"
+                        break
         except (OSError, subprocess.SubprocessError):
             outcome = "0"
         finally:
@@ -290,7 +322,7 @@ def parse_configure_ac(text: str) -> dict:
         var = _func_var(func)
         if var not in seen and libs:
             seen.add(var)
-            checks.append({"kind": "function", "subject": func, "var": var, "link": libs})
+            checks.append({"kind": "function", "subject": func, "var": var, "link": libs, "search": True})
     # AC_CHECK_LIB(lib, func) — the function only counts when it resolves
     # through that library: forkpty in libutil is the canonical probe, and a
     # plain function check would false-negative because -lutil never reaches
