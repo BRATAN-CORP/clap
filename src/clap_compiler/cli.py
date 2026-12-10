@@ -4930,7 +4930,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         continue
                     if not in_path.is_file():
                         continue
-                    out_rel = str(Path(in_rel).parent / Path(out).name).replace("\\", "/")
+                    # cmake writes configure_file output into the build tree
+                    # mirroring the source structure: the output lands in
+                    # the binary dir OF THE CMAKE FILE THAT DECLARES IT, not
+                    # next to the input — libpng's input lives in scripts/
+                    # but the header must land at the root where pngpriv.h
+                    # includes it.
+                    try:
+                        cmake_rel = cmake_file.parent.relative_to(directory).as_posix()
+                    except ValueError:
+                        continue
+                    out_rel = out.replace("\\", "/") if cmake_rel == "." else str(Path(cmake_rel) / out).replace("\\", "/")
                     configure_pairs.append((in_rel, out_rel))
             configure_block = ""
             var_pattern = re.compile(r"@([A-Za-z0-9_]+)@")

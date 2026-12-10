@@ -13775,3 +13775,37 @@ def test_foreign_cmake_dependency_resolution_uses_full_machinery(tmp_path, monke
     assert "core.c" in manifest
     assert "util.c" in manifest
     assert "tool.c" not in manifest
+
+
+def test_cmake_configure_file_input_source_dir_prefix_strips():
+    """configure_file(${CMAKE_CURRENT_SOURCE_DIR}/x.prebuilt ...) — the
+    input is in-tree by definition and the source-dir prefix is noise."""
+    from clap_compiler.cmake_parse import parse_cmake_configure_files
+    text = (
+        "configure_file(${CMAKE_CURRENT_SOURCE_DIR}/scripts/x.h.prebuilt\n"
+        "               ${CMAKE_CURRENT_BINARY_DIR}/x.h)\n"
+    )
+    parsed = parse_cmake_configure_files(text)
+    assert parsed["files"] == [("scripts/x.h.prebuilt", "x.h")]
+
+
+def test_adopt_cmake_configure_output_lands_in_declaring_dir(tmp_path, monkeypatch):
+    """cmake writes configure_file output into the build tree mirroring the
+    source structure — the binary dir of the declaring cmake file, not
+    next to the input. libpng's input lives in scripts/ but the header
+    must land at the root where pngpriv.h includes it."""
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "x.h.prebuilt").write_text("#define X 1\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        "configure_file(${CMAKE_CURRENT_SOURCE_DIR}/scripts/x.h.prebuilt\n"
+        "               ${CMAKE_CURRENT_BINARY_DIR}/x.h)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'output = "x.h"' in manifest
