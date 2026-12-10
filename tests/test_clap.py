@@ -13612,3 +13612,56 @@ def test_cmake_dashed_variable_names_and_glob_wildcards():
         )
         targets = parse_cmake_targets(text, base_dir=root)
         assert sorted(targets[0]["sources"]) == ["src/alpha.cpp", "src/beta.cpp"]
+
+
+def test_cmake_function_inlining_resolves_wrapper_created_targets():
+    """user-defined functions are the macro wall real trees hide targets
+    behind — googletest's cxx_library is the canonical shape. inlining
+    substitutes positional params and ARGN, and nested calls resolve."""
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions, parse_cmake_targets
+    defs = (
+        "function(cxx_library_with_type name type cxx_flags)\n"
+        "  add_library(${name} ${type} ${ARGN})\n"
+        "endfunction()\n"
+        "function(cxx_library name cxx_flags)\n"
+        "  cxx_library_with_type(${name} \"\" \"${cxx_flags}\" ${ARGN})\n"
+        "endfunction()\n"
+    )
+    calls = 'cxx_library(gtest "${cxx_strict}" src/gtest-all.cc)\n'
+    functions = extract_cmake_functions(defs)
+    inlined = inline_cmake_functions(calls, functions)
+    targets = parse_cmake_targets(inlined)
+    assert len(targets) == 1
+    assert targets[0]["name"] == "gtest"
+    assert targets[0]["sources"] == ["src/gtest-all.cc"]
+
+
+def test_cmake_project_source_dir_and_include_variable_resolution():
+    """project(name) defines <name>_SOURCE_DIR, and include_directories
+    through a variable resolves — googletest's exact declaration shape."""
+    from clap_compiler.cmake_parse import parse_cmake_include_dirs
+    text = (
+        "project(gtest VERSION 1.0 LANGUAGES CXX C)\n"
+        "set(gtest_build_include_dirs\n"
+        '  "${gtest_SOURCE_DIR}/include"\n'
+        ")\n"
+        "include_directories(${gtest_build_include_dirs})\n"
+    )
+    includes = parse_cmake_include_dirs(text, base_dir="/tmp/proj")
+    assert "/tmp/proj/include" in includes
+
+
+def test_adopt_cmake_samples_directory_does_not_dilute_confidence(tmp_path, monkeypatch):
+    """samples/ is the examples family — option-gated sample programs must
+    not count against extraction coverage."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "add_library(core core.c)\n"
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    (samples / "demo.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    assert 'name = "core"' in (tmp_path / "clap.toml").read_text()
