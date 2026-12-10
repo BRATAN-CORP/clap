@@ -5039,11 +5039,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 r"\s*set\s*\(\s*\2\s+([A-Za-z0-9_.+-]+)\s*\)\s*\n"
                 r"\s*endif\s*\("
             )
+            probe_copy = re.compile(
+                r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+\$\{([A-Za-z0-9_]+)\}\s*\)"
+            )
             for cmake_file in cmake_files:
                 try:
                     raw_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
                     continue
+                for copy_match in probe_copy.finditer(raw_text):
+                    # set(X ${PROBE}) copies the probe outcome under another
+                    # name — snappy's _01 constants for preprocessor positions.
+                    # the nested substitution resolves it at build time.
+                    subst_name, probe_name = copy_match.group(1), copy_match.group(2)
+                    if probe_name in seen_probe_vars and subst_name not in configure_vars:
+                        configure_vars[subst_name] = f"@{probe_name}@"
                 for gate_match in probe_gated.finditer(raw_text):
                     probe_var, subst_var, true_value, false_value = gate_match.groups()
                     if probe_var in seen_probe_vars and subst_var not in configure_vars:
@@ -5051,7 +5061,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         if configure_vars[subst_var] is None:
                             del configure_vars[subst_var]
             configure_block = ""
-            var_pattern = re.compile(r"@([A-Za-z0-9_]+)@")
+            var_pattern = re.compile(r"(?:@|\$\{)([A-Za-z0-9_]+)(?:@|\})")
             written_pairs = []
             for in_rel, out_rel in configure_pairs[:6]:
                 try:
