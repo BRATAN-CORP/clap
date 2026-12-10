@@ -4648,12 +4648,78 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         ]
         has_cmake = (directory / "CMakeLists.txt").is_file()
         if has_cmake:
+            # two honest ways to adopt a cmake tree. the passthrough delegates
+            # to the system cmake — but that needs cmake installed, which is
+            # the zero-setup premise the project exists to remove, and it
+            # cross-compiles nothing. native translation reads the fixed
+            # vocabulary per target: add_executable/add_library target
+            # structure with set() indirection maps onto [[targets]], and
+            # target_link_libraries naming a sibling target becomes the
+            # inter-target link. the confidence gate is coverage: when the
+            # extraction cannot account for half the discovered units the
+            # tree is using globbing or scripting the fixed vocabulary
+            # cannot see, and the passthrough is the honest answer.
+            from .cmake_parse import parse_cmake_targets
+            cmake_targets = []
+            try:
+                cmake_targets = parse_cmake_targets(
+                    (directory / "CMakeLists.txt").read_text(encoding="utf-8", errors="ignore")
+                )
+            except OSError:
+                pass
+            # dedupe static/shared variant pairs — cmake ships both spellings
+            # inside if/else branches the extraction cannot evaluate, and
+            # they are the same target twice.
+            deduped = []
+            seen_target_names = set()
+            for target in cmake_targets:
+                if target["name"] in seen_target_names:
+                    continue
+                seen_target_names.add(target["name"])
+                deduped.append(target)
+            cmake_targets = deduped
+            main_probe = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
+            non_main_units = []
+            for path in discovered:
+                try:
+                    if not main_probe.search(path.read_text(encoding="utf-8", errors="ignore")):
+                        non_main_units.append(path)
+                except OSError:
+                    pass
+            voted = sum(
+                1 for path in non_main_units
+                if any(Path(path).stem == Path(unit).stem for target in cmake_targets for unit in target["sources"])
+            )
+            confident = bool(cmake_targets) and (not non_main_units or voted >= max(1, len(non_main_units) // 2))
+            if not confident:
+                toml_path.write_text(
+                    f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nwarnings = true\n',
+                    encoding="utf-8",
+                )
+                print(f"Created {toml_path} for the existing CMake project (CMakeLists.txt drives the build)")
+                print("Next: clap cmake .")
+                return 0
+            chunks = []
+            for target in cmake_targets[:12]:
+                lines = [f'[[targets]]\nname = "{target["name"]}"']
+                if target["kind"] != "exe":
+                    lines.append(f'artifact = "{target["kind"]}"')
+                quoted_sources = ", ".join(f'"{unit}"' for unit in target["sources"])
+                lines.append(f"sources = [{quoted_sources}]")
+                if target["link"]:
+                    quoted_links = ", ".join(f'"{link}"' for link in target["link"])
+                    lines.append(f"link = [{quoted_links}]")
+                chunks.append("\n".join(lines))
+            targets_block = "\n\n".join(chunks)
             toml_path.write_text(
-                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nwarnings = true\n',
+                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nwarnings = true\n\n{targets_block}\n',
                 encoding="utf-8",
             )
-            print(f"Created {toml_path} for the existing CMake project (CMakeLists.txt drives the build)")
-            print("Next: clap cmake .")
+            print(
+                f"Created {toml_path} translating {len(cmake_targets)} cmake target(s) natively "
+                f"({voted} of {len(non_main_units)} units voted) — review, then: clap build ."
+            )
+            print("the cmake passthrough remains available: clap cmake .")
             return 0
         if not discovered:
             print(
