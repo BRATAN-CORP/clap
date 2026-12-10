@@ -29,7 +29,11 @@ def parse_cmake_sources(text: str) -> list:
         items = []
         for token in re.split(r"\s+", body.strip()):
             token = _unquote(token)
-            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+-]+$", token):
+            if token == "${" + name + "}":
+                # accumulation idiom: set(VAR ${VAR} x.c) appends — the
+                # prior value participates instead of vanishing.
+                items.extend(variables.get(name, []))
+            elif token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+-]+$", token):
                 items.append(token)
         variables[name] = items
 
@@ -101,11 +105,14 @@ def parse_cmake_targets(text: str) -> list:
     variables = {}
     for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)", stripped, _re.S):
         items = []
+        var_name = match.group(1)
         for token in _re.split(r"\s+", match.group(2).strip()):
             token = token.strip().strip('"').strip("'")
-            if token and not token.startswith("$") and _re.match(r"^[A-Za-z0-9_./+-]+$", token):
+            if token == "${" + var_name + "}":
+                items.extend(variables.get(var_name, []))
+            elif token and not token.startswith("$") and _re.match(r"^[A-Za-z0-9_./+-]+$", token):
                 items.append(token)
-        variables[match.group(1)] = items
+        variables[var_name] = items
 
     def resolve(token, depth=0):
         if depth > 5:
