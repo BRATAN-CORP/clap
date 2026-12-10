@@ -14040,3 +14040,40 @@ def test_parse_makefile_inc_continuation_vocabulary():
     v = parse_makefile_inc(text)
     assert v["CSOURCES"] == ["agent.c", "channel.c"]
     assert v["HHEADERS"] == ["x.h"]
+
+
+def test_cmake_probe_without_template_consumer_gets_compile_line_define(tmp_path, monkeypatch):
+    """a probe no cmakedefine template consumes carries its answer on the
+    compile line — xz's tuklib shape, the cmake echo of autoconf's @DEFS@."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        "check_include_file(\"unistd.h\" HAVE_UNISTD_H)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "HAVE_UNISTD_H" in manifest
+    assert "define = true" in manifest
+
+
+def test_cmake_probe_consumed_by_template_stays_off_compile_line(tmp_path, monkeypatch):
+    """a probe a cmakedefine template consumes substitutes into the header
+    instead — compile-line duplication would redefine."""
+    (tmp_path / "config.h.cmakein").write_text("#cmakedefine HAVE_UNISTD_H\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        "check_include_file(\"unistd.h\" HAVE_UNISTD_H)\n"
+        "configure_file(config.h.cmakein config.h)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "HAVE_UNISTD_H" in manifest
+    check_sections = [s for s in manifest.split("[[check]]")[1:]]
+    assert check_sections and "define = true" not in check_sections[0]
