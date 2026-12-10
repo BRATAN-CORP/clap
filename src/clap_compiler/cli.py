@@ -4779,6 +4779,9 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     lines.append(f'artifact = "{target["kind"]}"')
                 quoted_sources = ", ".join(f'"{unit}"' for unit in target["sources"])
                 lines.append(f"sources = [{quoted_sources}]")
+                if target.get("defines"):
+                    quoted_defines = ", ".join(f'"{define}"' for define in target["defines"])
+                    lines.append(f"defines = [{quoted_defines}]")
                 if target["link"]:
                     quoted_links = ", ".join(f'"{link}"' for link in target["link"])
                     lines.append(f"link = [{quoted_links}]")

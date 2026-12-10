@@ -13426,3 +13426,30 @@ def test_cmake_option_gated_subdirectory_excludes_targets(tmp_path, monkeypatch)
     manifest = (tmp_path / "clap.toml").read_text()
     assert '"app"' in manifest
     assert "fuzzer" not in manifest
+
+
+def test_cmake_compile_definitions_extract_and_ride(tmp_path, monkeypatch):
+    """target_compile_definitions and add_definitions are the compile-line
+    vocabulary cmake trees gate code on — the translation carries them."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "add_definitions(-DUSE_FEATURE)\n"
+        "add_library(core core.c)\n"
+        "target_compile_definitions(core PRIVATE MAGIC=42)\n"
+        "add_executable(app main.c)\n"
+        "target_link_libraries(app core)\n"
+    )
+    (tmp_path / "core.c").write_text(
+        "#ifdef USE_FEATURE\nint magic(void){ return MAGIC; }\n"
+        "#else\nint magic(void){ return 0; }\n#endif\n"
+    )
+    (tmp_path / "main.c").write_text("int magic(void); int main(void){ return magic(); }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "MAGIC=42" in manifest and "USE_FEATURE" in manifest
+    assert main(["build"]) == 0
+    import subprocess as sp
+    exe = tmp_path / "bin" / "app"
+    if exe.is_file():
+        assert sp.run([str(exe)], capture_output=True).returncode == 42
