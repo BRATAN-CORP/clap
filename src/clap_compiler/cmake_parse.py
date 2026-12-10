@@ -661,6 +661,12 @@ def parse_cmake_configure_files(text: str) -> dict:
         if len(tokens) < 2:
             continue
         src, out = tokens[0], tokens[1]
+        # the input is in-tree by definition — source-dir prefixes strip,
+        # anything still variable stays invisible.
+        for prefix in ("${CMAKE_CURRENT_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/", "${PROJECT_SOURCE_DIR}/"):
+            if src.startswith(prefix):
+                src = src[len(prefix):]
+                break
         if src.startswith("$"):
             continue
         # cmake writes configure_file outputs into the build tree —

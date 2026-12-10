@@ -401,3 +401,19 @@ $ ./tmux-3.4 new-session -d -s proof 'echo works'
 Projects with their own generated build systems (autotools, CMake) can still
 be driven through `clap build --backend cmake` where a project ships a
 `CMakeLists.txt` — see [the CMake examples](https://github.com/BRATAN-CORP/clap/tree/main/examples/cmake).
+libpng's configure story is the prebuilt-config class — cmake copies
+`scripts/pnglibconf.h.prebuilt` into the binary tree with no substitution
+at all. clap's configure_file extraction now strips the in-tree noise
+prefixes (`${CMAKE_CURRENT_SOURCE_DIR}/`) off inputs and lands outputs in
+the binary dir of the declaring cmake file — the tree root for libpng —
+rather than next to the input:
+
+```
+$ clap init --adopt libpng-1.6.44 && clap build libpng-1.6.44
+Created libpng-1.6.44/clap.toml translating 10 cmake target(s) natively
+Built 3 target(s)
+$ ls pnglibconf.h bin/libpng_static.a
+pnglibconf.h  bin/libpng_static.a
+$ ./pngtest
+png written, version: 1.6.44   # real 79-byte PNG written through png_write_row
+```

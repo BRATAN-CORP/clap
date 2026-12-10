@@ -332,3 +332,18 @@ $ ./tmux-3.4 new-session -d -s proof 'echo works'
 - **Кросс-компиляция** — добавьте `--profile windows-x86_64`, и та же команда производит Windows `.exe` SQLite или Lua с Linux или macOS хоста.
 
 Проекты с их собственными генерируемыми системами сборки (autotools, CMake) всё ещё могут управляться через `clap build --backend cmake` там, где проект поставляет `CMakeLists.txt` — см. [примеры CMake](https://github.com/BRATAN-CORP/clap/tree/main/examples/cmake).
+Конфигурационная история libpng — класс прегенерированных конфигов: cmake копирует
+`scripts/pnglibconf.h.prebuilt` в дерево сборки вообще без подстановок.
+Извлечение configure_file теперь срезает шумовые префиксы
+(`${CMAKE_CURRENT_SOURCE_DIR}/`) со входов и кладёт выходы в бинарную директорию
+объявляющего cmake-файла — корень дерева для libpng — а не рядом со входом:
+
+```
+$ clap init --adopt libpng-1.6.44 && clap build libpng-1.6.44
+Created libpng-1.6.44/clap.toml translating 10 cmake target(s) natively
+Built 3 target(s)
+$ ls pnglibconf.h bin/libpng_static.a
+pnglibconf.h  bin/libpng_static.a
+$ ./pngtest
+png written, version: 1.6.44   # настоящий 79-байтный PNG записан через png_write_row
+```
