@@ -13665,3 +13665,72 @@ def test_adopt_cmake_samples_directory_does_not_dilute_confidence(tmp_path, monk
     monkeypatch.chdir(tmp_path)
     assert main(["init", "--adopt", "."]) == 0
     assert 'name = "core"' in (tmp_path / "clap.toml").read_text()
+
+
+def test_cmake_cache_form_docstring_is_not_the_value():
+    """set(VAR value CACHE TYPE "docstring") — everything after CACHE is
+    type and documentation, not the value. pugixml's PUGIXML_BUILD_DEFINES
+    docstring words were expanding into compile definitions."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        'set(PUGIXML_BUILD_DEFINES CACHE STRING "Build defines for custom options")\n'
+        "add_library(core core.c)\n"
+        "target_compile_definitions(core PUBLIC ${PUGIXML_BUILD_DEFINES})\n"
+    )
+    targets = parse_cmake_targets(text)
+    defines = targets[0].get("defines", [])
+    assert "Build" not in defines
+    assert "defines" not in defines
+
+
+def test_cmake_interface_forwarder_rewrites_consumer_edges():
+    """add_library(pugixml INTERFACE) existing only to forward consumers
+    onto the shared/static variant is an alias — a zero-source target
+    whose only vocabulary is one link edge."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(pugixml-static STATIC core.c)\n"
+        "add_library(pugixml INTERFACE)\n"
+        "target_link_libraries(pugixml INTERFACE pugixml-static)\n"
+        "add_executable(check check.c)\n"
+        "target_link_libraries(check pugixml)\n"
+    )
+    targets = parse_cmake_targets(text)
+    check = next(t for t in targets if t["name"] == "check")
+    assert check["link"] == ["pugixml-static"]
+    assert all(t["name"] != "pugixml" for t in targets)
+
+
+def test_cmake_string_append_and_empty_variable_expansion():
+    """string(APPEND) concatenates target-name suffixes — mbedtls builds
+    mbedcrypto_static through it — and an undefined variable expands to
+    the empty string, which is cmake truth."""
+    from clap_compiler.cmake_parse import capture_cmake_variables, parse_cmake_targets
+    text = (
+        'set(mbedcrypto_target "${UNDEFINED_PREFIX}mbedcrypto")\n'
+        "set(mbedcrypto_static_target ${mbedcrypto_target})\n"
+        'string(APPEND mbedcrypto_static_target "_static")\n'
+        "add_library(${mbedcrypto_static_target} STATIC crypto.c)\n"
+    )
+    targets = parse_cmake_targets(text)
+    assert targets[0]["name"] == "mbedcrypto_static"
+    assert targets[0]["sources"] == ["crypto.c"]
+
+
+def test_adopt_cmake_manifest_escapes_define_quotes(tmp_path, monkeypatch):
+    """mbedtls spells defines as MBEDTLS_CONFIG_FILE=\\"${...}\\" — the
+    quotes are part of the value and the manifest is TOML."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "add_library(core core.c)\n"
+        'target_compile_definitions(core PUBLIC CFG="${CFG}")\n'
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        import tomli as tomllib
+    parsed = tomllib.loads((tmp_path / "clap.toml").read_text())
+    assert parsed["targets"][0]["name"] == "core"

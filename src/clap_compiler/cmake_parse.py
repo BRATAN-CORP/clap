@@ -244,14 +244,20 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         if not match:
             return token
         values = variables.get(match.group(1))
-        if not values or len(values) != 1:
-            return token
+        if values is None:
+            # cmake truth: an undefined variable expands to the empty
+            # string — MBEDTLS_TARGET_PREFIX is empty by default and the
+            # target names derive through it.
+            return expand_embedded(token[:match.start()] + token[match.end():], depth + 1)
+        if len(values) != 1:
+            return token  # a list cannot embed into a scalar position
         return expand_embedded(token[:match.start()] + values[0] + token[match.end():], depth + 1)
 
     assignment_pattern = _re.compile(
         r"(?im)^\s*(?:set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)"
         r"|list\s*\(\s*APPEND\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\)"
-        r"|file\s*\(\s*GLOB\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\))"
+        r"|file\s*\(\s*GLOB\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\)"
+        r"|string\s*\(\s*APPEND\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\))"
     )
     import glob as _glob
     import posixpath as _posix
@@ -279,7 +285,14 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         if match.group(1) is not None:
             var_name = match.group(1)
             items = []
-            for token in _re.split(r"\s+", match.group(2).strip()):
+            raw_tokens = _re.split(r"\s+", match.group(2).strip())
+            # the cache form — set(VAR value CACHE TYPE "docstring") — puts
+            # the type and documentation after the keyword; neither is the
+            # value. pugixml's PUGIXML_BUILD_DEFINES is the canonical shape:
+            # the docstring words were expanding into compile definitions.
+            if "CACHE" in raw_tokens:
+                raw_tokens = raw_tokens[:raw_tokens.index("CACHE")]
+            for token in raw_tokens:
                 token = token.strip().strip('"').strip("'")
                 if token == "${" + var_name + "}":
                     items.extend(variables.get(var_name, []))
@@ -318,6 +331,17 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             hits = glob_expand(match.group(6))
             if hits:
                 variables[match.group(5)] = hits
+        elif match.group(7) is not None:
+            # string(APPEND VAR suffix) — concatenation onto the single
+            # string value; mbedtls builds target names through it.
+            sname = match.group(7)
+            suffix = "".join(
+                expand_embedded(tok.strip().strip('"').strip("'"))
+                for tok in _re.split(r"\s+", match.group(8).strip())
+            )
+            current = variables.get(sname, [""])
+            base = current[0] if current else ""
+            variables[sname] = [base + suffix]
     return variables
 
 
@@ -585,8 +609,21 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # targets that need them: an executable with no link entries whose
     # sources reference library symbols is invisible statically, so the
     # honest extraction is what target_link_libraries says — nothing more.
+    # interface forwarders — pugixml's canonical shape: add_library(pugixml
+    # INTERFACE) exists only to forward consumers onto the shared/static
+    # variant. a zero-source target whose only vocabulary is one link edge
+    # is an alias, and consumer edges rewrite through it.
+    forwarders = {}
+    for target in targets:
+        if not target["sources"] and len(target["link"]) == 1:
+            forwarders[target["name"]] = target["link"][0]
+    if forwarders:
+        for target in targets:
+            target["link"] = [forwarders.get(edge, edge) for edge in target["link"]]
+
     # declarations that never gained a unit — generator-expression-only
-    # target_sources bodies — stay invisible rather than writing empty noise.
+    # target_sources bodies and interface forwarders — stay invisible
+    # rather than writing empty noise.
     return [target for target in targets if target["sources"]]
 
 def parse_cmake_configure_files(text: str) -> dict:

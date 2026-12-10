@@ -4891,7 +4891,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 quoted_sources = ", ".join(f'"{unit}"' for unit in target["sources"])
                 lines.append(f"sources = [{quoted_sources}]")
                 if target.get("defines"):
-                    quoted_defines = ", ".join(f'"{define}"' for define in target["defines"])
+                    # TOML escaping is not optional — mbedtls spells defines
+                    # as MBEDTLS_CONFIG_FILE="${...}" and the quotes are
+                    # part of the value.
+                    quoted_defines = ", ".join(
+                        '"' + define.replace('\\', '\\\\').replace('"', '\\"') + '"'
+                        for define in target["defines"]
+                    )
                     lines.append(f"defines = [{quoted_defines}]")
                 if target.get("libraries"):
                     quoted_libs = ", ".join(f'"{lib}"' for lib in target["libraries"])
