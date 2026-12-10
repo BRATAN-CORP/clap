@@ -30,7 +30,11 @@ def _probe_source(check: Dict) -> str:
     headers = list(check.get("headers", []))
     lines = []
     if check["kind"] == "include":
-        lines.append(f"#include <{check['subject']}>")
+        # cmake's check_include_files plural form probes the combination:
+        # every header in one translation unit, because the question is an
+        # AND — STDC_HEADERS means all four, not any one.
+        for header in (check.get("headers") or [check["subject"]]):
+            lines.append(f"#include <{header}>")
         lines.append("int main(void) { return 0; }")
     elif check["kind"] == "function":
         if headers:

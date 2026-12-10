@@ -13809,3 +13809,153 @@ def test_adopt_cmake_configure_output_lands_in_declaring_dir(tmp_path, monkeypat
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
     assert 'output = "x.h"' in manifest
+
+
+def test_cmake_cache_bool_set_is_a_boolean_option():
+    """set(X OFF CACHE BOOL ...) declares the same knob option() does —
+    expat's shy-set idiom inlines into exactly this shape."""
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    text = 'set(FEATURE_X OFF CACHE BOOL "doc")\nif(FEATURE_X)\nadd_definitions(-DINNER)\nendif()\n'
+    assert "INNER" not in evaluate_cmake_options(text)
+    text_on = 'set(FEATURE_X ON CACHE BOOL "doc")\nif(FEATURE_X)\nadd_definitions(-DINNER)\nendif()\n'
+    assert "INNER" in evaluate_cmake_options(text_on)
+
+
+def test_cmake_string_comparison_of_undefined_word_is_literal():
+    """cmake if() truth: an unquoted word naming no defined variable
+    evaluates as the literal string of its own spelling — the shy-set
+    misuse guard if(NOT CACHE STREQUAL "CACHE") is false because the
+    parameter expanded to the word CACHE."""
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    text = 'if(NOT CACHE STREQUAL "CACHE")\nmessage(SEND_ERROR x)\nendif()\nset(REAL 1)\n'
+    out = evaluate_cmake_options(text)
+    assert "SEND_ERROR" not in out
+    assert "set(REAL 1)" in out
+
+
+def test_cmake_defined_is_false_in_a_fresh_configure():
+    """if(DEFINED X) guards the shy-set/override idiom — the question is
+    whether a prior configure or the user defined X, and the fresh default
+    answer is no even when this very file sets X later."""
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    text = 'if(DEFINED FOO)\nset(A 1)\nelse()\nset(B 2)\nendif()\nset(FOO 3 CACHE STRING "d")\n'
+    out = evaluate_cmake_options(text)
+    assert "set(A 1)" not in out
+    assert "set(B 2)" in out
+
+
+def test_cmake_system_processor_matches_host():
+    """zstd gates its amd64 assembly unit on CMAKE_SYSTEM_PROCESSOR —
+    host truth exactly like the system name."""
+    import platform
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    text = 'if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64.*|amd64.*")\nset(ASM 1)\nendif()\n'
+    out = evaluate_cmake_options(text)
+    machine = platform.machine().lower()
+    if "x86_64" in machine or "amd64" in machine:
+        assert "set(ASM 1)" in out
+    else:
+        assert "set(ASM 1)" not in out
+
+
+def test_cmake_macro_invocation_quotes_strip_once():
+    """cmake argument parsing strips exactly one layer of quotes —
+    substituting the raw spelling into a quoted body position would
+    double them and break every downstream scan."""
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions
+    text = 'macro(shy var default)\nset("${var}" "${default}" CACHE STRING "d")\nendmacro()\nshy(MYVAR "char")\n'
+    out = inline_cmake_functions(text, extract_cmake_functions(text))
+    assert 'set("MYVAR" "char" CACHE' in out
+    assert '""char""' not in out
+
+
+def test_cmake_big_endian_evaluates_false_on_clap_targets():
+    """test_big_endian names a variable with target truth — every target
+    clap cross-compiles to today is little-endian, so the big-endian
+    branch strips and the little-endian value captures."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    text = 'test_big_endian(WORDS_BIGENDIAN)\nif(WORDS_BIGENDIAN)\nset(BYTEORDER 4321)\nelse()\nset(BYTEORDER 1234)\nendif()\n'
+    variables = capture_cmake_variables(text)
+    assert variables.get("BYTEORDER") == ["1234"]
+
+
+def test_cmake_fixpoint_resolves_assignment_fed_conditions():
+    """expat's unicode chain: the STREQUAL branch assigns _EXPAT_UNICODE,
+    and only the iterative evaluation can answer the later guard."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = (
+        'set(CHAR_TYPE "char" CACHE STRING "d")\n'
+        'if(CHAR_TYPE STREQUAL "char")\nset(_UNI OFF)\n'
+        'elseif(CHAR_TYPE STREQUAL "ushort")\nset(_UNI ON)\nendif()\n'
+        'if(_UNI)\nadd_definitions(-DXML_UNICODE)\nendif()\n'
+    )
+    assert "XML_UNICODE" not in evaluate_cmake_fixpoint(text)
+
+
+def test_cmake_probe_extraction_vocabulary():
+    """the ConfigureChecks idiom: check_include_file/function_exists/
+    symbol_exists are fixed-vocabulary module commands."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    text = (
+        'check_include_file("dlfcn.h" HAVE_DLFCN_H)\n'
+        'check_function_exists(getrandom HAVE_GETRANDOM)\n'
+        'check_symbol_exists("mmap" "sys/mman.h" HAVE_MMAP)\n'
+    )
+    probes = parse_cmake_checks(text)
+    by_var = {probe["var"]: probe for probe in probes}
+    assert by_var["HAVE_DLFCN_H"]["kind"] == "include"
+    assert by_var["HAVE_GETRANDOM"]["kind"] == "function"
+    assert by_var["HAVE_MMAP"]["kind"] == "symbol"
+    assert by_var["HAVE_MMAP"]["headers"] == ["sys/mman.h"]
+
+
+def test_cmake_conditional_assignment_is_not_a_substitution_fact(tmp_path, monkeypatch):
+    """a set() inside a probe-dependent branch is the compat shim, not the
+    default-build truth — expat's set(off_t long) lives inside
+    if(NOT HAVE_OFF_T) and must never become a substitution value."""
+    (tmp_path / "x_config.h.cmake").write_text("#cmakedefine off_t @off_t@\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        "if(NOT HAVE_OFF_T)\nset(off_t long)\nendif()\n"
+        'configure_file(x_config.h.cmake "${CMAKE_CURRENT_BINARY_DIR}/x_config.h")\n'
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    assert "off_t" not in (tmp_path / "clap.toml").read_text()
+
+
+def test_adopt_cmake_configure_vars_are_per_entry(tmp_path, monkeypatch):
+    """a [configure.vars] table attaches to the entry it follows in TOML —
+    one shared table after the array would send every substitution value
+    to the last entry only."""
+    (tmp_path / "x.h.cmakein").write_text("#define VERSION @PROJECT_VERSION@\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.2.3)\n"
+        "add_library(core core.c)\n"
+        'configure_file(x.h.cmakein "${CMAKE_CURRENT_BINARY_DIR}/x.h")\n'
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    try:
+        import tomllib
+    except ImportError:
+        import tomli as tomllib
+    parsed = tomllib.loads((tmp_path / "clap.toml").read_text())
+    entries = parsed["configure"]
+    assert isinstance(entries, list)
+    assert entries[0]["vars"].get("PROJECT_VERSION") == "1.2.3"
+
+
+def test_cmake_project_version_family_seeds():
+    """project(x VERSION a.b.c) defines the PROJECT_VERSION family —
+    expat's PACKAGE_VERSION expands through exactly this chain."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    text = 'project(expat VERSION 2.6.4)\nset(PACKAGE_VERSION ${PROJECT_VERSION})\nset(PACKAGE_STRING "${PROJECT_VERSION}")\n'
+    variables = capture_cmake_variables(text)
+    assert variables.get("PROJECT_VERSION") == ["2.6.4"]
+    assert variables.get("PACKAGE_VERSION") == ["2.6.4"]

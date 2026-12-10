@@ -347,3 +347,27 @@ pnglibconf.h  bin/libpng_static.a
 $ ./pngtest
 png written, version: 1.6.44   # настоящий 79-байтный PNG записан через png_write_row
 ```
+Конфигурационная история expat — probe-driven класс, тот самый который
+документация фронтира называла стеной. `ConfigureChecks.cmake` пробует
+одиннадцать заголовков и пять символов через фиксированный словарь
+cmake-модулей, `test_big_endian` выбирает BYTEORDER, идиома shy-set
+объявляет каждую опцию через пользовательский макрос вокруг cache-формы
+set(), а `expat_config.h.cmake` потребляет всё это через cmakedefine-строки.
+Тулчейн теперь читает всё: извлечение проб пишет `[[check]]`-записи, которые
+отвечают во время сборки целевым тулчейном, вычислитель условий понимает
+cache-форму опций, строковые сравнения литералов, ответ DEFINED для
+свежего configure и CMAKE_SYSTEM_PROCESSOR, а итеративное вычисление
+разрешает условия питаемые присвоениями — как юникод-цепочка expat.
+Присвоения внутри probe-зависимых веток никогда не становятся фактами
+подстановки — `set(off_t long)` живёт внутри `if(NOT HAVE_OFF_T)`, и
+безусловная запись сломала бы системные заголовки:
+
+```
+$ clap init --adopt libexpat-R_2_6_4/expat && clap build expat
+Created expat/clap.toml translating 5 cmake target(s) natively
+configured expat_config.h          # 25 дефайнов — BYTEORDER 1234, XML_CONTEXT_BYTES 1024
+Built 3 target(s)
+$ ./bin/xmlwf valid.xml && echo ok ; ./bin/xmlwf broken.xml
+ok
+broken.xml:2:0: no element found   # exit 2 — собственный чекер expat, правильный ответ
+```
