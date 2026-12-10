@@ -1,4 +1,5 @@
 import glob
+import re
 import os
 import sys
 from dataclasses import dataclass, field, replace
@@ -59,6 +60,7 @@ class Project:
     lto: Optional[str] = None
     unity: Optional[int] = None
     per_file: Dict[str, Dict] = field(default_factory=dict)
+    features: list = field(default_factory=list)
 
     interface_includes: List[str] = field(default_factory=list)
     interface_defines: List[str] = field(default_factory=list)
@@ -860,6 +862,15 @@ def load_project(start: Path) -> Optional[Project]:
                 "interface.includes entries must stay inside the project — got '" + entry + "'"
             )
     interface_declared = bool(interface_table)
+    features_raw = data.get("features", {})
+    if not isinstance(features_raw, dict):
+        raise ProjectError(f"{config_path}: [features] must be a table")
+    feature_names = []
+    for feature_name in features_raw:
+        if not isinstance(feature_name, str) or not re.match(r"^[a-z][a-z0-9_-]*$", feature_name):
+            raise ProjectError(f"{config_path}: feature name {feature_name!r} must be lowercase-kebab or snake_case")
+        feature_names.append(feature_name)
+
     per_file_raw = data.get("per-file", {})
     if not isinstance(per_file_raw, dict):
         raise ProjectError(f"{config_path}: [per-file] must be a table")
@@ -867,7 +878,7 @@ def load_project(start: Path) -> Optional[Project]:
     for file_key, file_table in per_file_raw.items():
         if not isinstance(file_table, dict):
             raise ProjectError(f"{config_path}: per-file.{file_key} must be a table")
-        unknown_file_keys = sorted(set(file_table) - {"flags", "if", "unless"})
+        unknown_file_keys = sorted(set(file_table) - {"flags", "if", "unless", "feature"})
         if unknown_file_keys:
             raise ProjectError(
                 f"{config_path}: unknown per-file.{file_key} keys: " + ", ".join(unknown_file_keys)
@@ -883,10 +894,19 @@ def load_project(start: Path) -> Optional[Project]:
                 raise ProjectError(f"{config_path}: per-file.{file_key}.{cond_key} must be a probe variable name string")
         if if_key and unless_key:
             raise ProjectError(f"{config_path}: per-file.{file_key} cannot carry both if and unless — one condition per unit")
+        feature_key = file_table.get("feature")
+        if feature_key is not None:
+            if not isinstance(feature_key, str):
+                raise ProjectError(f"{config_path}: per-file.{file_key}.feature must be a feature name string")
+            if feature_key not in feature_names:
+                raise ProjectError(
+                    f"{config_path}: per-file.{file_key}.feature names {feature_key!r} but no [features] table declares it"
+                )
         per_file[file_key] = {
             "flags": _string_list(file_table.get("flags", []), f"per-file.{file_key}.flags"),
             "if": if_key,
             "unless": unless_key,
+            "feature": feature_key,
         }
 
     return Project(
@@ -930,6 +950,7 @@ def load_project(start: Path) -> Optional[Project]:
         checks=validated_checks,
         unity=_unity(section.get("unity"), config_path, "project.unity"),
         per_file=per_file,
+        features=feature_names,
         pch=_pch(section.get("pch"), config_path, "project.pch"),
         interface_includes=interface_includes,
         interface_defines=interface_defines,

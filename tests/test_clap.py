@@ -13107,3 +13107,51 @@ def test_vscode_launch_configurations_follow_real_artifacts(tmp_path, monkeypatc
     assert "${workspaceFolder}/bin/client" in programs
     assert not any("core" in c["program"] for c in launch["configurations"])
     assert all(c.get("preLaunchTask") == "CLAP: Build" for c in launch["configurations"])
+
+
+def test_feature_flags_gate_units_and_ride_the_compile_line(tmp_path, monkeypatch):
+    """the AC_ARG_ENABLE shape: [features] declares, per-file feature =
+    gates the unit, --features enables — and the ENABLE_<NAME> define is
+    the preprocessor contract autoconf trees write their ifdefs against."""
+    (tmp_path / "main.c").write_text(
+        "int feat(void);\nint main(void){\n#ifdef ENABLE_SIXEL\n return feat();\n#else\n return 0;\n#endif\n}\n"
+    )
+    (tmp_path / "sixel.c").write_text("int feat(void){ return 42; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "f"\nsources = ["main.c", "sixel.c"]\n\n'
+        '[features]\nsixel = []\n\n'
+        '[per-file."sixel.c"]\nfeature = "sixel"\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    import subprocess as sp
+    assert sp.run([str(tmp_path / "f")], capture_output=True).returncode == 0
+    assert main(["build", "--features", "sixel"]) == 0
+    assert sp.run([str(tmp_path / "f")], capture_output=True).returncode == 42
+
+
+def test_unknown_feature_fails_loud_with_the_declared_list(tmp_path, monkeypatch):
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "f"\nsources = ["main.c"]\n\n[features]\nsixel = []\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    rc = main(["build", "--features", "nope"])
+    assert rc != 0, "an undeclared feature must not build"
+
+
+def test_adopt_extracts_ac_arg_enable_features_and_gates_units(tmp_path, monkeypatch):
+    """AC_ARG_ENABLE is fixed vocabulary: features write into [features]
+    opt-in by construction, and stem-named units gate themselves."""
+    (tmp_path / "configure.ac").write_text(
+        "AC_INIT([fake], [1.0])\nAC_ARG_ENABLE([sixel], [AS_HELP_STRING([--enable-sixel], [sixel])])\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    (tmp_path / "sixel.c").write_text("int sixel_units(void){ return 0; }\n")
+    (tmp_path / "image-sixel.c").write_text("int image_sixel(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "[features]" in manifest and "sixel = []" in manifest
+    assert '[per-file."image-sixel.c"]' in manifest
+    assert 'feature = "sixel"' in manifest

@@ -124,6 +124,27 @@ unity = true                  # batch translation units into generated unity sou
 object_cache = true           # cache object files across builds (integrity-verified)
 ```
 
+### Optional features — the `AC_ARG_ENABLE` shape
+
+```toml
+[features]
+sixel = []
+
+[per-file."image-sixel.c"]
+feature = "sixel"
+```
+
+Real projects carry opt-in capabilities — tmux's sixel, every `--enable-foo` in the autotools world. Declare the feature in `[features]`, gate units on it with `per-file feature =`, and enable at build time:
+
+```
+clap build --features sixel
+clap test --features sixel,debug
+```
+
+Every enabled feature also rides the compile line as `-DENABLE_<NAME>` — the preprocessor contract autoconf trees write their `#ifdef`s against. Unknown feature names fail the build loud with the declared list — a typo must never read as "feature absent". Ungated units compile either way; featureless projects see no difference.
+
+Adoption extracts `AC_ARG_ENABLE` into the table — opt-in by construction, because default-on versus default-off is buried in shell action scripts and admits no static truth: a feature that was really default-on is a one-line review edit, never a wrong silent default. Units whose stem matches the feature (`sixel.c` outright, `image-sixel.c` by suffix) gate themselves in the written manifest.
+
 ### Per-file flag overrides
 
 Real projects always have one file that is special — third-party code that needs warnings off, a hot loop that needs `-O3`. Overrides ride exactly one compile edge:

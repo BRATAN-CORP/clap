@@ -439,7 +439,17 @@ def parse_configure_ac(text: str) -> dict:
             # a bare version number that matches the name regex.
             if re.match(r"^[A-Za-z_][A-Za-z0-9_.+-]*$", token) and token not in packages:
                 packages.append(token)
-    return {"checks": checks, "config_headers": headers_out, "packages": packages}
+        # AC_ARG_ENABLE(feature, ...) — the opt-in feature vocabulary. default-on
+    # versus default-off is buried in the action scripts and admits no static
+    # truth, so extraction treats every feature as opt-in: a feature that was
+    # really default-on shows up as a one-line review edit, never a wrong
+    # silent default.
+    features = []
+    for match in re.finditer(r"AC_ARG_ENABLE\(\s*\[?([A-Za-z0-9][A-Za-z0-9_-]*)", text):
+        name = match.group(1)
+        if name not in features:
+            features.append(name)
+    return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features}
 
 
 def synthesize_config_template(checks: list) -> str:
