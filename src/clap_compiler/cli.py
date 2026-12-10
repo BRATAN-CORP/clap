@@ -9849,9 +9849,17 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             for check in project.checks:
                 if not check.get("define"):
                     continue
-                if str(check_values.get(check["var"], "0")) not in {"1", "true", "yes", "on"}:
-                    continue
-                flag = define_flag(toolchain, check["var"])
+                probe_answer = str(check_values.get(check["var"], "0"))
+                if check["kind"] == "type_size":
+                    # value probes emit the answer itself — SIZEOF_SIZE_T=8,
+                    # not mere presence: the consumer tests the width.
+                    if probe_answer in {"0", ""}:
+                        continue
+                    flag = define_flag(toolchain, f'{check["var"]}={probe_answer}')
+                else:
+                    if probe_answer not in {"1", "true", "yes", "on"}:
+                        continue
+                    flag = define_flag(toolchain, check["var"])
                 if flag not in flags:
                     flags.append(flag)
         # probe-conditional sources — the AC_REPLACE_FUNCS shape automated:

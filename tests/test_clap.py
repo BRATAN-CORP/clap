@@ -14131,3 +14131,37 @@ def test_source_probe_compiles_snippet_verbatim(tmp_path):
     from clap_compiler.configure import _probe_source
     probe = {"kind": "source", "subject": "int main(void) { return 0; }", "var": "HAVE_X"}
     assert _probe_source(probe) == "int main(void) { return 0; }\n"
+
+
+def test_type_size_probe_answers_width_compile_only(tmp_path):
+    """the compile-time array trick answers a VALUE question without ever
+    executing target code: exactly one candidate width keeps the array
+    bound positive — cross-safe by construction."""
+    import sys
+    sys.path.insert(0, str(tmp_path))
+    from clap_compiler.configure import run_checks
+    toolchain_bin = shutil.which("zig") or str(Path.home() / ".cache/clap/toolchains/0.17.1/x86_64-linux/zig")
+    if not Path(toolchain_bin).exists():
+        pytest.skip("zig toolchain not present")
+    results = run_checks(
+        [{"kind": "type_size", "subject": "size_t", "var": "SIZEOF_SIZE_T", "headers": [], "define": False, "link": [], "search": False}],
+        [toolchain_bin, "cc"],
+        [],
+        tmp_path / "cache.json",
+    )
+    assert results["SIZEOF_SIZE_T"] == "8"
+    results32 = run_checks(
+        [{"kind": "type_size", "subject": "int", "var": "SIZEOF_INT", "headers": [], "define": False, "link": [], "search": False}],
+        [toolchain_bin, "cc"],
+        [],
+        tmp_path / "cache.json",
+    )
+    assert results32["SIZEOF_INT"] == "4"
+
+
+def test_cmake_check_type_size_extraction():
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    probes = parse_cmake_checks('check_type_size("size_t" SIZEOF_SIZE_T)\n')
+    assert probes and probes[0]["kind"] == "type_size"
+    assert probes[0]["subject"] == "size_t"
+    assert probes[0]["var"] == "SIZEOF_SIZE_T"
