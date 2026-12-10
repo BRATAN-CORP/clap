@@ -8380,6 +8380,39 @@ def _materialize_git_dependency(name, dep, offline=False):
 _path_dep_cache = {}
 
 
+def _has_uncoditional_main(text: str) -> bool:
+    """whether a source file carries a main() the default build compiles.
+    regex-only detection false-positives on conditional test harnesses —
+    hiredis's sds.c keeps its int main inside #ifdef SDS_TEST_MAIN, and
+    compiling the unit into a library is correct exactly because the
+    harness is not in the default build. the heuristic is the preprocessor's
+    own simplest truth: a branch gated on a symbol the file itself never
+    defines is dead in the default build."""
+    probe = re.compile(r"^\s*(?:int|auto)\s+main\s*\(")
+    defined_here = set(re.findall(r"(?m)^\s*#\s*define\s+([A-Za-z0-9_]+)", text))
+    stack = []  # per-nesting-level dead flags; dead if ANY level is dead
+    for line in text.splitlines():
+        directive = re.match(r"\s*#\s*(ifdef|ifndef|if|elif|else|endif)\b\s*([A-Za-z0-9_]+)?", line)
+        if directive:
+            kind, symbol = directive.group(1), directive.group(2)
+            if kind in ("ifdef", "ifndef", "if"):
+                dead = bool(kind == "ifdef" and symbol and symbol not in defined_here)
+                stack.append(dead)
+            elif kind in ("elif", "else"):
+                # branch alternation inside a level whose guard was dead —
+                # the inverse might be live, and unknown is the honest answer.
+                if stack:
+                    stack[-1] = False
+            elif kind == "endif" and stack:
+                stack.pop()
+            continue
+        if any(stack):
+            continue  # inside a dead branch — test harnesses live here
+        if probe.match(line):
+            return True
+    return False
+
+
 def _derive_include_dirs(directory: Path, sources, skip_dirs):
     """Resolve quoted includes in the given sources against the tree's
     headers; directories holding otherwise-unresolvable headers become the
@@ -8450,7 +8483,7 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
             text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if main_pattern.search(text):
+        if _has_uncoditional_main(text):
             continue
         sources.append(path.relative_to(dep_root).as_posix())
     # cmake trees declare the library membership literally — compiling every
@@ -8463,14 +8496,51 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
     # against its own directory. a unit is matched by stem, which keeps the
     # vote robust against the relative-path spelling differences between
     # cmake declarations and the discovered set.
-    from .cmake_parse import parse_cmake_sources, parse_cmake_targets
+    from .cmake_parse import (
+        parse_cmake_sources, parse_cmake_targets, capture_cmake_variables,
+        extract_cmake_functions, inline_cmake_functions,
+    )
+    # the same machinery the main-tree translation uses: user functions
+    # inline, variables thread parent-scope into children, globs expand
+    # against the dependency's own directories. hiredis loses sds.c without
+    # it — the stem vote is only as good as the resolution behind it.
+    cmake_functions = {}
+    fn_sources = []
+    try:
+        fn_sources = [cf for cf in sorted(dep_root.rglob("CMakeLists.txt"))]
+        fn_sources.extend(sorted(dep_root.rglob("*.cmake")))
+    except OSError:
+        pass
+    for source_file in fn_sources:
+        try:
+            for fname, fdef in extract_cmake_functions(source_file.read_text(encoding="utf-8", errors="ignore")).items():
+                cmake_functions.setdefault(fname, fdef)
+        except OSError:
+            continue
+    cmake_files = [
+        cf for cf in sorted(dep_root.rglob("CMakeLists.txt"))
+        if not any(part in skip_dirs for part in cf.parent.relative_to(dep_root).parts)
+    ]
+    depth_ordered = sorted(cmake_files, key=lambda cf: len(cf.parent.relative_to(dep_root).parts))
+    inherited_vars = {}
+    file_vars = {}
+    for cmake_file in depth_ordered:
+        file_vars[cmake_file] = dict(inherited_vars)
+        try:
+            captured = capture_cmake_variables(
+                inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
+                base_dir=cmake_file.parent,
+                preset_vars=inherited_vars,
+            )
+            for key, value in captured.items():
+                inherited_vars.setdefault(key, value)
+        except OSError:
+            continue
     cmake_stems = set()
     lib_stems = set()
-    for cmake_file in sorted(dep_root.rglob("CMakeLists.txt")):
-        if any(part in skip_dirs for part in cmake_file.relative_to(dep_root).parts):
-            continue
+    for cmake_file in depth_ordered:
         try:
-            cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+            cmake_text = inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions)
         except OSError:
             continue
         cmake_units = parse_cmake_sources(cmake_text)
@@ -8479,7 +8549,7 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         # linked, and the flat union sweeps in test executables' units —
         # cjson's test.c compiles into the consumer's library under the
         # flat vote. library membership is the precise answer.
-        for target in parse_cmake_targets(cmake_text):
+        for target in parse_cmake_targets(cmake_text, base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file)):
             if target["kind"] != "exe":
                 lib_stems.update(Path(unit).stem for unit in target["sources"])
     if lib_stems:

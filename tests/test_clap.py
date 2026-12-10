@@ -13734,3 +13734,44 @@ def test_adopt_cmake_manifest_escapes_define_quotes(tmp_path, monkeypatch):
         import tomli as tomllib
     parsed = tomllib.loads((tmp_path / "clap.toml").read_text())
     assert parsed["targets"][0]["name"] == "core"
+
+
+def test_conditional_test_harness_main_is_not_a_main():
+    """hiredis's sds.c keeps int main inside #ifdef SDS_TEST_MAIN — the
+    unit belongs in the library because the harness is not in the default
+    build. regex-only main detection false-positives on exactly this."""
+    from clap_compiler.cli import _has_uncoditional_main
+    harness = (
+        "int helper(void) { return 1; }\n"
+        "#ifdef SDS_TEST_MAIN\n"
+        "int main(void) { return 0; }\n"
+        "#endif\n"
+    )
+    assert not _has_uncoditional_main(harness)
+    assert _has_uncoditional_main("int main(void) { return 0; }\n")
+    # a symbol the file itself defines makes the branch live
+    live = "#define SDS_TEST_MAIN\n" + harness
+    assert _has_uncoditional_main(live)
+
+
+def test_foreign_cmake_dependency_resolution_uses_full_machinery(tmp_path, monkeypatch):
+    """dependency adoption threads the same inlining + scope inheritance the
+    main-tree translation uses — a stem vote is only as good as the
+    resolution behind it."""
+    dep = tmp_path / "libdep"
+    dep.mkdir()
+    (dep / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "set(lib_sources core.c util.c)\n"
+        "add_library(core ${lib_sources})\n"
+    )
+    (dep / "core.c").write_text("int core(void){ return 1; }\n")
+    (dep / "util.c").write_text("int util(void){ return 2; }\n")
+    (dep / "tool.c").write_text("int main(void){ return 0; }\n")
+    from clap_compiler.cli import _adopt_foreign_dependency
+    result = _adopt_foreign_dependency(dep, "libdep")
+    assert result
+    manifest = (dep / "clap.toml").read_text()
+    assert "core.c" in manifest
+    assert "util.c" in manifest
+    assert "tool.c" not in manifest
