@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.144.0
+
+### Added
+
+- cmake adoption: literal-list `foreach` loops unroll statically with exact cmake semantics — nghttp2 configures a dozen outputs through one loop
+- cmake adoption: type-size probes answer widths compile-only through the array-bound trick — cross-safe where a run-probe is impossible by construction
+- cmake adoption: `check_c_source_compiles` extracts verbatim translation units as source probes
+- cmake adoption: probe-gated assignments (`if(HAVE_X) set(Y 1) else() set(Y 0)`) resolve at build time per-target through nested substitution
+- autotools adoption: AC_SUBST vocabulary extraction — libsodium 1.0.20 adopts with zero review edits
+- configure: the `${VAR}` template spelling substitutes alongside `@VAR@` matching cmake semantics — snappy's preprocessor-position constants
+- configure: probe-copy assignments (`set(X ${PROBE})`) adopt as nested references
+- cmake adoption: `set_property(TARGET ... COMPILE_DEFINITIONS)` extraction — zstd's frugal variant shape
+
+### Fixed
+
+- cmake adoption: macro arguments containing backslashes no longer crash inlining (open62541)
+- cmake adoption: degenerate substitution fossils (`"0x"` from unevaluated math) drop instead of poisoning templates
+- manifests: dangling link edges to targets extraction did not retain drop instead of failing validation
+- type_size probes pass manifest validation (kind vocabulary mismatch)
+
 ## 0.143.0
 
 ### Added
