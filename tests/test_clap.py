@@ -13578,3 +13578,37 @@ def test_cmake_embedded_variable_paths_expand():
     assert rv["LIBRARY_DIR"] == ["/tmp/x/lib"]
     targets = parse_cmake_targets(child, base_dir="/tmp/x", preset_vars=rv)
     assert targets[0]["sources"] == ["lib/core.c"]
+
+
+def test_cmake_target_sources_appends_after_creation():
+    """target_sources(t PRIVATE x.cc) — modern cmake appends sources after
+    creation; a zero-source add_library must still register the target so
+    the attachment has somewhere to land. yaml-cpp's exact shape."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(core ${libtype} \"\")\n"
+        "target_sources(core PRIVATE core.c util.c)\n"
+    )
+    targets = parse_cmake_targets(text)
+    assert len(targets) == 1
+    assert targets[0]["sources"] == ["core.c", "util.c"]
+
+
+def test_cmake_dashed_variable_names_and_glob_wildcards():
+    """cmake variable names admit dashes (yaml-cpp's src-pattern), and glob
+    wildcards are legitimate value characters — src/*.cpp is exactly what
+    file(GLOB) consumes."""
+    import tempfile, pathlib
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        (root / "src").mkdir()
+        (root / "src" / "alpha.cpp").write_text("int x;\n")
+        (root / "src" / "beta.cpp").write_text("int y;\n")
+        text = (
+            'set(src-pattern "src/*.cpp")\n'
+            "file(GLOB lib-sources ${src-pattern})\n"
+            "add_library(core ${lib-sources})\n"
+        )
+        targets = parse_cmake_targets(text, base_dir=root)
+        assert sorted(targets[0]["sources"]) == ["src/alpha.cpp", "src/beta.cpp"]

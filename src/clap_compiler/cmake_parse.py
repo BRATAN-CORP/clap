@@ -40,7 +40,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
         variables nest."""
         if depth > 5:
             return token
-        match = re.search(r"\$\{([A-Za-z0-9_]+)\}", token)
+        match = re.search(r"\$\{([A-Za-z0-9_+-]+)\}", token)
         if not match:
             return token
         values = variables.get(match.group(1))
@@ -48,7 +48,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
             return token
         return expand_embedded(token[:match.start()] + values[0] + token[match.end():], depth + 1)
 
-    for match in re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)", text, re.S):
+    for match in re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)", text, re.S):
         name = match.group(1)
         body = match.group(2)
         items = []
@@ -60,18 +60,18 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
                 items.extend(variables.get(name, []))
                 continue
             token = expand_embedded(token)
-            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=-]+$", token):
+            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=*?-]+$", token):
                 items.append(token)
         variables[name] = items
     # list(APPEND VAR ...) is the other half of cmake's list-building
     # vocabulary — libuv and half the ecosystem compose source lists this
     # way. APPEND merges into the accumulated value, exactly like the
     # self-referential set() idiom.
-    for match in re.finditer(r"(?im)^\s*list\s*\(\s*APPEND\s+([A-Za-z0-9_]+)\s+([^)]*?)\)", text, re.S):
+    for match in re.finditer(r"(?im)^\s*list\s*\(\s*APPEND\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\)", text, re.S):
         lname = match.group(1)
         for token in re.split(r"\s+", match.group(2).strip()):
             token = _unquote(token)
-            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=-]+$", token):
+            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=*?-]+$", token):
                 variables.setdefault(lname, [])
                 if token not in variables[lname]:
                     variables[lname].append(token)
@@ -83,7 +83,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
     if base_dir is not None:
         import glob as _glob
         import posixpath as _posix
-        for match in re.finditer(r"(?im)^\s*file\s*\(\s*GLOB\s+([A-Za-z0-9_]+)\s+([^)]*?)\)", text, re.S):
+        for match in re.finditer(r"(?im)^\s*file\s*\(\s*GLOB\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\)", text, re.S):
             gname = match.group(1)
             hits = []
             for token in re.split(r"\s+", match.group(2).strip()):
@@ -109,7 +109,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
         if depth > 5:
             return []
         token = _unquote(token)
-        ref = re.match(r"^\$\{([A-Za-z0-9_]+)\}$", token)
+        ref = re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)
         if ref:
             return flatten(resolve(item, depth + 1) for item in variables.get(ref.group(1), []))
         if token in variables:
@@ -173,7 +173,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     def expand_embedded(token, depth=0):
         if depth > 5:
             return token
-        match = _re.search(r"\$\{([A-Za-z0-9_]+)\}", token)
+        match = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", token)
         if not match:
             return token
         values = variables.get(match.group(1))
@@ -182,9 +182,9 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         return expand_embedded(token[:match.start()] + values[0] + token[match.end():], depth + 1)
 
     assignment_pattern = _re.compile(
-        r"(?im)^\s*(?:set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)"
-        r"|list\s*\(\s*APPEND\s+([A-Za-z0-9_]+)\s+([^)]*?)\)"
-        r"|file\s*\(\s*GLOB\s+([A-Za-z0-9_]+)\s+([^)]*?)\))"
+        r"(?im)^\s*(?:set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)"
+        r"|list\s*\(\s*APPEND\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\)"
+        r"|file\s*\(\s*GLOB\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\))"
     )
     import glob as _glob
     import posixpath as _posix
@@ -226,7 +226,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                     continue
                 if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
                     continue  # set() keywords, never values
-                if _re.match(r"^[A-Za-z0-9_./+=-]+$", token):
+                if _re.match(r"^[A-Za-z0-9_./+=*?-]+$", token):
                     items.append(token)
             variables[var_name] = items
         elif match.group(3) is not None:
@@ -243,7 +243,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                         variables.setdefault(lname, [])
                         variables[lname].append(token)
                     continue
-                if _re.match(r"^[A-Za-z0-9_./+=-]+$", token):
+                if _re.match(r"^[A-Za-z0-9_./+=*?-]+$", token):
                     variables.setdefault(lname, [])
                     if token not in variables[lname]:
                         variables[lname].append(token)
@@ -287,7 +287,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         invisible to whole-token resolution. bounded because variables nest."""
         if depth > 5:
             return token
-        match = _re.search(r"\$\{([A-Za-z0-9_]+)\}", token)
+        match = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", token)
         if not match:
             return token
         values = variables.get(match.group(1))
@@ -310,7 +310,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         expanded = expand_embedded(token) if "$" in token else token
         if expanded != token:
             return resolve(expanded, depth + 1)
-        ref = _re.match(r"^\$\{([A-Za-z0-9_]+)\}$", token)
+        ref = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)
         if ref:
             out = []
             for item in variables.get(ref.group(1), []):
@@ -368,10 +368,16 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             lowered = [tok.lower().strip('"') for tok in tokens[1:]]
             if macro == "add_library" and "shared" in lowered:
                 kind = "shared"
+            if "alias" in lowered:
+                # an ALIAS declaration names its base target — registering it
+                # as a real target would shadow the alias resolution below.
+                continue
             srcs = sources_of(rest)
-            if srcs:
-                targets.append({"name": name, "kind": kind, "sources": srcs, "link": []})
-                by_name[name] = targets[-1]
+            # zero-source declarations register too — modern cmake appends
+            # the real units through target_sources afterwards (yaml-cpp's
+            # shape), and the attachment needs the target to exist.
+            targets.append({"name": name, "kind": kind, "sources": srcs, "link": []})
+            by_name[name] = targets[-1]
     def resolve_name(token):
         """a target reference is a literal name or a one-token set()
         indirection — the same spelling targets themselves use."""
@@ -440,6 +446,22 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                         libs = target.setdefault("libraries", [])
                         if cand not in libs and cand.upper() not in ("PRIVATE", "PUBLIC", "INTERFACE", "DEBUG", "OPTIMIZED", "GENERAL"):
                             libs.append(cand)
+    # target_sources(t PRIVATE x.cc) — modern cmake appends sources after
+    # creation rather than listing them in add_library; yaml-cpp's shape.
+    # generator-expression entries stay invisible by the usual honesty.
+    for match in _re.finditer(r"target_sources\s*\((.*?)\)", stripped, _re.S | _re.I):
+        tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+        if len(tokens) < 2:
+            continue
+        name = tokens[0].strip().strip('"')
+        if name not in by_name:
+            continue
+        target = by_name[name]
+        body = [tok for tok in tokens[1:] if tok.strip().strip('"').upper() not in ("PRIVATE", "PUBLIC", "INTERFACE")]
+        for item in sources_of(body):
+            if item not in target["sources"]:
+                target["sources"].append(item)
+
     # compile definitions — target_compile_definitions(t PRIVATE FOO=1) is
     # the per-target spelling, add_definitions(-DFOO) the directory-wide one.
     # generator expressions and configuration-qualified entries stay
@@ -496,7 +518,9 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # targets that need them: an executable with no link entries whose
     # sources reference library symbols is invisible statically, so the
     # honest extraction is what target_link_libraries says — nothing more.
-    return targets
+    # declarations that never gained a unit — generator-expression-only
+    # target_sources bodies — stay invisible rather than writing empty noise.
+    return [target for target in targets if target["sources"]]
 
 def parse_cmake_configure_files(text: str) -> dict:
     """configure_file() extraction — the template-substitution half of
@@ -514,7 +538,7 @@ def parse_cmake_configure_files(text: str) -> dict:
 
     stripped = _re.sub(r"#[^\n]*", "", text)
     variables = {}
-    for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)", stripped, _re.S):
+    for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)", stripped, _re.S):
         body = match.group(2).strip().strip('"')
         # only single-token scalar constants are static truth
         if _re.match(r"^[A-Za-z0-9_.+-]+$", body):
