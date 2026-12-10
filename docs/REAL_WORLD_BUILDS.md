@@ -441,3 +441,19 @@ $ ./bin/xmlwf valid.xml && echo ok ; ./bin/xmlwf broken.xml
 ok
 broken.xml:2:0: no element found   # exit 2 — expat's own checker, correct answer
 ```
+brotli's shape exercises the list-composition half of cmake: sources glob
+recursively per directory, the link contract travels as a variable-held
+list (`target_link_libraries(brotli ${BROTLI_LIBRARIES})` — cmake semantics
+expand every item as its own edge), and the platform defines chain through
+`elseif` arms. all three read now — plus `Makefile.inc`, the make-syntax
+source-list shape curl and libssh2 share, which extracts as directory-local
+variables:
+
+```
+$ clap init --adopt brotli-1.1.0 && clap build brotli-1.1.0
+Created brotli-1.1.0/clap.toml translating 4 cmake target(s) natively
+Built 4 target(s)
+$ ./bin/brotli -f payload.txt -o payload.br && ./bin/brotli -d -f payload.br -o back.txt
+$ cmp payload.txt back.txt && echo byte-identical
+byte-identical
+```
