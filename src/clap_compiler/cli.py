@@ -887,6 +887,13 @@ def _parser() -> argparse.ArgumentParser:
             )
         command.add_argument("files", nargs="*", type=Path)
         command.add_argument(
+            "--features",
+            default="",
+            metavar="LIST",
+            help="comma-separated optional features to enable — units gated with "
+            "per-file feature = compile only then, and ENABLE_<FEATURE> rides the compile line",
+        )
+        command.add_argument(
             "--only",
             metavar="NAME",
             help="multi-target projects only: build or run just the [[targets]] entry named NAME "
@@ -1211,6 +1218,12 @@ def _parser() -> argparse.ArgumentParser:
         "--sbom-output", type=Path, help="explicit SPDX SBOM output path"
     )
     test = sub.add_parser("test", help="run CTest for CMake projects or direct test executables")
+    test.add_argument(
+        "--features",
+        default="",
+        metavar="LIST",
+        help="comma-separated optional features to enable for the test build",
+    )
     test.add_argument(
         "paths",
         nargs="*",
@@ -4905,6 +4918,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         autoconf_checks = []
         ac_wants_gnu_source = False
         ac_packages = []
+        ac_features = []
         configure_ac = directory / "configure.ac"
         if configure_ac.is_file():
             try:
@@ -4917,6 +4931,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 ac_wants_gnu_source = "AC_USE_SYSTEM_EXTENSIONS" in ac_text or "AC_GNU_SOURCE" in ac_text
                 ac_result = parse_configure_ac(ac_text)
                 ac_packages = ac_result.get("packages", [])
+                ac_features = list(ac_result.get("features", []))
                 template_var_names = {var for _, _, var in derived_checks}
                 for probe in ac_result["checks"]:
                     if probe["var"] in template_var_names:
@@ -5004,7 +5019,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             if stem.startswith("lib"):
                 stem = stem[3:]
             pkg_gate_vars[stem] = "HAVE_" + re.sub(r"[^A-Z0-9]", "_", pkg.upper())
-        if replace_vars or pkg_gate_vars:
+        feature_gates = {}
+        for feature in ac_features[:12]:
+            feature_gates[feature] = feature
+        if replace_vars or pkg_gate_vars or feature_gates:
             cond_chunks = []
             for rel in base_sources:
                 stem = Path(rel).stem.lower()
@@ -5012,9 +5030,36 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     cond_chunks.append(f'[per-file."{rel}"]\nunless = "{replace_vars[stem]}"\n')
                 elif stem in pkg_gate_vars:
                     cond_chunks.append(f'[per-file."{rel}"]\nif = "{pkg_gate_vars[stem]}"\n')
+                else:
+                    # feature-gated units name themselves after the feature —
+                    # sixel.c outright, image-sixel.c by suffix. stem matching
+                    # is exactly how autotools trees spell the integration.
+                    for feature in feature_gates:
+                        if stem == feature or stem.endswith("-" + feature) or stem.endswith("_" + feature):
+                            cond_chunks.append(f'[per-file."{rel}"]\nfeature = "{feature}"\n')
+                            break
             if cond_chunks:
                 conditional_block = "\n\n" + "\n\n".join(cond_chunks)
-        replace_stems = set(replace_vars) | set(pkg_gate_vars)
+        # the [features] table itself: every AC_ARG_ENABLE extracted, opt-in
+        # by construction because default-on versus default-off is buried in
+        # shell action scripts and admits no static truth — a feature that
+        # was really default-on is a one-line review edit, never a wrong
+        # silent default.
+        features_block = ""
+        if ac_features:
+            lines = ["[features]"]
+            for feature in ac_features[:12]:
+                lines.append(f"{feature} = []")
+            features_block = "\n" + "\n".join(lines) + "\n"
+        replace_stems = set(replace_vars) | set(pkg_gate_vars) | {
+            # feature-gated and pkg-gated units share the immunity: upstream's
+            # makefile object list votes for the default build, and an opt-in
+            # or integration unit absent from it is correct — not dead weight.
+            stem
+            for rel in base_sources
+            for stem in [Path(rel).stem.lower()]
+            if any(stem == f or stem.endswith("-" + f) or stem.endswith("_" + f) for f in feature_gates)
+        }
         if makefile_voted:
             # two immunities, both principled: probe-selected compat units
             # (upstream never lists them in _SOURCES precisely because
@@ -5088,7 +5133,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     + ", ".join(skipped)
                 )
         toml_path.write_text(
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{conditional_block}',
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{features_block}{conditional_block}',
             encoding="utf-8",
         )
         total_units = len(sources) + sum(len(units) for units in platform_units.values())
@@ -9214,6 +9259,51 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             if dropped and not args.json:
                 print(f"probe-conditional: dropped {len(dropped)} compat unit(s) the platform provides")
             sources[:] = kept
+        # optional features — the AC_ARG_ENABLE shape: units gated with
+        # per-file feature = compile only when the feature is enabled, and
+        # every enabled feature rides the compile line as ENABLE_<NAME>
+        # because that is the preprocessor contract autoconf trees write
+        # their #ifdefs against. unknown feature names fail loud — a typo
+        # must never read as "feature absent".
+        requested_features = []
+        raw_features = getattr(args, "features", "") or ""
+        if raw_features.strip():
+            requested_features = [f.strip() for f in raw_features.split(",") if f.strip()]
+        declared = set(project.features) if project and getattr(project, "features", None) else set()
+        unknown = [f for f in requested_features if f not in declared]
+        if unknown:
+            raise ProjectError(
+                "--features names undeclared feature(s): " + ", ".join(unknown)
+                + (" — declared: " + ", ".join(sorted(declared)) if declared else " — the project declares no [features]")
+            )
+        if project and project.per_file and any(
+            e.get("feature") for e in project.per_file.values()
+        ):
+            enabled = set(requested_features)
+            kept = []
+            dropped_features = []
+            for src in sources:
+                rel = str(src)
+                try:
+                    if Path(src).is_absolute():
+                        rel = str(Path(src).relative_to(project.root))
+                except ValueError:
+                    pass
+                rel = PurePosixPath(rel).as_posix()
+                entry = project.per_file.get(rel)
+                gate = entry.get("feature") if entry else None
+                if gate is None or gate in enabled:
+                    kept.append(src)
+                else:
+                    dropped_features.append(rel)
+            if dropped_features and not args.json:
+                print(f"features: {len(dropped_features)} unit(s) gated off (enable with --features)")
+            sources[:] = kept
+        for feature in requested_features:
+            define = "ENABLE_" + feature.upper().replace("-", "_")
+            flag = define_flag(toolchain, define)
+            if flag not in flags:
+                flags.append(flag)
         with _activity(progress_message, slow_hint, progress_enabled):
             result = build(
                 sources,

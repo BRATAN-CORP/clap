@@ -652,6 +652,11 @@
         }
       }
     },
+    "features": {
+      "type": "object",
+      "description": "Optional feature flags the project declares — enable with clap build --features. Keys are lowercase feature names.",
+      "additionalProperties": true
+    },
     "per-file": {
       "type": "object",
       "description": "Per-source-file overrides. Keys are project-relative source paths; flags append to exactly that file's compile edge, and if/unless make a unit conditional on a feature probe. Flag-overridden files opt out of unity batching.",
@@ -672,7 +677,11 @@
           "unless": {
             "type": "string",
             "description": "Probe variable: the unit compiles only when the probe answers false — the AC_REPLACE_FUNCS compat-unit shape."
-          }
+          },
+                "feature": {
+                  "type": "string",
+                  "description": "Optional feature gating this unit — compiles only when the feature is enabled with --features"
+                }
         }
       }
     },
