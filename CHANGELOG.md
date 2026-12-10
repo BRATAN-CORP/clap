@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.138.0
+
+**The cmake macro wall falls: user-defined function inlining.** googletest was the documented honest-passthrough case — `cxx_library` lives in `cmake/internal_utils.cmake` and nothing in the tree spells `add_library` directly. The extraction now collects `function()`/`macro()` definitions tree-wide (including `*.cmake` includes), inlines call sites with positional parameter and `ARGN` substitution, resolves nested calls, and understands unity-include trees. Validated end to end on **googletest 1.15** (all four libraries native, a test binary passes its assertions), **mbedtls 3.6.2** (three crypto libraries, SHA-256 correct), **zstd 1.5.6** (cmake entirely at `build/cmake`, CLI round-trips byte-identical), **yaml-cpp 0.8.0** (29 C++ units), **pugixml**, and **libuv 1.49**. Along the way: `file(GLOB)` expands at adoption time, parent-scope variables flow into `add_subdirectory` children, `string(APPEND)` concatenation, cmake's empty-string truth for undefined variables, `CACHE`-form truncation, interface forwarders as aliases, target_sources attachment, dashed variable names, glob wildcards, and TOML escaping in the manifest. The passthrough remains the honest answer for trees like fmt that script beyond the fixed vocabulary.
+
 ## 0.137.0
 
 cmake adoption crosses two more real-tree barriers. **zstd 1.5.6** translates natively — the tree whose cmake lives entirely at `build/cmake` with no root CMakeLists — and its CLI binary compresses and decompresses byte-identical: `file(GLOB)` expands at adoption time, parent-scope `set()` variables flow into `add_subdirectory` children (the `LIBRARY_DIR` shape), embedded `${VAR}/path` tokens resolve, capture became one ordered pass because cmake is imperative, and variable-indirect link edges (`target_link_libraries(zstd ${PROGRAMS_ZSTD_LINK_TARGET})`) resolve. cmake presence is now a tree property, and build-output detection keys on `CMakeCache.txt` rather than directory names.
