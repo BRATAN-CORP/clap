@@ -4660,13 +4660,34 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # tree is using globbing or scripting the fixed vocabulary
             # cannot see, and the passthrough is the honest answer.
             from .cmake_parse import parse_cmake_targets
+            # every CMakeLists.txt in the tree votes — add_subdirectory is
+            # how real cmake projects structure themselves, and each file's
+            # source paths resolve against its own directory. paths escaping
+            # the project root (build/cmake pointing at ../../lib, zstd's
+            # shape) stay invisible honestly — they name units outside the
+            # tree the manifest can pin.
             cmake_targets = []
-            try:
-                cmake_targets = parse_cmake_targets(
-                    (directory / "CMakeLists.txt").read_text(encoding="utf-8", errors="ignore")
-                )
-            except OSError:
-                pass
+            for cmake_file in sorted(directory.rglob("CMakeLists.txt")):
+                rel_dir = cmake_file.parent.relative_to(directory)
+                if any(part in ("build", "vendor", ".git", "test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts") for part in rel_dir.parts):
+                    continue
+                try:
+                    file_targets = parse_cmake_targets(cmake_file.read_text(encoding="utf-8", errors="ignore"))
+                except OSError:
+                    continue
+                for target in file_targets:
+                    rooted = []
+                    for unit in target["sources"]:
+                        candidate = (cmake_file.parent / unit).resolve()
+                        try:
+                            rel = candidate.relative_to(directory.resolve()).as_posix()
+                        except ValueError:
+                            rel = None
+                        if rel and (directory / rel).is_file():
+                            rooted.append(rel)
+                    if rooted:
+                        target["sources"] = rooted
+                        cmake_targets.append(target)
             # dedupe static/shared variant pairs — cmake ships both spellings
             # inside if/else branches the extraction cannot evaluate, and
             # they are the same target twice.
