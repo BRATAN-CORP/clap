@@ -463,3 +463,11 @@ byte-identical
 utf8proc 2.9.0 adopts with every unit voting and the library builds clean;
 a consumer decoding "Hello" through `utf8proc_iterate` reads back the right
 codepoint. The smallest cmake trees are now zero-review adoptions.
+## libsodium — 126 units of real cryptography through autotools adoption
+
+libsodium 1.0.20 adopts its whole library — 126 units through the
+autotools extraction — and the archive compiles clean. A consumer linking
+it computes `crypto_generichash` over "abc" and the blake2b digest matches
+the reference. One honest gap remains visible: `version.h` substitutes
+autoconf's `@VERSION@` family, which `configure.ac` computes rather than
+declares — a two-line review write, same class as tmux's version define.
