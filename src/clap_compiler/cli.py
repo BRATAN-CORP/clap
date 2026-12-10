@@ -4666,13 +4666,28 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # the project root (build/cmake pointing at ../../lib, zstd's
             # shape) stay invisible honestly — they name units outside the
             # tree the manifest can pin.
-            cmake_targets = []
-            for cmake_file in sorted(directory.rglob("CMakeLists.txt")):
-                rel_dir = cmake_file.parent.relative_to(directory)
-                if any(part in ("build", "vendor", ".git", "test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts") for part in rel_dir.parts):
-                    continue
+            cmake_files = [
+                cf for cf in sorted(directory.rglob("CMakeLists.txt"))
+                if not any(part in ("build", "vendor", ".git", "test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts") for part in cf.parent.relative_to(directory).parts)
+            ]
+            # pass one discovers the target names the whole tree declares —
+            # pass two resolves cross-file link edges against them, because
+            # add_subdirectory trees define the library in one CMakeLists
+            # and link it from a sibling.
+            all_target_names = set()
+            for cmake_file in cmake_files:
                 try:
-                    file_targets = parse_cmake_targets(cmake_file.read_text(encoding="utf-8", errors="ignore"))
+                    for target in parse_cmake_targets(cmake_file.read_text(encoding="utf-8", errors="ignore")):
+                        all_target_names.add(target["name"])
+                except OSError:
+                    continue
+            cmake_targets = []
+            for cmake_file in cmake_files:
+                try:
+                    file_targets = parse_cmake_targets(
+                        cmake_file.read_text(encoding="utf-8", errors="ignore"),
+                        external_names=all_target_names,
+                    )
                 except OSError:
                     continue
                 for target in file_targets:
@@ -4732,8 +4747,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     lines.append(f"link = [{quoted_links}]")
                 chunks.append("\n".join(lines))
             targets_block = "\n\n".join(chunks)
+            all_target_sources = sorted({unit for target in cmake_targets for unit in target["sources"]})
+            cmake_include_dirs = _derive_include_dirs(directory, all_target_sources, skip_dirs)
+            includes_line = ""
+            if cmake_include_dirs:
+                includes_line = "includes = [" + ", ".join(f'"{d}"' for d in cmake_include_dirs) + "]\n"
             toml_path.write_text(
-                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nwarnings = true\n\n{targets_block}\n',
+                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{includes_line}warnings = true\n\n{targets_block}\n',
                 encoding="utf-8",
             )
             print(
@@ -8117,6 +8137,45 @@ def _materialize_git_dependency(name, dep, offline=False):
 
 
 _path_dep_cache = {}
+
+
+def _derive_include_dirs(directory: Path, sources, skip_dirs):
+    """Resolve quoted includes in the given sources against the tree's
+    headers; directories holding otherwise-unresolvable headers become the
+    include set so the adoption compiles without a flag hunt. Shared by the
+    makefile-shaped adoption and the cmake-native translation — a target
+    structure without include paths is only half the translation."""
+    include_dirs = []
+    if (directory / "include").is_dir():
+        include_dirs.append("include")
+    header_index = {}
+    for pattern in ("*.h", "*.hpp", "*.hh", "*.hxx"):
+        for header in directory.rglob(pattern):
+            if any(part in skip_dirs for part in header.parts):
+                continue
+            header_index.setdefault(header.name, header.parent.relative_to(directory).as_posix())
+    include_pattern = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+    needed = set()
+    for rel in sources:
+        source_path = directory / rel
+        try:
+            text = source_path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for name in include_pattern.findall(text):
+            base = Path(name).name
+            if (source_path.parent / name).is_file():
+                continue
+            if (directory / name).is_file():
+                needed.add(".")
+                continue
+            host_dir = header_index.get(base)
+            if host_dir and host_dir != ".":
+                needed.add(host_dir)
+    for extra in sorted(needed, key=lambda d: (d != ".", d)):
+        if extra not in include_dirs:
+            include_dirs.append(extra)
+    return include_dirs
 
 
 def _adopt_foreign_dependency(dep_root: Path, name: str):
