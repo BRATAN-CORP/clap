@@ -4912,16 +4912,72 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # scopes project() globally; an entry writes only when every
             # @VAR@ the template references is statically known, since a
             # substitution that guessed would write a wrong header silently.
-            from .cmake_parse import parse_cmake_configure_files
+            from .cmake_parse import parse_cmake_configure_files, parse_cmake_checks
             configure_vars = {}
             configure_pairs = []
-            for cmake_file in cmake_files:
+            cmake_probes = []
+            seen_probe_vars = set()
+            for probe_source in function_sources:
                 try:
-                    parsed = parse_cmake_configure_files(cmake_file.read_text(encoding="utf-8", errors="ignore"))
+                    for probe in parse_cmake_checks(probe_source.read_text(encoding="utf-8", errors="ignore")):
+                        if probe["var"] not in seen_probe_vars:
+                            seen_probe_vars.add(probe["var"])
+                            cmake_probes.append(probe)
                 except OSError:
                     continue
-                for key, value in parsed["vars"].items():
-                    configure_vars.setdefault(key, value)
+            for cmake_file in cmake_files:
+                try:
+                    cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    parsed = parse_cmake_configure_files(cmake_text)
+                except OSError:
+                    continue
+                # the shallow scan inside parse_cmake_configure_files is
+                # deliberately NOT merged: it is orderless and blind to
+                # conditionals, so a compat-shim assignment inside a probe
+                # branch (expat's off_t) would leak through it. the ordered
+                # capture below is a strict superset of its vocabulary.
+                # the full capture vocabulary participates — expat's
+                # PACKAGE_* chain resolves only through ordered capture with
+                # project() seeding and whole-token resolution, none of which
+                # the shallow single-token scan can see.
+                try:
+                    from .cmake_parse import evaluate_cmake_fixpoint, cmake_unconditional_text
+                    captured = capture_cmake_variables(
+                        cmake_unconditional_text(evaluate_cmake_fixpoint(inline_cmake_functions(cmake_text, cmake_functions), preserve_unknown=True)),
+                        base_dir=cmake_file.parent,
+                        preset_vars=file_vars.get(cmake_file),
+                    )
+                    for key, values in captured.items():
+                        if len(values) == 1 and re.match(r"^[A-Za-z0-9_.+ -]+$", values[0]):
+                            configure_vars.setdefault(key, values[0])
+                except OSError:
+                    pass
+            # included .cmake modules carry their own set() vocabulary —
+            # expat's BYTEORDER selection lives in ConfigureChecks.cmake,
+            # inside the test_big_endian conditional the evaluator now
+            # answers. ordering across files is unknowable statically, so
+            # first-writer-wins is the honest approximation: sibling modules
+            # practically never assign the same variable different values.
+            for module_source in function_sources:
+                if module_source in cmake_files:
+                    continue
+                try:
+                    captured = capture_cmake_variables(
+                        cmake_unconditional_text(evaluate_cmake_fixpoint(inline_cmake_functions(module_source.read_text(encoding="utf-8", errors="ignore"), cmake_functions), preserve_unknown=True)),
+                        base_dir=module_source.parent,
+                    )
+                    for key, values in captured.items():
+                        if len(values) == 1 and re.match(r"^[A-Za-z0-9_.+:/ -]+$", values[0]) and "$" not in values[0]:
+                            configure_vars.setdefault(key, values[0])
+                except OSError:
+                    continue
+            for cmake_file in cmake_files:
+                try:
+                    parsed = {"files": []}
+                    cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    parsed = parse_cmake_configure_files(cmake_text)
+                except OSError:
+                    continue
                 for inp, out in parsed["files"]:
                     in_path = (cmake_file.parent / inp).resolve()
                     try:
@@ -4950,8 +5006,22 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     template_text = (directory / in_rel).read_text(encoding="utf-8", errors="ignore")
                 except OSError:
                     continue
+                # cmakedefine/#undef lines consume probe outcomes or static
+                # values when they exist, and cmake's own semantics say an
+                # undefined variable there means undef — never a blocking
+                # unknown. only @VAR@ substitution in ordinary lines needs
+                # static coverage, because that one guesses wrong silently.
+                conditional_vars = set()
+                for template_line in template_text.splitlines():
+                    if template_line.strip().startswith(("#cmakedefine", "#undef")):
+                        conditional_vars.update(var_pattern.findall(template_line))
                 referenced = set(var_pattern.findall(template_text))
-                unknown = referenced - set(configure_vars)
+                strict_referenced = referenced - conditional_vars
+                # probe-backed variables count as known: a cmakedefine line
+                # consumes the probe outcome at build time, which is the
+                # substitution value — HAVE_DLFCN_H never has a static answer
+                # and never needs one.
+                unknown = strict_referenced - set(configure_vars) - seen_probe_vars
                 if unknown:
                     print(
                         f"configure_file output {out_rel} references variables the extraction cannot see "
@@ -4962,15 +5032,46 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             if written_pairs:
                 entries = []
                 for in_rel, out_rel in written_pairs:
-                    entries.append(f'[[configure]]\ninput = "{in_rel}"\noutput = "{out_rel}"')
-                needed_vars = set()
-                for in_rel, _ in written_pairs:
+                    # vars are per-entry in the schema — a [configure.vars]
+                    # table attaches to the entry it follows in TOML, so
+                    # writing one shared table after the array would send
+                    # every substitution value to the last entry only.
+                    # scoping each entry to the vars its own template
+                    # references keeps the artifact readable besides.
                     try:
-                        needed_vars.update(var_pattern.findall((directory / in_rel).read_text(encoding="utf-8", errors="ignore")))
+                        entry_text = (directory / in_rel).read_text(encoding="utf-8", errors="ignore")
+                        entry_vars = sorted(set(var_pattern.findall(entry_text)) & set(configure_vars))
                     except OSError:
-                        pass
-                var_lines = "\n".join(f'{name} = "{configure_vars[name]}"' for name in sorted(needed_vars) if name in configure_vars)
-                configure_block = "\n\n" + "\n\n".join(entries) + f"\n\n[configure.vars]\n{var_lines}\n"
+                        entry_vars = []
+                    chunk = f'[[configure]]\ninput = "{in_rel}"\noutput = "{out_rel}"'
+                    if entry_vars:
+                        var_lines = "\n".join(
+                            '{} = "{}"'.format(name, configure_vars[name].replace("\\", "\\\\").replace('"', '\\"'))
+                            for name in entry_vars
+                        )
+                        chunk += f"\n[configure.vars]\n{var_lines}"
+                    entries.append(chunk)
+                configure_block = "\n\n" + "\n\n".join(entries) + "\n"
+            if cmake_probes:
+                # the ConfigureChecks half of the cmake world: probes the
+                # template consumes answer at build time against the target
+                # toolchain, exactly like the autotools adoption path. only
+                # probes a written configure entry or a define actually
+                # references earn their place — scanning every *.cmake in
+                # the tree would otherwise carry dead module probes along.
+                probe_chunks = []
+                for probe in cmake_probes[:80]:
+                    if not re.match(r"^[A-Z][A-Z0-9_]*$", probe["var"]):
+                        continue  # project-validation shape — underscore-led internals stay unwritten
+                    lines = ["[[check]]", f'{probe["kind"]} = "{probe["subject"]}"', f'var = "{probe["var"]}"']
+                    if probe.get("headers") and probe["kind"] != "include":
+                        lines.append("headers = [" + ", ".join(f'"{h}"' for h in probe["headers"]) + "]")
+                    elif probe.get("headers") and len(probe["headers"]) > 1:
+                        lines.append("headers = [" + ", ".join(f'"{h}"' for h in probe["headers"]) + "]")
+                    if probe.get("link"):
+                        lines.append("link = [" + ", ".join(f'"{lib}"' for lib in probe["link"]) + "]")
+                    probe_chunks.append("\n".join(lines))
+                configure_block += "\n" + "\n\n".join(probe_chunks) + "\n"
             all_target_sources = sorted({unit for target in cmake_targets for unit in target["sources"]})
             # cmake-declared includes are authoritative — the derivation is
             # the fallback guess. libuv shows why the guess is dangerous:
@@ -4999,6 +5100,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if inc and inc not in rooted_includes:
                     rooted_includes.append(inc)
             declared_includes = rooted_includes
+            for _, out_rel in written_pairs:
+                out_dir = str(Path(out_rel).parent).replace("\\", "/")
+                if not out_dir:
+                    out_dir = "."
+                if out_dir not in declared_includes:
+                    declared_includes.append(out_dir)
             cmake_include_dirs = declared_includes or _derive_include_dirs(directory, all_target_sources, skip_dirs)
             includes_line = ""
             if cmake_include_dirs:

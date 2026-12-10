@@ -20,7 +20,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
     declarations for IDE visibility but are never translation units),
     generator expressions and platform conditional blocks are invisible —
     partial truth written into the manifest beats a clever guess."""
-    text = evaluate_cmake_options(text)
+    text = evaluate_cmake_fixpoint(text)
     # cmake comments are line comments; strip them before any matching.
     text = re.sub(r"#[^\n]*", "", text)
 
@@ -196,7 +196,13 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
 
         def expand(match, _params=params, _body=body):
             nonlocal changed
-            args = [a for a in _re.split(r"\s+", match.group(1).strip()) if a]
+            # cmake argument parsing strips exactly one layer of quotes —
+            # substituting the raw spelling into a quoted body position
+            # would double them ("${default}" → ""char"") and break every
+            # downstream scan.
+            args = []
+            for piece in _re.finditer(r'"([^"]*)"|(\S+)', match.group(1).strip()):
+                args.append(piece.group(1) if piece.group(1) is not None else piece.group(2))
             result = _body
             for index, param in enumerate(_params):
                 actual = args[index] if index < len(args) else ""
@@ -215,13 +221,76 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
     return stripped
 
 
+
+
+def cmake_unconditional_text(text: str) -> str:
+    """the evaluated text with surviving if-regions dropped entirely.
+    after evaluation, any conditional still present is one the static
+    vocabulary could not answer — its contents may or may not execute,
+    so assignments inside must not become substitution facts: expat's
+    set(off_t long) lives inside if(NOT HAVE_OFF_T), a probe-negative
+    compat shim that is never the default-build truth."""
+    import re as _re
+
+    lines = text.splitlines()
+    kept = []
+    depth = 0
+    for line in lines:
+        stripped = line.strip()
+        if _re.match(r"(?i)^if\s*\(", stripped):
+            depth += 1
+            continue
+        if _re.match(r"(?i)^endif\s*\(", stripped) or _re.match(r"(?i)^endif\s*$", stripped):
+            depth = max(0, depth - 1)
+            continue
+        if _re.match(r"(?i)^else", stripped) or _re.match(r"(?i)^elseif", stripped):
+            continue
+        if depth == 0:
+            kept.append(line)
+    return "\n".join(kept) + "\n"
+
+
+def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False) -> str:
+    """iterative conditional evaluation: assignments inside branches that
+    evaluate true become facts enabling further branch evaluation — cmake
+    executes this way naturally, and expat's unicode chain (the STREQUAL
+    branch feeding the if(_EXPAT_UNICODE) guard) only resolves through the
+    fixpoint. three rounds is past every real chain depth; oscillation does
+    not happen because evaluation is monotone — facts only ever strip more.
+    """
+    import re as _re
+
+    evaluated = evaluate_cmake_options(text, preset=preset, preserve_unknown=True)
+    facts = {}
+    for _round in range(3):
+        round_facts = {}
+        for set_match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_.+-]+)"?\s*\)', cmake_unconditional_text(evaluated)):
+            round_facts.setdefault(set_match.group(1), set_match.group(2))
+        round_facts.update(facts)
+        re_evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=round_facts, preserve_unknown=True)
+        if re_evaluated == evaluated:
+            break
+        evaluated = re_evaluated
+        facts = round_facts
+    if preserve_unknown:
+        return evaluated if evaluated.endswith("\n") else evaluated + "\n"
+    # the flat over-include form: structural lines drop, conditional content
+    # stays — the honest over-include the dedupe and confidence layers carry.
+    flat = []
+    for line in evaluated.splitlines():
+        if _re.match(r"(?i)^\s*(if|endif|else|elseif)\b", line):
+            continue
+        flat.append(line)
+    return "\n".join(flat) + "\n"
+
+
 def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     """the ordered assignment vocabulary of a cmake file: set(), list(APPEND)
     and file(GLOB) in file order, because cmake is imperative and the
     ordering IS the semantics. exposed for directory-scope inheritance:
     a parent CMakeLists' variables flow into add_subdirectory children."""
     import re as _re
-    stripped = _re.sub(r"#[^\n]*", "", evaluate_cmake_options(text))
+    stripped = _re.sub(r"#[^\n]*", "", evaluate_cmake_fixpoint(text))
     variables = {}
     if base_dir is not None:
         variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
@@ -236,6 +305,16 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         project_match = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)", stripped)
         if project_match:
             variables.setdefault(project_match.group(1) + "_SOURCE_DIR", [str(base_dir)])
+    # project(name VERSION x.y.z) defines the PROJECT_VERSION family —
+    # expat's PACKAGE_VERSION expands through exactly this chain.
+    version_match = _re.search(r"(?im)^\s*project\s*\([^)]*?VERSION\s+([0-9]+)(?:\.([0-9]+))?(?:\.([0-9]+))?", stripped)
+    if version_match:
+        parts = [version_match.group(1), version_match.group(2) or "0", version_match.group(3) or "0"]
+        variables.setdefault("PROJECT_VERSION", [".".join(parts)])
+        variables.setdefault("PROJECT_VERSION_MAJOR", [parts[0]])
+        variables.setdefault("PROJECT_VERSION_MINOR", [parts[1]])
+        variables.setdefault("PROJECT_VERSION_PATCH", [parts[2]])
+
 
     def expand_embedded(token, depth=0):
         if depth > 5:
@@ -253,11 +332,14 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             return token  # a list cannot embed into a scalar position
         return expand_embedded(token[:match.start()] + values[0] + token[match.end():], depth + 1)
 
+    # variable names tolerate quotes — macro-inlined assignments arrive as
+    # set("${var}" ...) substitution output, which is set("NAME" ...) once
+    # the parameter expands.
     assignment_pattern = _re.compile(
-        r"(?im)^\s*(?:set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)"
-        r"|list\s*\(\s*APPEND\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\)"
-        r"|file\s*\(\s*GLOB\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\)"
-        r"|string\s*\(\s*APPEND\s+([A-Za-z0-9_+-]+)\s+([^)]*?)\))"
+        r"(?im)^\s*(?:set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
+        r"|list\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
+        r"|file\s*\(\s*GLOB\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
+        r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\))"
     )
     import glob as _glob
     import posixpath as _posix
@@ -285,7 +367,12 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         if match.group(1) is not None:
             var_name = match.group(1)
             items = []
-            raw_tokens = _re.split(r"\s+", match.group(2).strip())
+            # cmake quoting is element semantics: "a b" is ONE element even
+            # though it contains a space — PACKAGE_STRING expands through
+            # exactly this shape. tokenize quoted spans first.
+            raw_tokens = []
+            for piece in _re.finditer(r'"([^"]*)"|(\S+)', match.group(2).strip()):
+                raw_tokens.append(piece.group(1) if piece.group(1) is not None else piece.group(2))
             # the cache form — set(VAR value CACHE TYPE "docstring") — puts
             # the type and documentation after the keyword; neither is the
             # value. pugixml's PUGIXML_BUILD_DEFINES is the canonical shape:
@@ -306,7 +393,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                     continue
                 if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
                     continue  # set() keywords, never values
-                if _re.match(r"^[A-Za-z0-9_./+=*?-]+$", token):
+                if _re.match(r"^[A-Za-z0-9_./+=*? -]+$", token) and token.strip():
                     items.append(token)
             variables[var_name] = items
         elif match.group(3) is not None:
@@ -342,6 +429,29 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             current = variables.get(sname, [""])
             base = current[0] if current else ""
             variables[sname] = [base + suffix]
+    # post-pass: whole-token variable references resolve lazily —
+    # chains like PACKAGE_VERSION = ${PROJECT_VERSION} only resolve once
+    # every assignment in the file has been captured.
+    whole_token = _re.compile(r"^\$\{([A-Za-z0-9_+-]+)\}$")
+    for _round in range(4):
+        changed = False
+        for var_name, items in list(variables.items()):
+            resolved = []
+            dirty = False
+            for item in items:
+                ref = whole_token.match(item) if isinstance(item, str) else None
+                if ref and ref.group(1) in variables:
+                    target_items = variables[ref.group(1)]
+                    if not any(whole_token.match(str(x)) for x in target_items):
+                        resolved.extend(target_items)
+                        dirty = True
+                        continue
+                resolved.append(item)
+            if dirty:
+                variables[var_name] = resolved
+                changed = True
+        if not changed:
+            break
     return variables
 
 
@@ -357,7 +467,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     expressions and the scripting language stay invisible."""
     import re as _re
 
-    text = evaluate_cmake_options(text, preset=external_options)
+    text = evaluate_cmake_fixpoint(text, preset=external_options)
     stripped = _re.sub(r"#[^\n]*", "", text)
     variables = {}
     if base_dir is not None:
@@ -584,7 +694,11 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             else:
                 candidates = [tok]
             for candidate in candidates:
-                if candidate.startswith("$"):
+                # unresolved variable references anywhere in the define —
+                # VER_FILEVERSION=${_EXPAT_DLL_VERSION} is a value the
+                # extraction cannot see, and passing the literal text
+                # through is strictly worse than absence.
+                if "$" in candidate:
                     continue
                 if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", candidate) and candidate not in defines:
                     defines.append(candidate)
@@ -682,7 +796,7 @@ def parse_cmake_configure_files(text: str) -> dict:
         files.append((src, out))
     return {"files": files, "vars": variables}
 
-def evaluate_cmake_options(text: str, preset=None) -> str:
+def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False) -> str:
     """preprocessing pass: option() declarations are cmake's static boolean
     vocabulary, and if(<option>)/if(NOT <option>) blocks gated on them are
     statically evaluable — a false-gated block's targets do not exist in the
@@ -699,6 +813,13 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
     for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", stripped):
         value = match.group(2).upper()
         options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
+    # the cache-bool spelling is the same knob in another dialect —
+    # set(X OFF CACHE BOOL ...) declares a boolean configuration default
+    # exactly like option(X ... OFF). expat's shy-set idiom resolves to
+    # this shape once user macros inline.
+    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_]+)"?\s+"?(ON|OFF|TRUE|FALSE|YES|NO|1|0)"?\s+"?CACHE"?\s+"?BOOL"?', stripped):
+        value = match.group(2).upper()
+        options.setdefault(match.group(1), value in ("ON", "TRUE", "YES", "1"))
 
     if preset:
         # directory-scope inheritance: options declared in the root
@@ -707,6 +828,24 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
         merged = dict(preset)
         merged.update(options)
         options = merged
+    # cache-string scalars are the other half of cmake's option vocabulary:
+    # set(EXPAT_CHAR_TYPE "char" CACHE STRING ...) is a string-valued
+    # configuration knob with a default the if(STREQUAL) chain evaluates
+    # against. scanning the literal form recovers exactly the defaults a
+    # configure run would start from.
+    string_vars = {}
+    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_.+-]+)"?\s+"?CACHE"?\s', stripped):
+        string_vars.setdefault(match.group(1), match.group(2))
+
+    # test_big_endian(VAR) is fixed cmake vocabulary with target truth:
+    # every target clap cross-compiles to today is little-endian, so the
+    # variable it names evaluates false — expat's BYTEORDER selection is
+    # the canonical consumer. when a big-endian target ever lands this
+    # becomes target-derived instead of hardcoded.
+    big_endian_vars = set()
+    for match in _re.finditer(r"(?im)^\s*test_big_endian\s*\(\s*([A-Za-z0-9_]+)", stripped):
+        big_endian_vars.add(match.group(1))
+
     # no early return when options are empty: host platform constants
     # evaluate regardless, and files like libuv's carry if(WIN32) without
     # a single option() in sight.
@@ -727,6 +866,8 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
         host_constants = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False}
     else:
         host_constants = {}
+    for be_var in big_endian_vars:
+        host_constants[be_var] = False
 
     def eval_condition(expr):
         """statically evaluate the simple conditional forms, or None when
@@ -739,6 +880,23 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
         if not_match:
             negated = True
             expr = not_match.group(1).strip()
+        # the DEFINED test: in a fresh default configure nothing is
+        # pre-defined, so DEFINED is false unless the fixpoint facts or the
+        # option vocabulary already know the name — expat's shy-set macro
+        # dispatches on exactly this test.
+        defined_match = _re.match(r'(?i)^DEFINED\s+"?(?:CACHE\{)?([A-Za-z0-9_]+)\}?"?$', expr)
+        if defined_match:
+            name = defined_match.group(1)
+            # cmake's DEFINED is order-dependent and a static extraction
+            # cannot know it in general — but the dominant real-world shape
+            # is the shy-set/override idiom asking "did the user or a prior
+            # configure define this", whose fresh-default-configure answer
+            # is no. only pre-existing vocabulary counts: options declared
+            # in this very file and host constants. same-file set() facts
+            # deliberately do not — they are exactly what the test guards.
+            known = name in options or name in host_constants
+            value = bool(known)
+            return (not value) if negated else value
         # plain variable reference, optionally ${}-wrapped
         var_match = _re.match(r"^(?:\$\{)?([A-Za-z0-9_]+)\}?$", expr)
         if var_match:
@@ -748,6 +906,12 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
                 value = options[name]
             elif name in host_constants:
                 value = host_constants[name]
+            elif extra_vars and name in extra_vars:
+                # fixpoint-fed assignment facts: a set() inside a branch that
+                # already evaluated true is static truth for later conditions
+                # — expat's if(_EXPAT_UNICODE) resolves exactly this way.
+                raw = extra_vars[name]
+                value = raw.upper() not in ("OFF", "FALSE", "NO", "0", "") and not raw.upper().endswith("-NOTFOUND")
             if value is not None:
                 return (not value) if negated else value
         # string comparisons against host-system variables —
@@ -765,6 +929,19 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
         cmp_match = _re.match(r'^([A-Za-z0-9_]+)\s+(STREQUAL|MATCHES)\s+"?([^"\s]+)"?$', expr)
         if cmp_match and host_system_name is not None:
             var, op, pattern = cmp_match.group(1), cmp_match.group(2), cmp_match.group(3)
+            # CMAKE_SYSTEM_PROCESSOR is host truth exactly like the system
+            # name — zstd gates its amd64 asm unit on MATCHES against it.
+            import platform as _platform
+            host_processor = _platform.machine() or ""
+            if var == "CMAKE_SYSTEM_PROCESSOR":
+                if op == "STREQUAL":
+                    value = host_processor == pattern
+                else:
+                    try:
+                        value = bool(_re.search(pattern, host_processor))
+                    except _re.error:
+                        return None
+                return (not value) if negated else value
             if var == "CMAKE_SYSTEM_NAME":
                 if op == "STREQUAL":
                     value = host_system_name == pattern
@@ -774,6 +951,48 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
                     except _re.error:
                         return None
                 return (not value) if negated else value
+            elif extra_vars and var in extra_vars:
+                if op == "STREQUAL":
+                    value = extra_vars[var] == pattern
+                else:
+                    try:
+                        value = bool(_re.search(pattern, extra_vars[var]))
+                    except _re.error:
+                        return None
+                return (not value) if negated else value
+            elif var in string_vars:
+                # cache-string scalars evaluate the same way —
+                # if(EXPAT_CHAR_TYPE STREQUAL "char") is the option chain
+                # deciding expat's unicode defines.
+                if op == "STREQUAL":
+                    value = string_vars[var] == pattern
+                else:
+                    try:
+                        value = bool(_re.search(pattern, string_vars[var]))
+                    except _re.error:
+                        return None
+                return (not value) if negated else value
+            else:
+                # cmake truth: an undefined variable in a string comparison
+                # expands to the empty string — if(CACHE STREQUAL "CACHE")
+                # is the shy-set macro's misuse guard, and the empty answer
+                # is what a fresh configure evaluates. probe-backed names
+                # stay out of this: they answer at build time, never in a
+                # configure-time string comparison.
+                if var not in ("HAVE_",) and not var.startswith("HAVE_"):
+                    # cmake if() truth: an unquoted word that names no
+                    # defined variable evaluates as the LITERAL string of
+                    # its own spelling — if(CACHE STREQUAL "CACHE") in the
+                    # shy-set misuse guard is true precisely because the
+                    # parameter expanded to the word CACHE.
+                    if op == "STREQUAL":
+                        value = var == pattern
+                    else:
+                        try:
+                            value = bool(_re.search(pattern, var))
+                        except _re.error:
+                            return None
+                    return (not value) if negated else value
         return None
 
     def eval_compound(expr):
@@ -810,18 +1029,24 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
         endif_match = _re.match(r"(?i)^\s*endif\s*\(", line) or _re.match(r"(?i)^\s*endif\s*$", line)
         else_match = _re.match(r"(?i)^\s*else\s*\(", line) or _re.match(r"(?i)^\s*else\s*$", line)
         if if_match:
-            stack.append({"decision": eval_condition(if_match.group(1)), "in_else": False})
-            out.append("")
+            decision = eval_condition(if_match.group(1))
+            stack.append({"decision": decision, "in_else": False, "expr": if_match.group(1)})
+            # unknown-condition frames keep their structural lines when the
+            # caller asked for preservation: a probe-dependent conditional is
+            # exactly where compat-shim assignments live, and fact extraction
+            # must be able to tell them apart from default-build truth.
+            out.append(line if (preserve_unknown and decision is None) else "")
             continue
         if endif_match:
+            frame = stack[-1] if stack else None
             if stack:
                 stack.pop()
-            out.append("")
+            out.append(line if (preserve_unknown and frame and frame["decision"] is None) else "")
             continue
         if else_match and stack:
             frame = stack[-1]
             frame["in_else"] = True
-            out.append("")
+            out.append(line if (preserve_unknown and frame["decision"] is None) else "")
             continue
         visible = True
         for frame in stack:
@@ -929,3 +1154,53 @@ def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list
         collect(match.group(1))
     return out
 
+
+def parse_cmake_checks(text: str) -> list:
+    """the probe vocabulary of cmake's ConfigureChecks idiom:
+    check_include_file, check_include_files, check_function_exists,
+    check_symbol_exists and check_library_exists are fixed-vocabulary
+    module commands — their semantics are defined by cmake itself, not by
+    the project, so extracting them recovers exactly what a cmake configure
+    run would probe. anything more exotic (check_c_source_compiles with
+    inline source, check_type_size) stays invisible: partial truth written
+    is worse than a documented gap.
+
+    returns a list of clap-shaped probes: {"kind", "subject", "var",
+    "headers"?, "link"?}."""
+    import re as _re
+
+    stripped = _re.sub(r"#[^\n]*", "", text)
+    probes = []
+    seen = set()
+
+    def emit(kind, subject, var, headers=None, link=None):
+        if not var or (kind, var) in seen:
+            return
+        seen.add((kind, var))
+        probe = {"kind": kind, "subject": subject.strip().strip('"'), "var": var.strip()}
+        if headers:
+            probe["headers"] = headers
+        if link:
+            probe["link"] = link
+        probes.append(probe)
+
+    for match in _re.finditer(r'(?im)^\s*check_include_file\s*\(\s*"?([^"\s)]+)"?\s+([A-Za-z0-9_]+)', stripped):
+        emit("include", match.group(1), match.group(2))
+    for match in _re.finditer(r'(?im)^\s*check_include_files\s*\(\s*"([^"]+)"\s*;?\s*([A-Za-z0-9_]+)', stripped):
+        # the plural form is an AND-probe over a header list — clap's
+        # include kind answers one header at a time, so the honest
+        # translation probes all of them in one translation unit.
+        headers = [h.strip() for h in match.group(1).split(";") if h.strip()]
+        emit("include", headers[0] if headers else "", match.group(2), headers=headers)
+    for match in _re.finditer(r'(?im)^\s*check_function_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+([A-Za-z0-9_]+)', stripped):
+        emit("function", match.group(1), match.group(2))
+    for match in _re.finditer(r'(?im)^\s*check_symbol_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+"([^"]+)"\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
+        headers = [h.strip() for h in match.group(2).split(";") if h.strip()]
+        emit("symbol", match.group(1), match.group(3), headers=headers)
+    for match in _re.finditer(r'(?im)^\s*check_library_exists\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_]+)"?[^)]*?\s([A-Za-z0-9_]+)\s*\)', stripped):
+        # clap's shape for a library probe is a function probe carrying the
+        # link contract — the probe answering means the library belongs on
+        # the final link line, which is exactly what check_library_exists
+        # means in cmake.
+        emit("function", match.group(2), match.group(3), link=[match.group(1)])
+    return probes

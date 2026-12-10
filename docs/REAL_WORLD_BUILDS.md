@@ -417,3 +417,27 @@ pnglibconf.h  bin/libpng_static.a
 $ ./pngtest
 png written, version: 1.6.44   # real 79-byte PNG written through png_write_row
 ```
+expat's configure story is the probe-driven class — the one the cmake
+frontier documentation named as the wall. `ConfigureChecks.cmake` probes
+eleven headers and five symbols through cmake's fixed-vocabulary module
+commands, `test_big_endian` selects BYTEORDER, the shy-set macro idiom
+declares every option through a user macro wrapping cache-form set(), and
+`expat_config.h.cmake` consumes the lot through cmakedefine lines. clap
+now reads all of it: probe extraction emits `[[check]]` entries that
+answer at build time against the target toolchain, the conditional
+evaluator understands cache-form options, string-literal comparisons,
+the fresh-configure DEFINED answer and CMAKE_SYSTEM_PROCESSOR, and the
+iterative evaluation resolves assignment-fed conditionals like expat's
+unicode chain. assignments inside probe-dependent branches never become
+substitution facts — `set(off_t long)` lives inside `if(NOT HAVE_OFF_T)`,
+and writing it unconditionally would break the system headers:
+
+```
+$ clap init --adopt libexpat-R_2_6_4/expat && clap build expat
+Created expat/clap.toml translating 5 cmake target(s) natively
+configured expat_config.h          # 25 defines — BYTEORDER 1234, XML_CONTEXT_BYTES 1024
+Built 3 target(s)
+$ ./bin/xmlwf valid.xml && echo ok ; ./bin/xmlwf broken.xml
+ok
+broken.xml:2:0: no element found   # exit 2 — expat's own checker, correct answer
+```

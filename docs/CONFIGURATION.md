@@ -398,3 +398,18 @@ libraries = ["ws2_32"]
 ```
 
 The keys above are the complete accepted set as of CLAP 0.50 — anything else in `[project]` fails fast with `unknown [project] keys`, which is the reference working as intended.
+probe-driven configuration is the deepest class the extraction reads: the
+ConfigureChecks idiom — `check_include_file`/`check_function_exists`/
+`check_symbol_exists`/`check_library_exists` in included `.cmake` modules —
+emits `[[check]]` probes that answer at build time against the target
+toolchain, and `configure_file` templates consuming them through
+`#cmakedefine` lines substitute probe outcomes directly. the conditional
+evaluator understands cache-form options (`set(X OFF CACHE BOOL)`),
+string comparisons of literal words, the fresh-configure answer of
+`if(DEFINED X)`, `test_big_endian` (every target clap cross-compiles to
+today is little-endian), and `CMAKE_SYSTEM_PROCESSOR` alongside the
+system name. evaluation is iterative: assignments inside branches that
+evaluate true become facts enabling further branch resolution, which is
+how expat's unicode chain resolves. assignments inside probe-dependent
+branches never become substitution values — a compat shim is not the
+default-build truth.
