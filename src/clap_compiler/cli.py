@@ -8163,16 +8163,27 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
     # against its own directory. a unit is matched by stem, which keeps the
     # vote robust against the relative-path spelling differences between
     # cmake declarations and the discovered set.
-    from .cmake_parse import parse_cmake_sources
+    from .cmake_parse import parse_cmake_sources, parse_cmake_targets
     cmake_stems = set()
+    lib_stems = set()
     for cmake_file in sorted(dep_root.rglob("CMakeLists.txt")):
         if any(part in skip_dirs for part in cmake_file.relative_to(dep_root).parts):
             continue
         try:
-            cmake_units = parse_cmake_sources(cmake_file.read_text(encoding="utf-8", errors="ignore"))
+            cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
+        cmake_units = parse_cmake_sources(cmake_text)
         cmake_stems.update(Path(unit).stem for unit in cmake_units)
+        # the library targets vote with priority: a dependency exists to be
+        # linked, and the flat union sweeps in test executables' units —
+        # cjson's test.c compiles into the consumer's library under the
+        # flat vote. library membership is the precise answer.
+        for target in parse_cmake_targets(cmake_text):
+            if target["kind"] != "exe":
+                lib_stems.update(Path(unit).stem for unit in target["sources"])
+    if lib_stems:
+        cmake_stems = lib_stems
     if cmake_stems:
         voted = [rel for rel in sources if Path(rel).stem in cmake_stems]
         if voted:
