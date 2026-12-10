@@ -14229,3 +14229,20 @@ var = "SIZEOF_SIZE_T"
     from clap_compiler.project import load_project
     project = load_project(tmp_path)
     assert project.checks[0]["kind"] == "type_size"
+
+
+def test_cmake_macro_args_with_backslashes_do_not_crash_inlining():
+    """regex substitution treats backslashes in the replacement as escapes —
+    a macro argument carrying one (windows path spellings, regex literals
+    inside open62541's cmake) crashed adoption outright. lambda replacement
+    is immune."""
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions
+    text = (
+        "function(apply_prefix out)\n"
+        "  set(RESULT ${out} DONE)\n"
+        "endfunction()\n"
+        "apply_prefix(path\\\\with\\\\backslashes)\n"
+    )
+    functions = extract_cmake_functions(text)
+    inlined = inline_cmake_functions(text, functions)
+    assert "backslashes" in inlined
