@@ -5,6 +5,7 @@ language stay invisible on purpose. what is fixed vocabulary is the shape
 of `set(VAR a.c b.c)`, `add_executable(name ...)`, `add_library(name ...)`
 and `target_sources(name ...)`, and that is exactly the part adoption
 needs: which translation units the project itself says it is made of."""
+import posixpath
 import re
 
 
@@ -12,7 +13,7 @@ def _unquote(token: str) -> str:
     return token.strip().strip('"').strip("'")
 
 
-def parse_cmake_sources(text: str) -> list:
+def parse_cmake_sources(text: str, base_dir=None) -> list:
     """extract the union of source files named by add_executable,
     add_library and target_sources, resolving simple set()-variable
     indirection. headers are dropped (they ride along in cmake target
@@ -24,6 +25,29 @@ def parse_cmake_sources(text: str) -> list:
     text = re.sub(r"#[^\n]*", "", text)
 
     variables = {}
+    if base_dir is not None:
+        # CMAKE_CURRENT_SOURCE_DIR anchors the tree's own absolutes — zstd
+        # canonically derives every path from it. re-relativized at capture
+        # time so downstream resolution sees ordinary cmake-relative paths.
+        variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
+        variables["CMAKE_SOURCE_DIR"] = [str(base_dir)]
+        variables["PROJECT_SOURCE_DIR"] = [str(base_dir)]
+
+    def expand_embedded(token: str, depth: int = 0) -> str:
+        """embedded ${VAR} inside a larger token — paths are canonically
+        spelled ${ZSTD_SOURCE_DIR}/lib, and a token that is partly variable
+        is invisible to whole-token resolution. bounded iteration because
+        variables nest."""
+        if depth > 5:
+            return token
+        match = re.search(r"\$\{([A-Za-z0-9_]+)\}", token)
+        if not match:
+            return token
+        values = variables.get(match.group(1))
+        if not values or len(values) != 1:
+            return token
+        return expand_embedded(token[:match.start()] + values[0] + token[match.end():], depth + 1)
+
     for match in re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)", text, re.S):
         name = match.group(1)
         body = match.group(2)
@@ -34,7 +58,9 @@ def parse_cmake_sources(text: str) -> list:
                 # accumulation idiom: set(VAR ${VAR} x.c) appends — the
                 # prior value participates instead of vanishing.
                 items.extend(variables.get(name, []))
-            elif token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=-]+$", token):
+                continue
+            token = expand_embedded(token)
+            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=-]+$", token):
                 items.append(token)
         variables[name] = items
     # list(APPEND VAR ...) is the other half of cmake's list-building
@@ -49,6 +75,32 @@ def parse_cmake_sources(text: str) -> list:
                 variables.setdefault(lname, [])
                 if token not in variables[lname]:
                     variables[lname].append(token)
+
+    # file(GLOB VAR pattern...) — globbing is deterministic at adoption
+    # time: the tree on disk is the truth the pattern matches against.
+    # zstd composes its entire library this way. results normalize to
+    # cmake-file-relative posix paths so downstream resolution is uniform.
+    if base_dir is not None:
+        import glob as _glob
+        import posixpath as _posix
+        for match in re.finditer(r"(?im)^\s*file\s*\(\s*GLOB\s+([A-Za-z0-9_]+)\s+([^)]*?)\)", text, re.S):
+            gname = match.group(1)
+            hits = []
+            for token in re.split(r"\s+", match.group(2).strip()):
+                token = expand_embedded(_unquote(token))
+                if not token or token.startswith("$"):
+                    continue
+                pattern = token
+                if not _posix.isabs(pattern):
+                    pattern = str(base_dir) + "/" + pattern
+                for hit in sorted(_glob.glob(pattern)):
+                    try:
+                        rel = _posix.relpath(_posix.normpath(hit.replace("\\\\", "/")), str(base_dir).replace("\\\\", "/"))
+                    except ValueError:
+                        continue
+                    hits.append(rel)
+            if hits:
+                variables[gname] = hits
 
     def resolve(token: str, depth: int = 0):
         """a token is a literal path, a ${VAR} reference, or a bare variable
@@ -102,7 +154,107 @@ def parse_cmake_sources(text: str) -> list:
         add(rest)
     return sources
 
-def parse_cmake_targets(text: str, external_names=None, external_options=None) -> list:
+def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
+    """the ordered assignment vocabulary of a cmake file: set(), list(APPEND)
+    and file(GLOB) in file order, because cmake is imperative and the
+    ordering IS the semantics. exposed for directory-scope inheritance:
+    a parent CMakeLists' variables flow into add_subdirectory children."""
+    import re as _re
+    stripped = _re.sub(r"#[^\n]*", "", evaluate_cmake_options(text))
+    variables = {}
+    if base_dir is not None:
+        variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
+        variables["CMAKE_SOURCE_DIR"] = [str(base_dir)]
+        variables["PROJECT_SOURCE_DIR"] = [str(base_dir)]
+    if preset_vars:
+        for key, value in preset_vars.items():
+            variables.setdefault(key, list(value))
+
+    def expand_embedded(token, depth=0):
+        if depth > 5:
+            return token
+        match = _re.search(r"\$\{([A-Za-z0-9_]+)\}", token)
+        if not match:
+            return token
+        values = variables.get(match.group(1))
+        if not values or len(values) != 1:
+            return token
+        return expand_embedded(token[:match.start()] + values[0] + token[match.end():], depth + 1)
+
+    assignment_pattern = _re.compile(
+        r"(?im)^\s*(?:set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)"
+        r"|list\s*\(\s*APPEND\s+([A-Za-z0-9_]+)\s+([^)]*?)\)"
+        r"|file\s*\(\s*GLOB\s+([A-Za-z0-9_]+)\s+([^)]*?)\))"
+    )
+    import glob as _glob
+    import posixpath as _posix
+
+    def glob_expand(pattern_text):
+        hits = []
+        for token in _re.split(r"\s+", pattern_text.strip()):
+            token = expand_embedded(token.strip().strip('"').strip("'"))
+            if not token or token.startswith("$"):
+                continue
+            pattern = token
+            if base_dir is not None and not _posix.isabs(pattern):
+                pattern = str(base_dir) + "/" + pattern
+            for hit in sorted(_glob.glob(pattern)):
+                if base_dir is not None:
+                    try:
+                        hits.append(_posix.relpath(_posix.normpath(hit), str(base_dir)))
+                    except ValueError:
+                        continue
+                else:
+                    hits.append(hit)
+        return hits
+
+    for match in assignment_pattern.finditer(stripped):
+        if match.group(1) is not None:
+            var_name = match.group(1)
+            items = []
+            for token in _re.split(r"\s+", match.group(2).strip()):
+                token = token.strip().strip('"').strip("'")
+                if token == "${" + var_name + "}":
+                    items.extend(variables.get(var_name, []))
+                    continue
+                token = expand_embedded(token)
+                if not token:
+                    continue
+                if token.startswith("$"):
+                    if _re.match(r"^\$\{[A-Za-z0-9_]+\}$", token):
+                        items.append(token)
+                    continue
+                if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
+                    continue  # set() keywords, never values
+                if _re.match(r"^[A-Za-z0-9_./+=-]+$", token):
+                    items.append(token)
+            variables[var_name] = items
+        elif match.group(3) is not None:
+            lname = match.group(3)
+            for token in _re.split(r"\s+", match.group(4).strip()):
+                token = token.strip().strip('"').strip("'")
+                if token == "${" + lname + "}":
+                    continue
+                token = expand_embedded(token)
+                if not token:
+                    continue
+                if token.startswith("$"):
+                    if _re.match(r"^\$\{[A-Za-z0-9_]+\}$", token):
+                        variables.setdefault(lname, [])
+                        variables[lname].append(token)
+                    continue
+                if _re.match(r"^[A-Za-z0-9_./+=-]+$", token):
+                    variables.setdefault(lname, [])
+                    if token not in variables[lname]:
+                        variables[lname].append(token)
+        elif match.group(5) is not None:
+            hits = glob_expand(match.group(6))
+            if hits:
+                variables[match.group(5)] = hits
+    return variables
+
+
+def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
     (defaulting static when the keyword is absent or variable-dependent —
@@ -117,29 +269,47 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None) -
     text = evaluate_cmake_options(text, preset=external_options)
     stripped = _re.sub(r"#[^\n]*", "", text)
     variables = {}
-    for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)", stripped, _re.S):
-        items = []
-        var_name = match.group(1)
-        for token in _re.split(r"\s+", match.group(2).strip()):
-            token = token.strip().strip('"').strip("'")
-            if token == "${" + var_name + "}":
-                items.extend(variables.get(var_name, []))
-            elif token and not token.startswith("$") and _re.match(r"^[A-Za-z0-9_./+=-]+$", token):
-                items.append(token)
-        variables[var_name] = items
-    for match in _re.finditer(r"(?im)^\s*list\s*\(\s*APPEND\s+([A-Za-z0-9_]+)\s+([^)]*?)\)", stripped, _re.S):
-        lname = match.group(1)
-        for token in _re.split(r"\s+", match.group(2).strip()):
-            token = token.strip().strip('"').strip("'")
-            if token and not token.startswith("$") and _re.match(r"^[A-Za-z0-9_./+=-]+$", token):
-                variables.setdefault(lname, [])
-                if token not in variables[lname]:
-                    variables[lname].append(token)
+    if base_dir is not None:
+        # the tree's own anchor constants — zstd derives every path from
+        # CMAKE_CURRENT_SOURCE_DIR. the parent-scope vocabulary arrives
+        # through preset_vars; file-local declarations win over it, which
+        # is cmake's own scoping rule.
+        variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
+        variables["CMAKE_SOURCE_DIR"] = [str(base_dir)]
+        variables["PROJECT_SOURCE_DIR"] = [str(base_dir)]
+    if preset_vars:
+        for key, value in preset_vars.items():
+            variables.setdefault(key, list(value))
+
+    def expand_embedded(token, depth=0):
+        """embedded ${VAR} inside a larger token — paths are canonically
+        spelled ${ZSTD_SOURCE_DIR}/lib and a partly-variable token is
+        invisible to whole-token resolution. bounded because variables nest."""
+        if depth > 5:
+            return token
+        match = _re.search(r"\$\{([A-Za-z0-9_]+)\}", token)
+        if not match:
+            return token
+        values = variables.get(match.group(1))
+        if not values or len(values) != 1:
+            return token
+        return expand_embedded(token[:match.start()] + values[0] + token[match.end():], depth + 1)
+
+    # the ordered capture lives in capture_cmake_variables — one truth for
+    # target extraction and for the directory-scope inheritance the cli
+    # threads through add_subdirectory trees.
+    variables = capture_cmake_variables(text, base_dir=base_dir, preset_vars=preset_vars)
 
     def resolve(token, depth=0):
         if depth > 5:
             return []
         token = token.strip().strip('"').strip("'")
+        # embedded expansion first — add_library(core ${LIBRARY_DIR}/core.c)
+        # is the canonical spelling, and a partly-variable token is neither
+        # a literal nor a whole-token reference until expanded.
+        expanded = expand_embedded(token) if "$" in token else token
+        if expanded != token:
+            return resolve(expanded, depth + 1)
         ref = _re.match(r"^\$\{([A-Za-z0-9_]+)\}$", token)
         if ref:
             out = []
@@ -160,10 +330,17 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None) -
                      "public", "exclude_from_all"}
 
     def sources_of(tokens):
+        import posixpath as _posix
         out = []
         for token in tokens:
             for item in resolve(token):
-                if _re.search(r"\.(c|cc|cpp|cxx)$", item.lower()):
+                # absolute spellings arrive through embedded expansion of
+                # parent-scope anchors (${LIBRARY_DIR}/x.c) — normalize the
+                # dots and re-relativize against this file's directory so
+                # downstream resolution sees one uniform shape.
+                if _posix.isabs(item) and base_dir is not None:
+                    item = _posix.relpath(_posix.normpath(item), str(base_dir))
+                if _re.search(r"\.(c|cc|cpp|cxx|s)$", item.lower()):
                     if item not in out:
                         out.append(item)
         return out
@@ -241,6 +418,13 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None) -
                     link_name = literal
                 elif "::" in literal and literal.rsplit("::", 1)[1] in external_names:
                     link_name = literal.rsplit("::", 1)[1]
+                else:
+                    # variable-indirect edges — zstd's canonical spelling is
+                    # target_link_libraries(zstd ${PROGRAMS_ZSTD_LINK_TARGET}).
+                    # the resolution names a target the tree defines elsewhere.
+                    resolved = resolve(tok)
+                    if len(resolved) == 1 and resolved[0] in external_names:
+                        link_name = resolved[0]
             if link_name and link_name != target_name and link_name not in target["link"]:
                 target["link"].append(link_name)
             elif link_name is None:

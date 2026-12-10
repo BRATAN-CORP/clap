@@ -13512,3 +13512,69 @@ def test_cmake_declared_includes_beat_derivation(tmp_path, monkeypatch):
     manifest = (tmp_path / "clap.toml").read_text()
     assert 'includes = ["include"]' in manifest
     assert "include/uv" not in manifest
+
+
+def test_cmake_file_glob_expands_at_adoption_time():
+    """file(GLOB) is deterministic at adoption time — the tree on disk is
+    the truth the pattern matches. zstd composes its whole library so."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    import tempfile, pathlib
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        (root / "lib").mkdir()
+        for name in ("alpha.c", "beta.c", "gamma.c"):
+            (root / "lib" / name).write_text("int x;\n")
+        text = (
+            "file(GLOB Sources ${CMAKE_CURRENT_SOURCE_DIR}/lib/*.c)\n"
+            "add_library(core ${Sources})\n"
+        )
+        targets = parse_cmake_targets(text, base_dir=root)
+        assert len(targets) == 1
+        assert sorted(targets[0]["sources"]) == ["lib/alpha.c", "lib/beta.c", "lib/gamma.c"]
+
+
+def test_cmake_ordered_capture_and_variable_link_edges():
+    """cmake is imperative: a glob captured at line 36 participates in the
+    self-referential set() at line 43 — grouped-by-type passes capture a
+    different program. and target_link_libraries(zstd ${LINK_TARGET})
+    resolves the variable edge against tree-wide target names."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "set(PROGRAMS_LINK_TARGET core)\n"
+        "add_library(core core.c)\n"
+        "add_executable(cli cli.c)\n"
+        "target_link_libraries(cli ${PROGRAMS_LINK_TARGET})\n"
+    )
+    targets = parse_cmake_targets(text, external_names={"core", "cli"})
+    cli_target = next(t for t in targets if t["name"] == "cli")
+    assert "core" in cli_target["link"]
+    assert "libcore" not in cli_target.get("libraries", [])
+
+
+def test_cmake_set_keywords_are_not_values():
+    """set(VAR value PARENT_SCOPE) — the scope keyword is not a value and
+    must never leak into the manifest as a system library."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "set(mylibs pthread PARENT_SCOPE)\n"
+        "add_executable(cli cli.c)\n"
+        "target_link_libraries(cli ${mylibs})\n"
+    )
+    targets = parse_cmake_targets(text)
+    libs = targets[0].get("libraries", [])
+    assert "pthread" in libs
+    assert "PARENT_SCOPE" not in libs
+
+
+def test_cmake_embedded_variable_paths_expand():
+    """${ZSTD_SOURCE_DIR}/lib style partial tokens resolve through the
+    anchor constants — whole-token resolution cannot see them."""
+    from clap_compiler.cmake_parse import parse_cmake_targets, capture_cmake_variables
+    parent = 'set(LIBRARY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib")\n'
+    child = (
+        "add_library(core ${LIBRARY_DIR}/core.c)\n"
+    )
+    rv = capture_cmake_variables(parent, base_dir="/tmp/x")
+    assert rv["LIBRARY_DIR"] == ["/tmp/x/lib"]
+    targets = parse_cmake_targets(child, base_dir="/tmp/x", preset_vars=rv)
+    assert targets[0]["sources"] == ["lib/core.c"]
