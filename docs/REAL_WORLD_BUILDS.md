@@ -457,3 +457,9 @@ $ ./bin/brotli -f payload.txt -o payload.br && ./bin/brotli -d -f payload.br -o 
 $ cmp payload.txt back.txt && echo byte-identical
 byte-identical
 ```
+
+## utf8proc — the single-target library shape end to end
+
+utf8proc 2.9.0 adopts with every unit voting and the library builds clean;
+a consumer decoding "Hello" through `utf8proc_iterate` reads back the right
+codepoint. The smallest cmake trees are now zero-review adoptions.

@@ -387,3 +387,10 @@ $ ./bin/brotli -f payload.txt -o payload.br && ./bin/brotli -d -f payload.br -o 
 $ cmp payload.txt back.txt && echo byte-identical
 byte-identical
 ```
+
+## utf8proc — однотаргетная форма библиотеки end to end
+
+utf8proc 2.9.0 адаптируется со всеми проголосовавшими юнитами, библиотека
+собирается чисто; потребитель, декодирующий "Hello" через `utf8proc_iterate`,
+получает правильный кодпоинт. Минимальные cmake-деревья теперь адаптируются
+с нулём правок.
