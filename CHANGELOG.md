@@ -2,6 +2,8 @@
 
 ## 0.137.0
 
+cmake adoption crosses two more real-tree barriers. **zstd 1.5.6** translates natively — the tree whose cmake lives entirely at `build/cmake` with no root CMakeLists — and its CLI binary compresses and decompresses byte-identical: `file(GLOB)` expands at adoption time, parent-scope `set()` variables flow into `add_subdirectory` children (the `LIBRARY_DIR` shape), embedded `${VAR}/path` tokens resolve, capture became one ordered pass because cmake is imperative, and variable-indirect link edges (`target_link_libraries(zstd ${PROGRAMS_ZSTD_LINK_TARGET})`) resolve. cmake presence is now a tree property, and build-output detection keys on `CMakeCache.txt` rather than directory names.
+
 cmake adoption crosses the platform-conditional barrier: `if(WIN32)`/`if(UNIX)` blocks, compound `OR`/`AND` forms and `CMAKE_SYSTEM_NAME STREQUAL`/`MATCHES` comparisons now evaluate against host truth, so win32 and unix units no longer compile together into nothing. `list(APPEND)` composition resolves — half the ecosystem builds source lists this way — and variable-referenced defines and system libraries (`${uv_defines}`/`${uv_libraries}`) ride through it. `target_include_directories` is now authoritative over header derivation: the derivation step was adding `include/uv` for libuv, whose own `errno.h` then shadowed the system header and broke every compile. Validated end to end on **libuv 1.49.2** — the static library builds natively with correct defines and zero wrong-platform units.
 
 ## 0.136.0
