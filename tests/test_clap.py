@@ -13366,3 +13366,18 @@ def test_cmake_configure_file_unknown_vars_stay_manual(tmp_path, monkeypatch, ca
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
     assert "[[configure]]" not in manifest
+
+
+def test_cmake_parse_namespaced_alias_link_spelling():
+    """target_link_libraries(x ns::target) is the spelling cmake itself
+    recommends — the alias names its base target."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(core core.c)\n"
+        "add_library(ns::core ALIAS core)\n"
+        "add_executable(app main.c)\n"
+        "target_link_libraries(app PRIVATE ns::core)\n"
+    )
+    targets = parse_cmake_targets(text)
+    by_name = {t["name"]: t for t in targets}
+    assert by_name["app"]["link"] == ["core"]

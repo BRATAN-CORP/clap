@@ -204,10 +204,21 @@ def parse_cmake_targets(text: str, external_names=None) -> list:
             if tok.lower().strip('"') in ("private", "public", "interface"):
                 continue
             link_name = resolve_name(tok)
+            if link_name is None:
+                # namespaced alias spelling — target_link_libraries(x
+                # tinyxml2::tinyxml2) is the convention cmake itself
+                # recommends, and the alias names its base target.
+                literal = tok.strip().strip('"')
+                if "::" in literal:
+                    base = literal.rsplit("::", 1)[1]
+                    if base in by_name:
+                        link_name = base
             if link_name is None and external_names:
                 literal = tok.strip().strip('"')
                 if literal in external_names:
                     link_name = literal
+                elif "::" in literal and literal.rsplit("::", 1)[1] in external_names:
+                    link_name = literal.rsplit("::", 1)[1]
             if link_name and link_name != target_name and link_name not in target["link"]:
                 target["link"].append(link_name)
     # the inverted spelling: target_link_libraries names the LIBRARY first
