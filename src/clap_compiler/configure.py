@@ -370,6 +370,10 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
         substituted = text
         for var, value in values.items():
             substituted = substituted.replace(f"@{var}@", value)
+            # cmake's configure_file substitutes the ${VAR} spelling too
+            # unless @ONLY — snappy's stubs header writes probe outcomes
+            # straight into preprocessor expressions exactly that way.
+            substituted = substituted.replace("${" + var + "}", value)
         if substituted == text:
             break
         text = substituted

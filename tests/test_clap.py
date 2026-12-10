@@ -14265,3 +14265,31 @@ def test_configure_ac_subst_vocabulary_extraction():
     assert result["vars"]["VERSION"] == "1.0.20"
     assert result["vars"]["SODIUM_LIBRARY_VERSION_MAJOR"] == "26"
     assert result["vars"]["SODIUM_LIBRARY_MINIMAL_DEF"] == ""
+
+
+def test_configure_substitutes_dollar_brace_spelling():
+    """cmake's configure_file substitutes ${VAR} as well as @VAR@ unless
+    @ONLY — snappy's stubs header writes probe outcomes into preprocessor
+    expressions exactly that way."""
+    from clap_compiler.configure import substitute_template
+    text = substitute_template("#if ${HAVE_X}\n", {"HAVE_X": "1"})
+    assert "#if 1" in text
+
+
+def test_cmake_probe_copy_assignment_adopts_nested_reference(tmp_path, monkeypatch):
+    """set(X ${PROBE}) copies the probe outcome under another name —
+    snappy's _01 constants for preprocessor positions."""
+    (tmp_path / "s.h.cmakein").write_text("#if ${HAVE_UIO_01}\n#endif\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        "check_include_file(\"sys/uio.h\" HAVE_SYS_UIO_H)\n"
+        "set(HAVE_UIO_01 ${HAVE_SYS_UIO_H})\n"
+        "configure_file(s.h.cmakein s.h)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'HAVE_UIO_01 = "@HAVE_SYS_UIO_H@"' in manifest

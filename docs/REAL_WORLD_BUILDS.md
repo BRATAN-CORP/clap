@@ -472,3 +472,12 @@ the reference — with zero review edits: `AC_INIT`'s version and the
 `AC_SUBST`-exported shell constants substitute through the static
 extraction, and exported-but-conditionally-assigned variables expand
 empty exactly the way autoconf's default path means.
+## snappy — the ${VAR} template dialect and probe-copy constants
+
+snappy 1.2.1 exercises two shapes nothing else in the validated set had:
+its public stubs header writes probe outcomes straight into preprocessor
+expressions through cmake's `${VAR}` substitution spelling (not the @VAR@
+form), and the values arrive through copy assignments —
+`set(HAVE_SYS_UIO_H_01 ${HAVE_SYS_UIO_H})` — that rename probe outcomes
+for preprocessor consumption. libsnappy.a builds and a consumer
+round-trips compression correctly.
