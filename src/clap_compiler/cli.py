@@ -5072,6 +5072,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # references earn their place — scanning every *.cmake in
                 # the tree would otherwise carry dead module probes along.
                 probe_chunks = []
+                template_consumed_vars = set()
+                cmakedefine_pattern = re.compile(r"(?im)^\s*#\s*cmakedefine[01 ]+([A-Za-z0-9_]+)")
+                for in_rel, _ in written_pairs:
+                    try:
+                        template_body = (directory / in_rel).read_text(encoding="utf-8", errors="ignore")
+                        template_consumed_vars.update(var_pattern.findall(template_body))
+                        template_consumed_vars.update(cmakedefine_pattern.findall(template_body))
+                    except OSError:
+                        pass
                 for probe in cmake_probes[:80]:
                     if not re.match(r"^[A-Z][A-Z0-9_]*$", probe["var"]):
                         continue  # project-validation shape — underscore-led internals stay unwritten
@@ -5082,6 +5091,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         lines.append("headers = [" + ", ".join(f'"{h}"' for h in probe["headers"]) + "]")
                     if probe.get("link"):
                         lines.append("link = [" + ", ".join(f'"{lib}"' for lib in probe["link"]) + "]")
+                    if probe["var"] not in template_consumed_vars:
+                        # a probe no cmakedefine template consumes carries
+                        # its answer on the compile line — xz's tuklib shape,
+                        # the cmake echo of autoconf's @DEFS@ idiom.
+                        lines.append("define = true")
                     probe_chunks.append("\n".join(lines))
                 configure_block += "\n" + "\n\n".join(probe_chunks) + "\n"
             all_target_sources = sorted({unit for target in cmake_targets for unit in target["sources"]})
