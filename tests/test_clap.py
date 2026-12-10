@@ -13230,3 +13230,34 @@ def test_cmake_parse_set_accumulation_idiom():
     targets = parse_cmake_targets(text)
     assert len(targets) == 1
     assert targets[0]["sources"] == ["alpha.c", "beta.c"]
+
+
+def test_adopt_cmake_subdirectory_layout_resolves_paths(tmp_path, monkeypatch):
+    """add_subdirectory is how real cmake projects structure themselves —
+    each CMakeLists resolves its source paths against its own directory,
+    and the translation roots them at the project."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\nadd_subdirectory(src)\n"
+    )
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "CMakeLists.txt").write_text(
+        "add_library(core core.c)\n"
+        "add_executable(app app.c)\n"
+        "target_link_libraries(app core)\n"
+    )
+    (src / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (src / "app.c").write_text(
+        "int core_answer(void); int main(void){ return core_answer(); }\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'sources = ["src/app.c"]' in manifest
+    assert 'sources = ["src/core.c"]' in manifest
+    assert 'link = ["core"]' in manifest
+    assert main(["build"]) == 0
+    import subprocess as sp
+    exe = tmp_path / "bin" / "app"
+    if exe.is_file():
+        assert sp.run([str(exe)], capture_output=True).returncode == 42
