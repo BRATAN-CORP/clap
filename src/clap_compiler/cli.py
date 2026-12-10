@@ -4747,13 +4747,67 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     lines.append(f"link = [{quoted_links}]")
                 chunks.append("\n".join(lines))
             targets_block = "\n\n".join(chunks)
+            # configure_file() extraction — the template half of cmake's
+            # configure step. variables merge across the tree because cmake
+            # scopes project() globally; an entry writes only when every
+            # @VAR@ the template references is statically known, since a
+            # substitution that guessed would write a wrong header silently.
+            from .cmake_parse import parse_cmake_configure_files
+            configure_vars = {}
+            configure_pairs = []
+            for cmake_file in cmake_files:
+                try:
+                    parsed = parse_cmake_configure_files(cmake_file.read_text(encoding="utf-8", errors="ignore"))
+                except OSError:
+                    continue
+                for key, value in parsed["vars"].items():
+                    configure_vars.setdefault(key, value)
+                for inp, out in parsed["files"]:
+                    in_path = (cmake_file.parent / inp).resolve()
+                    try:
+                        in_rel = in_path.relative_to(directory.resolve()).as_posix()
+                    except ValueError:
+                        continue
+                    if not in_path.is_file():
+                        continue
+                    out_rel = str(Path(in_rel).parent / Path(out).name).replace("\\", "/")
+                    configure_pairs.append((in_rel, out_rel))
+            configure_block = ""
+            var_pattern = re.compile(r"@([A-Za-z0-9_]+)@")
+            written_pairs = []
+            for in_rel, out_rel in configure_pairs[:6]:
+                try:
+                    template_text = (directory / in_rel).read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                referenced = set(var_pattern.findall(template_text))
+                unknown = referenced - set(configure_vars)
+                if unknown:
+                    print(
+                        f"configure_file output {out_rel} references variables the extraction cannot see "
+                        f"({', '.join(sorted(unknown)[:4])}) — write the substitution in the review step"
+                    )
+                    continue
+                written_pairs.append((in_rel, out_rel))
+            if written_pairs:
+                entries = []
+                for in_rel, out_rel in written_pairs:
+                    entries.append(f'[[configure]]\ninput = "{in_rel}"\noutput = "{out_rel}"')
+                needed_vars = set()
+                for in_rel, _ in written_pairs:
+                    try:
+                        needed_vars.update(var_pattern.findall((directory / in_rel).read_text(encoding="utf-8", errors="ignore")))
+                    except OSError:
+                        pass
+                var_lines = "\n".join(f'{name} = "{configure_vars[name]}"' for name in sorted(needed_vars) if name in configure_vars)
+                configure_block = "\n\n" + "\n\n".join(entries) + f"\n\n[configure.vars]\n{var_lines}\n"
             all_target_sources = sorted({unit for target in cmake_targets for unit in target["sources"]})
             cmake_include_dirs = _derive_include_dirs(directory, all_target_sources, skip_dirs)
             includes_line = ""
             if cmake_include_dirs:
                 includes_line = "includes = [" + ", ".join(f'"{d}"' for d in cmake_include_dirs) + "]\n"
             toml_path.write_text(
-                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{includes_line}warnings = true\n\n{targets_block}\n',
+                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{includes_line}warnings = true\n\n{targets_block}\n{configure_block}',
                 encoding="utf-8",
             )
             print(

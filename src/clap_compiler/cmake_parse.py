@@ -218,3 +218,53 @@ def parse_cmake_targets(text: str, external_names=None) -> list:
     # honest extraction is what target_link_libraries says — nothing more.
     return targets
 
+def parse_cmake_configure_files(text: str) -> dict:
+    """configure_file() extraction — the template-substitution half of
+    cmake's configure step. returns {"files": [(input, output)], "vars":
+    {name: value}} where vars are the statically-knowable substitutions:
+    project(x VERSION a.b.c) decomposes into the PROJECT_VERSION_* family,
+    and plain single-token set() constants participate. multi-token and
+    computed values stay invisible — a substitution that guessed would
+    write a wrong header silently, and configure_file extraction exists
+    to make the written file right.
+
+    paths are as spelled in the cmake file, relative to that file's
+    directory — rooting is the caller's job, same as target sources."""
+    import re as _re
+
+    stripped = _re.sub(r"#[^\n]*", "", text)
+    variables = {}
+    for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)", stripped, _re.S):
+        body = match.group(2).strip().strip('"')
+        # only single-token scalar constants are static truth
+        if _re.match(r"^[A-Za-z0-9_.+-]+$", body):
+            variables[match.group(1)] = body
+
+    proj = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_]+)[^)]*?VERSION\s+([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", stripped, _re.S)
+    if proj:
+        variables["PROJECT_VERSION_MAJOR"] = proj.group(2)
+        variables["PROJECT_VERSION_MINOR"] = proj.group(3)
+        variables["PROJECT_VERSION_PATCH"] = proj.group(4) or "0"
+        variables["PROJECT_NAME"] = proj.group(1)
+
+    files = []
+    for match in _re.finditer(r"(?im)^\s*configure_file\s*\((.*?)\)", stripped, _re.S):
+        tokens = [tok.strip().strip('"') for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+        if len(tokens) < 2:
+            continue
+        src, out = tokens[0], tokens[1]
+        if src.startswith("$"):
+            continue
+        # cmake writes configure_file outputs into the build tree —
+        # ${CMAKE_CURRENT_BINARY_DIR}/x.h is the canonical spelling. clap
+        # configures in-tree, so the honest translation drops the
+        # build-dir prefix and lands the output next to its input.
+        for prefix in ("${CMAKE_CURRENT_BINARY_DIR}/", "${CMAKE_BINARY_DIR}/", "${PROJECT_BINARY_DIR}/"):
+            if out.startswith(prefix):
+                out = out[len(prefix):]
+                break
+        if out.startswith("$"):
+            continue
+        files.append((src, out))
+    return {"files": files, "vars": variables}
+
