@@ -53,6 +53,16 @@ $ echo '# hello *world*' | ./bin/cmark_exe
 <h1>hello <em>world</em></h1>
 ```
 
+And the proof that matters most for the zero-setup premise — the translation cross-compiles where the cmake passthrough never could:
+
+```console
+$ clap build --profile windows-x86_64
+Built bin/libcmark.lib with zig (private)
+Built bin/cmark_exe.exe with zig (private)
+$ echo '# wine *proof*' | wine bin/cmark_exe.exe
+<h1>wine <em>proof</em></h1>
+```
+
 The one manual step names the next frontier honestly: cmark generates `cmark_export.h`/`cmark_version.h` through cmake's `configure_file`, and extraction does not read that vocabulary yet — two small headers written by hand, everything else machine-translated. The fuzz target stays honest too: it has no `main` of its own (afl provides it), so it fails the link exactly as it should.
 
 ## zstd 1.5.7 — assembly in the tree, one honest line
