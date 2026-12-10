@@ -112,8 +112,38 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     probe_source = probe_dir / f"probe-{key}{suffix}"
     probe_object = probe_dir / f"probe-{key}.o"
     probe_binary = probe_dir / f"probe-{key}.bin"
-    probe_source.write_text(probe, encoding="utf-8")
     outcome = "0"
+    if check["kind"] == "type_size":
+        # the compile-time array trick: exactly one candidate width makes
+        # the array bound positive, so a compile-only probe answers a VALUE
+        # question without ever executing target code — cross-safe by
+        # construction, which a run-probe never could be.
+        for candidate in (1, 2, 4, 8, 16):
+            probe_source.write_text(
+                "#include <sys/types.h>\n#include <stdint.h>\n#include <stddef.h>\n"
+                f"char probe_array[(sizeof({check['subject']}) == {candidate}) ? 1 : -1];\n"
+                "int main(void) { return (int)sizeof(probe_array); }\n",
+                encoding="utf-8",
+            )
+            try:
+                completed = subprocess.run(
+                    [*compiler_command, *compile_flags, "-c", str(probe_source), "-o", str(probe_object)],
+                    capture_output=True,
+                    timeout=60,
+                    check=False,
+                )
+                if completed.returncode == 0:
+                    outcome = str(candidate)
+                    break
+            except (OSError, subprocess.SubprocessError):
+                break
+        for artifact in (probe_source, probe_object, probe_binary):
+            try:
+                artifact.unlink()
+            except OSError:
+                pass
+        return outcome
+    probe_source.write_text(probe, encoding="utf-8")
     try:
         if check["kind"] == "package":
             # pkg-config presence is a HOST truth, honestly documented: the

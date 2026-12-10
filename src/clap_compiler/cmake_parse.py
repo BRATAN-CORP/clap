@@ -1234,6 +1234,8 @@ def parse_cmake_checks(text: str) -> list:
             probe["link"] = link
         probes.append(probe)
 
+    for match in _re.finditer(r'(?im)^\s*check_type_size\s*\(\s*"?([^")]+)"?\s+([A-Za-z0-9_]+)', stripped):
+        emit("type_size", match.group(1), match.group(2))
     for match in _re.finditer(r'(?ims)^\s*check_c_source_compiles\s*\(\s*"((?:[^"\\]|\\.)*)"\s+([A-Za-z0-9_]+)', stripped):
         source = match.group(1).replace('\\n', '\n').replace('\\"', '"').replace("${CMAKE_REQUIRED_FLAGS}", "")
         # emit() would strip() the translation unit — whitespace is load-
