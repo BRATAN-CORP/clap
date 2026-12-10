@@ -738,6 +738,11 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             if item not in target["sources"]:
                 target["sources"].append(item)
 
+    # expat applies test defines inside foreach(${_target} ${_EXPAT_TEST_TARGETS})
+    # — a variable-held list. by now the variable vocabulary is complete, so
+    # unroll with it; loops the vocabulary cannot resolve stay rolled.
+    stripped = unroll_cmake_foreach(stripped, variables=variables)
+
     # compile definitions — target_compile_definitions(t PRIVATE FOO=1) is
     # the per-target spelling, add_definitions(-DFOO) the directory-wide one.
     # generator expressions and configuration-qualified entries stay
@@ -802,6 +807,9 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # through is strictly worse than absence.
                 if "$" in candidate:
                     continue
+                # cmake strips a leading -D; expat writes -DXML_TESTING
+                if candidate.startswith("-D"):
+                    candidate = candidate[2:]
                 if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", candidate) and candidate not in defines:
                     defines.append(candidate)
     dir_defines = []

@@ -489,3 +489,11 @@ rather than target_compile_definitions — without the extraction the
 frugal binary links against bench symbols that its sources were
 supposed to compile out. Both spellings now feed the same per-target
 define tables; zstd-frugal links and the round-trip stays byte-exact.
+## expat tests — variable-held foreach lists and the -D prefix
+
+expat's test targets receive XML_TESTING inside
+`foreach(_target ${_EXPAT_TEST_TARGETS})` — a variable-held list — and
+write the define with a leading `-D`. By the definitions scan the
+variable vocabulary is complete, so variable-held loops unroll there,
+and the `-D` prefix strips the way cmake strips it. expat now builds
+every extracted target including the test runners.
