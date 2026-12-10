@@ -4646,7 +4646,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for path in discovered
             if not any(part in skip_dirs for part in path.relative_to(directory).parts)
         ]
-        has_cmake = (directory / "CMakeLists.txt").is_file()
+        # cmake presence is a tree property, not a root property — zstd
+        # canonically ships its entire cmake build at build/cmake with no
+        # root CMakeLists at all. the scan inside the branch is the truth;
+        # a pre-scan here decides which adoption path the tree takes.
+        has_cmake = (directory / "CMakeLists.txt").is_file() or any(
+            cf.name == "CMakeLists.txt"
+            for cf in directory.rglob("CMakeLists.txt")
+            if not any(part in ("vendor", ".git", "test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts") for part in cf.parent.relative_to(directory).parts)
+        )
         if has_cmake:
             # two honest ways to adopt a cmake tree. the passthrough delegates
             # to the system cmake — but that needs cmake installed, which is
@@ -4668,7 +4676,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # tree the manifest can pin.
             cmake_files = [
                 cf for cf in sorted(directory.rglob("CMakeLists.txt"))
-                if not any(part in ("build", "vendor", ".git", "test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts") for part in cf.parent.relative_to(directory).parts)
+                if not any(part in ("vendor", ".git", "test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts") for part in cf.parent.relative_to(directory).parts)
+                # "build" is not in the skip list: zstd canonically ships its
+                # cmake tree at build/cmake. build OUTPUT directories are
+                # recognized by their CMakeCache.txt instead — a cache file
+                # in any ancestor means this CMakeLists is generated noise.
+                and not any((cf.parent / step / "CMakeCache.txt").exists() for step in [""] + [".." * n for n in range(1, 4)])
             ]
             # pass one discovers the target names the whole tree declares —
             # pass two resolves cross-file link edges against them, because
@@ -4710,20 +4723,51 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for excl in excluded_subdirs
                     )
                 ]
-            all_target_names = set()
-            for cmake_file in cmake_files:
+            # directory-scope inheritance: a parent CMakeLists' variables are
+            # visible in its add_subdirectory children — zstd defines
+            # LIBRARY_DIR at the cmake root and every target path derives
+            # from it. files process root-first and each depth accumulates
+            # the shallower vocabulary. siblings over-share slightly, which
+            # is the honest over-include direction for an adoption artifact.
+            from .cmake_parse import capture_cmake_variables
+            depth_ordered = sorted(
+                cmake_files,
+                key=lambda cf: len(cf.parent.relative_to(directory).parts),
+            )
+            inherited_vars = {}
+            file_vars = {}
+            for cmake_file in depth_ordered:
+                file_vars[cmake_file] = dict(inherited_vars)
                 try:
-                    for target in parse_cmake_targets(cmake_file.read_text(encoding="utf-8", errors="ignore")):
+                    captured = capture_cmake_variables(
+                        cmake_file.read_text(encoding="utf-8", errors="ignore"),
+                        base_dir=cmake_file.parent,
+                        preset_vars=inherited_vars,
+                    )
+                    for key, value in captured.items():
+                        inherited_vars.setdefault(key, value)
+                except OSError:
+                    continue
+            all_target_names = set()
+            for cmake_file in depth_ordered:
+                try:
+                    for target in parse_cmake_targets(
+                        cmake_file.read_text(encoding="utf-8", errors="ignore"),
+                        base_dir=cmake_file.parent,
+                        preset_vars=file_vars.get(cmake_file),
+                    ):
                         all_target_names.add(target["name"])
                 except OSError:
                     continue
             cmake_targets = []
-            for cmake_file in cmake_files:
+            for cmake_file in depth_ordered:
                 try:
                     file_targets = parse_cmake_targets(
                         cmake_file.read_text(encoding="utf-8", errors="ignore"),
                         external_names=all_target_names,
                         external_options=merged_options,
+                        base_dir=cmake_file.parent,
+                        preset_vars=file_vars.get(cmake_file),
                     )
                 except OSError:
                     continue
