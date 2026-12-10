@@ -7,6 +7,24 @@ title: Сборки реального мира
 
 CLAP — тонкий фронтенд поверх настоящего компиляторного тулчейна, поэтому он компилирует настоящие C/C++ кодобазы без проектно-специфичного портирования. Каждый пример ниже был выполнен end-to-end на чистом checkout — без файлов систем сборки, без конфигурации, без системного компилятора.
 
+## googletest, mbedtls, zstd — макро-стена падает
+
+Самые тяжёлые cmake-деревья прячут каждый таргет за wrapper-макросами, глобят свои исходники или держат сам cmake в поддиректории. googletest был задокументированным passthrough-случаем: `cxx_library` живёт в `cmake/internal_utils.cmake` и ничто не пишет `add_library` напрямую. Извлечение теперь инлайнит пользовательские функции (позиционные параметры и `ARGN`, вложенные вызовы), раскрывает `file(GLOB)` в момент адаптации, протягивает родительские переменные в `add_subdirectory`-детей и понимает unity-include деревья.
+
+```console
+$ clap init --adopt .
+Created clap.toml translating 4 cmake target(s) natively (4 of 4 units voted) — review, then: clap build .
+$ clap build
+Built bin/libgtest.a with zig (private)
+Built bin/libgmock.a with zig (private)
+$ zig c++ tests.cc -Igoogletest/include bin/libgtest.a -lpthread -o tests
+$ ./tests
+[==========] 2 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 2 tests.
+```
+
+Доказано end-to-end: **googletest 1.15** (четыре библиотеки, ассерты проходят), **mbedtls 3.6.2** (три крипто-библиотеки, SHA-256("abc") хешируется корректно), **zstd 1.5.6** (дерево у которого cmake целиком в `build/cmake` — CLI сжимает и разжимает байт-в-байт), **yaml-cpp 0.8.0** (29 C++ юнитов, бинарник парсинга ходит YAML туда-обратно), **pugixml** (библиотека собирается, атрибуты парсятся), **libuv 1.49** (платформенные условия вычисляются для хоста, неправильно-платформенных юнитов нет).
+
 ## hiredis и cJSON — cmake-деревья без cmake
 
 cmake — вторая половина экосистемы C, и premise нулевой установки в том что пиннутого тулчейна достаточно — никакого системного cmake в цикле. `clap init --adopt` теперь читает фиксированный словарь по таргетам: `add_executable`/`add_library` переводятся в `[[targets]]`, индирекция `set()` разрешается (включая идиому накопления `set(VAR ${VAR} x.c)` и таргеты с переменными именами), а рёбра `target_link_libraries` становятся `link`-записями.

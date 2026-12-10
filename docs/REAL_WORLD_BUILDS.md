@@ -5,6 +5,24 @@ C/C++ codebases without project-specific porting. Every example below was run
 end to end on a clean checkout — no build system files, no configuration, no
 system compiler.
 
+## googletest, mbedtls, zstd — the macro wall falls
+
+The hardest cmake trees hide every target behind wrapper macros, glob their sources, or keep cmake itself in a subdirectory. googletest was the documented passthrough case: `cxx_library` lives in `cmake/internal_utils.cmake` and nothing spells `add_library` directly. The extraction now inlines user-defined functions (positional parameters and `ARGN`, nested calls), expands `file(GLOB)` at adoption time, threads parent-scope variables into `add_subdirectory` children, and understands unity-include trees.
+
+```console
+$ clap init --adopt .
+Created clap.toml translating 4 cmake target(s) natively (4 of 4 units voted) — review, then: clap build .
+$ clap build
+Built bin/libgtest.a with zig (private)
+Built bin/libgmock.a with zig (private)
+$ zig c++ tests.cc -Igoogletest/include bin/libgtest.a -lpthread -o tests
+$ ./tests
+[==========] 2 tests from 1 test suite ran. (0 ms total)
+[  PASSED  ] 2 tests.
+```
+
+Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the tree whose cmake lives entirely at `build/cmake` — the CLI compresses and decompresses byte-identical), **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (platform conditionals evaluate for the host, wrong-platform units absent).
+
 ## hiredis and cJSON — cmake trees without cmake
 
 cmake is the other half of the C ecosystem, and the zero-setup premise is that the pinned toolchain suffices — no system cmake in the loop. `clap init --adopt` reads the fixed vocabulary per target now: `add_executable`/`add_library` translate into `[[targets]]`, `set()` indirection resolves (including the accumulation idiom `set(VAR ${VAR} x.c)` and variable-named targets), and `target_link_libraries` edges between extracted targets become inter-target `link` entries.
