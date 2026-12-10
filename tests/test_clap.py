@@ -13294,7 +13294,8 @@ def test_adopt_cmake_cross_file_link_edges_and_derived_includes(tmp_path, monkey
     )
     lib = tmp_path / "lib"
     src = tmp_path / "src"
-    lib.mkdir(); src.mkdir()
+    lib.mkdir()
+    src.mkdir()
     (lib / "CMakeLists.txt").write_text("add_library(core core.c)\n")
     (src / "CMakeLists.txt").write_text(
         "add_executable(app app.c)\ntarget_link_libraries(app core)\n"
@@ -13416,7 +13417,8 @@ def test_cmake_option_gated_subdirectory_excludes_targets(tmp_path, monkeypatch)
     )
     src = tmp_path / "src"
     fuzz = tmp_path / "fuzz"
-    src.mkdir(); fuzz.mkdir()
+    src.mkdir()
+    fuzz.mkdir()
     (src / "CMakeLists.txt").write_text("add_executable(app app.c)\n")
     (src / "app.c").write_text("int main(void){ return 0; }\n")
     (fuzz / "CMakeLists.txt").write_text("add_executable(fuzzer fuzzer.c)\n")
@@ -13518,7 +13520,8 @@ def test_cmake_file_glob_expands_at_adoption_time():
     """file(GLOB) is deterministic at adoption time — the tree on disk is
     the truth the pattern matches. zstd composes its whole library so."""
     from clap_compiler.cmake_parse import parse_cmake_targets
-    import tempfile, pathlib
+    import tempfile
+    import pathlib
     with tempfile.TemporaryDirectory() as td:
         root = pathlib.Path(td)
         (root / "lib").mkdir()
@@ -13598,7 +13601,8 @@ def test_cmake_dashed_variable_names_and_glob_wildcards():
     """cmake variable names admit dashes (yaml-cpp's src-pattern), and glob
     wildcards are legitimate value characters — src/*.cpp is exactly what
     file(GLOB) consumes."""
-    import tempfile, pathlib
+    import tempfile
+    import pathlib
     from clap_compiler.cmake_parse import parse_cmake_targets
     with tempfile.TemporaryDirectory() as td:
         root = pathlib.Path(td)
@@ -13705,7 +13709,7 @@ def test_cmake_string_append_and_empty_variable_expansion():
     """string(APPEND) concatenates target-name suffixes — mbedtls builds
     mbedcrypto_static through it — and an undefined variable expands to
     the empty string, which is cmake truth."""
-    from clap_compiler.cmake_parse import capture_cmake_variables, parse_cmake_targets
+    from clap_compiler.cmake_parse import parse_cmake_targets
     text = (
         'set(mbedcrypto_target "${UNDEFINED_PREFIX}mbedcrypto")\n'
         "set(mbedcrypto_static_target ${mbedcrypto_target})\n"
@@ -13965,7 +13969,8 @@ def test_cmake_glob_recurse_with_relative_keyword():
     """file(GLOB_RECURSE x RELATIVE base c/**/*.c) — brotli's shape: the
     RELATIVE keyword's argument is not a pattern, and recursion unfolds."""
     from clap_compiler.cmake_parse import capture_cmake_variables
-    import tempfile, os
+    import tempfile
+    import os
     with tempfile.TemporaryDirectory() as td:
         os.makedirs(os.path.join(td, "c", "common"))
         open(os.path.join(td, "c", "common", "a.c"), "w").close()

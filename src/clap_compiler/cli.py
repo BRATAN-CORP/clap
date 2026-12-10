@@ -8653,7 +8653,6 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         for path in discovered
         if not any(part in skip_dirs for part in path.relative_to(dep_root).parts)
     ]
-    main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
     sources = []
     for path in discovered:
         try:
