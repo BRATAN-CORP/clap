@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.143.0
+
+### Added
+
+- **autotools adoption: AC_SUBST substitution vocabulary** — AC_INIT's version and AC_SUBST-exported shell constants substitute per-entry; exported-but-unassigned variables expand empty per autoconf truth. Validated: libsodium 1.0.20 builds zero-edit, blake2b digest matches reference.
+
+### Fixed
+
+- macro arguments with backslashes crashed cmake adoption outright (regex replacement escapes in inline_cmake_functions) — lambda replacements are immune. Found breadth-validating open62541.
+
+
 ## 0.142.0
 
 ### Added
