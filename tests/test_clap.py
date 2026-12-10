@@ -13283,3 +13283,32 @@ def test_foreign_cmake_dependency_excludes_test_executable_units(tmp_path):
     manifest = (dep / "clap.toml").read_text()
     assert "core.c" in manifest
     assert "test_helper.c" not in manifest
+
+
+def test_adopt_cmake_cross_file_link_edges_and_derived_includes(tmp_path, monkeypatch):
+    """add_subdirectory trees define the library in one CMakeLists and link
+    it from a sibling — the edges resolve across files, and cross-directory
+    quoted includes derive into the project's includes."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\nadd_subdirectory(lib)\nadd_subdirectory(src)\n"
+    )
+    lib = tmp_path / "lib"
+    src = tmp_path / "src"
+    lib.mkdir(); src.mkdir()
+    (lib / "CMakeLists.txt").write_text("add_library(core core.c)\n")
+    (src / "CMakeLists.txt").write_text(
+        "add_executable(app app.c)\ntarget_link_libraries(app core)\n"
+    )
+    (lib / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (lib / "core.h").write_text("int core_answer(void);\n")
+    (src / "app.c").write_text('#include "core.h"\nint main(void){ return core_answer(); }\n')
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'link = ["core"]' in manifest
+    assert 'includes = ["lib"]' in manifest
+    assert main(["build"]) == 0
+    import subprocess as sp
+    exe = tmp_path / "bin" / "app"
+    if exe.is_file():
+        assert sp.run([str(exe)], capture_output=True).returncode == 42

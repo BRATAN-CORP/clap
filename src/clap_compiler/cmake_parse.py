@@ -89,7 +89,7 @@ def parse_cmake_sources(text: str) -> list:
         add(rest)
     return sources
 
-def parse_cmake_targets(text: str) -> list:
+def parse_cmake_targets(text: str, external_names=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
     (defaulting static when the keyword is absent or variable-dependent —
@@ -190,12 +190,24 @@ def parse_cmake_targets(text: str) -> list:
             continue
         target_name = resolve_name(tokens[0])
         if target_name is None:
+            # cross-file edges: add_subdirectory trees define the library in
+            # one CMakeLists and link it from another — the consumer's file
+            # never sees the definition. a literal token naming a target the
+            # tree defines elsewhere is still the truth about the edge.
+            literal = tokens[0].strip().strip('"')
+            if external_names and literal in external_names and literal in by_name:
+                target_name = literal
+        if target_name is None:
             continue
         target = by_name[target_name]
         for tok in tokens[1:]:
             if tok.lower().strip('"') in ("private", "public", "interface"):
                 continue
             link_name = resolve_name(tok)
+            if link_name is None and external_names:
+                literal = tok.strip().strip('"')
+                if literal in external_names:
+                    link_name = literal
             if link_name and link_name != target_name and link_name not in target["link"]:
                 target["link"].append(link_name)
     # the inverted spelling: target_link_libraries names the LIBRARY first
