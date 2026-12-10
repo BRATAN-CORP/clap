@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.135.0
+
+**The cmake half of the world adopts natively: `add_executable`/`add_library` translate into `[[targets]]` with their link edges — no system cmake in the loop, and the translation cross-compiles where the passthrough never could.**
+
+0.134 taught adoption the autotools vocabulary. 0.135 closes the other half: cmake is the commonest build system in modern C/C++, and depending on the system cmake contradicted the zero-setup premise the project exists on. The extraction stays inside the fixed vocabulary honestly — trees that glob or script beyond it fall back to the passthrough, and the adoption message says which world the tree lives in.
+
+### Native CMakeLists translation
+
+- `clap init --adopt` in a cmake tree now translates the target structure instead of delegating: `add_executable`/`add_library` become `[[targets]]` entries with kinds and sources, `set()` indirection resolves — including *variable-named* targets, since cmake canonically names targets through constants — and `target_link_libraries` edges between extracted targets become inter-target `link` entries.
+- **The accumulation idiom resolves**: cmake builds source lists by self-reference — `set(VAR ${VAR} x.c)` — and the naive capture dropped the entire list the moment the accumulation line overwrote it. hiredis composes `hiredis_sources` exactly this way.
+- **Static/shared variant pairs dedupe**: cmake ships both spellings inside if/else branches the extraction cannot evaluate, and they are the same target twice.
+- **The confidence gate is honest**: the translation is written when extraction accounts for at least half the discovered units — the vote prints in the adoption message. Trees whose CMakeLists glob or script beyond the fixed vocabulary (googletest's custom macros are the canonical shape) fall back to the cmake passthrough.
+
+### Subdirectory recursion and cross-file structure
+
+- Every CMakeLists.txt in the tree votes — `add_subdirectory` is how real cmake projects structure themselves. Each file's source paths resolve against its own directory and re-root at the project; paths escaping the project root stay invisible honestly, since they name units outside the tree the manifest can pin.
+- **Cross-file link edges resolve**: the canonical layout defines the library in `lib/CMakeLists.txt` and links it from `src/CMakeLists.txt` — pass one discovers the target names the whole tree declares, pass two resolves the references.
+- **Derived includes ride the translation**: cross-directory quoted includes (`#include "core.h"` reaching `lib/core.h` from `src/app.c`) derive into the project's includes, sharing the header-resolution logic the makefile-shaped adoption uses.
+
+### Library-priority voting for foreign dependencies
+
+- A cmake dependency's membership is what its *library* targets link. The flat union swept test-executable helper units into the consumer's library; now library targets vote with priority. Foreign-adopted cJSON writes exactly `cJSON.c` + `cJSON_Utils.c` — the precise membership.
+
+### Validation evidence
+
+- **cJSON 1.7.18**: three targets translated (`cjson`/`cjson_utils` libraries, `cJSON_test` with its link edge), built, the test executable runs green.
+- **hiredis 1.x**: `libhiredis` + `libhiredis_ssl` + the test binary build natively with correct inter-target links — the accumulation idiom was found and fixed on this tree.
+- **googletest** correctly falls back to the passthrough: custom macros (`cxx_library`) are beyond the fixed vocabulary, and the honest answer is what the adoption prints.
+- Full suite 652 passed locally.
+
 ## 0.134.0
 
 **Adoption reads the tree the way the tree reads itself: configure.ac probes, platform-named units, the makefile's own source selection, probe-conditional compat units — and the probes stop serializing on one compiler.**
