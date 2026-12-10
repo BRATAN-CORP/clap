@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.141.0
+
+### Added
+
+- **feature detection: source-compile probes** — `check_c_source_compiles` extraction carries the probe translation unit verbatim; `[[check]]` gains a source kind. Probe-gated value assignments (`if(HAVE_X) set(Y 1) else() set(Y 0)`) substitute through nested resolution at build time, per-target.
+- **feature detection: type-size probes** — `check_type_size` extraction answers type widths compile-only through the array-bound trick, cross-safe where run-probes are impossible. Value probes emit `VAR=value` on the compile line and substitute into configure templates.
+
+
 ## 0.140.0
 
 ### Added
