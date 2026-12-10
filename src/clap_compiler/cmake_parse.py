@@ -338,22 +338,36 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     assignment_pattern = _re.compile(
         r"(?im)^\s*(?:set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|list\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
-        r"|file\s*\(\s*GLOB\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
+        r"|file\s*\(\s*(GLOB(?:_RECURSE)?)\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\))"
     )
     import glob as _glob
     import posixpath as _posix
 
-    def glob_expand(pattern_text):
+    def glob_expand(pattern_text, recursive=False):
         hits = []
-        for token in _re.split(r"\s+", pattern_text.strip()):
-            token = expand_embedded(token.strip().strip('"').strip("'"))
+        tokens = _re.split(r"\s+", pattern_text.strip())
+        skip_next = False
+        for raw_token in tokens:
+            token = expand_embedded(raw_token.strip().strip('"').strip("'"))
+            if skip_next:
+                # the argument of RELATIVE/FOLLOW_SYMLINKS-style keywords is
+                # not a pattern — file(GLOB_RECURSE x RELATIVE base glob)
+                skip_next = False
+                continue
+            if token in ("RELATIVE", "FOLLOW_SYMLINKS"):
+                if token == "RELATIVE":
+                    skip_next = True
+                continue
+            if token in ("LIST_DIRECTORIES", "true", "false"):
+                continue
             if not token or token.startswith("$"):
                 continue
             pattern = token
             if base_dir is not None and not _posix.isabs(pattern):
                 pattern = str(base_dir) + "/" + pattern
-            for hit in sorted(_glob.glob(pattern)):
+            globbed = _glob.glob(pattern, recursive=recursive) if recursive else _glob.glob(pattern)
+            for hit in sorted(globbed):
                 if base_dir is not None:
                     try:
                         hits.append(_posix.relpath(_posix.normpath(hit), str(base_dir)))
@@ -415,16 +429,16 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                     if token not in variables[lname]:
                         variables[lname].append(token)
         elif match.group(5) is not None:
-            hits = glob_expand(match.group(6))
+            hits = glob_expand(match.group(7), recursive="RECURSE" in match.group(5))
             if hits:
-                variables[match.group(5)] = hits
-        elif match.group(7) is not None:
+                variables[match.group(6)] = hits
+        elif match.group(8) is not None:
             # string(APPEND VAR suffix) — concatenation onto the single
             # string value; mbedtls builds target names through it.
-            sname = match.group(7)
+            sname = match.group(8)
             suffix = "".join(
                 expand_embedded(tok.strip().strip('"').strip("'"))
-                for tok in _re.split(r"\s+", match.group(8).strip())
+                for tok in _re.split(r"\s+", match.group(9).strip())
             )
             current = variables.get(sname, [""])
             base = current[0] if current else ""
@@ -606,7 +620,20 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         if target_name is None:
             continue
         target = by_name[target_name]
+        # variable-indirect edges expand as LISTS first — cmake semantics
+        # are exactly that: target_link_libraries(brotli ${BROTLI_LIBRARIES})
+        # names every item of the list as a separate edge.
+        expanded_tokens = []
         for tok in tokens[1:]:
+            if tok.lower().strip('"') in ("private", "public", "interface"):
+                continue
+            if tok.strip().strip('"').startswith("$"):
+                resolved = resolve(tok)
+                if resolved:
+                    expanded_tokens.extend(resolved)
+                    continue
+            expanded_tokens.append(tok)
+        for tok in expanded_tokens:
             if tok.lower().strip('"') in ("private", "public", "interface"):
                 continue
             link_name = resolve_name(tok)
@@ -703,12 +730,20 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", candidate) and candidate not in defines:
                     defines.append(candidate)
     dir_defines = []
+    dir_define_names = set()
     for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
         for tok in _re.split(r"\s+", match.group(1).strip()):
             tok = tok.strip().strip('"')
             if tok.startswith("-D"):
                 tok = tok[2:]
-            if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and tok not in dir_defines:
+            # cmake executes top-down and probe-guarded branches often carry
+            # the same define with contradictory values (=1 in the found arm,
+            # =0 in the fallback) — the first write in file order is the
+            # success arm, which is the answer the probe gives on any host
+            # where the feature exists.
+            define_name = tok.split("=", 1)[0]
+            if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and define_name not in dir_define_names:
+                dir_define_names.add(define_name)
                 dir_defines.append(tok)
     if dir_defines:
         for target in targets:
@@ -926,7 +961,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             host_system_name = "Windows"
         else:
             host_system_name = None
-        cmp_match = _re.match(r'^([A-Za-z0-9_]+)\s+(STREQUAL|MATCHES)\s+"?([^"\s]+)"?$', expr)
+        cmp_match = _re.match(r'^(?:\$\{)?([A-Za-z0-9_]+)\}?\s+(STREQUAL|MATCHES)\s+"?([^"\s]+)"?$', expr)
         if cmp_match and host_system_name is not None:
             var, op, pattern = cmp_match.group(1), cmp_match.group(2), cmp_match.group(3)
             # CMAKE_SYSTEM_PROCESSOR is host truth exactly like the system
@@ -1043,6 +1078,19 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                 stack.pop()
             out.append(line if (preserve_unknown and frame and frame["decision"] is None) else "")
             continue
+        elseif_match = _re.match(r"(?i)^\s*elseif\s*\((.*?)\)\s*$", line)
+        if elseif_match and stack:
+            frame = stack[-1]
+            # chain semantics: once any arm of the chain matched, later
+            # arms are dead; an arm that already failed re-evaluates on
+            # the new condition.
+            if frame.get("matched"):
+                frame["decision"] = False
+            elif frame["decision"] is False or frame.get("in_else"):
+                frame["decision"] = eval_condition(elseif_match.group(1))
+                frame["in_else"] = False
+            out.append(line if (preserve_unknown and frame["decision"] is None) else "")
+            continue
         if else_match and stack:
             frame = stack[-1]
             frame["in_else"] = True
@@ -1054,6 +1102,8 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             if decision is None:
                 continue  # beyond static vocabulary — over-include honest
             effective = (not decision) if frame["in_else"] else decision
+            if effective and not frame["in_else"]:
+                frame["matched"] = True
             if not effective:
                 visible = False
                 break
@@ -1204,3 +1254,38 @@ def parse_cmake_checks(text: str) -> list:
         # means in cmake.
         emit("function", match.group(2), match.group(3), link=[match.group(1)])
     return probes
+
+
+def parse_makefile_inc(text: str) -> dict:
+    """the Makefile.inc variable vocabulary — the curl/libssh2 shape where
+    the canonical source list lives in make syntax and cmake reads it
+    through a conversion step. simple `VAR = values` assignments with
+    backslash continuations are fixed make semantics; anything more
+    procedural (conditionals, functions, shell) stays invisible."""
+    import re as _re
+
+    variables = {}
+    # unfold backslash continuations — a logical line is the unit.
+    logical = []
+    pending = ""
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip()
+        if line.endswith("\\"):
+            pending += line[:-1] + " "
+            continue
+        logical.append(pending + line)
+        pending = ""
+    if pending:
+        logical.append(pending)
+    for line in logical:
+        line = line.split("#", 1)[0].strip()
+        match = _re.match(r"^([A-Za-z0-9_]+)\s*(\+)?=\s*(.*)$", line)
+        if not match:
+            continue
+        name, plus, body = match.group(1), match.group(2), match.group(3)
+        items = [tok for tok in _re.split(r"\s+", body.strip()) if tok and _re.match(r"^[A-Za-z0-9_./+=*?-]+$", tok)]
+        if plus and name in variables:
+            variables[name].extend(item for item in items if item not in variables[name])
+        else:
+            variables.setdefault(name, items)
+    return variables

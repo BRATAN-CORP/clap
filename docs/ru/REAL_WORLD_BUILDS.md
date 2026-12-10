@@ -371,3 +371,19 @@ $ ./bin/xmlwf valid.xml && echo ok ; ./bin/xmlwf broken.xml
 ok
 broken.xml:2:0: no element found   # exit 2 — собственный чекер expat, правильный ответ
 ```
+Форма brotli упражняет списочно-композиционную половину cmake: исходники
+глобятся рекурсивно по директориям, контракт линковки едет как список в
+переменной (`target_link_libraries(brotli ${BROTLI_LIBRARIES})` — семантика
+cmake разворачивает каждый элемент как отдельное ребро), а платформенные
+дефайны цепляются через `elseif`-ветви. Всё три читаются теперь — плюс
+`Makefile.inc` — make-синтаксическая форма списков исходников которую
+делят curl и libssh2, — читается как directory-local переменные:
+
+```
+$ clap init --adopt brotli-1.1.0 && clap build brotli-1.1.0
+Created brotli-1.1.0/clap.toml translating 4 cmake target(s) natively
+Built 4 target(s)
+$ ./bin/brotli -f payload.txt -o payload.br && ./bin/brotli -d -f payload.br -o back.txt
+$ cmp payload.txt back.txt && echo byte-identical
+byte-identical
+```

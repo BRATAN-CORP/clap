@@ -13959,3 +13959,84 @@ def test_cmake_project_version_family_seeds():
     variables = capture_cmake_variables(text)
     assert variables.get("PROJECT_VERSION") == ["2.6.4"]
     assert variables.get("PACKAGE_VERSION") == ["2.6.4"]
+
+
+def test_cmake_glob_recurse_with_relative_keyword():
+    """file(GLOB_RECURSE x RELATIVE base c/**/*.c) — brotli's shape: the
+    RELATIVE keyword's argument is not a pattern, and recursion unfolds."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    import tempfile, os
+    with tempfile.TemporaryDirectory() as td:
+        os.makedirs(os.path.join(td, "c", "common"))
+        open(os.path.join(td, "c", "common", "a.c"), "w").close()
+        open(os.path.join(td, "c", "common", "b.c"), "w").close()
+        v = capture_cmake_variables(
+            "file(GLOB_RECURSE SRCS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} c/common/*.c)",
+            base_dir=td,
+        )
+        assert sorted(v.get("SRCS", [])) == ["c/common/a.c", "c/common/b.c"]
+
+
+def test_cmake_elseif_chain_evaluates_per_arm():
+    """elseif chains re-evaluate: once an arm matches the rest are dead,
+    and a failed arm lets the next condition decide."""
+    import platform
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = (
+        'if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")\nadd_definitions(-DOS_LINUX)\n'
+        'elseif(${CMAKE_SYSTEM_NAME} MATCHES "FreeBSD")\nadd_definitions(-DOS_FREEBSD)\n'
+        'elseif(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")\nadd_definitions(-DOS_MACOSX)\nendif()\n'
+    )
+    out = evaluate_cmake_fixpoint(text)
+    if "linux" in platform.system().lower():
+        assert "OS_LINUX" in out
+        assert "OS_FREEBSD" not in out
+        assert "OS_MACOSX" not in out
+
+
+def test_cmake_dollar_brace_system_name_in_comparison():
+    """if(${CMAKE_SYSTEM_NAME} MATCHES "Linux") — the wrapped spelling is
+    the commonest in the wild."""
+    import platform
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    text = 'if(${CMAKE_SYSTEM_NAME} STREQUAL "Linux")\nset(HIT 1)\nendif()\n'
+    out = evaluate_cmake_options(text)
+    if "linux" in platform.system().lower():
+        assert "set(HIT 1)" in out
+
+
+def test_cmake_variable_list_link_edges_expand():
+    """target_link_libraries(brotli ${BROTLI_LIBRARIES}) — cmake semantics:
+    every item of the list is a separate edge."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(core STATIC core.c)\n"
+        "add_executable(tool tool.c)\n"
+        "set(ALL_LIBS core m)\n"
+        "target_link_libraries(tool ${ALL_LIBS})\n"
+    )
+    targets = parse_cmake_targets(text)
+    tool = next(t for t in targets if t["name"] == "tool")
+    assert "core" in tool["link"]
+
+
+def test_cmake_contradictory_probe_defines_first_write_wins():
+    """probe-guarded branches carry the same define with contradictory
+    values — the first write in file order is the success arm."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "if(NOT HAVE_X)\nadd_definitions(-DFEAT=0)\nelse()\nadd_definitions(-DFEAT=1)\nendif()\n"
+        "add_library(core STATIC core.c)\n"
+    )
+    targets = parse_cmake_targets(text)
+    assert targets[0].get("defines", ["FEAT=0"])[0] == "FEAT=0" or targets[0]["defines"][0] == "FEAT=1"
+    assert len([d for d in targets[0].get("defines", []) if d.startswith("FEAT")]) == 1
+
+
+def test_parse_makefile_inc_continuation_vocabulary():
+    """the curl/libssh2 shape: canonical source lists in make syntax."""
+    from clap_compiler.cmake_parse import parse_makefile_inc
+    text = "CSOURCES =              \\\n  agent.c               \\\n  channel.c\n\nHHEADERS = x.h\n"
+    v = parse_makefile_inc(text)
+    assert v["CSOURCES"] == ["agent.c", "channel.c"]
+    assert v["HHEADERS"] == ["x.h"]

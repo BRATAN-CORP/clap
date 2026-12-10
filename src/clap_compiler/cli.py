@@ -4783,10 +4783,22 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for cmake_file in depth_ordered:
                 file_vars[cmake_file] = dict(inherited_vars)
                 try:
+                    # the curl/libssh2 shape: the canonical source list lives
+                    # in Makefile.inc next to the cmake file, included through
+                    # a configure-time conversion step. the make-syntax
+                    # assignment vocabulary is fixed — read it directly as
+                    # directory-local presets.
+                    preset = dict(inherited_vars)
+                    makefile_inc = cmake_file.parent / "Makefile.inc"
+                    if makefile_inc.is_file():
+                        from .cmake_parse import parse_makefile_inc
+                        for key, value in parse_makefile_inc(makefile_inc.read_text(encoding="utf-8", errors="ignore")).items():
+                            preset.setdefault(key, value)
+                        file_vars[cmake_file] = dict(preset)
                     captured = capture_cmake_variables(
                         inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
                         base_dir=cmake_file.parent,
-                        preset_vars=inherited_vars,
+                        preset_vars=preset,
                     )
                     for key, value in captured.items():
                         inherited_vars.setdefault(key, value)
