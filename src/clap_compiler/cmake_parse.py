@@ -744,6 +744,33 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # invisible: a define that might be wrong is worse than a define that
     # is missing, because the review step can see what is absent but not
     # what is silently false.
+    # set_property(TARGET t APPEND PROPERTY COMPILE_DEFINITIONS "A;B") —
+    # zstd's frugal variant carries its defines exactly this way.
+    prop_defs = {}
+    prop_pattern = _re.compile(
+        r"set_property\s*\(\s*TARGET\s+([^\s)]+)\s+(?:APPEND\s+)?PROPERTY\s+COMPILE_DEFINITIONS\s+([^\)]+)\)",
+        _re.S | _re.I,
+    )
+    for match in prop_pattern.finditer(stripped):
+        literal = match.group(1).strip().strip('"')
+        target_name = resolve_name(literal)
+        if target_name is None and external_names and literal in external_names and literal in by_name:
+            target_name = literal
+        if target_name is None:
+            continue
+        entries = []
+        for piece in _re.split(r"[;\s]+", match.group(2).strip()):
+            piece = piece.strip().strip('"')
+            if piece and "$" not in piece and "<" not in piece:
+                entries.append(piece)
+        if entries:
+            prop_defs.setdefault(target_name, []).extend(entries)
+    for target_name, entries in prop_defs.items():
+        target = by_name[target_name]
+        defines = target.setdefault("defines", [])
+        for entry in entries:
+            if entry not in defines:
+                defines.append(entry)
     for match in _re.finditer(r"target_compile_definitions\s*\((.*?)\)", stripped, _re.S | _re.I):
         tokens = [tok.strip().strip('"') for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
         if not tokens:
