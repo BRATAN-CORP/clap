@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.136.0
+
+**CMake adoption completes its vocabulary: `configure_file` extraction generates version/config headers in the build, and the namespaced alias link spelling resolves.**
+
+0.135 taught adoption the cmake target structure. 0.136 closes the two gaps real trees hit next: generated headers (cmark's version header generates in the build now, no manual step) and the `ns::target` alias spelling cmake itself recommends (tinyxml2's upstream test suite executes — Pass 508, Fail 0).
+
+### `configure_file` extraction — cmake's template half
+
+- `configure_file(input output)` entries write as `[[configure]]` with their static substitution space: `project(x VERSION a.b.c)` decomposes into the `PROJECT_VERSION_*` family, single-token `set()` scalars participate, and `${CMAKE_CURRENT_BINARY_DIR}` output prefixes normalize in-tree since clap configures in-tree.
+- **The honesty gate is total coverage**: an entry writes only when every `@VAR@` the template references is statically known — a substitution that guessed would write a wrong header silently. Templates naming computed variables print what they need and stay manual.
+- Validated on cmark 0.31.1: 21/21 units voted, the version header generates in the build, the executable converts real markdown. The only remaining manual step is the `GenerateExportHeader` module output — genuinely beyond the fixed vocabulary.
+
+### Namespaced alias link spelling
+
+- `target_link_libraries(x tinyxml2::tinyxml2)` is the spelling cmake itself recommends — the ALIAS names its base target, and the link edge is the truth about the dependency either way.
+- Validated on tinyxml2 10.0.0: the translation carries the link edge, and the upstream test suite executes — **Pass 508, Fail 0**.
+
+### Validation evidence
+
+- cmark 0.31.1 (subdirectory structure, 18 library units, real markdown conversion), tinyxml2 10.0.0 (508 upstream tests green), cJSON 1.7.18, hiredis 1.x — all natively translated, built and executed with no system cmake in the loop. googletest and pugixml correctly fall back to the passthrough — custom macros and cache-variable scripting are beyond the fixed vocabulary, as designed.
+- Full suite 655 passed locally.
+
 ## 0.135.0
 
 **The cmake half of the world adopts natively: `add_executable`/`add_library` translate into `[[targets]]` with their link edges — no system cmake in the loop, and the translation cross-compiles where the passthrough never could.**
