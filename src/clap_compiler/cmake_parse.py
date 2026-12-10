@@ -207,10 +207,10 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
             for index, param in enumerate(_params):
                 actual = args[index] if index < len(args) else ""
                 result = result.replace("${" + param + "}", actual)
-                result = _re.sub(r"(?<![A-Za-z0-9_+-])" + _re.escape(param) + r"(?![A-Za-z0-9_+-])", actual, result)
+                result = _re.sub(r"(?<![A-Za-z0-9_+-])" + _re.escape(param) + r"(?![A-Za-z0-9_+-])", lambda _m, _a=actual: _a, result)
             rest = " ".join(args[len(_params):])
             result = result.replace("${ARGN}", rest)
-            result = _re.sub(r"(?<![A-Za-z0-9_+-])ARGN(?![A-Za-z0-9_+-])", rest, result)
+            result = _re.sub(r"(?<![A-Za-z0-9_+-])ARGN(?![A-Za-z0-9_+-])", lambda _m, _r=rest: _r, result)
             changed = True
             return "\n" + result + "\n"
 
