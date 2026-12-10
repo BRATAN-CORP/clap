@@ -1,6 +1,79 @@
 # Changelog
 
+## 0.134.0
+
+**Adoption reads the tree the way the tree reads itself: configure.ac probes, platform-named units, the makefile's own source selection, probe-conditional compat units — and the probes stop serializing on one compiler.**
+
+0.133 brought feature detection. 0.134 teaches adoption the rest of the autotools vocabulary and proves it where it matters: tmux 3.4 builds from a zero-edit adoption and runs real terminal sessions, redis 7.2.4 selects exactly the units upstream's own makefile selects. Every automation below writes reviewable manifest text — the maintainer's review step gets shorter, never less honest.
+
+### Adoption reads `configure.ac` — the `@DEFS@` half of autoconf
+
+- Trees that never substitute a `config.h` — tmux is the canonical shape — feed probe results straight onto the compile line. `AC_CHECK_HEADERS`/`AC_CHECK_FUNCS`/`AC_REPLACE_FUNCS` extraction is now joined by the library cousins: `AC_SEARCH_LIBS` probes the bare libc link first and chains candidates on failure exactly as configure does; `AC_CHECK_LIB` keeps through-this-library-only semantics (`forkpty` in libutil is the probe that shape exists for). With no template in the tree, checks write `define = true` and results ride the compile line as `-DHAVE_*`.
+- **Function probes use autoconf's own link semantics** — a deliberate fake declaration, never execution — because `flock` lives in `sys/file.h` and configure.ac never tells you that. A strict-prototype probe is wrong for every function no default header declares.
+- **Platform-named units are no longer a review edit**: `osdep-linux.c` names its platform in the filename, so adoption writes it into the platform source tables — posix/unix aliases land in both unix tables, platforms clap does not target drop out with a printed note instead of poisoning every build.
+
+### Probe-conditional sources — the `AC_REPLACE_FUNCS` shape automated
+
+```toml
+[[check]]
+function = "strlcpy"
+
+[per-file."compat/strlcpy.c"]
+unless = "HAVE_STRLCPY"
+```
+
+- A compat unit compiles exactly when the platform fails the probe — the wiring autoconf expresses through makefile substitution, expressed directly on the unit it concerns. `unless` drops the unit when the probe answers true; `if` inverts the sense. A conditional naming a probe no `[[check]]` declares fails the build loud — a typo must never silently compile the fallback forever.
+- **Adoption writes the wiring itself**: when `configure.ac` carries `AC_REPLACE_FUNCS` and the tree ships `compat/<func>.c`, the conditional lands in the written manifest — tmux gets 21 of them automatically, and glibc-provided fallbacks simply never compile.
+
+### Makefile-informed source selection
+
+- Hand-written makes carry upstream's own selection in object-list variables (`REDIS_SERVER_OBJ`); automake carries it even more literally in `*_SOURCES` — with real automake semantics honored: `EXTRA_` variables are distribution-only and never vote, which is what keeps tmux's `compat/*.[ch]` distribution glob from flooding the manifest with openbsd-only units. Unvoted units drop with a printed review note; when no extraction vocabulary exists the glob stands — a wrong guess is worse than an honest extra unit. Validated on the real redis tree: 96 units matching upstream's own selection.
+- Two correctness fixes the real trees exposed: pruning subtracts rather than filtering by vote (probe-selected compat units and entry points are immune by principle), and the manifest always follows the refined source list.
+- Adoption also writes the root include the tree actually needs — sources in subdirectories including root-level headers (the `-I$(srcdir)` shape) failed the first compile of every zero-edit adoption.
+
+### Parallel feature probes
+
+- Probes are subprocess-bound and independent, yet they serialized through one compiler at a time while fifteen cores idled. They now fan out across a thread pool sized by cpu count: tmux's 56-probe cold configure measures **2.53s → 0.67s (3.8x)**. Cache keying is unchanged — warm no-op builds still pay nothing — and probe semantics are bit-identical.
+
+### VS Code launch configurations follow the real artifacts
+
+- F5 was configured against a guessed `main` binary that multi-target projects never write. Configurations now derive from the project: one entry per executable target at `bin/<name>` with libraries correctly skipped, the configured output honored for single-target projects. Merge semantics unchanged — user entries win.
+
+### Probes write the link contract, adoption reads pkg-config
+
+- `AC_SEARCH_LIBS`/`AC_CHECK_LIB` probes that answer in a candidate library now append the library to the link line automatically — chain-aware: a search probe stops at the first candidate that resolves, so `flock` answering in libc links nothing (no overlinking libbsd) while `forkpty` in libutil writes exactly `-lutil`.
+- **`AC_USE_SYSTEM_EXTENSIONS`/`AC_GNU_SOURCE` extraction**: most of the autotools world compiles with `_GNU_SOURCE` because configure.ac asks for it; the manifest now carries `defines = ["_GNU_SOURCE"]` — tmux's `vasprintf` failure class disappears without a manual edit.
+- **`PKG_CHECK_MODULES` extraction**: modules the host pkg-config resolves write into `packages` (version constraints never leak as module names); modules configure.ac names but the host cannot resolve print as a review note — alternatives probed through shell fallbacks admit no static truth, and host resolution is the honest answer because adoption is a host-local operation.
+- **`[[check]] package` probes**: pkg-config presence probed at build time — a documented host truth. Adoption emits one per module configure.ac names and gates stem-matched integration units on them: `compat/systemd.c` compiles exactly when libsystemd IS present — the inverse shape of a REPLACE shim. On tmux 3.4 zero-edit adoption, every failure class except the upstream `--enable-sixel` feature toggle is now automated away.
+
+### Optional features — the `AC_ARG_ENABLE` shape
+
+```toml
+[features]
+sixel = []
+
+[per-file."image-sixel.c"]
+feature = "sixel"
+```
+
+```
+clap build --features sixel
+```
+
+- The last structural adoption gap closed: opt-in capabilities. Units gate on declared features, `--features` enables at build time, and every enabled feature rides the compile line as `-DENABLE_<NAME>` — the preprocessor contract autoconf trees write their `#ifdef`s against. Unknown feature names fail loud with the declared list.
+- Adoption extracts `AC_ARG_ENABLE` — opt-in by construction, because default-on versus default-off is buried in shell action scripts and admits no static truth. Stem-matched units (`sixel.c` outright, `image-sixel.c` by suffix) gate themselves in the written manifest. On tmux 3.4 the sixel failure class — previously the largest manual edit — is structural now.
+
+### Dependency adoption reads CMakeLists.txt
+
+- Foreign dependency adoption compiled every non-main unit in the tree — utilities, alternative backends, platform units the library never ships. CMake trees declare membership literally, and now it votes: `add_executable`/`add_library`/`target_sources` resolve through `set()` indirection, every CMakeLists.txt in the tree votes (`add_subdirectory` is how real cmake projects structure themselves), headers drop out, generator expressions stay invisible by design. Validated end-to-end on cJSON 1.7.18 as a path dependency.
+
+### Validation evidence
+
+- **tmux 3.4 runs real sessions** — zero-edit adoption carries the selection, conditionals, platform tables and includes; the remaining review edits are the genuinely ambiguous tail, documented line by line in REAL_WORLD_BUILDS. The link surfaced a real toolchain boundary worth knowing: zig's lld cannot resolve glibc's versioned `__b64_ntop` through the shared libresolv while the static archive links fine.
+- redis 7.2.4, ninja 1.12.1, zlib 1.3.1, lua 5.4 proofs stand from prior releases; the redis manifest now derives from the makefile rather than a hand-written unit list.
+
 ## 0.133.0
+
 
 **Projects select sources per platform; feature detection arrives — the autoconf/cmake shape, honestly; adoption of real trees becomes zero-edit.**
 
