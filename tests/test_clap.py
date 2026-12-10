@@ -13261,3 +13261,25 @@ def test_adopt_cmake_subdirectory_layout_resolves_paths(tmp_path, monkeypatch):
     exe = tmp_path / "bin" / "app"
     if exe.is_file():
         assert sp.run([str(exe)], capture_output=True).returncode == 42
+
+
+def test_foreign_cmake_dependency_excludes_test_executable_units(tmp_path):
+    """a cmake dependency's library membership is what the tree links —
+    test executables' units must not compile into the consumer's library."""
+    dep = tmp_path / "dep"
+    dep.mkdir()
+    (dep / "CMakeLists.txt").write_text(
+        "add_library(core core.c)\n"
+        "add_executable(coretest test_main.c test_helper.c)\n"
+        "target_link_libraries(coretest core)\n"
+    )
+    (dep / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (dep / "test_main.c").write_text("int main(void){ return 0; }\n")
+    # the discriminating unit: no main() of its own, so only the library-
+    # priority vote keeps it out — the flat union would sweep it in.
+    (dep / "test_helper.c").write_text("int test_helper(void){ return 0; }\n")
+    from clap_compiler.cli import _adopt_foreign_dependency
+    _adopt_foreign_dependency(dep, "core")
+    manifest = (dep / "clap.toml").read_text()
+    assert "core.c" in manifest
+    assert "test_helper.c" not in manifest
