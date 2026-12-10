@@ -223,6 +223,47 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None) -
                     link_name = literal.rsplit("::", 1)[1]
             if link_name and link_name != target_name and link_name not in target["link"]:
                 target["link"].append(link_name)
+    # compile definitions — target_compile_definitions(t PRIVATE FOO=1) is
+    # the per-target spelling, add_definitions(-DFOO) the directory-wide one.
+    # generator expressions and configuration-qualified entries stay
+    # invisible: a define that might be wrong is worse than a define that
+    # is missing, because the review step can see what is absent but not
+    # what is silently false.
+    for match in _re.finditer(r"target_compile_definitions\s*\((.*?)\)", stripped, _re.S | _re.I):
+        tokens = [tok.strip().strip('"') for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+        if not tokens:
+            continue
+        target_name = resolve_name(tokens[0])
+        if target_name is None:
+            literal = tokens[0]
+            if external_names and literal in external_names and literal in by_name:
+                target_name = literal
+        if target_name is None:
+            continue
+        target = by_name[target_name]
+        defines = target.setdefault("defines", [])
+        for tok in tokens[1:]:
+            if tok.upper() in ("PRIVATE", "PUBLIC", "INTERFACE"):
+                continue
+            if tok.startswith("$"):
+                continue
+            if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and tok not in defines:
+                defines.append(tok)
+    dir_defines = []
+    for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
+        for tok in _re.split(r"\s+", match.group(1).strip()):
+            tok = tok.strip().strip('"')
+            if tok.startswith("-D"):
+                tok = tok[2:]
+            if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and tok not in dir_defines:
+                dir_defines.append(tok)
+    if dir_defines:
+        for target in targets:
+            defines = target.setdefault("defines", [])
+            for define in dir_defines:
+                if define not in defines:
+                    defines.append(define)
+
     # the inverted spelling: target_link_libraries names the LIBRARY first
     # never the consumer — but cmake trees more often spell the dependency
     # on the consumer target. propagate backwards-link edges to the exe

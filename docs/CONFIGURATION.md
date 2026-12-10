@@ -323,6 +323,8 @@ Absent probes emit nothing — undefined means no, the autoconf semantic exactly
 
 ### Adoption reads `CMakeLists.txt` natively
 
+Compile definitions ride the translation: `target_compile_definitions(t PRIVATE FOO=1)` writes into the target's `defines`, `add_definitions(-DFOO)` applies to the directory's targets as cmake intends. Generator expressions and configuration-qualified entries stay invisible — a define that might be wrong is worse than one that is missing.
+
 `option()` declarations evaluate statically: `if(ENABLE_X)` blocks gated on them include or drop their targets exactly as the default build does — `if(CMARK_LIB_FUZZER) add_subdirectory(fuzz)` excludes the whole subtree. Platform conditions (`WIN32`/`UNIX`) and computed expressions stay unevaluated honestly — both branches keep voting, and the dedupe layer compensates. Validated on cmark: the manifest carries exactly the default-build targets, the fuzz harness correctly absent.
 
 `configure_file()` extraction covers the template half of cmake's configure step: `project(x VERSION a.b.c)` decomposes into the `PROJECT_VERSION_*` family, static `set()` scalars participate, and entries write only when every `@VAR@` the template references is statically known — cmark's version header generates in the build now. Templates referencing computed variables print their names and stay manual honestly.
