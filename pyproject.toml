@@ -13,7 +13,7 @@ authors = [{ name = "CLAP contributors" }]
 keywords = ["c", "cpp", "compiler", "windows", "zig", "education", "ai-agents"]
 dependencies = [
   "tomli>=2.0; python_version < '3.11'",
-  "cmake==4.4.5",
+  "cmake==4.5.1",
   "ninja==1.13.2",
 ]
 classifiers = [
