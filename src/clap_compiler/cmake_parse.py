@@ -290,6 +290,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     ordering IS the semantics. exposed for directory-scope inheritance:
     a parent CMakeLists' variables flow into add_subdirectory children."""
     import re as _re
+    text = unroll_cmake_foreach(text)
     stripped = _re.sub(r"#[^\n]*", "", evaluate_cmake_fixpoint(text))
     variables = {}
     if base_dir is not None:
@@ -469,6 +470,53 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     return variables
 
 
+def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
+    """literal-list foreach loops unroll statically: nghttp2 configures a
+    dozen outputs through one `foreach(name a b c) configure_file(${name}...)`
+    and the loop is control flow, not data — each iteration's body is plain
+    cmake with the loop variable substituted. cmake semantics copy the list
+    at loop start, so a static unroll is the exact execution. variable-held
+    lists resolve through the capture vocabulary when they are scalar-
+    joinable; anything else (ranges, IN LISTS indirection beyond one hop)
+    stays rolled honestly. bounded recursion because loops nest."""
+    import re as _re
+    if depth > 4:
+        return text
+    pattern = _re.compile(
+        r"(?ims)^\s*foreach\s*\(\s*([A-Za-z0-9_]+)\s+([^)]+?)\s*\)\s*\n(.*?)^\s*endforeach\s*\(\s*\)\s*$",
+        _re.M,
+    )
+
+    def _expand(match):
+        var, items_text, body = match.group(1), match.group(2), match.group(3)
+        tokens = [piece for piece in _re.split(r"\s+", items_text.strip()) if piece]
+        items = []
+        for token in tokens:
+            token = token.strip().strip('"')
+            whole = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)
+            if whole and variables:
+                values = variables.get(whole.group(1), [])
+                items.extend(v for v in values if v)
+            elif whole:
+                return match.group(0)  # unresolvable indirection stays rolled
+            elif "$" in token:
+                return match.group(0)
+            else:
+                items.append(token)
+        if not items:
+            return ""
+        out = []
+        for item in items:
+            instance = body.replace("${" + var + "}", item)
+            out.append(instance)
+        return "\n".join(out)
+
+    unrolled = pattern.sub(_expand, text)
+    if unrolled != text and pattern.search(unrolled):
+        unrolled = unroll_cmake_foreach(unrolled, variables, depth + 1)
+    return unrolled
+
+
 def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
@@ -481,7 +529,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     expressions and the scripting language stay invisible."""
     import re as _re
 
-    text = evaluate_cmake_fixpoint(text, preset=external_options)
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options))
     stripped = _re.sub(r"#[^\n]*", "", text)
     variables = {}
     if base_dir is not None:
@@ -789,6 +837,7 @@ def parse_cmake_configure_files(text: str) -> dict:
     directory — rooting is the caller's job, same as target sources."""
     import re as _re
 
+    text = unroll_cmake_foreach(text)
     stripped = _re.sub(r"#[^\n]*", "", text)
     variables = {}
     for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)", stripped, _re.S):

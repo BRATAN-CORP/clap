@@ -14170,3 +14170,62 @@ def test_cmake_check_type_size_extraction():
     assert probes and probes[0]["kind"] == "type_size"
     assert probes[0]["subject"] == "size_t"
     assert probes[0]["var"] == "SIZEOF_SIZE_T"
+
+
+def test_cmake_foreach_literal_list_unrolls():
+    """foreach over a literal list is control flow, not data — each
+    iteration's body is plain cmake with the loop variable substituted,
+    and nghttp2 configures a dozen outputs exactly this way."""
+    from clap_compiler.cmake_parse import unroll_cmake_foreach, parse_cmake_configure_files
+    text = (
+        "foreach(name\n"
+        "   lib/a.h\n"
+        "   lib/b.h\n"
+        "   )\n"
+        "configure_file(${name}.in ${name})\n"
+        "endforeach()\n"
+    )
+    assert "configure_file(lib/a.h.in lib/a.h)" in unroll_cmake_foreach(text)
+    files = parse_cmake_configure_files(text)["files"]
+    assert ("lib/a.h.in", "lib/a.h") in files
+    assert ("lib/b.h.in", "lib/b.h") in files
+
+
+def test_cmake_degenerate_substitution_fossils_drop(tmp_path, monkeypatch):
+    """a math(EXPR)/HexVersion chain the extraction cannot compute leaves a
+    punctuation fossil like "0x" — writing it substitutes wrong silently,
+    so the fossil drops and the coverage gate flags the template for
+    honest review instead."""
+    (tmp_path / "v.h.cmakein").write_text("#define V @PACKAGE_VERSION_NUM@\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        'set(PACKAGE_VERSION_NUM "0x")\n'
+        "configure_file(v.h.cmakein v.h)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    main(["init", "--adopt", "."])
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '"0x"' not in manifest
+
+
+def test_type_size_check_round_trips_through_manifest(tmp_path):
+    """the validation vocabulary accepts type_size — a manifest naming the
+    probe kind loads, which the kind tuple must admit."""
+    import io
+    toml_text = '''
+[project]
+name = "x"
+sources = ["core.c"]
+
+[[check]]
+type_size = "size_t"
+var = "SIZEOF_SIZE_T"
+'''
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    (tmp_path / "clap.toml").write_text(toml_text)
+    from clap_compiler.project import load_project
+    project = load_project(tmp_path)
+    assert project.checks[0]["kind"] == "type_size"
