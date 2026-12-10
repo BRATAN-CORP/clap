@@ -13216,3 +13216,17 @@ def test_adopt_cmake_tree_falls_back_to_passthrough_when_extraction_thin(tmp_pat
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
     assert "[[targets]]" not in manifest  # passthrough shape, cmake drives
+
+
+def test_cmake_parse_set_accumulation_idiom():
+    """set(VAR ${VAR} more.c) is cmake's list-building idiom — the prior
+    value participates. hiredis builds hiredis_sources exactly this way."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "set(srcs\n    alpha.c\n    beta.c)\n"
+        "set(srcs ${srcs})\n"
+        "add_library(core ${srcs})\n"
+    )
+    targets = parse_cmake_targets(text)
+    assert len(targets) == 1
+    assert targets[0]["sources"] == ["alpha.c", "beta.c"]
