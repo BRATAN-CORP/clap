@@ -12973,3 +12973,33 @@ def test_foreign_dependency_adoption_follows_cmake_membership(tmp_path):
     assert "core.c" in manifest
     assert "unshipped.c" not in manifest
     assert "toolmain.c" not in manifest  # main-carrier, dropped before the vote
+
+
+def test_vscode_launch_configurations_follow_real_artifacts(tmp_path, monkeypatch):
+    """F5 must debug the binary the build actually writes: bin/<target> per
+    executable in a multi-target project — never a guessed 'main'."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "core.c").write_text("int core(void){ return 1; }\n")
+    (tmp_path / "src" / "server.c").write_text("int core(void); int main(void){ return core(); }\n")
+    (tmp_path / "src" / "client.c").write_text("int core(void); int main(void){ return core(); }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["src/core.c"]\n\n'
+        '[[targets]]\nname = "core"\nartifact = "static"\n\n'
+        '[[targets]]\nname = "server"\nsources = ["src/server.c"]\nlink = ["core"]\n\n'
+        '[[targets]]\nname = "client"\nsources = ["src/client.c"]\nlink = ["core"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    # debugger discovery must be deterministic: runners without gdb/lldb
+    # omit launch generation entirely, by design — the omission is the
+    # honest behavior, the test's subject is what generation writes.
+    if os.name != "nt":
+        monkeypatch.setattr(
+            cli.shutil, "which", lambda name: "/usr/bin/gdb" if name == "gdb" else None
+        )
+    assert main(["vscode"]) == 0
+    launch = json.loads((tmp_path / ".vscode" / "launch.json").read_text())
+    programs = sorted(c["program"] for c in launch["configurations"])
+    assert "${workspaceFolder}/bin/server" in programs
+    assert "${workspaceFolder}/bin/client" in programs
+    assert not any("core" in c["program"] for c in launch["configurations"])
+    assert all(c.get("preLaunchTask") == "CLAP: Build" for c in launch["configurations"])

@@ -4211,8 +4211,8 @@ def _merge_vscode_extensions(existing):
     return data
 
 
-def _merge_vscode_launch(existing):
-    generated = _vscode_launch_configurations()
+def _merge_vscode_launch(existing, project=None):
+    generated = _vscode_launch_configurations(project)
     if not generated["configurations"]:
         return existing or {}
     if not existing:
@@ -4231,50 +4231,64 @@ def _merge_vscode_launch(existing):
     return existing
 
 
-def _vscode_launch_configurations():
-    """Best-effort debugger launch entries for the default single-binary layout.
+def _vscode_launch_configurations(project=None):
+    """Best-effort debugger launch entries for the project's real artifacts.
 
     gdb/lldb are used when present on PATH; on Windows the MSVC cppvsdbg engine
-    needs no external debugger because it ships with the C/C++ extension.
+    needs no external debugger because it ships with the C/C++ extension. the
+    program paths are the ones the build actually writes: bin/<target> for
+    multi-target projects (one configuration per executable, libraries skip),
+    the configured output or project name otherwise — never a guessed "main".
     """
-    exe = "main.exe" if os.name == "nt" else "main"
-    program = "${workspaceFolder}/" + exe
+    suffix = ".exe" if os.name == "nt" else ""
+    programs = []
+    if project is not None and getattr(project, "targets", None):
+        for target in project.targets:
+            if target.get("artifact", "exe") != "exe":
+                continue
+            stem = target["name"] + suffix
+            programs.append((target["name"], "${workspaceFolder}/bin/" + stem))
+    if not programs:
+        if project is not None and project.output:
+            try:
+                rel = Path(project.output).resolve().relative_to(project.root.resolve())
+                programs.append((project.name, "${workspaceFolder}/" + rel.as_posix() + ("" if str(project.output).endswith(suffix) or not suffix else suffix)))
+            except (ValueError, OSError):
+                programs.append((project.name, "${workspaceFolder}/" + project.name + suffix))
+        elif project is not None:
+            programs.append((project.name, "${workspaceFolder}/" + project.name + suffix))
+        else:
+            programs.append(("main", "${workspaceFolder}/main" + suffix))
     configurations = []
-    if os.name == "nt":
-        configurations.append(
-            {
-                "name": "CLAP: Debug (cppvsdbg)",
-                "type": "cppvsdbg",
+    def _entries(engine, extra, label):
+        out = []
+        for target_name, program_path in programs:
+            name = f"CLAP: Debug {target_name} ({label})" if len(programs) > 1 else f"CLAP: Debug ({label})"
+            entry = {
+                "name": name,
+                "type": engine,
                 "request": "launch",
-                "program": program,
+                "program": program_path,
                 "args": [],
                 "stopAtEntry": False,
                 "cwd": "${workspaceFolder}",
                 "environment": [],
-                "console": "integratedTerminal",
                 "preLaunchTask": "CLAP: Build",
             }
-        )
+            entry.update(extra)
+            out.append(entry)
+        return out
+    if os.name == "nt":
+        configurations.extend(_entries("cppvsdbg", {"console": "integratedTerminal"}, "cppvsdbg"))
     else:
-        for debugger, engine in (("gdb", "cppdbg"), ("lldb", "cppdbg")):
+        for debugger in ("gdb", "lldb"):
             path = shutil.which(debugger)
             if path:
-                configurations.append(
-                    {
-                        "name": f"CLAP: Debug ({debugger})",
-                        "type": engine,
-                        "request": "launch",
-                        "program": program,
-                        "args": [],
-                        "stopAtEntry": False,
-                        "cwd": "${workspaceFolder}",
-                        "environment": [],
-                        "externalConsole": False,
-                        "MIMode": debugger,
-                        "miDebuggerPath": path,
-                        "preLaunchTask": "CLAP: Build",
-                    }
-                )
+                configurations.extend(_entries(
+                    "cppdbg",
+                    {"externalConsole": False, "MIMode": debugger, "miDebuggerPath": path},
+                    debugger,
+                ))
                 break
     return {"version": "0.2.0", "configurations": configurations}
 
@@ -4301,7 +4315,7 @@ def _vscode(directory: Path, use_json: bool) -> int:
     try:
         documents = {
             "tasks": _merge_vscode_tasks(_read_json_object(paths["tasks"]), project),
-            "launch": _merge_vscode_launch(_read_json_object(paths["launch"])),
+            "launch": _merge_vscode_launch(_read_json_object(paths["launch"]), project),
             "cpp_properties": _merge_cpp_properties(
                 _read_json_object(paths["cpp_properties"])
             ),
