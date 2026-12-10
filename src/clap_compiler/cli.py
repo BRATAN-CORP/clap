@@ -4674,6 +4674,42 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # pass two resolves cross-file link edges against them, because
             # add_subdirectory trees define the library in one CMakeLists
             # and link it from a sibling.
+            # directory-scope inheritance: options declared closer to the
+            # root are visible in children — merge root-first so nearer
+            # declarations override, matching cmake's own scoping.
+            from .cmake_parse import parse_cmake_options, evaluate_cmake_options
+            merged_options = {}
+            for cmake_file in cmake_files:
+                try:
+                    for key, value in parse_cmake_options(cmake_file.read_text(encoding="utf-8", errors="ignore")).items():
+                        merged_options.setdefault(key, value)
+                except OSError:
+                    continue
+            # option-gated subtrees: if(CMARK_LIB_FUZZER) add_subdirectory(fuzz)
+            # is how cmake trees gate entire target families — a false-gated
+            # subdirectory's targets do not exist in the default build. diff
+            # the add_subdirectory vocabulary before and after evaluation;
+            # directories that drop out exclude their CMakeLists from the scan.
+            excluded_subdirs = set()
+            for cmake_file in cmake_files:
+                try:
+                    raw_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                evaluated = evaluate_cmake_options(raw_text, preset=merged_options)
+                sub_pattern = re.compile(r"(?im)^\s*add_subdirectory\s*\(\s*([A-Za-z0-9_./+-]+)")
+                raw_subs = {m.group(1) for m in sub_pattern.finditer(raw_text)}
+                live_subs = {m.group(1) for m in sub_pattern.finditer(evaluated)}
+                for dropped in raw_subs - live_subs:
+                    excluded_subdirs.add((cmake_file.parent / dropped).resolve())
+            if excluded_subdirs:
+                cmake_files = [
+                    cf for cf in cmake_files
+                    if not any(
+                        cf.parent.resolve() == excl or excl in cf.parent.resolve().parents
+                        for excl in excluded_subdirs
+                    )
+                ]
             all_target_names = set()
             for cmake_file in cmake_files:
                 try:
@@ -4687,6 +4723,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     file_targets = parse_cmake_targets(
                         cmake_file.read_text(encoding="utf-8", errors="ignore"),
                         external_names=all_target_names,
+                        external_options=merged_options,
                     )
                 except OSError:
                     continue

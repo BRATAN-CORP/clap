@@ -19,6 +19,7 @@ def parse_cmake_sources(text: str) -> list:
     declarations for IDE visibility but are never translation units),
     generator expressions and platform conditional blocks are invisible —
     partial truth written into the manifest beats a clever guess."""
+    text = evaluate_cmake_options(text)
     # cmake comments are line comments; strip them before any matching.
     text = re.sub(r"#[^\n]*", "", text)
 
@@ -89,7 +90,7 @@ def parse_cmake_sources(text: str) -> list:
         add(rest)
     return sources
 
-def parse_cmake_targets(text: str, external_names=None) -> list:
+def parse_cmake_targets(text: str, external_names=None, external_options=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
     (defaulting static when the keyword is absent or variable-dependent —
@@ -101,6 +102,7 @@ def parse_cmake_targets(text: str, external_names=None) -> list:
     expressions and the scripting language stay invisible."""
     import re as _re
 
+    text = evaluate_cmake_options(text, preset=external_options)
     stripped = _re.sub(r"#[^\n]*", "", text)
     variables = {}
     for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)", stripped, _re.S):
@@ -278,4 +280,95 @@ def parse_cmake_configure_files(text: str) -> dict:
             continue
         files.append((src, out))
     return {"files": files, "vars": variables}
+
+def evaluate_cmake_options(text: str, preset=None) -> str:
+    """preprocessing pass: option() declarations are cmake's static boolean
+    vocabulary, and if(<option>)/if(NOT <option>) blocks gated on them are
+    statically evaluable — a false-gated block's targets do not exist in the
+    default build, so extracting them writes structure the tree never builds.
+    platform conditions (WIN32/UNIX/APPLE/MSVC) and computed expressions stay
+    unevaluated: both branches keep voting, which is the honest over-include
+    the dedupe and confidence layers already compensate. nesting is handled
+    by a simple block counter since cmake's if/endif structure is balanced
+    in any file that configures at all."""
+    import re as _re
+
+    stripped = _re.sub(r"#[^\n]*", "", text)
+    options = {}
+    for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", stripped):
+        value = match.group(2).upper()
+        options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
+
+    if preset:
+        # directory-scope inheritance: options declared in the root
+        # CMakeLists are visible in add_subdirectory children — cmake's own
+        # scoping rule. child declarations override, which is cmake's too.
+        merged = dict(preset)
+        merged.update(options)
+        options = merged
+    if not options:
+        return text
+
+    def eval_condition(expr):
+        """statically evaluate the simple conditional forms, or None when
+        the expression is beyond the static vocabulary."""
+        expr = expr.strip()
+        negated = False
+        not_match = _re.match(r"(?i)^NOT\s+(.+)$", expr)
+        if not_match:
+            negated = True
+            expr = not_match.group(1).strip()
+        # plain variable reference, optionally ${}-wrapped
+        var_match = _re.match(r"^(?:\$\{)?([A-Za-z0-9_]+)\}?$", expr)
+        if var_match and var_match.group(1) in options:
+            value = options[var_match.group(1)]
+            return (not value) if negated else value
+        return None
+
+    lines = stripped.splitlines()
+    out = []
+    # each frame: the decision of the enclosing if — True/False when static,
+    # None when the condition is beyond the static vocabulary. visibility is
+    # the product of the whole stack.
+    stack = []
+    for line in lines:
+        if_match = _re.match(r"(?i)^\s*if\s*\((.*?)\)\s*$", line)
+        endif_match = _re.match(r"(?i)^\s*endif\s*\(", line) or _re.match(r"(?i)^\s*endif\s*$", line)
+        else_match = _re.match(r"(?i)^\s*else\s*\(", line) or _re.match(r"(?i)^\s*else\s*$", line)
+        if if_match:
+            stack.append({"decision": eval_condition(if_match.group(1)), "in_else": False})
+            out.append("")
+            continue
+        if endif_match:
+            if stack:
+                stack.pop()
+            out.append("")
+            continue
+        if else_match and stack:
+            frame = stack[-1]
+            frame["in_else"] = True
+            out.append("")
+            continue
+        visible = True
+        for frame in stack:
+            decision = frame["decision"]
+            if decision is None:
+                continue  # beyond static vocabulary — over-include honest
+            effective = (not decision) if frame["in_else"] else decision
+            if not effective:
+                visible = False
+                break
+        out.append(line if visible else "")
+    return "\n".join(out)
+
+def parse_cmake_options(text: str) -> dict:
+    """the option() declarations of one file — callers merge these root-first
+    to build the directory-scope inheritance the evaluation expects."""
+    import re as _re
+    stripped = _re.sub(r"#[^\n]*", "", text)
+    options = {}
+    for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", stripped):
+        value = match.group(2).upper()
+        options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
+    return options
 
