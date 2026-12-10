@@ -300,6 +300,28 @@ A package probe asks `pkg-config --exists` whether the build machine resolves th
 
 Adoption emits one per module `PKG_CHECK_MODULES` names — including modules the host cannot resolve right now, because the probe answers at build time and a false answer is exactly the truth a gated unit needs. Integration units whose stem matches the module name minus its `lib` prefix (`compat/systemd.c` ↔ `libsystemd`) gain `if` gates automatically: they are the integration, compiled when the library IS present — the inverse shape of an `AC_REPLACE_FUNCS` fallback.
 
+### Source and type-size probes
+
+Two probe kinds answer questions boolean header/function probes cannot. A **source probe** carries its translation unit verbatim — the compile itself is the question, which is exactly what cmake's `check_c_source_compiles` means; adoption extracts those with the snippet intact:
+
+```toml
+[[check]]
+source = """
+int main(void) { unsigned long v; __sync_add_and_fetch(&v, 1); return 0; }
+"""
+var = "HAVE_SYNC_BUILTINS"
+```
+
+A **type-size probe** answers a *value* question — the width of a type — without ever executing target code: the compile-time array trick compiles exactly one candidate width, so the probe stays cross-safe where a run-probe is impossible by construction. The answer substitutes into templates as the width itself and emits `VAR=value` on the compile line when the tree consumes widths without a config header:
+
+```toml
+[[check]]
+type_size = "size_t"
+var = "SIZEOF_SIZE_T"
+```
+
+Adoption extracts both from `check_c_source_compiles` and `check_type_size` in cmake trees.
+
 ### Probes write the link contract
 
 `AC_CHECK_LIB`/`AC_SEARCH_LIBS` probes that succeed through libraries put those libraries on the final link automatically — the probe answering through `-lutil` while the binary never links it was the automation gap that made tmux's `libraries` a manual edit. Search probes link exactly the chain length that answered: `flock` living in libc means no `-lbsd` ever appears, because overlinking a candidate the platform never needed is how portability bugs start.
