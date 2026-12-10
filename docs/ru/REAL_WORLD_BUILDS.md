@@ -7,6 +7,22 @@ title: Сборки реального мира
 
 CLAP — тонкий фронтенд поверх настоящего компиляторного тулчейна, поэтому он компилирует настоящие C/C++ кодобазы без проектно-специфичного портирования. Каждый пример ниже был выполнен end-to-end на чистом checkout — без файлов систем сборки, без конфигурации, без системного компилятора.
 
+## hiredis и cJSON — cmake-деревья без cmake
+
+cmake — вторая половина экосистемы C, и premise нулевой установки в том что пиннутого тулчейна достаточно — никакого системного cmake в цикле. `clap init --adopt` теперь читает фиксированный словарь по таргетам: `add_executable`/`add_library` переводятся в `[[targets]]`, индирекция `set()` разрешается (включая идиому накопления `set(VAR ${VAR} x.c)` и таргеты с переменными именами), а рёбра `target_link_libraries` становятся `link`-записями.
+
+```console
+$ git clone --depth 1 https://github.com/redis/hiredis && cd hiredis
+$ clap init --adopt .
+Created clap.toml translating 3 cmake target(s) natively — review, then: clap build .
+$ clap build
+Built bin/libhiredis.a with zig (private)
+Built bin/libhiredis_ssl.a with zig (private)
+Built bin/hiredis-test with zig (private)
+```
+
+То же извлечение обрабатывает cJSON 1.7.18: три таргета переведены (`cjson`, `cjson_utils`, `cJSON_test` с link-ребром), собраны, и тестовый исполняемый файл проходит. Деревья, чьи CMakeLists глобят или скриптят за пределами фиксированного словаря, честно падают в passthrough — голос в сообщении адаптации говорит в каком мире живёт дерево.
+
 ## zstd 1.5.7 — ассемблер в дереве, одна честная строка
 
 [zstd](https://github.com/facebook/zstd) — случай сложнее lz4: Huffman-декодер поставляется с рукописным x86-64 ассемблером (`lib/decompress/huf_decompress_amd64.S`), на который ссылается C-сторона — такие проекты были неусваиваемы, пока ассемблерные исходники не стали первоклассными.

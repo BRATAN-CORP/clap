@@ -5,6 +5,42 @@ C/C++ codebases without project-specific porting. Every example below was run
 end to end on a clean checkout — no build system files, no configuration, no
 system compiler.
 
+## hiredis and cJSON — cmake trees without cmake
+
+cmake is the other half of the C ecosystem, and the zero-setup premise is that the pinned toolchain suffices — no system cmake in the loop. `clap init --adopt` reads the fixed vocabulary per target now: `add_executable`/`add_library` translate into `[[targets]]`, `set()` indirection resolves (including the accumulation idiom `set(VAR ${VAR} x.c)` and variable-named targets), and `target_link_libraries` edges between extracted targets become inter-target `link` entries.
+
+```console
+$ git clone --depth 1 https://github.com/redis/hiredis && cd hiredis
+$ clap init --adopt .
+Created clap.toml translating 3 cmake target(s) natively — review, then: clap build .
+$ cat clap.toml
+[project]
+name = "hiredis"
+warnings = true
+
+[[targets]]
+name = "hiredis-test"
+sources = ["test.c"]
+link = ["hiredis", "hiredis_ssl"]
+
+[[targets]]
+name = "hiredis"
+artifact = "static"
+sources = ["alloc.c", "async.c", "hiredis.c", "net.c", "read.c", "sds.c", "sockcompat.c"]
+
+[[targets]]
+name = "hiredis_ssl"
+artifact = "static"
+sources = ["ssl.c"]
+link = ["hiredis"]
+$ clap build
+Built bin/libhiredis.a with zig (private)
+Built bin/libhiredis_ssl.a with zig (private)
+Built bin/hiredis-test with zig (private)
+```
+
+The same extraction handles cJSON 1.7.18: three targets translated (`cjson`, `cjson_utils`, `cJSON_test` with its link edge), built, and the test executable runs green. Trees whose CMakeLists glob or script beyond the fixed vocabulary fall back to the cmake passthrough honestly — the vote printed in the adoption message says which world the tree lives in.
+
 ## zstd 1.5.7 — assembly in the tree, one honest line
 
 [zstd](https://github.com/facebook/zstd) is a harder case than lz4: the Huffman decoder ships hand-written x86-64 assembly (`lib/decompress/huf_decompress_amd64.S`) that the C side references — projects like this were unadoptable before assembly sources became first-class.
