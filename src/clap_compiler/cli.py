@@ -5010,6 +5010,33 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         continue
                     out_rel = out.replace("\\", "/") if cmake_rel == "." else str(Path(cmake_rel) / out).replace("\\", "/")
                     configure_pairs.append((in_rel, out_rel))
+            # probe-gated value assignments: cmake's if/else idiom mapping a
+            # probe outcome onto a differently-named substitution variable —
+            #   if(HAVE_ATOMIC_BUILTINS) set(JSON_HAVE_ATOMIC_BUILTINS 1)
+            #   else() set(JSON_HAVE_ATOMIC_BUILTINS 0)
+            # jansson's whole config header is written in this shape. the
+            # substitution value names the probe variable, and the nested
+            # resolution in substitute_template fills it at build time when
+            # the probe has answered — per-target, which a static guess at
+            # adoption time never could be.
+            probe_gated = re.compile(
+                r"(?ims)^\s*if\s*\(\s*([A-Za-z0-9_]+)\s*\)\s*\n"
+                r"\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([A-Za-z0-9_.+-]+)\s*\)\s*\n"
+                r"(?:\s*#\s*)?\s*else\s*\(\s*\)\s*\n"
+                r"\s*set\s*\(\s*\2\s+([A-Za-z0-9_.+-]+)\s*\)\s*\n"
+                r"\s*endif\s*\("
+            )
+            for cmake_file in cmake_files:
+                try:
+                    raw_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for gate_match in probe_gated.finditer(raw_text):
+                    probe_var, subst_var, true_value, false_value = gate_match.groups()
+                    if probe_var in seen_probe_vars and subst_var not in configure_vars:
+                        configure_vars[subst_var] = f"@{probe_var}@" if true_value == "1" and false_value == "0" else None
+                        if configure_vars[subst_var] is None:
+                            del configure_vars[subst_var]
             configure_block = ""
             var_pattern = re.compile(r"@([A-Za-z0-9_]+)@")
             written_pairs = []
@@ -5084,7 +5111,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 for probe in cmake_probes[:80]:
                     if not re.match(r"^[A-Z][A-Z0-9_]*$", probe["var"]):
                         continue  # project-validation shape — underscore-led internals stay unwritten
-                    lines = ["[[check]]", f'{probe["kind"]} = "{probe["subject"]}"', f'var = "{probe["var"]}"']
+                    if probe["kind"] == "source":
+                        # the probe translation unit is multiline by nature —
+                        # TOML triple-quote carries it verbatim, with the
+                        # delimiter itself escaped out of the snippet.
+                        snippet = probe["subject"].replace('"""', '"\""')
+                        lines = ["[[check]]", f'source = """{snippet}"""', f'var = "{probe["var"]}"']
+                    else:
+                        lines = ["[[check]]", f'{probe["kind"]} = "{probe["subject"]}"', f'var = "{probe["var"]}"']
                     if probe.get("headers") and probe["kind"] != "include":
                         lines.append("headers = [" + ", ".join(f'"{h}"' for h in probe["headers"]) + "]")
                     elif probe.get("headers") and len(probe["headers"]) > 1:
