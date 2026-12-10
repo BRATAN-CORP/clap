@@ -13381,3 +13381,48 @@ def test_cmake_parse_namespaced_alias_link_spelling():
     targets = parse_cmake_targets(text)
     by_name = {t["name"]: t for t in targets}
     assert by_name["app"]["link"] == ["core"]
+
+
+def test_cmake_option_evaluation_gates_targets():
+    """option() declarations are static booleans: false-gated targets do
+    not exist in the default build, else-arms of false options are live,
+    and NOT-inversion evaluates."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        'option(BUILD_TESTS "tests" OFF)\n'
+        "add_library(core core.c)\n"
+        "if(BUILD_TESTS)\n"
+        "add_executable(tests test.c)\n"
+        "endif()\n"
+        "if(NOT BUILD_TESTS)\n"
+        "add_executable(app main.c)\n"
+        "endif()\n"
+    )
+    names = [t["name"] for t in parse_cmake_targets(text)]
+    assert "tests" not in names
+    assert "app" in names and "core" in names
+
+
+def test_cmake_option_gated_subdirectory_excludes_targets(tmp_path, monkeypatch):
+    """if(OPTION) add_subdirectory(dir) gates whole target families — a
+    false-gated subtree's targets are not in the default build."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        'option(ENABLE_FUZZ "fuzzing" OFF)\n'
+        "add_subdirectory(src)\n"
+        "if(ENABLE_FUZZ)\n"
+        "add_subdirectory(fuzz)\n"
+        "endif()\n"
+    )
+    src = tmp_path / "src"
+    fuzz = tmp_path / "fuzz"
+    src.mkdir(); fuzz.mkdir()
+    (src / "CMakeLists.txt").write_text("add_executable(app app.c)\n")
+    (src / "app.c").write_text("int main(void){ return 0; }\n")
+    (fuzz / "CMakeLists.txt").write_text("add_executable(fuzzer fuzzer.c)\n")
+    (fuzz / "fuzzer.c").write_text("int main(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '"app"' in manifest
+    assert "fuzzer" not in manifest
