@@ -411,3 +411,12 @@ snappy 1.2.1 упражняет две формы которых не было �
 `set(HAVE_SYS_UIO_H_01 ${HAVE_SYS_UIO_H})` — переименовывающие исходы
 проб для препроцессорного потребления. libsnappy.a собирается и
 потребитель round-trip'ит сжатие корректно.
+## zstd frugal — set_property compile definitions
+
+zstd'овский frugal-вариант несёт compile-дефайны через
+`set_property(TARGET ... APPEND PROPERTY COMPILE_DEFINITIONS "A;B")`
+а не target_compile_definitions — без извлечения frugal-бинарник
+линкуется против bench-символов которые его исходники должны были
+выкомпилировать. Оба написания теперь питают одни и те же per-target
+таблицы дефайнов; zstd-frugal линкуется и round-trip остаётся
+байт-точным.

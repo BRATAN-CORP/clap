@@ -481,3 +481,11 @@ form), and the values arrive through copy assignments —
 `set(HAVE_SYS_UIO_H_01 ${HAVE_SYS_UIO_H})` — that rename probe outcomes
 for preprocessor consumption. libsnappy.a builds and a consumer
 round-trips compression correctly.
+## zstd frugal — set_property compile definitions
+
+zstd's frugal variant carries its compile definitions through
+`set_property(TARGET ... APPEND PROPERTY COMPILE_DEFINITIONS "A;B")`
+rather than target_compile_definitions — without the extraction the
+frugal binary links against bench symbols that its sources were
+supposed to compile out. Both spellings now feed the same per-target
+define tables; zstd-frugal links and the round-trip stays byte-exact.

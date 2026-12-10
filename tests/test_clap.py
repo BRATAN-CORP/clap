@@ -14293,3 +14293,15 @@ def test_cmake_probe_copy_assignment_adopts_nested_reference(tmp_path, monkeypat
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
     assert 'HAVE_UIO_01 = "@HAVE_SYS_UIO_H@"' in manifest
+
+
+def test_cmake_set_property_compile_definitions_extract():
+    """set_property(TARGET t APPEND PROPERTY COMPILE_DEFINITIONS "A;B") —
+    zstd's frugal variant carries its defines exactly this way."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_executable(frugal a.c)\n"
+        'set_property(TARGET frugal APPEND PROPERTY COMPILE_DEFINITIONS "ZSTD_NOBENCH;ZSTD_NODICT")\n'
+    )
+    targets = parse_cmake_targets(text)
+    assert targets[0]["defines"] == ["ZSTD_NOBENCH", "ZSTD_NODICT"]
