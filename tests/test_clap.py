@@ -13312,3 +13312,57 @@ def test_adopt_cmake_cross_file_link_edges_and_derived_includes(tmp_path, monkey
     exe = tmp_path / "bin" / "app"
     if exe.is_file():
         assert sp.run([str(exe)], capture_output=True).returncode == 42
+
+
+def test_cmake_configure_file_extraction_writes_substitution(tmp_path, monkeypatch):
+    """configure_file() is the template half of cmake's configure step —
+    entries write with their static variables when every reference is
+    known, and the generated header participates in the build."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(verlib VERSION 1.2.3)\n"
+        "add_library(verlib lib.c)\n"
+        "add_executable(app main.c)\n"
+        "target_link_libraries(app verlib)\n"
+        "configure_file(version.h.in version.h)\n"
+    )
+    (tmp_path / "version.h.in").write_text(
+        "#define VERSION_MAJOR @PROJECT_VERSION_MAJOR@\n"
+        "#define VERSION_MINOR @PROJECT_VERSION_MINOR@\n"
+        "#define VERSION_PATCH @PROJECT_VERSION_PATCH@\n"
+    )
+    (tmp_path / "lib.c").write_text("int lib_version(void){ return 0; }\n")
+    (tmp_path / "main.c").write_text(
+        '#include "version.h"\n'
+        "int main(void){ return VERSION_MAJOR * 100 + VERSION_MINOR * 10 + VERSION_PATCH; }\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "[[configure]]" in manifest
+    assert 'input = "version.h.in"' in manifest
+    assert 'PROJECT_VERSION_MAJOR = "1"' in manifest
+    assert main(["build"]) == 0
+    generated = (tmp_path / "version.h").read_text()
+    assert "#define VERSION_MAJOR 1" in generated
+    import subprocess as sp
+    exe = tmp_path / "bin" / "app"
+    if exe.is_file():
+        assert sp.run([str(exe)], capture_output=True).returncode == 123
+
+
+def test_cmake_configure_file_unknown_vars_stay_manual(tmp_path, monkeypatch, capsys):
+    """a template referencing variables the extraction cannot see writes
+    nothing silently — the review step is where the substitution goes."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0.0)\n"
+        "add_executable(app main.c)\n"
+        "configure_file(mystery.h.in mystery.h)\n"
+    )
+    (tmp_path / "mystery.h.in").write_text("#define VAL @COMPUTED_SECRET@\n")
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "[[configure]]" not in manifest
