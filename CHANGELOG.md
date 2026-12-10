@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.142.0
+
+### Added
+
+- **cmake adoption: foreach unrolling** — literal-list foreach loops unroll statically with exact cmake semantics; nghttp2's dozen configure_file outputs extract through one loop.
+- **cmake adoption: dangling-edge drop and honest degenerate fossils** — link edges to targets the extraction did not keep drop instead of invalidating the manifest; math(EXPR)/HexVersion fossils like "0x" fall to honest review instead of substituting wrong. Validated on nghttp2 1.61.0: libnghttp2 shared+static build with one documented review line.
+
+### Fixed
+
+- type_size probe entries pass manifest validation (the kind tuple now admits them).
+
+
 ## 0.141.0
 
 ### Added
