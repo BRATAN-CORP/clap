@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.140.0
+
+### Added
+
+- **cmake adoption: list composition and elseif chains** — `file(GLOB_RECURSE)` with the RELATIVE keyword, `target_link_libraries` variable-held edges expanding as lists, `${VAR}`-wrapped variables in string comparisons, proper elseif chain evaluation, contradictory probe define dedup first-write-wins. Validated on brotli 1.1.0: four targets build and the CLI round-trips compression byte-identical.
+- **cmake adoption: Makefile.inc extraction** — the make-syntax source lists curl and libssh2 share extract as directory-local variables feeding the cmake capture.
+- **cmake adoption: compile-line probe defines** — a probe no cmakedefine template consumes carries its answer on the compile line, the cmake echo of autoconf's @DEFS@ idiom (xz's tuklib shape).
+
+
 ## 0.139.0
 
 **Probe-driven cmake configuration: expat builds with a generated config header.** The deepest class the cmake frontier named — the `ConfigureChecks.cmake` idiom — now extracts natively. `check_include_file`/`check_function_exists`/`check_symbol_exists`/`check_library_exists` become `[[check]]` probes that answer at build time against the target toolchain, and `configure_file` templates consuming them through `#cmakedefine` lines substitute probe outcomes directly. The conditional evaluator learned the vocabulary real trees actually use: cache-form boolean and string options, cmake's literal-string truth for undefined words in comparisons, the fresh-configure answer of `if(DEFINED X)`, `test_big_endian` (every clap target is little-endian today), `CMAKE_SYSTEM_PROCESSOR` host truth, and iterative evaluation resolving assignment-fed chains like expat's unicode selection. Assignments inside probe-dependent branches never become substitution facts — expat's `set(off_t long)` inside `if(NOT HAVE_OFF_T)` is the compat shim that would break system headers if written unconditionally. Validated end to end on **expat 2.6.4**: `expat_config.h` generates with 25 correct defines (BYTEORDER endianness-selected, XML_CONTEXT_BYTES through the shy-set indirection), libexpat.a and xmlwf build, and xmlwf accepts valid XML while rejecting broken input with expat's own error message. Also in this wave: **libpng 1.6.44** — the prebuilt-config class — adopts with `pnglibconf.h` generated at the tree root and writes real PNGs, and configure substitution values are now per-entry in the manifest (TOML attaches a trailing shared table to the last array element only).
