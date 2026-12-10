@@ -14305,3 +14305,29 @@ def test_cmake_set_property_compile_definitions_extract():
     )
     targets = parse_cmake_targets(text)
     assert targets[0]["defines"] == ["ZSTD_NOBENCH", "ZSTD_NODICT"]
+
+
+def test_cmake_compile_definitions_strip_dash_d_prefix():
+    """cmake strips a leading -D; expat writes -DXML_TESTING."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_executable(t a.c)\n"
+        "target_compile_definitions(t PRIVATE -DXML_TESTING)\n"
+    )
+    targets = parse_cmake_targets(text)
+    assert targets[0]["defines"] == ["XML_TESTING"]
+
+
+def test_cmake_foreach_over_variable_held_list_unrolls_for_defines():
+    """expat applies test defines inside foreach over a variable-held list —
+    by the definitions scan the vocabulary is complete, so it unrolls."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_executable(runtests a.c)\n"
+        "set(_EXPAT_TEST_TARGETS runtests)\n"
+        "foreach(_target ${_EXPAT_TEST_TARGETS})\n"
+        "  target_compile_definitions(${_target} PRIVATE -DXML_TESTING)\n"
+        "endforeach()\n"
+    )
+    targets = parse_cmake_targets(text)
+    assert targets[0]["defines"] == ["XML_TESTING"]
