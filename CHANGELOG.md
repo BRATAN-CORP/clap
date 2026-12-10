@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.137.0 — 2025-12-10
+
+cmake adoption crosses the platform-conditional barrier: `if(WIN32)`/`if(UNIX)` blocks, compound `OR`/`AND` forms and `CMAKE_SYSTEM_NAME STREQUAL`/`MATCHES` comparisons now evaluate against host truth, so win32 and unix units no longer compile together into nothing. `list(APPEND)` composition resolves — half the ecosystem builds source lists this way — and variable-referenced defines and system libraries (`${uv_defines}`/`${uv_libraries}`) ride through it. `target_include_directories` is now authoritative over header derivation: the derivation step was adding `include/uv` for libuv, whose own `errno.h` then shadowed the system header and broke every compile. Validated end to end on **libuv 1.49.2** — the static library builds natively with correct defines and zero wrong-platform units.
+
 ## 0.136.0
 
 **CMake adoption completes its vocabulary: `configure_file` extraction generates version/config headers in the build, and the namespaced alias link spelling resolves.**
