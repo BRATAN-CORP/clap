@@ -41,6 +41,20 @@ Built bin/hiredis-test with zig (private)
 
 The same extraction handles cJSON 1.7.18: three targets translated (`cjson`, `cjson_utils`, `cJSON_test` with its link edge), built, and the test executable runs green. Trees whose CMakeLists glob or script beyond the fixed vocabulary fall back to the cmake passthrough honestly — the vote printed in the adoption message says which world the tree lives in.
 
+cmark 0.31.1 — the reference CommonMark implementation — is the deepest proof: `src/CMakeLists.txt` subdirectory structure, variable-named targets, 18 library units. The translation carries four targets (`cmark` static library, `cmark_exe`, `api_test`, `cmark-fuzz`) with correct cross-file link edges, and the built executable converts real markdown:
+
+```console
+$ clap init --adopt .
+Created clap.toml translating 4 cmake target(s) natively — review, then: clap build .
+$ clap build
+Built bin/libcmark.a with zig (private)
+Built bin/cmark_exe with zig (private)
+$ echo '# hello *world*' | ./bin/cmark_exe
+<h1>hello <em>world</em></h1>
+```
+
+The one manual step names the next frontier honestly: cmark generates `cmark_export.h`/`cmark_version.h` through cmake's `configure_file`, and extraction does not read that vocabulary yet — two small headers written by hand, everything else machine-translated. The fuzz target stays honest too: it has no `main` of its own (afl provides it), so it fails the link exactly as it should.
+
 ## zstd 1.5.7 — assembly in the tree, one honest line
 
 [zstd](https://github.com/facebook/zstd) is a harder case than lz4: the Huffman decoder ships hand-written x86-64 assembly (`lib/decompress/huf_decompress_amd64.S`) that the C side references — projects like this were unadoptable before assembly sources became first-class.

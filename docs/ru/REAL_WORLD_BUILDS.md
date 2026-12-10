@@ -23,6 +23,20 @@ Built bin/hiredis-test with zig (private)
 
 То же извлечение обрабатывает cJSON 1.7.18: три таргета переведены (`cjson`, `cjson_utils`, `cJSON_test` с link-ребром), собраны, и тестовый исполняемый файл проходит. Деревья, чьи CMakeLists глобят или скриптят за пределами фиксированного словаря, честно падают в passthrough — голос в сообщении адаптации говорит в каком мире живёт дерево.
 
+cmark 0.31.1 — референсная реализация CommonMark — глубочайшее доказательство: структура поддиректорий `src/CMakeLists.txt`, таргеты с переменными именами, 18 юнитов библиотеки. Перевод несёт четыре таргета (`cmark` статическая библиотека, `cmark_exe`, `api_test`, `cmark-fuzz`) с корректными кросс-файловыми link-рёбрами, и собранный исполняемый файл конвертирует настоящий markdown:
+
+```console
+$ clap init --adopt .
+Created clap.toml translating 4 cmake target(s) natively — review, then: clap build .
+$ clap build
+Built bin/libcmark.a with zig (private)
+Built bin/cmark_exe with zig (private)
+$ echo '# hello *world*' | ./bin/cmark_exe
+<h1>hello <em>world</em></h1>
+```
+
+Единственный ручной шаг честно называет следующий фронтир: cmark генерирует `cmark_export.h`/`cmark_version.h` через `configure_file` — извлечение пока не читает этот словарь. Два маленьких хедера написаны рукой, всё остальное переведено машиной.
+
 ## zstd 1.5.7 — ассемблер в дереве, одна честная строка
 
 [zstd](https://github.com/facebook/zstd) — случай сложнее lz4: Huffman-декодер поставляется с рукописным x86-64 ассемблером (`lib/decompress/huf_decompress_amd64.S`), на который ссылается C-сторона — такие проекты были неусваиваемы, пока ассемблерные исходники не стали первоклассными.
