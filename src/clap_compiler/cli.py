@@ -4635,7 +4635,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             return 1
         skip_dirs = {
             "build", "vendor", ".git", "out", ".clap-ninja", "__pycache__", "node_modules",
-            "test", "tests", "testing", "example", "examples", "contrib", "bench", "benchmarks",
+            "test", "tests", "testing", "example", "examples", "samples", "contrib", "bench", "benchmarks",
             "ossfuzz", "fuzz", "doc", "docs", ".github", "cmake", "scripts", "tools",
         }
         discovered = []
@@ -4714,7 +4714,27 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 raw_subs = {m.group(1) for m in sub_pattern.finditer(raw_text)}
                 live_subs = {m.group(1) for m in sub_pattern.finditer(evaluated)}
                 for dropped in raw_subs - live_subs:
-                    excluded_subdirs.add((cmake_file.parent / dropped).resolve())
+                    # a dropped add_subdirectory is only evidence when nothing
+                    # else in the tree references the directory: googletest is
+                    # dropped from the root's else-arm yet enters the build
+                    # through googlemock's variable-indirect add_subdirectory.
+                    # scanning a dead dir over-includes honestly; dropping a
+                    # live one loses real targets silently.
+                    # word-boundary reference: ../googletest cites the
+                    # directory, cmark-fuzz merely shares letters with it.
+                    boundary = re.compile(r"(?<![A-Za-z0-9_+-])" + re.escape(dropped) + r"(?![A-Za-z0-9_+-])")
+                    referenced_elsewhere = False
+                    for other_file in cmake_files:
+                        if other_file == cmake_file:
+                            continue
+                        try:
+                            if boundary.search(other_file.read_text(encoding="utf-8", errors="ignore")):
+                                referenced_elsewhere = True
+                                break
+                        except OSError:
+                            continue
+                    if not referenced_elsewhere:
+                        excluded_subdirs.add((cmake_file.parent / dropped).resolve())
             if excluded_subdirs:
                 cmake_files = [
                     cf for cf in cmake_files
@@ -4723,6 +4743,30 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for excl in excluded_subdirs
                     )
                 ]
+            # user-defined function vocabulary — googletest's cxx_library
+            # lives in cmake/internal_utils.cmake and every target in the
+            # tree is created through it. definitions collect across both
+            # CMakeLists.txt files and the *.cmake includes they pull in;
+            # call sites inline before any parsing pass.
+            from .cmake_parse import extract_cmake_functions, inline_cmake_functions
+            cmake_functions = {}
+            function_sources = list(cmake_files)
+            try:
+                for cmake_include in sorted(directory.rglob("*.cmake")):
+                    if any(part in ("vendor", ".git") for part in cmake_include.parent.relative_to(directory).parts):
+                        continue
+                    if any((cmake_include.parent / step / "CMakeCache.txt").exists() for step in [""] + [".." * n for n in range(1, 4)]):
+                        continue
+                    function_sources.append(cmake_include)
+            except OSError:
+                pass
+            for source_file in function_sources:
+                try:
+                    for fname, fdef in extract_cmake_functions(source_file.read_text(encoding="utf-8", errors="ignore")).items():
+                        cmake_functions.setdefault(fname, fdef)
+                except OSError:
+                    continue
+
             # directory-scope inheritance: a parent CMakeLists' variables are
             # visible in its add_subdirectory children — zstd defines
             # LIBRARY_DIR at the cmake root and every target path derives
@@ -4740,7 +4784,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 file_vars[cmake_file] = dict(inherited_vars)
                 try:
                     captured = capture_cmake_variables(
-                        cmake_file.read_text(encoding="utf-8", errors="ignore"),
+                        inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
                         base_dir=cmake_file.parent,
                         preset_vars=inherited_vars,
                     )
@@ -4752,7 +4796,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for cmake_file in depth_ordered:
                 try:
                     for target in parse_cmake_targets(
-                        cmake_file.read_text(encoding="utf-8", errors="ignore"),
+                        inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
                         base_dir=cmake_file.parent,
                         preset_vars=file_vars.get(cmake_file),
                     ):
@@ -4763,7 +4807,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for cmake_file in depth_ordered:
                 try:
                     file_targets = parse_cmake_targets(
-                        cmake_file.read_text(encoding="utf-8", errors="ignore"),
+                        inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
                         external_names=all_target_names,
                         external_options=merged_options,
                         base_dir=cmake_file.parent,
@@ -4803,6 +4847,29 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         non_main_units.append(path)
                 except OSError:
                     pass
+            # unity-include units are not independent compilation units —
+            # googletest compiles gtest-all.cc alone because it #includes
+            # gtest.cc and family, and a coverage gate that counts the
+            # included family as missing misjudges the extraction. a unit
+            # another unit includes by name drops out of the denominator.
+            include_probe_cache = {}
+            def is_included_unit(unit_path):
+                stem = unit_path.name
+                needle = f'"{stem}"'
+                needle_slash = f"/{stem}"
+                for other in non_main_units:
+                    if other == unit_path:
+                        continue
+                    try:
+                        if other not in include_probe_cache:
+                            include_probe_cache[other] = other.read_text(encoding="utf-8", errors="ignore")
+                        text = include_probe_cache[other]
+                        if needle in text or needle_slash in text:
+                            return True
+                    except OSError:
+                        continue
+                return False
+            non_main_units = [path for path in non_main_units if not is_included_unit(path)]
             voted = sum(
                 1 for path in non_main_units
                 if any(Path(path).stem == Path(unit).stem for target in cmake_targets for unit in target["sources"])
@@ -4897,11 +4964,25 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             declared_includes = []
             for cmake_file in cmake_files:
                 try:
-                    for inc in parse_cmake_include_dirs(cmake_file.read_text(encoding="utf-8", errors="ignore")):
+                    for inc in parse_cmake_include_dirs(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file)):
                         if inc not in declared_includes:
                             declared_includes.append(inc)
                 except OSError:
                     continue
+            # absolute spellings arrive through project()-anchor expansion —
+            # normalize them back to tree-relative, dropping anything that
+            # escapes the adopted tree (the install interface names where
+            # headers GO, not where they ARE).
+            rooted_includes = []
+            for inc in declared_includes:
+                if inc.startswith("/"):
+                    try:
+                        inc = Path(inc).resolve().relative_to(directory.resolve()).as_posix()
+                    except ValueError:
+                        continue
+                if inc and inc not in rooted_includes:
+                    rooted_includes.append(inc)
+            declared_includes = rooted_includes
             cmake_include_dirs = declared_includes or _derive_include_dirs(directory, all_target_sources, skip_dirs)
             includes_line = ""
             if cmake_include_dirs:

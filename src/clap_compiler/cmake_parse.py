@@ -154,6 +154,67 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
         add(rest)
     return sources
 
+def extract_cmake_functions(text: str) -> dict:
+    """user-defined function/macro vocabulary: {name: (params, body)}.
+    googletest's cxx_library and fmt's add_module_library are the canonical
+    shapes — fixed-vocabulary translation cannot see targets created inside
+    a call it cannot inline."""
+    import re as _re
+    functions = {}
+    pattern = _re.compile(
+        r"(?im)^\s*(?:function|macro)\s*\(\s*([A-Za-z0-9_+-]+)\s*([^)]*)\)(.*?)^\s*end(?:function|macro)\s*\(",
+        _re.S,
+    )
+    for match in pattern.finditer(text):
+        name = match.group(1).lower()
+        params = [p for p in _re.split(r"\s+", match.group(2).strip()) if p]
+        functions[name] = (params, match.group(3))
+    return functions
+
+
+def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
+    """inline call sites of known user functions, positionally substituting
+    the formal parameters — ${param}, bare param tokens, and ARGN for the
+    rest. bounded recursion because functions call functions (gtest's
+    cxx_library forwards into cxx_library_with_type). bodies are raw cmake;
+    whatever vocabulary inside them the fixed grammar does not speak stays
+    invisible by the usual honesty — the add_library line is what matters."""
+    import re as _re
+    if depth > 6 or not functions:
+        return text
+    # strip the definitions themselves — a body is not a call site.
+    def_pattern = _re.compile(
+        r"(?im)^\s*(?:function|macro)\s*\(\s*[A-Za-z0-9_+-]+\s*[^)]*\).*?^\s*end(?:function|macro)\s*\([^)]*\)",
+        _re.S,
+    )
+    stripped = def_pattern.sub("", text)
+    changed = False
+    for name, (params, body) in functions.items():
+        call_pattern = _re.compile(
+            r"(?im)^\s*" + _re.escape(name) + r"\s*\(([^)]*)\)"
+        )
+
+        def expand(match, _params=params, _body=body):
+            nonlocal changed
+            args = [a for a in _re.split(r"\s+", match.group(1).strip()) if a]
+            result = _body
+            for index, param in enumerate(_params):
+                actual = args[index] if index < len(args) else ""
+                result = result.replace("${" + param + "}", actual)
+                result = _re.sub(r"(?<![A-Za-z0-9_+-])" + _re.escape(param) + r"(?![A-Za-z0-9_+-])", actual, result)
+            rest = " ".join(args[len(_params):])
+            result = result.replace("${ARGN}", rest)
+            result = _re.sub(r"(?<![A-Za-z0-9_+-])ARGN(?![A-Za-z0-9_+-])", rest, result)
+            changed = True
+            return "\n" + result + "\n"
+
+        stripped = call_pattern.sub(expand, stripped)
+    if changed:
+        # nested calls: the inlined body may itself call known functions.
+        return inline_cmake_functions(stripped, functions, depth + 1)
+    return stripped
+
+
 def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     """the ordered assignment vocabulary of a cmake file: set(), list(APPEND)
     and file(GLOB) in file order, because cmake is imperative and the
@@ -169,6 +230,12 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     if preset_vars:
         for key, value in preset_vars.items():
             variables.setdefault(key, list(value))
+    if base_dir is not None:
+        # project(name ...) defines <name>_SOURCE_DIR — gtest spells its
+        # include root through it.
+        project_match = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)", stripped)
+        if project_match:
+            variables.setdefault(project_match.group(1) + "_SOURCE_DIR", [str(base_dir)])
 
     def expand_embedded(token, depth=0):
         if depth > 5:
@@ -736,7 +803,7 @@ def parse_cmake_options(text: str) -> dict:
         options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
     return options
 
-def parse_cmake_include_dirs(text: str) -> list:
+def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list:
     """target_include_directories/include_directories extraction — the
     authoritative include vocabulary. cmake spells in-tree paths through
     generator-expression wrappers and source-dir variables:
@@ -748,9 +815,33 @@ def parse_cmake_include_dirs(text: str) -> list:
 
     stripped = _re.sub(r"#[^\n]*", "", text)
     out = []
+    # variable-indirect spellings — include_directories(${gtest_build_include_dirs})
+    # is how real trees apply the declaration. the ordered capture resolves
+    # the fixed vocabulary; anything it cannot see stays invisible.
+    inc_variables = capture_cmake_variables(text, base_dir=base_dir, preset_vars=preset_vars)
+
+    def expand_inc(token, depth=0):
+        if depth > 5:
+            return []
+        match = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)
+        if match:
+            items = inc_variables.get(match.group(1), [])
+            out_items = []
+            for item in items:
+                out_items.extend(expand_inc(item, depth + 1))
+            return out_items
+        return [token]
 
     def normalize(token):
         token = token.strip().strip('"')
+        # embedded ${VAR}/rest spellings resolve through the capture first —
+        # whole-token resolution cannot see a partly-variable path.
+        if "$" in token and not token.startswith("$<"):
+            embedded = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", token)
+            if embedded:
+                values = inc_variables.get(embedded.group(1))
+                if values and len(values) == 1:
+                    token = token[:embedded.start()] + values[0] + token[embedded.end():]
         # unwrap $<BUILD_INTERFACE:...> — the build-side of the modern
         # spelling is exactly the in-tree answer.
         wrap = _re.match(r"^\$<BUILD_INTERFACE:(.*)>$", token)
@@ -781,9 +872,10 @@ def parse_cmake_include_dirs(text: str) -> list:
             token = token.strip()
             if not token or token.upper() in ("PUBLIC", "PRIVATE", "INTERFACE", "SYSTEM", "BEFORE", "AFTER"):
                 continue
-            normalized = normalize(token)
-            if normalized and normalized not in out:
-                out.append(normalized)
+            for expanded in expand_inc(token):
+                normalized = normalize(expanded)
+                if normalized and normalized not in out:
+                    out.append(normalized)
 
     for match in _re.finditer(r"target_include_directories\s*\((.*?)\)", stripped, _re.S | _re.I):
         # the first token is the target name — never a directory.
