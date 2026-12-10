@@ -13453,3 +13453,62 @@ def test_cmake_compile_definitions_extract_and_ride(tmp_path, monkeypatch):
     exe = tmp_path / "bin" / "app"
     if exe.is_file():
         assert sp.run([str(exe)], capture_output=True).returncode == 42
+
+
+def test_cmake_host_platform_conditionals_evaluate():
+    """platform conditionals evaluate for the host — adoption is a
+    host-local operation. win32 units drop on linux, unix survive,
+    compound OR conditions and STREQUAL/MATCHES comparisons resolve."""
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    import sys
+    text = (
+        "if(WIN32)\nlist(APPEND s win.c)\nendif()\n"
+        "if(UNIX)\nlist(APPEND s unix.c)\nendif()\n"
+        'if(APPLE OR CMAKE_SYSTEM_NAME MATCHES "DragonFly|FreeBSD")\nlist(APPEND s bsd.c)\nendif()\n'
+        'if(CMAKE_SYSTEM_NAME STREQUAL "Linux")\nlist(APPEND s linux.c)\nendif()\n'
+    )
+    out = evaluate_cmake_options(text)
+    if sys.platform.startswith("linux"):
+        assert "win.c" not in out
+        assert "unix.c" in out
+        assert "bsd.c" not in out
+        assert "linux.c" in out
+
+
+def test_cmake_list_append_and_variable_defines_resolve():
+    """list(APPEND) is the ecosystem's list-building idiom, and defines
+    applied by variable reference must resolve through it — libuv's
+    exact shape."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "list(APPEND uv_defines _FILE_OFFSET_BITS=64)\n"
+        "list(APPEND uv_libraries pthread)\n"
+        "list(APPEND uv_sources a.c b.c)\n"
+        "add_library(uv ${uv_sources})\n"
+        "target_compile_definitions(uv PRIVATE ${uv_defines})\n"
+        "target_link_libraries(uv ${uv_libraries})\n"
+    )
+    targets = parse_cmake_targets(text)
+    assert targets[0]["sources"] == ["a.c", "b.c"]
+    assert targets[0]["defines"] == ["_FILE_OFFSET_BITS=64"]
+    assert targets[0]["libraries"] == ["pthread"]
+
+
+def test_cmake_declared_includes_beat_derivation(tmp_path, monkeypatch):
+    """target_include_directories is the authoritative vocabulary — the
+    derivation fallback must not add header dirs that shadow system
+    headers (libuv's include/uv/errno.h shape)."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "add_library(core core.c)\n"
+        "target_include_directories(core PUBLIC ${PROJECT_SOURCE_DIR}/include)\n"
+    )
+    inc = tmp_path / "include"
+    (inc / "uv").mkdir(parents=True)
+    (inc / "uv" / "core.h").write_text("int core_answer(void);\n")
+    (tmp_path / "core.c").write_text('int core_answer(void){ return 42; }\n')
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'includes = ["include"]' in manifest
+    assert "include/uv" not in manifest
