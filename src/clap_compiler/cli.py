@@ -4851,6 +4851,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 seen_target_names.add(target["name"])
                 deduped.append(target)
             cmake_targets = deduped
+            # link edges naming targets the extraction did not keep are
+            # dangling — nghttp2's neverbleed lives behind a conditional the
+            # evaluation cannot prove, and a written manifest referencing a
+            # nonexistent sibling fails validation for no authored reason.
+            # dropping the edge is the honest approximation: the review step
+            # sees what remains.
+            for target in cmake_targets:
+                target["link"] = [edge for edge in target.get("link", []) if edge in seen_target_names]
             main_probe = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
             non_main_units = []
             for path in discovered:
@@ -4960,7 +4968,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         preset_vars=file_vars.get(cmake_file),
                     )
                     for key, values in captured.items():
-                        if len(values) == 1 and re.match(r"^[A-Za-z0-9_.+ -]+$", values[0]):
+                        if len(values) == 1 and re.match(r"^[A-Za-z0-9_.+ -]+$", values[0]) and not re.match(r"^[^A-Za-z0-9]*$|^0x$", values[0]):
+                            # degenerate fossils — "0x" is what a math(EXPR)/HexVersion
+                            # chain leaves when the computation itself is invisible, and
+                            # a valueless punctuation string substitutes wrong silently.
+                            # dropping them lets the coverage gate flag the template for
+                            # honest review instead.
                             configure_vars.setdefault(key, values[0])
                 except OSError:
                     pass
