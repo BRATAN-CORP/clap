@@ -84,3 +84,118 @@ def parse_cmake_sources(text: str) -> list:
         rest = [tok for tok in tokens[1:] if tok.lower() not in skip_keywords]
         add(rest)
     return sources
+
+def parse_cmake_targets(text: str) -> list:
+    """per-target extraction: [{name, kind, sources, link}] — the multi-target
+    structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
+    (defaulting static when the keyword is absent or variable-dependent —
+    the reviewable artifact says what it is). target_link_libraries entries
+    naming another extracted target become inter-target links; system
+    libraries stay invisible (they are not clap's vocabulary).
+
+    same honesty contract as parse_cmake_sources: conditionals, generator
+    expressions and the scripting language stay invisible."""
+    import re as _re
+
+    stripped = _re.sub(r"#[^\n]*", "", text)
+    variables = {}
+    for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([^)]*?)\)", stripped, _re.S):
+        items = []
+        for token in _re.split(r"\s+", match.group(2).strip()):
+            token = token.strip().strip('"').strip("'")
+            if token and not token.startswith("$") and _re.match(r"^[A-Za-z0-9_./+-]+$", token):
+                items.append(token)
+        variables[match.group(1)] = items
+
+    def resolve(token, depth=0):
+        if depth > 5:
+            return []
+        token = token.strip().strip('"').strip("'")
+        ref = _re.match(r"^\$\{([A-Za-z0-9_]+)\}$", token)
+        if ref:
+            out = []
+            for item in variables.get(ref.group(1), []):
+                out.extend(resolve(item, depth + 1))
+            return out
+        if token in variables:
+            out = []
+            for item in variables[token]:
+                out.extend(resolve(item, depth + 1))
+            return out
+        if token.startswith("$"):
+            return []
+        return [token]
+
+    skip_keywords = {"static", "shared", "module", "object", "interface", "imported",
+                     "alias", "unknown", "win32", "macosx_bundle", "private",
+                     "public", "exclude_from_all"}
+
+    def sources_of(tokens):
+        out = []
+        for token in tokens:
+            for item in resolve(token):
+                if _re.search(r"\.(c|cc|cpp|cxx)$", item.lower()):
+                    if item not in out:
+                        out.append(item)
+        return out
+
+    targets = []
+    by_name = {}
+    for macro in ("add_executable", "add_library"):
+        for match in _re.finditer(macro + r"\s*\((.*?)\)", stripped, _re.S | _re.I):
+            tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+            if not tokens:
+                continue
+            name = tokens[0].strip().strip('"')
+            if name.startswith("$"):
+                # variable-named targets resolve when the indirection is a
+                # plain set() constant — cjson's "${CJSON_LIB}" is the
+                # canonical spelling. generator expressions and computed
+                # names stay invisible.
+                resolved = resolve(name)
+                if len(resolved) == 1 and _re.match(r"^[A-Za-z0-9_.+-]+$", resolved[0]):
+                    name = resolved[0]
+                else:
+                    continue
+            rest = [tok for tok in tokens[1:] if tok.strip().strip('"').lower() not in skip_keywords]
+            kind = "exe" if macro == "add_executable" else "static"
+            lowered = [tok.lower().strip('"') for tok in tokens[1:]]
+            if macro == "add_library" and "shared" in lowered:
+                kind = "shared"
+            srcs = sources_of(rest)
+            if srcs:
+                targets.append({"name": name, "kind": kind, "sources": srcs, "link": []})
+                by_name[name] = targets[-1]
+    def resolve_name(token):
+        """a target reference is a literal name or a one-token set()
+        indirection — the same spelling targets themselves use."""
+        token = token.strip().strip('"')
+        if token in by_name:
+            return token
+        resolved = resolve(token)
+        if len(resolved) == 1 and resolved[0] in by_name:
+            return resolved[0]
+        return None
+
+    for match in _re.finditer(r"target_link_libraries\s*\((.*?)\)", stripped, _re.S | _re.I):
+        tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+        if not tokens:
+            continue
+        target_name = resolve_name(tokens[0])
+        if target_name is None:
+            continue
+        target = by_name[target_name]
+        for tok in tokens[1:]:
+            if tok.lower().strip('"') in ("private", "public", "interface"):
+                continue
+            link_name = resolve_name(tok)
+            if link_name and link_name != target_name and link_name not in target["link"]:
+                target["link"].append(link_name)
+    # the inverted spelling: target_link_libraries names the LIBRARY first
+    # never the consumer — but cmake trees more often spell the dependency
+    # on the consumer target. propagate backwards-link edges to the exe
+    # targets that need them: an executable with no link entries whose
+    # sources reference library symbols is invisible statically, so the
+    # honest extraction is what target_link_libraries says — nothing more.
+    return targets
+

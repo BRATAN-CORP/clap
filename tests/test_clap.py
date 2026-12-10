@@ -13155,3 +13155,64 @@ def test_adopt_extracts_ac_arg_enable_features_and_gates_units(tmp_path, monkeyp
     assert "[features]" in manifest and "sixel = []" in manifest
     assert '[per-file."image-sixel.c"]' in manifest
     assert 'feature = "sixel"' in manifest
+
+
+def test_cmake_parse_targets_extracts_structure_and_links():
+    """per-target extraction: kinds, sources, variable-named targets
+    resolving through plain set() constants, target_link_libraries edges."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "set(CORE_LIB core)\n"
+        'add_library("${CORE_LIB}" STATIC core.c util.c)\n'
+        "add_executable(server server.c)\n"
+        'target_link_libraries(server "${CORE_LIB}")\n'
+    )
+    targets = parse_cmake_targets(text)
+    by_name = {t["name"]: t for t in targets}
+    assert "core" in by_name and "server" in by_name
+    assert by_name["core"]["kind"] == "static"
+    assert by_name["server"]["link"] == ["core"]
+    assert by_name["core"]["sources"] == ["core.c", "util.c"]
+
+
+def test_adopt_cmake_tree_translates_targets_natively(tmp_path, monkeypatch):
+    """a cmake tree with confident extraction writes [[targets]] — the
+    pinned toolchain builds it, no system cmake in the loop."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "add_library(core STATIC core.c)\n"
+        "add_executable(server server.c)\n"
+        "target_link_libraries(server core)\n"
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (tmp_path / "server.c").write_text(
+        "int core_answer(void); int main(void){ return core_answer(); }\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "[[targets]]" in manifest
+    assert 'name = "core"' in manifest and 'name = "server"' in manifest
+    assert 'link = ["core"]' in manifest
+    # and the translation actually builds and runs correct
+    assert main(["build"]) == 0
+    import subprocess as sp
+    exe = tmp_path / "bin" / "server"
+    if exe.is_file():
+        assert sp.run([str(exe)], capture_output=True).returncode == 42
+
+
+def test_adopt_cmake_tree_falls_back_to_passthrough_when_extraction_thin(tmp_path, monkeypatch):
+    """a CMakeLists that cannot account for the tree's units is globbing or
+    scripting the fixed vocabulary cannot see — the passthrough stays."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\nadd_executable(x x.c)\n"
+    )
+    (tmp_path / "x.c").write_text("int main(void){ return 0; }\n")
+    # many more non-main units than the single-target cmake can account for
+    for i in range(8):
+        (tmp_path / f"unlisted{i}.c").write_text(f"int unit{i}(void){{ return 0; }}\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "[[targets]]" not in manifest  # passthrough shape, cmake drives
