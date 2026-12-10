@@ -5457,6 +5457,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         ac_wants_gnu_source = False
         ac_packages = []
         ac_features = []
+        ac_result = {}
         configure_ac = directory / "configure.ac"
         if configure_ac.is_file():
             try:
@@ -5479,8 +5480,19 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 pass
         if configure_entries or autoconf_checks or ac_packages:
             chunks = []
+            ac_subst_vars = ac_result.get("vars", {}) if ac_result else {}
+            ac_var_ref = re.compile(r"@([A-Za-z0-9_]+)@")
             for rel_template, rel_output in configure_entries:
-                chunks.append(f'[[configure]]\ninput = "{rel_template}"\noutput = "{rel_output}"\n')
+                chunk = f'[[configure]]\ninput = "{rel_template}"\noutput = "{rel_output}"'
+                try:
+                    template_body = (directory / rel_template).read_text(encoding="utf-8", errors="ignore")
+                    entry_vars = sorted(set(ac_var_ref.findall(template_body)) & set(ac_subst_vars))
+                except OSError:
+                    entry_vars = []
+                if entry_vars:
+                    var_lines = "\n".join(f'{name} = "{ac_subst_vars[name]}"' for name in entry_vars)
+                    chunk += f"\n[configure.vars]\n{var_lines}"
+                chunks.append(chunk + "\n")
             for kind, subject, var in derived_checks[:24]:
                 chunks.append(f'[[check]]\n{kind} = "{subject}"\nvar = "{var}"\n')
             for probe in autoconf_checks[:64]:

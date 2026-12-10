@@ -501,7 +501,28 @@ def parse_configure_ac(text: str) -> dict:
         name = match.group(1)
         if name not in features:
             features.append(name)
-    return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features}
+    # static substitution vocabulary: AC_INIT carries the package version in
+    # its second slot, and shell-style VAR=value assignments that AC_SUBST
+    # exports are exactly the constants autoconf would write into templates —
+    # libsodium's version header is nothing else. computed assignments
+    # (anything referencing $ or backticks) stay invisible honestly.
+    subst_vars = {}
+    init_match = re.search(r"AC_INIT\(\s*\[?[^,\]\s]+\]?\s*,\s*\[?([0-9][A-Za-z0-9.+-]*)", text)
+    if init_match:
+        subst_vars["VERSION"] = init_match.group(1)
+        subst_vars["PACKAGE_VERSION"] = init_match.group(1)
+    subst_exported = set(re.findall(r"AC_SUBST\(\s*\[?([A-Za-z0-9_]+)", text))
+    for match in re.finditer(r"(?m)^\s*([A-Z][A-Z0-9_]+)=([A-Za-z0-9][A-Za-z0-9_.+-]*)\s*$", text):
+        if match.group(1) in subst_exported:
+            subst_vars.setdefault(match.group(1), match.group(2))
+    # an AC_SUBST-exported variable no unconditional assignment reaches is
+    # still a registered substitution — autoconf truth says it expands empty
+    # (libsodium's SODIUM_LIBRARY_MINIMAL_DEF: assigned only inside the
+    # --enable-minimal conditional). leaving it literal writes a broken
+    # header; empty is the correct default-path answer.
+    for exported in subst_exported:
+        subst_vars.setdefault(exported, "")
+    return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features, "vars": subst_vars}
 
 
 def synthesize_config_template(checks: list) -> str:

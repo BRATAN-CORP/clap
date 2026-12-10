@@ -468,6 +468,7 @@ codepoint. The smallest cmake trees are now zero-review adoptions.
 libsodium 1.0.20 adopts its whole library — 126 units through the
 autotools extraction — and the archive compiles clean. A consumer linking
 it computes `crypto_generichash` over "abc" and the blake2b digest matches
-the reference. One honest gap remains visible: `version.h` substitutes
-autoconf's `@VERSION@` family, which `configure.ac` computes rather than
-declares — a two-line review write, same class as tmux's version define.
+the reference — with zero review edits: `AC_INIT`'s version and the
+`AC_SUBST`-exported shell constants substitute through the static
+extraction, and exported-but-conditionally-assigned variables expand
+empty exactly the way autoconf's default path means.
