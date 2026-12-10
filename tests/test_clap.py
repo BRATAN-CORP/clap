@@ -14246,3 +14246,22 @@ def test_cmake_macro_args_with_backslashes_do_not_crash_inlining():
     functions = extract_cmake_functions(text)
     inlined = inline_cmake_functions(text, functions)
     assert "backslashes" in inlined
+
+
+def test_configure_ac_subst_vocabulary_extraction():
+    """AC_INIT carries the package version, shell-style assignments that
+    AC_SUBST exports are static constants, and an exported variable no
+    unconditional assignment reaches expands empty — autoconf truth for
+    the default path."""
+    from clap_compiler.configure import parse_configure_ac
+    text = (
+        "AC_INIT([libsodium],[1.0.20],[bugs],[libsodium])\n"
+        "SODIUM_LIBRARY_VERSION_MAJOR=26\n"
+        "AC_SUBST(SODIUM_LIBRARY_VERSION_MAJOR)\n"
+        "AC_SUBST(VERSION)\n"
+        "AC_SUBST(SODIUM_LIBRARY_MINIMAL_DEF)\n"
+    )
+    result = parse_configure_ac(text)
+    assert result["vars"]["VERSION"] == "1.0.20"
+    assert result["vars"]["SODIUM_LIBRARY_VERSION_MAJOR"] == "26"
+    assert result["vars"]["SODIUM_LIBRARY_MINIMAL_DEF"] == ""
