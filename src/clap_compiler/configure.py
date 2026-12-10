@@ -29,6 +29,12 @@ def _probe_source(check: Dict) -> str:
     """The smallest translation unit whose compilation answers the question."""
     headers = list(check.get("headers", []))
     lines = []
+    if check["kind"] == "source":
+        # check_c_source_compiles extraction carries the probe translation
+        # unit verbatim — the question is the compile itself, so the probe
+        # source IS the cmake snippet. cmake's own contract applies: the
+        # snippet must define main.
+        return check["subject"] + "\n"
     if check["kind"] == "include":
         # cmake's check_include_files plural form probes the combination:
         # every header in one translation unit, because the question is an
@@ -322,10 +328,22 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
             else:
                 output_lines.append(f"/* #undef {var} */")
             continue
-        for var, value in values.items():
-            line = line.replace(f"@{var}@", value)
         output_lines.append(line)
-    return "\n".join(output_lines) + "\n"
+    # nested substitution resolves to a fixpoint: a substitution value may
+    # itself name another variable — probe-gated assignments in cmake
+    # (if(HAVE_X) set(Y 1) else set(Y 0)) adopt as Y = "@HAVE_X@", and the
+    # probe outcome arrives only when HAVE_X itself substitutes. two passes
+    # cover the one level of nesting real trees use; the loop bound keeps a
+    # self-referential value from spinning.
+    text = "\n".join(output_lines) + "\n"
+    for _ in range(3):
+        substituted = text
+        for var, value in values.items():
+            substituted = substituted.replace(f"@{var}@", value)
+        if substituted == text:
+            break
+        text = substituted
+    return text
 
 
 def run_configure(

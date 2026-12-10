@@ -1234,6 +1234,13 @@ def parse_cmake_checks(text: str) -> list:
             probe["link"] = link
         probes.append(probe)
 
+    for match in _re.finditer(r'(?ims)^\s*check_c_source_compiles\s*\(\s*"((?:[^"\\]|\\.)*)"\s+([A-Za-z0-9_]+)', stripped):
+        source = match.group(1).replace('\\n', '\n').replace('\\"', '"').replace("${CMAKE_REQUIRED_FLAGS}", "")
+        # emit() would strip() the translation unit — whitespace is load-
+        # bearing inside a source snippet, so the probe appends directly.
+        if match.group(2) and ("source", match.group(2)) not in seen:
+            seen.add(("source", match.group(2)))
+            probes.append({"kind": "source", "subject": source, "var": match.group(2)})
     for match in _re.finditer(r'(?im)^\s*check_include_file\s*\(\s*"?([^"\s)]+)"?\s+([A-Za-z0-9_]+)', stripped):
         emit("include", match.group(1), match.group(2))
     for match in _re.finditer(r'(?im)^\s*check_include_files\s*\(\s*"([^"]+)"\s*;?\s*([A-Za-z0-9_]+)', stripped):

@@ -14077,3 +14077,57 @@ def test_cmake_probe_consumed_by_template_stays_off_compile_line(tmp_path, monke
     assert "HAVE_UNISTD_H" in manifest
     check_sections = [s for s in manifest.split("[[check]]")[1:]]
     assert check_sections and "define = true" not in check_sections[0]
+
+
+def test_cmake_source_compiles_probe_extraction(tmp_path, monkeypatch):
+    """check_c_source_compiles carries its translation unit verbatim — the
+    compile itself is the question, so the probe source is the snippet."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        'check_c_source_compiles("int main(void) { return 0; }" HAVE_WORKING_C)\n'
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'source = """int main(void) { return 0; }"""' in manifest
+    assert 'var = "HAVE_WORKING_C"' in manifest
+
+
+def test_probe_gated_one_zero_assignment_substitutes_probe_outcome(tmp_path, monkeypatch):
+    """if(HAVE_X) set(Y 1) else() set(Y 0) — the substitution value is the
+    probe outcome itself, spelled as a nested reference the template
+    substitution resolves at build time when the probe has answered."""
+    (tmp_path / "config.h.cmakein").write_text("#define Y @Y@\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        "check_include_file(\"unistd.h\" HAVE_UNISTD_H)\n"
+        "if (HAVE_UNISTD_H)\n"
+        "  set(Y 1)\n"
+        "else()\n"
+        "  set(Y 0)\n"
+        "endif()\n"
+        "configure_file(config.h.cmakein config.h)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '[[configure]]' in manifest
+    assert 'Y = "@HAVE_UNISTD_H@"' in manifest
+
+
+def test_nested_substitution_resolves_probe_reference():
+    from clap_compiler.configure import substitute_template
+    text = substitute_template("#define Y @Y@\n", {"Y": "@PROBE@", "PROBE": "1"})
+    assert "#define Y 1" in text
+
+
+def test_source_probe_compiles_snippet_verbatim(tmp_path):
+    from clap_compiler.configure import _probe_source
+    probe = {"kind": "source", "subject": "int main(void) { return 0; }", "var": "HAVE_X"}
+    assert _probe_source(probe) == "int main(void) { return 0; }\n"
