@@ -4782,6 +4782,9 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if target.get("defines"):
                     quoted_defines = ", ".join(f'"{define}"' for define in target["defines"])
                     lines.append(f"defines = [{quoted_defines}]")
+                if target.get("libraries"):
+                    quoted_libs = ", ".join(f'"{lib}"' for lib in target["libraries"])
+                    lines.append(f"libraries = [{quoted_libs}]")
                 if target["link"]:
                     quoted_links = ", ".join(f'"{link}"' for link in target["link"])
                     lines.append(f"link = [{quoted_links}]")
@@ -4842,7 +4845,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 var_lines = "\n".join(f'{name} = "{configure_vars[name]}"' for name in sorted(needed_vars) if name in configure_vars)
                 configure_block = "\n\n" + "\n\n".join(entries) + f"\n\n[configure.vars]\n{var_lines}\n"
             all_target_sources = sorted({unit for target in cmake_targets for unit in target["sources"]})
-            cmake_include_dirs = _derive_include_dirs(directory, all_target_sources, skip_dirs)
+            # cmake-declared includes are authoritative — the derivation is
+            # the fallback guess. libuv shows why the guess is dangerous:
+            # it adds include/uv for the bare-header spellings, and uv's
+            # own errno.h shadows the system one, breaking every compile.
+            from .cmake_parse import parse_cmake_include_dirs
+            declared_includes = []
+            for cmake_file in cmake_files:
+                try:
+                    for inc in parse_cmake_include_dirs(cmake_file.read_text(encoding="utf-8", errors="ignore")):
+                        if inc not in declared_includes:
+                            declared_includes.append(inc)
+                except OSError:
+                    continue
+            cmake_include_dirs = declared_includes or _derive_include_dirs(directory, all_target_sources, skip_dirs)
             includes_line = ""
             if cmake_include_dirs:
                 includes_line = "includes = [" + ", ".join(f'"{d}"' for d in cmake_include_dirs) + "]\n"

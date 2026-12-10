@@ -34,9 +34,21 @@ def parse_cmake_sources(text: str) -> list:
                 # accumulation idiom: set(VAR ${VAR} x.c) appends — the
                 # prior value participates instead of vanishing.
                 items.extend(variables.get(name, []))
-            elif token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+-]+$", token):
+            elif token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=-]+$", token):
                 items.append(token)
         variables[name] = items
+    # list(APPEND VAR ...) is the other half of cmake's list-building
+    # vocabulary — libuv and half the ecosystem compose source lists this
+    # way. APPEND merges into the accumulated value, exactly like the
+    # self-referential set() idiom.
+    for match in re.finditer(r"(?im)^\s*list\s*\(\s*APPEND\s+([A-Za-z0-9_]+)\s+([^)]*?)\)", text, re.S):
+        lname = match.group(1)
+        for token in re.split(r"\s+", match.group(2).strip()):
+            token = _unquote(token)
+            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=-]+$", token):
+                variables.setdefault(lname, [])
+                if token not in variables[lname]:
+                    variables[lname].append(token)
 
     def resolve(token: str, depth: int = 0):
         """a token is a literal path, a ${VAR} reference, or a bare variable
@@ -112,9 +124,17 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None) -
             token = token.strip().strip('"').strip("'")
             if token == "${" + var_name + "}":
                 items.extend(variables.get(var_name, []))
-            elif token and not token.startswith("$") and _re.match(r"^[A-Za-z0-9_./+-]+$", token):
+            elif token and not token.startswith("$") and _re.match(r"^[A-Za-z0-9_./+=-]+$", token):
                 items.append(token)
         variables[var_name] = items
+    for match in _re.finditer(r"(?im)^\s*list\s*\(\s*APPEND\s+([A-Za-z0-9_]+)\s+([^)]*?)\)", stripped, _re.S):
+        lname = match.group(1)
+        for token in _re.split(r"\s+", match.group(2).strip()):
+            token = token.strip().strip('"').strip("'")
+            if token and not token.startswith("$") and _re.match(r"^[A-Za-z0-9_./+=-]+$", token):
+                variables.setdefault(lname, [])
+                if token not in variables[lname]:
+                    variables[lname].append(token)
 
     def resolve(token, depth=0):
         if depth > 5:
@@ -223,6 +243,19 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None) -
                     link_name = literal.rsplit("::", 1)[1]
             if link_name and link_name != target_name and link_name not in target["link"]:
                 target["link"].append(link_name)
+            elif link_name is None:
+                # not an internal target — either a system library or a
+                # variable naming several of them. cmake spells system
+                # libraries bare (pthread) or -l-prefixed; everything else
+                # (generator expressions, imported targets, versioned
+                # paths) stays invisible.
+                candidates = resolve(tok) if tok.startswith("$") else [tok.strip().strip('"')]
+                for candidate in candidates:
+                    cand = candidate[2:] if candidate.startswith("-l") else candidate
+                    if _re.match(r"^[A-Za-z][A-Za-z0-9_.+-]*$", cand) and not cand.endswith((".c", ".h", ".o")):
+                        libs = target.setdefault("libraries", [])
+                        if cand not in libs and cand.upper() not in ("PRIVATE", "PUBLIC", "INTERFACE", "DEBUG", "OPTIMIZED", "GENERAL"):
+                            libs.append(cand)
     # compile definitions — target_compile_definitions(t PRIVATE FOO=1) is
     # the per-target spelling, add_definitions(-DFOO) the directory-wide one.
     # generator expressions and configuration-qualified entries stay
@@ -245,10 +278,19 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None) -
         for tok in tokens[1:]:
             if tok.upper() in ("PRIVATE", "PUBLIC", "INTERFACE"):
                 continue
+            # variable-referenced definition lists — libuv builds uv_defines
+            # by list(APPEND) and applies ${uv_defines} here. resolve what
+            # the variable vocabulary knows; computed expressions stay out.
+            candidates = []
             if tok.startswith("$"):
-                continue
-            if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and tok not in defines:
-                defines.append(tok)
+                candidates = resolve(tok)
+            else:
+                candidates = [tok]
+            for candidate in candidates:
+                if candidate.startswith("$"):
+                    continue
+                if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", candidate) and candidate not in defines:
+                    defines.append(candidate)
     dir_defines = []
     for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
         for tok in _re.split(r"\s+", match.group(1).strip()):
@@ -347,13 +389,33 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
         merged = dict(preset)
         merged.update(options)
         options = merged
-    if not options:
-        return text
+    # no early return when options are empty: host platform constants
+    # evaluate regardless, and files like libuv's carry if(WIN32) without
+    # a single option() in sight.
+
+    import sys as _sys
+
+    # host platform constants — adoption is a host-local operation (the same
+    # honesty the pkg-config resolution documents): the written manifest is
+    # the host build exactly, and cross-compilation adaptation belongs to
+    # the review step, which is what review is for. an unevaluated platform
+    # conditional would sweep both branches into every target — win32 and
+    # unix sources compiled together build nothing anywhere.
+    if _sys.platform.startswith("linux"):
+        host_constants = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False}
+    elif _sys.platform == "darwin":
+        host_constants = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False}
+    elif _sys.platform.startswith("win"):
+        host_constants = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False}
+    else:
+        host_constants = {}
 
     def eval_condition(expr):
         """statically evaluate the simple conditional forms, or None when
         the expression is beyond the static vocabulary."""
         expr = expr.strip()
+        if _re.search(r"(?i)\s+(OR|AND)\s+", expr):
+            return eval_compound(expr)
         negated = False
         not_match = _re.match(r"(?i)^NOT\s+(.+)$", expr)
         if not_match:
@@ -361,10 +423,63 @@ def evaluate_cmake_options(text: str, preset=None) -> str:
             expr = not_match.group(1).strip()
         # plain variable reference, optionally ${}-wrapped
         var_match = _re.match(r"^(?:\$\{)?([A-Za-z0-9_]+)\}?$", expr)
-        if var_match and var_match.group(1) in options:
-            value = options[var_match.group(1)]
-            return (not value) if negated else value
+        if var_match:
+            name = var_match.group(1)
+            value = None
+            if name in options:
+                value = options[name]
+            elif name in host_constants:
+                value = host_constants[name]
+            if value is not None:
+                return (not value) if negated else value
+        # string comparisons against host-system variables —
+        # if(CMAKE_SYSTEM_NAME STREQUAL "AIX") is how unix variants gate
+        # their per-OS units, and the host answer is static truth for a
+        # host-local adoption.
+        if _sys.platform.startswith("linux"):
+            host_system_name = "Linux"
+        elif _sys.platform == "darwin":
+            host_system_name = "Darwin"
+        elif _sys.platform.startswith("win"):
+            host_system_name = "Windows"
+        else:
+            host_system_name = None
+        cmp_match = _re.match(r'^([A-Za-z0-9_]+)\s+(STREQUAL|MATCHES)\s+"?([^"\s]+)"?$', expr)
+        if cmp_match and host_system_name is not None:
+            var, op, pattern = cmp_match.group(1), cmp_match.group(2), cmp_match.group(3)
+            if var == "CMAKE_SYSTEM_NAME":
+                if op == "STREQUAL":
+                    value = host_system_name == pattern
+                else:
+                    try:
+                        value = bool(_re.search(pattern, host_system_name))
+                    except _re.error:
+                        return None
+                return (not value) if negated else value
         return None
+
+    def eval_compound(expr):
+        """OR/AND composition over the simple forms — if(APPLE OR
+        CMAKE_SYSTEM_NAME MATCHES "FreeBSD") is how per-OS unix variants
+        gate, and every part is statically knowable on the host. a part
+        beyond the static vocabulary makes the whole condition unknown:
+        guessing one arm of an OR is how wrong-platform units sneak in."""
+        or_parts = _re.split(r"(?i)\s+OR\s+", expr)
+        values = []
+        for or_part in or_parts:
+            and_parts = _re.split(r"(?i)\s+AND\s+", or_part)
+            and_values = [eval_condition(part) for part in and_parts]
+            if any(v is True for v in and_values) and all(v is not False for v in and_values):
+                values.append(True)
+            elif all(v is False for v in and_values) or any(v is False for v in and_values) and all(v is not None for v in and_values):
+                values.append(False)
+            elif all(v is not None for v in and_values):
+                values.append(all(and_values))
+            else:
+                return None
+        if any(v is None for v in values):
+            return None
+        return any(values)
 
     lines = stripped.splitlines()
     out = []
@@ -412,4 +527,62 @@ def parse_cmake_options(text: str) -> dict:
         value = match.group(2).upper()
         options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
     return options
+
+def parse_cmake_include_dirs(text: str) -> list:
+    """target_include_directories/include_directories extraction — the
+    authoritative include vocabulary. cmake spells in-tree paths through
+    generator-expression wrappers and source-dir variables:
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include> is the canonical
+    modern spelling, bare relative paths the classic one. paths outside
+    the project tree and install-interface entries stay invisible — the
+    install interface names where headers GO, not where they ARE."""
+    import re as _re
+
+    stripped = _re.sub(r"#[^\n]*", "", text)
+    out = []
+
+    def normalize(token):
+        token = token.strip().strip('"')
+        # unwrap $<BUILD_INTERFACE:...> — the build-side of the modern
+        # spelling is exactly the in-tree answer.
+        wrap = _re.match(r"^\$<BUILD_INTERFACE:(.*)>$", token)
+        if wrap:
+            token = wrap.group(1)
+        elif token.startswith("$<"):
+            return None
+        # source-dir variables name the tree root — or the current dir,
+        # which rooting handles upstream.
+        for prefix in ("${PROJECT_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/", "${PROJECT_SOURCE_DIR}", "${CMAKE_SOURCE_DIR}"):
+            if token.startswith(prefix):
+                token = token[len(prefix):].lstrip("/")
+                break
+        for prefix in ("${CMAKE_CURRENT_SOURCE_DIR}/", "${CMAKE_CURRENT_SOURCE_DIR}"):
+            if token.startswith(prefix):
+                token = token[len(prefix):].lstrip("/")
+                break
+        if token.startswith("$"):
+            return None
+        if token in ("", ".", "..") or token.startswith("/"):
+            return token or None
+        if _re.match(r"^[A-Za-z0-9_./+-]+$", token):
+            return token
+        return None
+
+    def collect(body):
+        for token in _re.split(r"\s+", body):
+            token = token.strip()
+            if not token or token.upper() in ("PUBLIC", "PRIVATE", "INTERFACE", "SYSTEM", "BEFORE", "AFTER"):
+                continue
+            normalized = normalize(token)
+            if normalized and normalized not in out:
+                out.append(normalized)
+
+    for match in _re.finditer(r"target_include_directories\s*\((.*?)\)", stripped, _re.S | _re.I):
+        # the first token is the target name — never a directory.
+        body = match.group(1).strip()
+        first_ws = _re.search(r"\s", body)
+        collect(body[first_ws.end():] if first_ws else "")
+    for match in _re.finditer(r"(?im)^\s*include_directories\s*\((.*?)\)", stripped, _re.S):
+        collect(match.group(1))
+    return out
 
