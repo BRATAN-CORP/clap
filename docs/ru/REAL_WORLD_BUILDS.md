@@ -35,6 +35,16 @@ $ echo '# hello *world*' | ./bin/cmark_exe
 <h1>hello <em>world</em></h1>
 ```
 
+И доказательство, которое важнее всего для premise нулевой установки — перевод кросс-компилирует там, где passthrough никогда не мог:
+
+```console
+$ clap build --profile windows-x86_64
+Built bin/libcmark.lib with zig (private)
+Built bin/cmark_exe.exe with zig (private)
+$ echo '# wine *proof*' | wine bin/cmark_exe.exe
+<h1>wine <em>proof</em></h1>
+```
+
 Единственный ручной шаг честно называет следующий фронтир: cmark генерирует `cmark_export.h`/`cmark_version.h` через `configure_file` — извлечение пока не читает этот словарь. Два маленьких хедера написаны рукой, всё остальное переведено машиной.
 
 ## zstd 1.5.7 — ассемблер в дереве, одна честная строка
