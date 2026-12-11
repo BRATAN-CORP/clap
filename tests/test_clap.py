@@ -14468,3 +14468,25 @@ def test_cmake_set_property_compile_flags_extract_defines():
     )
     targets = parse_cmake_targets(text)
     assert targets[0]["defines"] == ["BITS_IN_JSAMPLE=16"]
+
+
+def test_cmake_foreach_in_lists_form_unrolls():
+    """foreach(exe IN LISTS fuzzers) iterates the variable's value —
+    treating the keywords as iterable items forges targets named
+    "IN" and "LISTS" out of the substituted body (mbedtls fuzz targets)."""
+    from clap_compiler.cmake_parse import unroll_cmake_foreach
+    text = (
+        "foreach(exe IN LISTS fuzzers)\n"
+        "add_executable(${exe} x.c)\n"
+        "endforeach()\n"
+    )
+    out = unroll_cmake_foreach(text, variables={"fuzzers": ["fuzza", "fuzzb"]})
+    assert "add_executable(fuzza x.c)" in out
+    assert "add_executable(fuzzb x.c)" in out
+
+
+def test_cmake_foreach_range_stays_rolled():
+    from clap_compiler.cmake_parse import unroll_cmake_foreach
+    text = "foreach(c RANGE 3)\nset(x 1)\nendforeach()\n"
+    out = unroll_cmake_foreach(text)
+    assert "foreach" in out
