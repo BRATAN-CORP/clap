@@ -14560,3 +14560,21 @@ link = ["support"]
     rc = main(["run", "--only", "tool"])
     assert rc == 0
     assert "v=2" in capfd.readouterr().out
+
+
+def test_cmake_file_read_version_captures(tmp_path):
+    """file(READ path var) is fixed vocabulary — the tree's own VERSION file is
+    static truth at adoption time; libxml2's version chain starts exactly here."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    (tmp_path / "VERSION").write_text("2.16.0\n")
+    text = 'file(READ "VERSION" VERSION)\nstring(STRIP ${VERSION} VERSION)\n'
+    result = capture_cmake_variables(text, base_dir=tmp_path)
+    assert result.get("VERSION") == ["2.16.0"]
+
+
+def test_cmake_string_strip_trims_whitespace(tmp_path):
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    (tmp_path / "VERSION").write_text("  1.2.3\n\n")
+    text = 'file(READ "VERSION" VERSION)\nstring(STRIP ${VERSION} VERSION)\n'
+    result = capture_cmake_variables(text, base_dir=tmp_path)
+    assert result.get("VERSION") == ["1.2.3"]

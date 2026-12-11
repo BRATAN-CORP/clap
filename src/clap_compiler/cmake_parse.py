@@ -407,7 +407,9 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         r"(?im)^\s*(?:set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|list\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|file\s*\(\s*(GLOB(?:_RECURSE)?)\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
-        r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\))"
+        r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
+        r"|file\s*\(\s*READ\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
+        r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\))"
     )
     import glob as _glob
     import posixpath as _posix
@@ -446,6 +448,24 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         return hits
 
     for match in assignment_pattern.finditer(stripped):
+        if match.group(10) is not None:
+            # file(READ path var) — the tree's own version file is static
+            # truth at adoption time; libxml2's version chain starts here.
+            read_path, read_var = match.group(10), match.group(11)
+            if not read_path.startswith("$"):
+                candidate = read_path
+                if base_dir is not None and not read_path.startswith("/"):
+                    candidate = str(base_dir) + "/" + read_path
+                try:
+                    variables[read_var] = [open(candidate, encoding="utf-8", errors="ignore").read()]
+                except OSError:
+                    pass
+            continue
+        if match.group(12) is not None:
+            strip_var = match.group(12)
+            if strip_var in variables:
+                variables[strip_var] = [value.strip() for value in variables[strip_var]]
+            continue
         if match.group(1) is not None:
             var_name = match.group(1)
             items = []
@@ -1066,6 +1086,25 @@ def parse_cmake_configure_files(text: str) -> dict:
     text = unroll_cmake_foreach(text)
     stripped = _re.sub(r"#[^\n]*", "", text)
     variables = {}
+    # file(READ path var) is fixed vocabulary: the tree's own version file is
+    # static truth at adoption time — libxml2's entire version chain starts
+    # exactly here. paths resolve relative to the cmake file's directory,
+    # which the caller roots; here relative spellings read relative to cwd,
+    # and unreadable files simply yield nothing, staying invisible.
+    import os as _os
+    for match in _re.finditer(r'(?im)^\s*file\s*\(\s*READ\s+"?([^"\s)]+)"?\s+([A-Za-z0-9_+-]+)\s*\)', stripped):
+        path, var = match.group(1), match.group(2)
+        if path.startswith("$"):
+            continue
+        try:
+            variables[var] = open(path, encoding="utf-8", errors="ignore").read()
+        except OSError:
+            continue
+    # string(STRIP x y) — the companion fixed vocabulary of version files.
+    for match in _re.finditer(r"(?im)^\s*string\s*\(\s*STRIP\s+\S+\s+([A-Za-z0-9_+-]+)\s*\)", stripped):
+        var = match.group(1)
+        if var in variables:
+            variables[var] = variables[var].strip()
     for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)", stripped, _re.S):
         body = match.group(2).strip().strip('"')
         # only single-token scalar constants are static truth — slashes are
@@ -1073,8 +1112,21 @@ def parse_cmake_configure_files(text: str) -> dict:
         # output locations are made of (leveldb's include/port).
         if _re.match(r"^[A-Za-z0-9_./+-]+$", body):
             variables[match.group(1)] = body
+    # indirection: a variable whose value is exactly another variable's name
+    # resolves once the capture knows the target — set(VERSION ${VERSION})
+    # chains are how file(READ) results travel.
+    for var, value in list(variables.items()):
+        inner = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", value)
+        if inner and inner.group(1) in variables:
+            variables[var] = variables[inner.group(1)]
 
-    proj = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_]+)[^)]*?VERSION\s+([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", stripped, _re.S)
+    # project(x VERSION ${VAR}) — the version arrives by indirection in
+    # exactly the trees that read it from a file; resolve against the capture.
+    proj_text = stripped
+    def _subst_known(match):
+        return variables.get(match.group(1), match.group(0))
+    proj_text = _re.sub(r"\$\{([A-Za-z0-9_+-]+)\}", _subst_known, proj_text)
+    proj = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_]+)[^)]*?VERSION\s+([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", proj_text, _re.S)
     if proj:
         variables["PROJECT_VERSION_MAJOR"] = proj.group(2)
         variables["PROJECT_VERSION_MINOR"] = proj.group(3)
