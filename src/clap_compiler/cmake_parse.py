@@ -824,8 +824,11 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             continue
         target = by_name[target_name]
         defines = target.setdefault("defines", [])
+        public = target.setdefault("public_defines", [])
+        scope = "PRIVATE"
         for tok in tokens[1:]:
             if tok.upper() in ("PRIVATE", "PUBLIC", "INTERFACE"):
+                scope = tok.upper()
                 continue
             # variable-referenced definition lists — libuv builds uv_defines
             # by list(APPEND) and applies ${uv_defines} here. resolve what
@@ -845,8 +848,16 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # cmake strips a leading -D; expat writes -DXML_TESTING
                 if candidate.startswith("-D"):
                     candidate = candidate[2:]
-                if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", candidate) and candidate not in defines:
-                    defines.append(candidate)
+                if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", candidate):
+                    # cmake scoping: PRIVATE compiles the owning target only,
+                    # PUBLIC both the owner and its consumers, INTERFACE the
+                    # consumers alone. snappy's HAVE_CONFIG_H rides PUBLIC on
+                    # the test-support library exactly so test binaries
+                    # inherit it through the link edge.
+                    if scope in ("PRIVATE", "PUBLIC") and candidate not in defines:
+                        defines.append(candidate)
+                    if scope in ("PUBLIC", "INTERFACE") and candidate not in public:
+                        public.append(candidate)
     dir_defines = []
     dir_define_names = set()
     for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
@@ -891,6 +902,29 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # declarations that never gained a unit — generator-expression-only
     # target_sources bodies and interface forwarders — stay invisible
     # rather than writing empty noise.
+    # PUBLIC/INTERFACE define propagation: cmake consumers compile with the
+    # interface definitions of every library they link, transitively. the
+    # graph is static at adoption time, so the propagation is exact — two
+    # passes cover every real chain depth. snappy's test binaries inherit
+    # HAVE_CONFIG_H from the test-support library exactly this way.
+    by_name_final = {target["name"]: target for target in targets}
+    for _pass in range(2):
+        changed = False
+        for target in targets:
+            defines = target.setdefault("defines", [])
+            for edge in target.get("link", []):
+                source = by_name_final.get(edge)
+                if source is None:
+                    continue
+                for candidate in source.get("public_defines", []):
+                    if candidate not in defines:
+                        defines.append(candidate)
+                        changed = True
+                    if candidate not in target.setdefault("public_defines", []):
+                        target["public_defines"].append(candidate)
+        if not changed:
+            break
+
     return [target for target in targets if target["sources"]]
 
 def parse_cmake_configure_files(text: str) -> dict:
