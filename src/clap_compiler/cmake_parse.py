@@ -221,13 +221,52 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     def as_scalar(val):
         return " ".join(val) if isinstance(val, list) else val
 
-    for raw_line in text.splitlines():
+    # cmake strings span lines inside quotes — a set() whose value opens a
+    # quote continues until it closes, and evaluating line-by-line would
+    # never complete the assignment (curl's epilogue accumulation builds
+    # exactly such multi-line values). join into logical lines first; the
+    # newline inside the value is literal cmake content, preserved as \n.
+    logical_lines = []
+    pending = None
+    for raw in text.splitlines():
+        if pending is not None:
+            pending += "\n" + raw
+            if raw.count('"') % 2 == 1:
+                logical_lines.append(pending)
+                pending = None
+            continue
+        if raw.count('"') % 2 == 1:
+            pending = raw
+            continue
+        logical_lines.append(raw)
+    if pending is not None:
+        logical_lines.append(pending)
+
+    for raw_line in logical_lines:
         line = subst(raw_line)
         match = assign_re.match(line)
         if match:
-            body = match.group(2).strip().strip('"')
+            body = match.group(2).strip()
             keywords = {"CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL", "PARENT_SCOPE"}
-            pieces = [p for p in body.split() if p not in keywords]
+            # quote-aware tokenization: a quoted string with spaces is ONE
+            # value in cmake (curl's epilogue lines carry exactly those),
+            # while bare whitespace separates list items.
+            pieces = []
+            current = ""
+            in_quotes = False
+            for ch in body:
+                if ch == '"':
+                    in_quotes = not in_quotes
+                    continue
+                if ch in " \t" and not in_quotes:
+                    if current:
+                        pieces.append(current)
+                        current = ""
+                    continue
+                current += ch
+            if current:
+                pieces.append(current)
+            pieces = [p for p in pieces if p not in keywords]
             variables[match.group(1)] = pieces
             out_lines.append(line)
             continue
