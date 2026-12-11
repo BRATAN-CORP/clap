@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.149.0
+
+### Added
+
+- cmake adoption: the sequential substitution evaluator — cmake is imperative, so a variable's value at a use site is whatever the assignments above produced; the derive-a-name probe idiom (libevent's `foreach(FILE ${FILES_TO_CHECK})` + `string(REGEX REPLACE)`/`TOUPPER` macro chain) now extracts with correct per-file probe names
+- cmake adoption: `string(TOUPPER)` and `string(REGEX REPLACE)` join the capture vocabulary
+- probes: `type_size` carries CMAKE_EXTRA_INCLUDE_FILES, tolerantly filtered at build time — the faithful reading of upstream's own probe-dependent accumulation
+- validation: libevent translates 25 targets with 77 probes (previously a passthrough wall)
+
+### Fixed
+
+- cmake adoption: loop unrolling ordered before function inlining — inline-first nested `${${FILE}}`
+- cmake adoption: comments inside cmake_parse_arguments invocations are not tokens
+- probes: conditional branches evaluate in the probe pipeline — windows-only headers never reach linux probes
+- probes: empty variable-held probe sources never extract
+
 ## 0.148.0
 
 ### Added
