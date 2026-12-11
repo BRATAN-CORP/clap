@@ -3,6 +3,9 @@
 ## 0.150.0
 
 ### Added
+- the sequential cmake evaluator tracks `list(APPEND)` accumulation with quote-aware expansion (semicolon-joined inside quotes, tokenizing outside) — curl's `check_symbol_exists("recv" "${CURL_INCLUDES}" ...)` probe family resolves its include lists.
+- probe extraction cap raised to 256 checks (curl carries 121).
+- symbol/function probes tolerant-filter their header accumulation at build time, same contract type-size probes already carried: amigaos/windows headers riding a superset accumulation drop out instead of false-negativing the probe. include-kind probes are excluded — check_include_files is an AND-combination question.
 
 - cmake adoption composes object libraries through variables: `list(APPEND OBJS $<TARGET_OBJECTS:util>)` collections now survive capture, and `add_library(final ${OBJS})` resolves the composition edges the direct-spelling path already handled — the curl/libgit2 library shape.
 - Makefile.inc nested variable expansion: `CSOURCES = $(LIB_CFILES) ...` composes against assignments read in order, which is exact make semantics. curl's lib/Makefile.inc yields its full 193-file canonical source list.

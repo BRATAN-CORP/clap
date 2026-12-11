@@ -5165,7 +5165,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         template_consumed_vars.update(cmakedefine_pattern.findall(template_body))
                     except OSError:
                         pass
-                for probe in cmake_probes[:80]:
+                for probe in cmake_probes[:256]:
                     if not re.match(r"^[A-Z][A-Z0-9_]*$", probe["var"]):
                         continue  # project-validation shape — underscore-led internals stay unwritten
                     if not probe["subject"].strip().strip('"'):
