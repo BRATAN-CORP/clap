@@ -4816,10 +4816,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 except OSError:
                     continue
             cmake_targets = []
+            inherited_dir_defines = []
             for cmake_file in depth_ordered:
                 try:
+                    file_text_inlined = inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions)
                     file_targets = parse_cmake_targets(
-                        inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
+                        file_text_inlined,
                         external_names=all_target_names,
                         external_options=merged_options,
                         base_dir=cmake_file.parent,
@@ -4827,6 +4829,27 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     )
                 except OSError:
                     continue
+                # directory-scoped defines flow downward through the tree in
+                # cmake execution order: the root file's add_definitions and
+                # set_property(DIRECTORY) reach targets in add_subdirectory
+                # children. depth ordering processes parents first, so the
+                # accumulation is the exact inheritance. curl's HAVE_CONFIG_H
+                # arrives at lib/ and src/ targets exactly this way.
+                for target in file_targets:
+                    target_defines = target.setdefault("defines", [])
+                    for define in inherited_dir_defines:
+                        if define not in target_defines:
+                            target_defines.append(define)
+                try:
+                    from .cmake_parse import parse_cmake_dir_defines, evaluate_cmake_fixpoint
+                    # the scan runs on conditionally-evaluated text, same as
+                    # target extraction itself — windows-only definitions
+                    # inside if(WIN32) arms must never reach a linux target.
+                    for define in parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preserve_unknown=True)):
+                        if define not in inherited_dir_defines:
+                            inherited_dir_defines.append(define)
+                except OSError:
+                    pass
                 for target in file_targets:
                     rooted = []
                     for unit in target["sources"]:

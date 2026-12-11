@@ -14698,3 +14698,27 @@ def test_sequential_set_multivalue_tracks_list():
     out = substitute_cmake_sequential("\n".join(lines) + "\n")
     assert '"a.c;b.c;c.c"' in out
 
+def test_dir_property_compile_definitions_extraction():
+    """set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS) is the
+    directory-scoped spelling — curl's HAVE_CONFIG_H shape."""
+    from clap_compiler.cmake_parse import parse_cmake_dir_defines
+    lines = [
+        'set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS "HAVE_CONFIG_H")',
+        'add_definitions(-DFOO=1 -DBAR)',
+    ]
+    defs = parse_cmake_dir_defines("\n".join(lines) + "\n")
+    assert "HAVE_CONFIG_H" in defs
+    assert "FOO=1" in defs
+    assert "BAR" in defs
+
+
+def test_dir_defines_drop_variable_valued():
+    """a definition whose value never substituted is never a define —
+    silently wrong is worse than absent."""
+    from clap_compiler.cmake_parse import parse_cmake_dir_defines
+    lines = [
+        'set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS "_WIN32_WINNT=${VER}")',
+    ]
+    defs = parse_cmake_dir_defines("\n".join(lines) + "\n")
+    assert not any("WIN32" in d for d in defs)
+
