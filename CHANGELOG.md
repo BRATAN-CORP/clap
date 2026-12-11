@@ -6,6 +6,7 @@
 
 - directory-scoped compile definitions (`set_property(DIRECTORY ... COMPILE_DEFINITIONS)`, `add_definitions`) now flow to `add_subdirectory` children in cmake's exact inheritance order — curl's tree-wide `HAVE_CONFIG_H` shape; the scan runs on conditionally-evaluated text and variable-valued definitions drop honestly.
 - the sequential cmake evaluator joins multi-line quoted strings into logical lines and tokenizes quote-aware — accumulation chains like curl's probe epilogues resolve their values instead of breaking at the first newline or space.
+- probe extraction unrolls foreach loops a second time after macro inlining — loops living inside macro bodies (libevent's `CHECK_SYMBOLS_EXIST` iterating its parameter) become literal only once the call site expands; libevent's extraction grows 75 → 132 probes including the epoll family.
 
 ## 0.150.0
 
