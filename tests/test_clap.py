@@ -14442,3 +14442,29 @@ def test_cmake_private_defines_do_not_propagate():
     targets = parse_cmake_targets(text)
     app = next(t for t in targets if t["name"] == "app")
     assert "SECRET" not in app.get("defines", [])
+
+
+def test_cmake_target_objects_composition_link_edge():
+    """$<TARGET_OBJECTS:obj> composition: the object target extracts as a
+    static library keeping its own compile flags, and the consumer gains
+    a link edge — libjpeg-turbo's 12/16-bit precision variants."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(obj12 OBJECT a.c)\n"
+        "add_library(real SHARED b.c $<TARGET_OBJECTS:obj12>)\n"
+    )
+    targets = parse_cmake_targets(text)
+    real = next(t for t in targets if t["name"] == "real")
+    assert "obj12" in real.get("link", [])
+
+
+def test_cmake_set_property_compile_flags_extract_defines():
+    """set_property(TARGET t PROPERTY COMPILE_FLAGS "-DBITS_IN_JSAMPLE=16")
+    — the older spelling of the same surface, and the -D prefix strips."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(jpeg16 OBJECT a.c)\n"
+        'set_property(TARGET jpeg16 PROPERTY COMPILE_FLAGS "-DBITS_IN_JSAMPLE=16")\n'
+    )
+    targets = parse_cmake_targets(text)
+    assert targets[0]["defines"] == ["BITS_IN_JSAMPLE=16"]

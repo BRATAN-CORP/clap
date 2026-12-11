@@ -760,8 +760,12 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # set_property(TARGET t APPEND PROPERTY COMPILE_DEFINITIONS "A;B") —
     # zstd's frugal variant carries its defines exactly this way.
     prop_defs = {}
+    # COMPILE_FLAGS is the older spelling of the same surface —
+    # libjpeg-turbo's 12/16-bit object variants carry BITS_IN_JSAMPLE
+    # exactly this way, and without it their objects compile as duplicate
+    # 8-bit symbols instead of the precision-prefixed family.
     prop_pattern = _re.compile(
-        r"set_property\s*\(\s*TARGET\s+([^\s)]+)\s+(?:APPEND\s+)?PROPERTY\s+COMPILE_DEFINITIONS\s+([^\)]+)\)",
+        r"set_property\s*\(\s*TARGET\s+([^\s)]+)\s+(?:APPEND\s+)?PROPERTY\s+(?:COMPILE_DEFINITIONS|COMPILE_FLAGS)\s+([^\)]+)\)",
         _re.S | _re.I,
     )
     for match in prop_pattern.finditer(stripped):
@@ -774,6 +778,8 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         entries = []
         for piece in _re.split(r"[;\s]+", match.group(2).strip()):
             piece = piece.strip().strip('"')
+            if piece.startswith("-D"):
+                piece = piece[2:]
             if piece and "$" not in piece and "<" not in piece:
                 entries.append(piece)
         if entries:
@@ -902,6 +908,41 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # declarations that never gained a unit — generator-expression-only
     # target_sources bodies and interface forwarders — stay invisible
     # rather than writing empty noise.
+    # $<TARGET_OBJECTS:name> composition: cmake object libraries are not
+    # archives — their objects compile with the object target's own flags
+    # and link straight into the consumer. the honest static approximation:
+    # the object target extracts as an ordinary static library (its defines
+    # stay on its own compile lines, which is the part that matters — the
+    # 12/16-bit libjpeg variants compile with their own BITS_IN_JSAMPLE),
+    # and the consumer gains a link edge. symbol composition matches what
+    # the object files would have contributed.
+    for target in targets:
+        pass  # links already carry direct edges; object refs arrive below
+    objref = _re.compile(r"^\$<TARGET_OBJECTS:([^>]+)>$")
+    # rescan the raw target declarations for object references — the source
+    # filter dropped them as non-source tokens.
+    for macro in ("add_executable", "add_library"):
+        for match in _re.finditer(macro + r"\s*\((.*?)\)", stripped, _re.S | _re.I):
+            tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+            if not tokens:
+                continue
+            name = tokens[0].strip().strip('"')
+            resolved_name = name
+            if name.startswith("$"):
+                resolved = resolve_name(name)
+                if resolved is None:
+                    continue
+                resolved_name = resolved
+            if resolved_name not in by_name:
+                continue
+            target = by_name[resolved_name]
+            for token in tokens[1:]:
+                object_match = objref.match(token.strip().strip('"'))
+                if object_match:
+                    ref = object_match.group(1)
+                    if ref in by_name and ref != resolved_name and ref not in target.setdefault("link", []):
+                        target["link"].append(ref)
+
     # PUBLIC/INTERFACE define propagation: cmake consumers compile with the
     # interface definitions of every library they link, transitively. the
     # graph is static at adoption time, so the propagation is exact — two
