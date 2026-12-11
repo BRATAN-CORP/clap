@@ -14672,3 +14672,29 @@ def test_type_size_code_fragment_substitution(tmp_path):
     assert "#define SIZEOF_INT 4" in text
     assert "${" not in text
 
+def test_sequential_list_append_quote_aware(tmp_path):
+    """list(APPEND) accumulates in the sequential evaluator; inside quotes the
+    expansion joins with semicolons (cmake list semantics), outside it tokenizes."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+    lines = [
+        'set(INCS "")',
+        'list(APPEND INCS "sys/socket.h")',
+        'list(APPEND INCS "sys/time.h")',
+        'check_symbol_exists("recv" "${INCS}" HAVE_RECV)',
+    ]
+    out = substitute_cmake_sequential("\n".join(lines) + "\n")
+    assert '"sys/socket.h;sys/time.h"' in out
+
+
+def test_sequential_set_multivalue_tracks_list():
+    """a set() with several pieces is a list in cmake, and the evaluator
+    keeps it appendable — appends land after the originals in order."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+    lines = [
+        "set(X a.c b.c)",
+        "list(APPEND X c.c)",
+        'add_executable(t "${X}")',
+    ]
+    out = substitute_cmake_sequential("\n".join(lines) + "\n")
+    assert '"a.c;b.c;c.c"' in out
+
