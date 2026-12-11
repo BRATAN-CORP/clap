@@ -101,6 +101,11 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     # accumulated header read as uncompilable. cached false negatives from
     # that era must re-probe once rather than keep the wrong answer.
     digest.update(b"hdrv2" if check.get("headers") else b"")
+    # width-candidates-v2: the candidate tuple grew struct-plausible sizes
+    # (sockaddr_in6 is 28 bytes — no small-power width ever matched, so
+    # struct presence probes false-negatived wholesale). cached zeros from
+    # the narrow-candidate era must re-probe once.
+    digest.update(b"wcv2" if check["kind"] == "type_size" else b"")
     digest.update(probe.encode())
     return digest.hexdigest()[:24]
 
@@ -155,7 +160,7 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
         # the array bound positive, so a compile-only probe answers a VALUE
         # question without ever executing target code — cross-safe by
         # construction, which a run-probe never could be.
-        for candidate in (1, 2, 4, 8, 16):
+        for candidate in (1, 2, 4, 8, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80, 96, 128):
             # the accumulation these headers arrive through is probe-dependent
             # upstream (EVENT_INCLUDES collects what exists) — the faithful
             # build-time reading tolerantly includes exactly the headers that
