@@ -1069,8 +1069,10 @@ def parse_cmake_configure_files(text: str) -> dict:
     variables = {}
     for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)", stripped, _re.S):
         body = match.group(2).strip().strip('"')
-        # only single-token scalar constants are static truth
-        if _re.match(r"^[A-Za-z0-9_.+-]+$", body):
+        # only single-token scalar constants are static truth — slashes are
+        # legitimate here exactly because paths are what configure_file
+        # output locations are made of (leveldb's include/port).
+        if _re.match(r"^[A-Za-z0-9_./+-]+$", body):
             variables[match.group(1)] = body
 
     proj = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_]+)[^)]*?VERSION\s+([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", stripped, _re.S)
@@ -1102,7 +1104,22 @@ def parse_cmake_configure_files(text: str) -> dict:
             if out.startswith(prefix):
                 out = out[len(prefix):]
                 break
-        if out.startswith("$"):
+        # variable-held path components resolve statically when the capture
+        # knows them — leveldb routes its port header through exactly such a
+        # variable (${PROJECT_BINARY_DIR}/${LEVELDB_PORT_CONFIG_DIR}/...).
+        for _pass in range(3):
+            substituted = False
+            for var, value in variables.items():
+                for spelling in ("${" + var + "}", "@" + var + "@"):
+                    if spelling in out:
+                        out = out.replace(spelling, value)
+                        substituted = True
+                    if spelling in src:
+                        src = src.replace(spelling, value)
+                        substituted = True
+            if not substituted:
+                break
+        if out.startswith("$") or src.startswith("$"):
             continue
         files.append((src, out))
     return {"files": files, "vars": variables}

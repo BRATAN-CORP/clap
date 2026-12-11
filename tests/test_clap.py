@@ -14508,3 +14508,18 @@ def test_cmake_parse_arguments_missing_keywords_bind_empty():
     out = eval_cmake_parse_arguments(text)
     assert "set(P_OPT FALSE)" in out
     assert "set(P_UNPARSED_ARGUMENTS x.cc)" in out
+
+
+def test_cmake_configure_output_variable_path_components_resolve():
+    """leveldb routes port_config.h through ${PROJECT_BINARY_DIR}/${LEVELDB_PORT_CONFIG_DIR}/
+    — the variable is a statically-knowable path constant, and paths carry slashes."""
+    from clap_compiler.cmake_parse import parse_cmake_configure_files
+    text = (
+        'set(LEVELDB_PORT_CONFIG_DIR "include/port")\n'
+        'configure_file(\n'
+        '  "port/port_config.h.in"\n'
+        '  "${PROJECT_BINARY_DIR}/${LEVELDB_PORT_CONFIG_DIR}/port_config.h"\n'
+        ')\n'
+    )
+    result = parse_cmake_configure_files(text)
+    assert ("port/port_config.h.in", "include/port/port_config.h") in result["files"]
