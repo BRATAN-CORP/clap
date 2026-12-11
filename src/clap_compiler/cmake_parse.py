@@ -172,6 +172,74 @@ def extract_cmake_functions(text: str) -> dict:
     return functions
 
 
+def eval_cmake_parse_arguments(text: str) -> str:
+    """cmake_parse_arguments is fixed cmake vocabulary, not project scripting:
+    cmake_parse_arguments(PFX "options" "one-value" "multi-value" args...)
+    binds PFX_<option> TRUE/FALSE, PFX_<key> to the value or value list, and
+    PFX_UNPARSED_ARGUMENTS to the rest. after function inlining the call
+    sites carry literal tokens, so the parse is static and exact — fmt's
+    add_module_library dispatches its fallback sources through exactly this
+    command. keywords missing from the invocation bind empty, matching the
+    module's own semantics."""
+    import re as _re
+
+    def _parse(match):
+        tokens = [piece for piece in _re.split(r"\s+", match.group(1).strip()) if piece]
+        if len(tokens) < 4:
+            return match.group(0)
+        prefix = tokens[0]
+        def unquote(token):
+            return token.strip().strip('"')
+        options = [unquote(t) for t in tokens[1].split()] if tokens[1] else []
+        # the three lists arrive as quoted strings — split each one's contents
+        options = [piece for piece in _re.split(r"[;\s]+", unquote(tokens[1])) if piece]
+        one_values = [piece for piece in _re.split(r"[;\s]+", unquote(tokens[2])) if piece]
+        multi_values = [piece for piece in _re.split(r"[;\s]+", unquote(tokens[3])) if piece]
+        rest_tokens = tokens[4:]
+        keywords = set(options) | set(one_values) | set(multi_values)
+        bound = {}
+        unparsed = []
+        index = 0
+        while index < len(rest_tokens):
+            token = rest_tokens[index]
+            if token in options:
+                bound[token] = ("TRUE",)
+                index += 1
+            elif token in one_values:
+                value = rest_tokens[index + 1] if index + 1 < len(rest_tokens) else ""
+                bound[token] = (value,)
+                index += 2
+            elif token in multi_values:
+                values = []
+                index += 1
+                while index < len(rest_tokens) and rest_tokens[index] not in keywords:
+                    values.append(rest_tokens[index])
+                    index += 1
+                bound[token] = tuple(values)
+            else:
+                unparsed.append(token)
+                index += 1
+        lines = []
+        for option in options:
+            value = bound.get(option, ("FALSE",))[0]
+            lines.append(f"set({prefix}_{option} {value})")
+        for key in one_values:
+            value = bound.get(key, ("",))[0]
+            lines.append(f"set({prefix}_{key} {value})")
+        for key in multi_values:
+            values = bound.get(key, ())
+            lines.append(f"set({prefix}_{key} {' '.join(values)})")
+        if unparsed:
+            lines.append(f"set({prefix}_UNPARSED_ARGUMENTS {' '.join(unparsed)})")
+        return "\n".join(lines) if lines else ""
+
+    return _re.sub(
+        r"(?im)^\s*cmake_parse_arguments\s*\(([^)]+)\)",
+        _parse,
+        text,
+    )
+
+
 def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
     """inline call sites of known user functions, positionally substituting
     the formal parameters — ${param}, bare param tokens, and ARGN for the
@@ -218,7 +286,7 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
     if changed:
         # nested calls: the inlined body may itself call known functions.
         return inline_cmake_functions(stripped, functions, depth + 1)
-    return stripped
+    return eval_cmake_parse_arguments(stripped)
 
 
 
