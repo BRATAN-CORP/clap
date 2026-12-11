@@ -135,8 +135,12 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
             for header in check.get("headers", []) or []:
                 probe_source.write_text(f"#include <{header}>\nint main(void) {{ return 0; }}\n", encoding="utf-8")
                 try:
+                    # -fsyntax-only is not a valid probe with zig cc: the
+                    # driver still materializes an object through its cache
+                    # and errors on the rename, so every header would read as
+                    # uncompilable. a real -c compile is the honest test.
                     header_probe = subprocess.run(
-                        [*compiler_command, *compile_flags, "-fsyntax-only", str(probe_source)],
+                        [*compiler_command, *compile_flags, "-c", str(probe_source), "-o", str(probe_object)],
                         capture_output=True, timeout=30, check=False,
                     )
                     if header_probe.returncode == 0:
@@ -415,6 +419,17 @@ def run_configure(
         template_path = project_root / entry["input"]
         output_path = project_root / entry["output"]
         merged = dict(entry.get("vars", {}))
+        merged.update(values)
+        # cmake's CheckTypeSize generates a VAR_CODE fragment per probed
+        # type — the literal `#define VAR width` line a template drops in
+        # verbatim. the probe answer IS the width, so the fragment is
+        # mechanical: curl's curl_config.h consumes exactly this shape.
+        for key in list(values):
+            if key.endswith("_CODE") or not key.startswith("SIZEOF"):
+                continue
+            width = str(values.get(key, "")).strip()
+            if width.isdigit() and width not in {"0", "1"}:
+                merged.setdefault(key + "_CODE", f"#define {key} {width}")
         merged.update(values)
         text = substitute_template(template_path.read_text(encoding="utf-8"), merged)
         output_path.parent.mkdir(parents=True, exist_ok=True)

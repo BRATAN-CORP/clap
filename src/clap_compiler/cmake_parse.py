@@ -600,9 +600,13 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                 if not token:
                     continue
                 if token.startswith("$"):
-                    if _re.match(r"^\$\{[A-Za-z0-9_]+\}$", token):
+                    if _re.match(r"^\$\{[A-Za-z0-9_]+\}$", token) or _re.match(r"^\$<TARGET_OBJECTS:[^>]+>$", token):
+                        # object-library references are composition data, not
+                        # noise — curl and libgit2 build their final libraries
+                        # out of exactly these lists.
                         variables.setdefault(lname, [])
-                        variables[lname].append(token)
+                        if token not in variables[lname]:
+                            variables[lname].append(token)
                     continue
                 if _re.match(r"^[A-Za-z0-9_./+=*?-]+$", token):
                     variables.setdefault(lname, [])
@@ -1129,7 +1133,23 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             if resolved_name not in by_name:
                 continue
             target = by_name[resolved_name]
+            expanded_tokens = []
             for token in tokens[1:]:
+                stripped_token = token.strip().strip('"')
+                whole = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", stripped_token)
+                if whole:
+                    # composition through list variables — curl's final
+                    # library is add_library(x \${LIB_OBJECTS}) where the list
+                    # carries the object references. expand what the capture
+                    # knows, keep the token otherwise.
+                    values = variables.get(whole.group(1), [])
+                    if values:
+                        expanded_tokens.extend(str(v) for v in values)
+                    else:
+                        expanded_tokens.append(stripped_token)
+                else:
+                    expanded_tokens.append(stripped_token)
+            for token in expanded_tokens:
                 object_match = objref.match(token.strip().strip('"'))
                 if object_match:
                     ref = object_match.group(1)
@@ -1767,6 +1787,12 @@ def parse_makefile_inc(text: str) -> dict:
         if not match:
             continue
         name, plus, body = match.group(1), match.group(2), match.group(3)
+        # $(VAR) references expand against what is already captured — curl
+        # composes CSOURCES out of exactly such references, and make reads
+        # assignments in order. unresolved references drop out honestly.
+        def expand_ref(ref_match):
+            return " ".join(variables.get(ref_match.group(1) or ref_match.group(2), []))
+        body = _re.sub(r"\$\(([A-Za-z0-9_]+)\)|\$\{([A-Za-z0-9_]+)\}", expand_ref, body)
         items = [tok for tok in _re.split(r"\s+", body.strip()) if tok and _re.match(r"^[A-Za-z0-9_./+=*?-]+$", tok)]
         if plus and name in variables:
             variables[name].extend(item for item in items if item not in variables[name])

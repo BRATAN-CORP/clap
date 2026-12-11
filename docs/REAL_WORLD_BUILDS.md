@@ -458,6 +458,29 @@ $ cmp payload.txt back.txt && echo byte-identical
 byte-identical
 ```
 
+## curl — the composition frontier, mapped
+
+curl 8.x is the deepest cmake tree in the validated set and now the best
+map of where the machinery ends. What reads today: the canonical source
+list lives in `lib/Makefile.inc` in make syntax with nested `$(VAR)`
+composition (193 files, expands exactly), object-library composition
+through list variables (`list(APPEND LIB_OBJECTS $<TARGET_OBJECTS:x>)`
+feeding the final `add_library`) resolves into link edges, and the
+configure template's `${SIZEOF_*_CODE}` fragments — cmake CheckTypeSize's
+generated `#define` lines — substitute from the compile-only width probes.
+Six targets translate natively including the curl tool itself, and the
+bulk of the library units compile.
+
+What honestly remains: curl accumulates its probe include list through
+`check_include_file_concat_curl` — a project macro that appends each
+discovered header into `CURL_INCLUDES` *inside the probe logic*, so the
+symbol probes (`HAVE_RECV` and family) are probe-dependent in their very
+questions, not just their answers. That is a build-time conditional
+evaluator of full cmake semantics — the named frontier, same class as
+libgit2's feature selection. Until it lands, curl's config header needs
+the socket-probe family written in the review step, and the networking
+units behind them do not compile.
+
 ## utf8proc — the single-target library shape end to end
 
 utf8proc 2.9.0 adopts with every unit voting and the library builds clean;

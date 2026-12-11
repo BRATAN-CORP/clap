@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.150.0
+
+### Added
+
+- cmake adoption composes object libraries through variables: `list(APPEND OBJS $<TARGET_OBJECTS:util>)` collections now survive capture, and `add_library(final ${OBJS})` resolves the composition edges the direct-spelling path already handled — the curl/libgit2 library shape.
+- Makefile.inc nested variable expansion: `CSOURCES = $(LIB_CFILES) ...` composes against assignments read in order, which is exact make semantics. curl's lib/Makefile.inc yields its full 193-file canonical source list.
+- type-size probes now generate cmake's `VAR_CODE` fragments (`#define SIZEOF_CURL_OFF_T 8`) into configure_file templates — the CheckTypeSize output shape curl's curl_config.h consumes.
+
+### Fixed
+
+- probe header filtering no longer uses `-fsyntax-only`: zig cc materializes objects through its cache even in syntax-only mode and errors on the rename, so every accumulated header read as uncompilable and type-size probes with header requirements false-negatived. SIZEOF_CURL_OFF_T now answers 8.
+
 ## 0.149.0
 
 ### Added
