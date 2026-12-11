@@ -501,3 +501,9 @@ every extracted target including the test runners.
 The upstream test runner built this way passes its own suite:
 **3624 checks, 0 failures** — the strongest evidence class available,
 the library's own authors' tests executing against a clap-built binary.
+## freetype — font rasterization end to end
+
+freetype 2.13.3 adopts with zero review edits: 48 of 51 units vote,
+libfreetype.a builds, and a consumer initializes the library, loads
+DejaVuSans, and rasterizes the glyph 'A' to a real bitmap — actual font
+rendering, the strongest evidence class short of the upstream suite.
