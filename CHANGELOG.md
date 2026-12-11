@@ -5,6 +5,7 @@
 ### Added
 
 - directory-scoped compile definitions (`set_property(DIRECTORY ... COMPILE_DEFINITIONS)`, `add_definitions`) now flow to `add_subdirectory` children in cmake's exact inheritance order — curl's tree-wide `HAVE_CONFIG_H` shape; the scan runs on conditionally-evaluated text and variable-valued definitions drop honestly.
+- the sequential cmake evaluator joins multi-line quoted strings into logical lines and tokenizes quote-aware — accumulation chains like curl's probe epilogues resolve their values instead of breaking at the first newline or space.
 
 ## 0.150.0
 

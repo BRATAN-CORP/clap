@@ -14722,3 +14722,27 @@ def test_dir_defines_drop_variable_valued():
     defs = parse_cmake_dir_defines("\n".join(lines) + "\n")
     assert not any("WIN32" in d for d in defs)
 
+def test_sequential_multiline_string_assignment():
+    """cmake strings span lines inside quotes — the epilogue-accumulation
+    shape curl's OtherTests.cmake builds probe sources through."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+    lines = [
+        'set(EPI "")',
+        'set(EPI "${EPI}',
+        '  #include <sys/time.h>")',
+        'message("${EPI}")',
+    ]
+    out = substitute_cmake_sequential("\n".join(lines))
+    assert '#include <sys/time.h>' in out.splitlines()[-1]
+
+
+def test_sequential_quoted_string_with_spaces_is_one_value():
+    """a quoted string with spaces is one cmake value, not a list of words."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+    lines = [
+        'set(X "hello world")',
+        'message("${X}")',
+    ]
+    out = substitute_cmake_sequential("\n".join(lines))
+    assert 'message("hello world")' in out
+
