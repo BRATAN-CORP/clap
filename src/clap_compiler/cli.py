@@ -4988,6 +4988,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
                 probe_text = inline_cmake_functions(probe_text, cmake_functions)
                 probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
+                # inlining exposes loops that lived INSIDE macro bodies —
+                # libevent's CHECK_SYMBOLS_EXIST iterates its own parameter,
+                # which only becomes a literal foreach after the call site
+                # expands. a second unroll with the refreshed capture is the
+                # exact semantics: the loop is ordinary cmake at that point.
+                probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
 
                 # sequential substitution IS the semantics — a flat pass
                 # would mislabel every reassigned loop variable backwards
