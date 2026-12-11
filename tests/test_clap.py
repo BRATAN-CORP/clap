@@ -14413,3 +14413,32 @@ def test_cmake_probe_sources_keep_preprocessor_lines():
     text = 'check_c_source_compiles("\n#include <time.h>\nint main(void) { return 0; }\n" HAVE_X)\n'
     probes = parse_cmake_checks(text)
     assert "#include <time.h>" in probes[0]["subject"]
+
+
+def test_cmake_public_defines_propagate_through_link_edges():
+    """cmake consumers compile with the interface definitions of every
+    library they link — snappy's test binaries inherit HAVE_CONFIG_H
+    from the test-support library exactly this way."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(support a.c)\n"
+        "target_compile_definitions(support PUBLIC -DHAVE_CONFIG_H)\n"
+        "add_executable(app main.c)\n"
+        "target_link_libraries(app support)\n"
+    )
+    targets = parse_cmake_targets(text)
+    app = next(t for t in targets if t["name"] == "app")
+    assert "HAVE_CONFIG_H" in app["defines"]
+
+
+def test_cmake_private_defines_do_not_propagate():
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(support a.c)\n"
+        "target_compile_definitions(support PRIVATE -DSECRET)\n"
+        "add_executable(app main.c)\n"
+        "target_link_libraries(app support)\n"
+    )
+    targets = parse_cmake_targets(text)
+    app = next(t for t in targets if t["name"] == "app")
+    assert "SECRET" not in app.get("defines", [])
