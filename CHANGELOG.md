@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.147.0
+
+### Added
+
+- cmake adoption: `cmake_parse_arguments` evaluates statically — the fixed CMakeParseArguments vocabulary (options bind TRUE/FALSE, one-value and multi-value keywords bind their token lists); fmt's `add_module_library` fallback source set extracts exactly
+- cmake adoption: `configure_file` output locations routed through variable-held path components resolve when the variable is statically knowable — leveldb's `${PROJECT_BINARY_DIR}/${LEVELDB_PORT_CONFIG_DIR}/...` shape
+- validation: leveldb adopts natively and the database roundtrips put/get against the clap-built static library
+- validation: libgit2 extraction reaches 252/287 units with all bundled dependency libraries building; the procedural feature-selection modules and object-list composition indirection are documented as the honest frontier
+
+### Fixed
+
+- cmake adoption: the scalar-constant capture accepts slashes — paths are exactly what configure output locations are made of, and excluding the slash made every such constant invisible
+
 ## 0.146.0
 
 ### Added

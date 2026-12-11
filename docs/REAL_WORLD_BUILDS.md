@@ -569,3 +569,17 @@ the capture, and the capture itself learned that slashes are legitimate in
 scalar constants exactly because paths are what configure output locations
 are made of. The test suite target correctly stays a validation boundary —
 it links gtest/gmock, an external dependency no adoption can conjure.
+
+### libgit2 — extraction reaches the deps, object-composition indirection is the frontier
+
+libgit2 adopts with nine targets and 252 of 287 units voting; every bundled
+dependency library (llhttp, reftable, xdiff, zlib, ntlmclient with a review-step
+crypto backend choice) builds. Two genuinely procedural shapes keep the core
+library a review exercise rather than a zero-edit build, and both are named
+honestly: feature selection runs through cmake modules (`SelectHTTPSBackend`)
+that compute the seventy-odd `GIT_*` backend booleans procedurally — the same
+documented class as tmux's curses probes — and the final library is composed
+through object-list indirection (`list(APPEND LIBGIT2_OBJECTS $<TARGET_OBJECTS:util> ...)`
+propagated `PARENT_SCOPE` into a differently-named final `add_library`), a
+composition chain one level deeper than the direct-spelling TARGET_OBJECTS
+support. The units compile; the composition is what review writes.
