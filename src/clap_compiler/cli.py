@@ -4957,6 +4957,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # passes ${FILE} as the macro argument, and inlining first
                 # would nest the substitution into ${${FILE}}; unrolling
                 # first makes every call site's argument literal.
+                # conditional branches evaluate first — a windows-only header
+                # inside if(_MSC_VER) must never reach a linux probe.
+                from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix
+                probe_text = _eval_fix(probe_text)
                 probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
                 probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
                 probe_text = inline_cmake_functions(probe_text, cmake_functions)

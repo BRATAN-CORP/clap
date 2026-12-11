@@ -127,9 +127,26 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
         # question without ever executing target code — cross-safe by
         # construction, which a run-probe never could be.
         for candidate in (1, 2, 4, 8, 16):
+            # the accumulation these headers arrive through is probe-dependent
+            # upstream (EVENT_INCLUDES collects what exists) — the faithful
+            # build-time reading tolerantly includes exactly the headers that
+            # compile, never the ones that do not.
+            extra = ""
+            for header in check.get("headers", []) or []:
+                probe_source.write_text(f"#include <{header}>\nint main(void) {{ return 0; }}\n", encoding="utf-8")
+                try:
+                    header_probe = subprocess.run(
+                        [*compiler_command, *compile_flags, "-fsyntax-only", str(probe_source)],
+                        capture_output=True, timeout=30, check=False,
+                    )
+                    if header_probe.returncode == 0:
+                        extra += f"#include <{header}>\n"
+                except (OSError, subprocess.SubprocessError):
+                    pass
             probe_source.write_text(
                 "#include <sys/types.h>\n#include <stdint.h>\n#include <stddef.h>\n"
-                f"char probe_array[(sizeof({check['subject']}) == {candidate}) ? 1 : -1];\n"
+                + extra
+                + f"char probe_array[(sizeof({check['subject']}) == {candidate}) ? 1 : -1];\n"
                 "int main(void) { return (int)sizeof(probe_array); }\n",
                 encoding="utf-8",
             )
