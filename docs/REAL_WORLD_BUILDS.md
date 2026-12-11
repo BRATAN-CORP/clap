@@ -507,3 +507,10 @@ freetype 2.13.3 adopts with zero review edits: 48 of 51 units vote,
 libfreetype.a builds, and a consumer initializes the library, loads
 DejaVuSans, and rasterizes the glyph 'A' to a real bitmap — actual font
 rendering, the strongest evidence class short of the upstream suite.
+## cmocka — compile-options defines and valueless cache knobs
+
+cmocka carries HAVE_CONFIG_H inside `target_compile_options` rather
+than the definitions spelling, and gates its platform shim behind
+`set(X CACHE PATH "doc")` — a valueless cache declaration that cmake
+truthiness reads as false. Both shapes now extract correctly: the
+library builds and a consumer runs real cmocka test groups green.
