@@ -198,14 +198,28 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     strip_re = _re.compile(
         r'^\s*string\s*\(\s*STRIP\s+(\S+)\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$'
     )
+    append_re = _re.compile(
+        r'^\s*list\s*\(\s*APPEND\s+"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)\s*$'
+    )
     var_ref = _re.compile(r"\$\{([A-Za-z0-9_+-]+)\}")
 
     def subst(line):
         def repl(match):
-            if match.group(1) in variables:
-                return variables[match.group(1)]
-            return match.group(0)
+            if match.group(1) not in variables:
+                return match.group(0)
+            value = variables[match.group(1)]
+            # cmake expands a list semicolon-joined inside quotes and as
+            # separate tokens outside — check_symbol_exists("x" "${INCLUDES}")
+            # reads the first form, so the joiner depends on quote context.
+            before = line[: match.start()]
+            inside_quotes = before.count('"') % 2 == 1
+            if isinstance(value, list):
+                return (";" if inside_quotes else " ").join(value)
+            return value
         return var_ref.sub(repl, line)
+
+    def as_scalar(val):
+        return " ".join(val) if isinstance(val, list) else val
 
     for raw_line in text.splitlines():
         line = subst(raw_line)
@@ -214,12 +228,24 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
             body = match.group(2).strip().strip('"')
             keywords = {"CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL", "PARENT_SCOPE"}
             pieces = [p for p in body.split() if p not in keywords]
-            variables[match.group(1)] = " ".join(pieces)
+            variables[match.group(1)] = pieces
+            out_lines.append(line)
+            continue
+        match = append_re.match(line)
+        if match:
+            pieces = [p for p in match.group(2).strip().strip('"').split() if p]
+            current = variables.get(match.group(1), [])
+            if not isinstance(current, list):
+                current = [current] if current else []
+            for piece in pieces:
+                if piece not in current:
+                    current.append(piece)
+            variables[match.group(1)] = current
             out_lines.append(line)
             continue
         match = toupper_re.match(line)
         if match:
-            variables[match.group(2)] = match.group(1).strip().strip('"').upper()
+            variables[match.group(2)] = [match.group(1).strip().strip('"').upper()]
             out_lines.append(line)
             continue
         match = regex_re.match(line)
@@ -227,14 +253,14 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
             pattern, replacement, out_var = match.group(1), match.group(2), match.group(3)
             input_text = match.group(4).strip().strip('"')
             try:
-                variables[out_var] = _re.sub(pattern, replacement, input_text)
+                variables[out_var] = [_re.sub(pattern, replacement, input_text)]
             except _re.error:
                 pass
             out_lines.append(line)
             continue
         match = strip_re.match(line)
         if match:
-            variables[match.group(2)] = variables.get(match.group(2), match.group(1)).strip()
+            variables[match.group(2)] = [as_scalar(variables.get(match.group(2), match.group(1))).strip()]
             out_lines.append(line)
             continue
         out_lines.append(line)

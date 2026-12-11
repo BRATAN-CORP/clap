@@ -126,6 +126,30 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     probe_object = probe_dir / f"probe-{key}.o"
     probe_binary = probe_dir / f"probe-{key}.bin"
     outcome = "0"
+    if check.get("headers") and check["kind"] in {"symbol", "function"}:
+        # header accumulations are probe-dependent upstream — curl's
+        # CURL_INCLUDES collects what exists through its concat macro, and
+        # adoption reads the accumulation as a superset (amigaos and windows
+        # headers ride along). the faithful build-time reading tolerantly
+        # includes exactly the headers that compile, never the ones that do
+        # not — same contract the type-size probes already carry. include-kind
+        # probes are excluded deliberately: check_include_files is an AND
+        # combination question, so filtering would invert its meaning.
+        kept = []
+        for header in check["headers"]:
+            probe_source.write_text(f"#include <{header}>\nint main(void) {{ return 0; }}\n", encoding="utf-8")
+            try:
+                header_probe = subprocess.run(
+                    [*compiler_command, *compile_flags, "-c", str(probe_source), "-o", str(probe_object)],
+                    capture_output=True, timeout=30, check=False,
+                )
+                if header_probe.returncode == 0:
+                    kept.append(header)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        if kept != list(check["headers"]):
+            check = dict(check, headers=kept)
+            probe = _probe_source(check)
     if check["kind"] == "type_size":
         # the compile-time array trick: exactly one candidate width makes
         # the array bound positive, so a compile-only probe answers a VALUE
