@@ -1682,8 +1682,20 @@ def parse_cmake_checks(text: str) -> list:
             probe["link"] = link
         probes.append(probe)
 
+    # CMAKE_EXTRA_INCLUDE_FILES is cmake's own documented escape hatch for
+    # exactly the types system headers declare — libevent's struct in6_addr
+    # probe compiles through netdb.h or not at all. the accumulation is
+    # positional in principle; attaching the file's whole vocabulary to every
+    # type probe overincludes honestly, because extra includes cannot make a
+    # real type disappear.
+    extra_includes = []
+    for inc_match in _re.finditer(r'(?im)^\s*list\s*\(\s*APPEND\s+CMAKE_EXTRA_INCLUDE_FILES\s+([^)]+?)\)', stripped):
+        for piece in inc_match.group(1).split():
+            piece = piece.strip().strip('"')
+            if piece and "$" not in piece and piece.endswith(".h"):
+                extra_includes.append(piece)
     for match in _re.finditer(r'(?im)^\s*check_type_size\s*\(\s*"?([^")]+)"?\s+([A-Za-z0-9_]+)', stripped):
-        emit("type_size", match.group(1), match.group(2))
+        emit("type_size", match.group(1), match.group(2), headers=extra_includes or None)
     # probe translation units scan the RAW text: the comment-stripped copy
     # destroys preprocessor lines inside the snippets — snappy's intrinsics
     # probes lose #include <tmmintrin.h> to the # stripping, and a probe
@@ -1692,7 +1704,7 @@ def parse_cmake_checks(text: str) -> list:
         source = match.group(2).replace('\\n', '\n').replace('\\"', '"').replace("${CMAKE_REQUIRED_FLAGS}", "")
         # emit() would strip() the translation unit — whitespace is load-
         # bearing inside a source snippet, so the probe appends directly.
-        if match.group(3) and ("source", match.group(3)) not in seen:
+        if match.group(3) and source.strip() and ("source", match.group(3)) not in seen:
             seen.add(("source", match.group(3)))
             probe = {"kind": "source", "subject": source, "var": match.group(3)}
             if match.group(1) == "cxx":

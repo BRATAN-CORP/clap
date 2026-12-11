@@ -14606,3 +14606,24 @@ def test_cmake_parse_arguments_comments_inside_invocation():
     text = 'cmake_parse_arguments(LIB\n  "" # Options\n  "VERSION" # One val\n  "SOURCES" # Multi\n  SOURCES a.cc)\n'
     out = eval_cmake_parse_arguments(text)
     assert "set(LIB_VERSION" in out or "set(LIB_SOURCES a.cc)" in out
+
+
+def test_cmake_type_size_probe_extra_includes_extract():
+    """CMAKE_EXTRA_INCLUDE_FILES is cmake's documented escape hatch for types
+    only system headers declare — libevent's struct in6_addr probe compiles
+    through netdb.h or not at all."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    text = (
+        'list(APPEND CMAKE_EXTRA_INCLUDE_FILES pthread.h)\n'
+        'check_type_size("struct in6_addr" EVENT__HAVE_STRUCT_IN6_ADDR)\n'
+    )
+    probes = parse_cmake_checks(text)
+    typed = [p for p in probes if p["var"] == "EVENT__HAVE_STRUCT_IN6_ADDR"]
+    assert typed and "pthread.h" in typed[0].get("headers", [])
+
+
+def test_cmake_empty_probe_source_never_extracts():
+    """variable-held sources that never resolve are not probes."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    probes = parse_cmake_checks('check_c_source_compiles("" EMPTY_PROBE)\n')
+    assert not any(p["var"] == "EMPTY_PROBE" for p in probes)
