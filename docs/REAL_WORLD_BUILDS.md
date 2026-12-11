@@ -477,9 +477,19 @@ discovered header into `CURL_INCLUDES` *inside the probe logic*, so the
 symbol probes (`HAVE_RECV` and family) are probe-dependent in their very
 questions, not just their answers. That is a build-time conditional
 evaluator of full cmake semantics — the named frontier, same class as
-libgit2's feature selection. Until it lands, curl's config header needs
-the socket-probe family written in the review step, and the networking
-units behind them do not compile.
+libgit2's feature selection. Progress since: the socket-probe family now reads — `list(APPEND)`
+accumulation resolves through the sequential evaluator with exact
+cmake quote semantics, accumulated probe headers tolerant-filter at
+build time, and `HAVE_RECV` answers correctly. What honestly remains
+is the RECV_TYPE_ARG/SEND_TYPE_ARG family: curl iterates type
+candidates *inside probe logic* (compile-test each type, keep the one
+that works), which is probe-iteration in the questions themselves.
+
+libgit2 shares the composition half of this frontier and now shows it
+clearly: the util/object libraries build (`libutil.a` plus five more
+dep archives), the composition chains resolve — what remains is
+libgit2's procedural feature selection (`CRYPT_OPENSSL`/`mbedtls`/
+regex-backend detection inside cmake modules), the same named class.
 
 ## utf8proc — the single-target library shape end to end
 
