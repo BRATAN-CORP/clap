@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.146.0
+
+### Added
+
+- cmake adoption: `$<TARGET_OBJECTS:name>` composition translates — object targets extract as static libraries keeping their own compile flags, consumers gain link edges; libjpeg-turbo's 12/16-bit precision variants compile correctly
+- cmake adoption: PUBLIC/INTERFACE compile definitions propagate through link edges — cmake's exact interface semantics, statically resolved
+- cmake adoption: `set_property(TARGET ... COMPILE_FLAGS)` extraction with -D prefix stripping
+- cmake adoption: `foreach(x IN LISTS var)` / `IN ITEMS` spellings unroll correctly
+
+### Fixed
+
+- cmake adoption: foreach keywords IN/LISTS were iterated as items, forging targets literally named "IN"/"LISTS" (mbedtls fuzz targets)
+
+### Validated
+
+- libjpeg-turbo: clap-built libjpeg compresses and decompresses a real image end to end
+- mbedtls builds every target again after the IN LISTS fix
+
 ## 0.145.0
 
 ### Added
