@@ -529,3 +529,12 @@ targets. What honestly remains manual: the version-number padding is
 procedural string formatting (a user function zero-padding digits),
 and the 12/16-bit object-library composition behind $<TARGET_OBJECTS>
 generator expressions — both documented review-step classes.
+## snappy revisited — C++ probes and the comment-stripping trap
+
+snappy's intrinsic probes are C++ translation units — check_cxx_source_compiles
+now extracts with lang = "cxx" and compiles through the C++ driver, since
+a C compile answers false for the wrong reason. worse, the probe scan ran
+over the comment-stripped text whose # handling destroys preprocessor
+lines inside the snippets — every probe's #include silently vanished.
+probe sources now scan the raw text. libsnappy.a builds with correct
+intrinsic detection and compression round-trips byte-exact.

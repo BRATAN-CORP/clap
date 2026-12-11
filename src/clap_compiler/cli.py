@@ -5153,6 +5153,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         lines.append("headers = [" + ", ".join(f'"{h}"' for h in probe["headers"]) + "]")
                     if probe.get("link"):
                         lines.append("link = [" + ", ".join(f'"{lib}"' for lib in probe["link"]) + "]")
+                    if probe.get("lang") == "cxx":
+                        lines.append('lang = "cxx"')
                     if probe["var"] not in template_consumed_vars:
                         # a probe no cmakedefine template consumes carries
                         # its answer on the compile line — xz's tuklib shape,
