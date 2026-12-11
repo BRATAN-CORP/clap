@@ -455,18 +455,24 @@ def cmake_unconditional_text(text: str) -> str:
     return "\n".join(kept) + "\n"
 
 
-def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False) -> str:
+def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False) -> str:
     """iterative conditional evaluation: assignments inside branches that
     evaluate true become facts enabling further branch evaluation — cmake
     executes this way naturally, and expat's unicode chain (the STREQUAL
     branch feeding the if(_EXPAT_UNICODE) guard) only resolves through the
     fixpoint. three rounds is past every real chain depth; oscillation does
     not happen because evaluation is monotone — facts only ever strip more.
+
+    probe_facts carries adoption-time probe answers ({var: "1"/"0"}) — the
+    fixed-point evaluator's input. a probe answer is external truth about
+    the host exactly like the platform constants; same-file assignments
+    still override it, which is cmake's own scoping rule.
     """
     import re as _re
 
-    evaluated = evaluate_cmake_options(text, preset=preset, preserve_unknown=True)
-    facts = {}
+    base_facts = dict(probe_facts or {})
+    evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dict(base_facts) or None, preserve_unknown=True)
+    facts = dict(base_facts)
     for _round in range(3):
         round_facts = {}
         for set_match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_.+-]+)"?\s*\)', cmake_unconditional_text(evaluated)):
@@ -477,6 +483,32 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False) -> s
             break
         evaluated = re_evaluated
         facts = round_facts
+    if drop_dead:
+        # platform-dead assignments: a variable whose every set() lives inside
+        # a NON-NESTED branch provably false on the host (libevent's
+        # if(WIN32 AND NOT CYGWIN) set(EVENT__HAVE_WEPOLL 1) on linux) is
+        # undefined in the real configure, and undefined is false in cmake.
+        # unknown conditions never convict — over-include stays the default
+        # everywhere a static read honestly cannot decide. nested blocks are
+        # invisible to this scan, which is the honest incomplete direction.
+        import re as _re2
+        dead_candidates = {}
+        for block in _re2.finditer(r"(?ims)^\s*if\s*\(([^)\n]+?)\)\s*\n(.*?)^\s*endif", text):
+            cond, body = block.group(1).strip(), block.group(2)
+            probe_text = f"if({cond})\nset(CLAP_COND_PROBE 1)\nendif()\n"
+            probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True)
+            verdict = False if "CLAP_COND_PROBE" not in probe_out else (True if "if(" not in probe_out else None)
+            if verdict is False:
+                for set_match in _re2.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', body):
+                    dead_candidates.setdefault(set_match.group(1), True)
+        # a var assigned anywhere outside a false block stays alive
+        for set_match in _re2.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', cmake_unconditional_text(evaluated)):
+            dead_candidates.pop(set_match.group(1), None)
+        if dead_candidates:
+            dead_facts = dict(facts)
+            for var in dead_candidates:
+                dead_facts.setdefault(var, "0")
+            evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dead_facts, preserve_unknown=True)
     if preserve_unknown:
         return evaluated if evaluated.endswith("\n") else evaluated + "\n"
     # the flat over-include form: structural lines drop, conditional content
@@ -787,7 +819,7 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
     return unrolled
 
 
-def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None) -> list:
+def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
     (defaulting static when the keyword is absent or variable-dependent —
@@ -799,7 +831,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     expressions and the scripting language stay invisible."""
     import re as _re
 
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options))
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options, probe_facts=probe_facts, drop_dead=True))
     stripped = _re.sub(r"#[^\n]*", "", text)
     variables = {}
     if base_dir is not None:

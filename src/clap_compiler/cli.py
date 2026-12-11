@@ -4767,6 +4767,82 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 except OSError:
                     continue
 
+            from .cmake_parse import parse_cmake_checks
+            cmake_probes = []
+            seen_probe_vars = set()
+            from .cmake_parse import capture_cmake_variables as _capture_vars
+            for probe_source in function_sources:
+                try:
+                    probe_text = probe_source.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                # probes hiding behind the derive-a-name idiom — libevent's
+                # foreach(FILE ${FILES_TO_CHECK}) CHECK_INCLUDE_FILE_CONCAT —
+                # only exist after the same pipeline the target scan sees:
+                # inline the macros, unroll the loops, substitute the
+                # single-valued variables the capture knows.
+                # ordering matters: unroll BEFORE inlining — the loop body
+                # passes ${FILE} as the macro argument, and inlining first
+                # would nest the substitution into ${${FILE}}; unrolling
+                # first makes every call site's argument literal.
+                # conditional branches evaluate first — a windows-only header
+                # inside if(_MSC_VER) must never reach a linux probe.
+                from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix
+                probe_text = _eval_fix(probe_text)
+                probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
+                probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
+                probe_text = inline_cmake_functions(probe_text, cmake_functions)
+                probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
+                # inlining exposes loops that lived INSIDE macro bodies —
+                # libevent's CHECK_SYMBOLS_EXIST iterates its own parameter,
+                # which only becomes a literal foreach after the call site
+                # expands. a second unroll with the refreshed capture is the
+                # exact semantics: the loop is ordinary cmake at that point.
+                probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
+
+                # sequential substitution IS the semantics — a flat pass
+                # would mislabel every reassigned loop variable backwards
+                # (libevent's HAVE_FILE_DEF chain), so the sequential
+                # evaluator is the only substitution this text sees.
+                probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
+                for probe in parse_cmake_checks(probe_text):
+                    if probe["var"] not in seen_probe_vars:
+                        seen_probe_vars.add(probe["var"])
+                        cmake_probes.append(probe)
+
+            # the fixed-point probe evaluator: probe answers decide source
+            # selection (libevent's if(EVENT__HAVE_WEPOLL) adding the windows
+            # shim) exactly the way they decide it upstream, and a static
+            # adoption cannot know them without asking the compiler. adoption
+            # is already host-truth doctrine — the written manifest is the
+            # host build exactly — so answering probes against the host
+            # toolchain here is consistent, and the build-time probes still
+            # re-verify every answer for the actual target. probes answer
+            # each other (a true _GNU_SOURCE flips other probes' header
+            # visibility), so the iteration feeds true answers back as -D
+            # flags until the set stabilizes — three passes is past every
+            # real chain, and the content-keyed cache keeps repeats cheap.
+            probe_facts = {}
+            try:
+                from .toolchains import cached_zig
+                from .configure import run_checks
+                import tempfile as _tempfile
+                zig_path = cached_zig()
+                if zig_path and cmake_probes:
+                    compiler_command = [zig_path, "cc"]
+                    cache_dir = Path(_tempfile.gettempdir()) / "clap-adopt-probes"
+                    cache_dir.mkdir(parents=True, exist_ok=True)
+                    cache_path = cache_dir / "probe-cache.json"
+                    flags = []
+                    for _pass in range(3):
+                        answers = run_checks(cmake_probes, compiler_command, list(flags), cache_path)
+                        if answers == probe_facts and _pass > 0:
+                            break
+                        probe_facts = dict(answers)
+                        flags = [f"-D{var}=1" for var, answer in sorted(answers.items()) if answer == "1"]
+            except Exception:
+                probe_facts = {}
+
             # directory-scope inheritance: a parent CMakeLists' variables are
             # visible in its add_subdirectory children — zstd defines
             # LIBRARY_DIR at the cmake root and every target path derives
@@ -4811,6 +4887,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
                         base_dir=cmake_file.parent,
                         preset_vars=file_vars.get(cmake_file),
+                        probe_facts=probe_facts,
                     ):
                         all_target_names.add(target["name"])
                 except OSError:
@@ -4826,6 +4903,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         external_options=merged_options,
                         base_dir=cmake_file.parent,
                         preset_vars=file_vars.get(cmake_file),
+                        probe_facts=probe_facts,
                     )
                 except OSError:
                     continue
@@ -4963,47 +5041,6 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             from .cmake_parse import parse_cmake_configure_files, parse_cmake_checks
             configure_vars = {}
             configure_pairs = []
-            cmake_probes = []
-            seen_probe_vars = set()
-            from .cmake_parse import capture_cmake_variables as _capture_vars
-            for probe_source in function_sources:
-                try:
-                    probe_text = probe_source.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                # probes hiding behind the derive-a-name idiom — libevent's
-                # foreach(FILE ${FILES_TO_CHECK}) CHECK_INCLUDE_FILE_CONCAT —
-                # only exist after the same pipeline the target scan sees:
-                # inline the macros, unroll the loops, substitute the
-                # single-valued variables the capture knows.
-                # ordering matters: unroll BEFORE inlining — the loop body
-                # passes ${FILE} as the macro argument, and inlining first
-                # would nest the substitution into ${${FILE}}; unrolling
-                # first makes every call site's argument literal.
-                # conditional branches evaluate first — a windows-only header
-                # inside if(_MSC_VER) must never reach a linux probe.
-                from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix
-                probe_text = _eval_fix(probe_text)
-                probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
-                probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
-                probe_text = inline_cmake_functions(probe_text, cmake_functions)
-                probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
-                # inlining exposes loops that lived INSIDE macro bodies —
-                # libevent's CHECK_SYMBOLS_EXIST iterates its own parameter,
-                # which only becomes a literal foreach after the call site
-                # expands. a second unroll with the refreshed capture is the
-                # exact semantics: the loop is ordinary cmake at that point.
-                probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
-
-                # sequential substitution IS the semantics — a flat pass
-                # would mislabel every reassigned loop variable backwards
-                # (libevent's HAVE_FILE_DEF chain), so the sequential
-                # evaluator is the only substitution this text sees.
-                probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
-                for probe in parse_cmake_checks(probe_text):
-                    if probe["var"] not in seen_probe_vars:
-                        seen_probe_vars.add(probe["var"])
-                        cmake_probes.append(probe)
             for cmake_file in cmake_files:
                 try:
                     cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
