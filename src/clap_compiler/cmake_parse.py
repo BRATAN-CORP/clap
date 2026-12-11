@@ -12,6 +12,35 @@ def _unquote(token: str) -> str:
     return token.strip().strip('"').strip("'")
 
 
+def _strip_cmake_comments(text: str) -> str:
+    """quote-aware comment stripping: # opens a cmake comment only outside
+    quotes — probe epilogue values carry literal preprocessor lines
+    (curl's set(_source_epilogue "#undef inline")) and a naive stripper
+    eats the closing quote with them, unbalancing every line after."""
+    out = []
+    in_quotes = False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "\\" and in_quotes and i + 1 < len(text):
+            out.append(ch)
+            out.append(text[i + 1])
+            i += 2
+            continue
+        if ch == '"':
+            in_quotes = not in_quotes
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "#" and not in_quotes:
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def parse_cmake_sources(text: str, base_dir=None) -> list:
     """extract the union of source files named by add_executable,
     add_library and target_sources, resolving simple set()-variable
@@ -21,7 +50,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
     partial truth written into the manifest beats a clever guess."""
     text = evaluate_cmake_fixpoint(text)
     # cmake comments are line comments; strip them before any matching.
-    text = re.sub(r"#[^\n]*", "", text)
+    text = _strip_cmake_comments(text)
 
     variables = {}
     if base_dir is not None:
@@ -320,7 +349,7 @@ def eval_cmake_parse_arguments(text: str) -> str:
         # comments are legal inside the invocation itself — libevent's
         # add_event_library documents each list inline ("VERSION" # One val)
         # and the words are not tokens.
-        args_text = _re.sub(r"#[^\n]*", "", match.group(1))
+        args_text = _strip_cmake_comments(match.group(1))
         tokens = [piece for piece in _re.split(r"\s+", args_text.strip()) if piece]
         if len(tokens) < 4:
             return match.group(0)
@@ -528,7 +557,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     a parent CMakeLists' variables flow into add_subdirectory children."""
     import re as _re
     text = unroll_cmake_foreach(text)
-    stripped = _re.sub(r"#[^\n]*", "", evaluate_cmake_fixpoint(text))
+    stripped = _strip_cmake_comments(evaluate_cmake_fixpoint(text))
     variables = {}
     if base_dir is not None:
         variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
@@ -832,7 +861,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     import re as _re
 
     text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options, probe_facts=probe_facts, drop_dead=True))
-    stripped = _re.sub(r"#[^\n]*", "", text)
+    stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:
         # the tree's own anchor constants — zstd derives every path from
@@ -1309,7 +1338,7 @@ def parse_cmake_configure_files(text: str) -> dict:
     import re as _re
 
     text = unroll_cmake_foreach(text)
-    stripped = _re.sub(r"#[^\n]*", "", text)
+    stripped = _strip_cmake_comments(text)
     variables = {}
     # file(READ path var) is fixed vocabulary: the tree's own version file is
     # static truth at adoption time — libxml2's entire version chain starts
@@ -1411,7 +1440,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     in any file that configures at all."""
     import re as _re
 
-    stripped = _re.sub(r"#[^\n]*", "", text)
+    stripped = _strip_cmake_comments(text)
     options = {}
     for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", stripped):
         value = match.group(2).upper()
@@ -1693,7 +1722,7 @@ def parse_cmake_options(text: str) -> dict:
     """the option() declarations of one file — callers merge these root-first
     to build the directory-scope inheritance the evaluation expects."""
     import re as _re
-    stripped = _re.sub(r"#[^\n]*", "", text)
+    stripped = _strip_cmake_comments(text)
     options = {}
     for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", stripped):
         value = match.group(2).upper()
@@ -1710,7 +1739,7 @@ def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list
     install interface names where headers GO, not where they ARE."""
     import re as _re
 
-    stripped = _re.sub(r"#[^\n]*", "", text)
+    stripped = _strip_cmake_comments(text)
     out = []
     # variable-indirect spellings — include_directories(${gtest_build_include_dirs})
     # is how real trees apply the declaration. the ordered capture resolves
@@ -1798,7 +1827,7 @@ def parse_cmake_checks(text: str) -> list:
     "headers"?, "link"?}."""
     import re as _re
 
-    stripped = _re.sub(r"#[^\n]*", "", text)
+    stripped = _strip_cmake_comments(text)
     probes = []
     seen = set()
 
@@ -1882,7 +1911,7 @@ def parse_cmake_dir_defines(text: str) -> list:
     reach lib/ and src/ targets. extraction is per-file, so the cross-file
     flow is the caller's job — this helper only reads one file's surface."""
     import re as _re
-    stripped = _re.sub(r"#[^\n]*", "", text)
+    stripped = _strip_cmake_comments(text)
     defines = []
     names = set()
     def add(tok):
