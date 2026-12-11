@@ -1183,7 +1183,6 @@ def parse_cmake_configure_files(text: str) -> dict:
     # exactly here. paths resolve relative to the cmake file's directory,
     # which the caller roots; here relative spellings read relative to cwd,
     # and unreadable files simply yield nothing, staying invisible.
-    import os as _os
     for match in _re.finditer(r'(?im)^\s*file\s*\(\s*READ\s+"?([^"\s)]+)"?\s+([A-Za-z0-9_+-]+)\s*\)', stripped):
         path, var = match.group(1), match.group(2)
         if path.startswith("$"):

@@ -14214,7 +14214,6 @@ def test_cmake_degenerate_substitution_fossils_drop(tmp_path, monkeypatch):
 def test_type_size_check_round_trips_through_manifest(tmp_path):
     """the validation vocabulary accepts type_size — a manifest naming the
     probe kind loads, which the kind tuple must admit."""
-    import io
     toml_text = '''
 [project]
 name = "x"
