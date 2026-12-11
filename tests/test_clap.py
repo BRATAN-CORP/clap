@@ -14627,3 +14627,48 @@ def test_cmake_empty_probe_source_never_extracts():
     from clap_compiler.cmake_parse import parse_cmake_checks
     probes = parse_cmake_checks('check_c_source_compiles("" EMPTY_PROBE)\n')
     assert not any(p["var"] == "EMPTY_PROBE" for p in probes)
+
+def test_makefile_inc_nested_variable_expansion():
+    """curl composes CSOURCES out of $(VAR) references to earlier assignments —
+    make reads in order, so the expansion is exact."""
+    from clap_compiler.cmake_parse import parse_makefile_inc
+    lines = [
+        "LIB_CFILES = a.c b.c \\",
+        "  c.c",
+        "CSOURCES = $(LIB_CFILES) d.c",
+    ]
+    result = parse_makefile_inc("\n".join(lines) + "\n")
+    assert result["CSOURCES"] == ["a.c", "b.c", "c.c", "d.c"]
+
+
+def test_target_objects_through_variable_list():
+    """composition through list variables: curl's final library is
+    add_library(x ${LIB_OBJECTS}) where the list carries the references."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    lines = [
+        "add_library(util OBJECT a.c)",
+        "list(APPEND OBJS $<TARGET_OBJECTS:util>)",
+        "add_library(final STATIC ${OBJS} b.c)",
+    ]
+    targets = parse_cmake_targets("\n".join(lines) + "\n")
+    final = next(t for t in targets if t["name"] == "final")
+    assert "util" in final.get("link", [])
+    assert final["sources"] == ["b.c"]
+
+
+def test_type_size_code_fragment_substitution(tmp_path):
+    """cmake's CheckTypeSize generates VAR_CODE fragments — the #define line
+    the probe answer produces — and curl's config template consumes them."""
+    from clap_compiler.configure import run_configure
+    template = tmp_path / "config.h.in"
+    template.write_text("${SIZEOF_INT_CODE}\n", encoding="utf-8")
+    written = run_configure(
+        [{"input": "config.h.in", "output": "config.h", "vars": {}}],
+        {"SIZEOF_INT": "4"},
+        tmp_path,
+    )
+    assert written
+    text = (tmp_path / "config.h").read_text(encoding="utf-8")
+    assert "#define SIZEOF_INT 4" in text
+    assert "${" not in text
+

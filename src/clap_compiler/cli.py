@@ -5113,7 +5113,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # consumes the probe outcome at build time, which is the
                 # substitution value — HAVE_DLFCN_H never has a static answer
                 # and never needs one.
-                unknown = strict_referenced - set(configure_vars) - seen_probe_vars
+                # CheckTypeSize fragments are probe-derived too: VAR_CODE is
+                # cmake's own spelling for the #define line the probe answer
+                # generates — never a static value, never unknown.
+                probe_derived = {v + "_CODE" for v in seen_probe_vars}
+                unknown = strict_referenced - set(configure_vars) - seen_probe_vars - probe_derived
                 if unknown:
                     print(
                         f"configure_file output {out_rel} references variables the extraction cannot see "
