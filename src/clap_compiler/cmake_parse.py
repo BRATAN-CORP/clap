@@ -1089,6 +1089,22 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                         public.append(candidate)
     dir_defines = []
     dir_define_names = set()
+    # set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS "X") — the
+    # directory-scoped spelling of add_definitions; curl opts its whole tree
+    # into HAVE_CONFIG_H exactly this way, and without it every unit compiles
+    # against the fallback path with no probe outcomes at all.
+    for dir_prop in _re.finditer(
+        r"set_property\s*\(\s*DIRECTORY\s+(?:APPEND\s+)?PROPERTY\s+COMPILE_DEFINITIONS\s+([^\)]+)\)",
+        stripped, _re.S | _re.I,
+    ):
+        for tok in _re.split(r"[;\s]+", dir_prop.group(1).strip()):
+            tok = tok.strip().strip('"')
+            if tok.startswith("-D"):
+                tok = tok[2:]
+            define_name = tok.split("=", 1)[0]
+            if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and define_name not in dir_define_names:
+                dir_define_names.add(define_name)
+                dir_defines.append(tok)
     for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
         for tok in _re.split(r"\s+", match.group(1).strip()):
             tok = tok.strip().strip('"')
@@ -1785,6 +1801,41 @@ def parse_cmake_checks(text: str) -> list:
         emit("function", match.group(2), match.group(3), link=[match.group(1)])
     return probes
 
+
+
+def parse_cmake_dir_defines(text: str) -> list:
+    """directory-scoped compile definitions — add_definitions(-DX) and
+    set_property(DIRECTORY ... COMPILE_DEFINITIONS). cmake applies these to
+    every target created in the directory AFTER the call, and crucially to
+    all subdirectories processed later: the root file's directory defines
+    reach lib/ and src/ targets. extraction is per-file, so the cross-file
+    flow is the caller's job — this helper only reads one file's surface."""
+    import re as _re
+    stripped = _re.sub(r"#[^\n]*", "", text)
+    defines = []
+    names = set()
+    def add(tok):
+        tok = tok.strip().strip('"')
+        if tok.startswith("-D"):
+            tok = tok[2:]
+        name = tok.split("=", 1)[0]
+        if "$" in tok:
+            return  # unsubstituted variable in the value is never a define
+        if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and name not in names:
+            names.add(name)
+            defines.append(tok)
+    for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
+        for tok in _re.split(r"\s+", match.group(1).strip()):
+            if tok.strip():
+                add(tok)
+    for match in _re.finditer(
+        r"set_property\s*\(\s*DIRECTORY\s+(?:APPEND\s+)?PROPERTY\s+COMPILE_DEFINITIONS\s+([^\)]+)\)",
+        stripped, _re.S | _re.I,
+    ):
+        for tok in _re.split(r"[;\s]+", match.group(1).strip()):
+            if tok.strip():
+                add(tok)
+    return defines
 
 def parse_makefile_inc(text: str) -> dict:
     """the Makefile.inc variable vocabulary — the curl/libssh2 shape where
