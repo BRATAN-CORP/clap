@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.148.0
+
+### Added
+
+- multi-target: transitive static link edges flatten in post-order — a tool linking a support library that links a core library now receives every archive in the chain, in the order static archive resolution requires
+- cmake adoption: `file(READ)` and `string(STRIP)` capture — the version-file chain (libxml2's `project(x VERSION ${VERSION})` resolves)
+
 ## 0.147.0
 
 ### Added
