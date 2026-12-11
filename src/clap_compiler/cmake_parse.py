@@ -490,6 +490,20 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
     def _expand(match):
         var, items_text, body = match.group(1), match.group(2), match.group(3)
         tokens = [piece for piece in _re.split(r"\s+", items_text.strip()) if piece]
+        # the IN LISTS / IN ITEMS spellings: foreach(exe IN LISTS fuzzers)
+        # iterates the variable's value, foreach(x IN ITEMS a b) the
+        # literals — mbedtls's fuzz targets loop the first form, and
+        # treating the keywords as iterable items forges targets named
+        # "IN" and "LISTS" out of the substituted body.
+        if tokens and tokens[0] == "IN":
+            if len(tokens) >= 2 and tokens[1] == "LISTS":
+                tokens = ["${" + piece + "}" for piece in tokens[2:]]
+            elif len(tokens) >= 2 and tokens[1] == "ITEMS":
+                tokens = tokens[2:]
+            else:
+                return match.group(0)
+        elif tokens and tokens[0] == "RANGE":
+            return match.group(0)  # numeric ranges stay rolled honestly
         items = []
         for token in tokens:
             token = token.strip().strip('"')
