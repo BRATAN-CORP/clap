@@ -514,3 +514,18 @@ than the definitions spelling, and gates its platform shim behind
 `set(X CACHE PATH "doc")` — a valueless cache declaration that cmake
 truthiness reads as false. Both shapes now extract correctly: the
 library builds and a consumer runs real cmocka test groups green.
+## libjpeg-turbo — the growth budget and the emission cutoff
+
+libjpeg-turbo 3.0.4 surfaced three honest extraction limits at once.
+Adoption used to hang: the benchmark generation nests foreach loops
+three deep with bodies in the tens of kilobytes, and a faithful static
+unroll explodes combinatorially — loops past the growth budget now
+stay rolled, and adoption completes in seconds (48 targets translated).
+Link edges now validate against the targets the manifest actually
+writes — extraction saw turbojpeg but the twelve-target emission
+cutoff dropped it, leaving references validation rejected; the cutoff
+itself rose to 64 because real trees carry dozens of legitimate
+targets. What honestly remains manual: the version-number padding is
+procedural string formatting (a user function zero-padding digits),
+and the 12/16-bit object-library composition behind $<TARGET_OBJECTS>
+generator expressions — both documented review-step classes.

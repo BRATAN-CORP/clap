@@ -4857,8 +4857,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # nonexistent sibling fails validation for no authored reason.
             # dropping the edge is the honest approximation: the review step
             # sees what remains.
+            # edges must validate against the targets the manifest actually
+            # writes — emission truncates at twelve, and libjpeg-turbo's
+            # object-library targets past the cutoff would otherwise leave
+            # dangling references the validation gate rejects.
+            emitted_names = {target["name"] for target in cmake_targets[:64]}
             for target in cmake_targets:
-                target["link"] = [edge for edge in target.get("link", []) if edge in seen_target_names]
+                target["link"] = [edge for edge in target.get("link", []) if edge in emitted_names]
             main_probe = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
             non_main_units = []
             for path in discovered:
@@ -4904,7 +4909,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 print("Next: clap cmake .")
                 return 0
             chunks = []
-            for target in cmake_targets[:12]:
+            for target in cmake_targets[:64]:
                 lines = [f'[[targets]]\nname = "{target["name"]}"']
                 if target["kind"] != "exe":
                     lines.append(f'artifact = "{target["kind"]}"')
