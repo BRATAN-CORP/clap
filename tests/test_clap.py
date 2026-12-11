@@ -14523,3 +14523,40 @@ def test_cmake_configure_output_variable_path_components_resolve():
     )
     result = parse_cmake_configure_files(text)
     assert ("port/port_config.h.in", "include/port/port_config.h") in result["files"]
+
+
+def test_multi_target_transitive_static_link_closure(tmp_path, monkeypatch, capfd):
+    """static archives do not link: when tool links support and support links
+    core, the tool's link line needs core's archive too — transitive inter-target
+    edges flatten in post-order (snappy's tool → test_support → snappy chain)."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "core.c").write_text("int core_v(void) { return 1; }\n")
+    (tmp_path / "src" / "support.c").write_text("int core_v(void); int support_v(void) { return core_v() + 1; }\n")
+    (tmp_path / "src" / "main.c").write_text(
+        '#include <stdio.h>\nint support_v(void);\nint main(void) { printf("v=%d\\n", support_v()); return 0; }\n'
+    )
+    (tmp_path / "clap.toml").write_text(
+        '''[project]
+name = "multi"
+
+[[targets]]
+name = "core"
+artifact = "static"
+sources = ["src/core.c"]
+
+[[targets]]
+name = "support"
+artifact = "static"
+sources = ["src/support.c"]
+link = ["core"]
+
+[[targets]]
+name = "tool"
+sources = ["src/main.c"]
+link = ["support"]
+'''
+    )
+    monkeypatch.chdir(tmp_path)
+    rc = main(["run", "--only", "tool"])
+    assert rc == 0
+    assert "v=2" in capfd.readouterr().out

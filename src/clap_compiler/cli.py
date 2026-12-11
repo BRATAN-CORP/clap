@@ -9424,7 +9424,30 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
         # vs core.lib) and only the exact path the sibling build produced is
         # always correct. archives belong after the object files, which is
         # exactly where link flags already go.
+        # static archives do not link — when the sibling the target links
+        # itself links another sibling, the consumer needs that archive too.
+        # the closure walks transitive edges depth-first so dependents always
+        # precede their dependencies on the link line, which is the order
+        # static archive resolution requires (snappy's tool → test_support →
+        # snappy chain is exactly this shape).
+        ordered_dependencies = []
+        ordered_seen = set()
+
+        def ordered_closure(root):
+            # depth-first post-order: dependencies land on the link line
+            # before the archives that need them — the order static archive
+            # resolution requires.
+            for dep in getattr(siblings.get(root), "link", []) or []:
+                if dep not in ordered_seen:
+                    ordered_closure(dep)
+            if root not in ordered_seen:
+                ordered_seen.add(root)
+                ordered_dependencies.append(root)
+
         for dependency in project.link:
+            ordered_closure(dependency)
+
+        for dependency in ordered_dependencies:
             sibling = siblings.get(dependency)
             if sibling is None or sibling.output is None:
                 continue
