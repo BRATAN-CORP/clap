@@ -14331,3 +14331,29 @@ def test_cmake_foreach_over_variable_held_list_unrolls_for_defines():
     )
     targets = parse_cmake_targets(text)
     assert targets[0]["defines"] == ["XML_TESTING"]
+
+
+def test_cmake_target_compile_options_extract_defines():
+    """target_compile_options(t PRIVATE -DHAVE_CONFIG_H) — cmocka hides
+    its HAVE_CONFIG_H inside a compile-options list."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(core a.c)\n"
+        "target_compile_options(core PRIVATE -DHAVE_CONFIG_H -Wall)\n"
+    )
+    targets = parse_cmake_targets(text)
+    assert "HAVE_CONFIG_H" in targets[0].get("defines", [])
+
+
+def test_cmake_valueless_cache_declaration_evaluates_false():
+    """set(X CACHE PATH "doc") declares an empty cache variable — cmake
+    truthiness says empty is false. cmocka's platform-include knob."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = (
+        'set(KNOB CACHE PATH "doc")\n'
+        "if(KNOB)\n"
+        "  set(RESULT yes)\n"
+        "endif()\n"
+    )
+    out = evaluate_cmake_fixpoint(text, preserve_unknown=True)
+    assert "RESULT" not in out

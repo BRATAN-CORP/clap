@@ -770,6 +770,33 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 entries.append(piece)
         if entries:
             prop_defs.setdefault(target_name, []).extend(entries)
+    # target_compile_options(t PRIVATE ${VAR} -DHAVE_CONFIG_H -Wall) —
+    # cmocka carries its HAVE_CONFIG_H exactly this way: the -D flag
+    # hides inside a compile-options list. literal -D tokens become
+    # defines, other literal warning/flag spellings stay invisible —
+    # flags the extraction cannot classify are worse than absence.
+    opt_pattern = _re.compile(
+        r"target_compile_options\s*\((.*?)\)", _re.S | _re.I
+    )
+    for match in opt_pattern.finditer(stripped):
+        tokens = [tok.strip().strip('"') for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+        if not tokens:
+            continue
+        literal_name = tokens[0]
+        target_name = resolve_name(literal_name)
+        if target_name is None and external_names and literal_name in external_names and literal_name in by_name:
+            target_name = literal_name
+        if target_name is None:
+            continue
+        target = by_name[target_name]
+        defines = target.setdefault("defines", [])
+        for tok in tokens[1:]:
+            if tok.upper() in ("PRIVATE", "PUBLIC", "INTERFACE"):
+                continue
+            if tok.startswith("-D") and "$" not in tok and "<" not in tok:
+                candidate = tok[2:]
+                if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", candidate) and candidate not in defines:
+                    defines.append(candidate)
     for target_name, entries in prop_defs.items():
         target = by_name[target_name]
         defines = target.setdefault("defines", [])
@@ -956,6 +983,15 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_.+-]+)"?\s+"?CACHE"?\s', stripped):
         string_vars.setdefault(match.group(1), match.group(2))
 
+    # set(X CACHE PATH "doc") — the valueless cache declaration: cmocka's
+    # platform-include knob is exactly this shape. cmake semantics: the
+    # variable exists but is empty unless the user sets it, and emptiness
+    # is false in if(). without this fact the branch survives evaluation
+    # and the flat over-include sweeps its contents into extraction.
+    empty_cache_vars = set()
+    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+CACHE\s+(?:STRING|BOOL|PATH|FILEPATH|INTERNAL)\s', stripped):
+        empty_cache_vars.add(match.group(1))
+
     # test_big_endian(VAR) is fixed cmake vocabulary with target truth:
     # every target clap cross-compiles to today is little-endian, so the
     # variable it names evaluates false — expat's BYTEORDER selection is
@@ -1031,6 +1067,8 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                 # — expat's if(_EXPAT_UNICODE) resolves exactly this way.
                 raw = extra_vars[name]
                 value = raw.upper() not in ("OFF", "FALSE", "NO", "0", "") and not raw.upper().endswith("-NOTFOUND")
+            elif name in empty_cache_vars:
+                value = False
             if value is not None:
                 return (not value) if negated else value
         # string comparisons against host-system variables —
