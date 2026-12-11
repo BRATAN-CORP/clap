@@ -5581,8 +5581,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             token = segments[-1] if segments else ""
             token = token_aliases.get(token, token)
             if token in platform_token_map and len(segments) >= 2:
-                for platform in platform_token_map[token]:
-                    platform_units.setdefault(platform, []).append(rel)
+                for platform_name in platform_token_map[token]:
+                    platform_units.setdefault(platform_name, []).append(rel)
             elif token in unsupported_tokens and len(segments) >= 2:
                 dropped_platform_units.append(rel)
             else:
@@ -5673,12 +5673,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         platform_block = ""
         if platform_units:
             chunks = []
-            for platform in ("windows", "linux", "macos"):
-                units = platform_units.get(platform)
+            for platform_name in ("windows", "linux", "macos"):
+                units = platform_units.get(platform_name)
                 if not units:
                     continue
                 quoted_units = ", ".join(f'"{unit}"' for unit in units)
-                chunks.append(f'[project.platform.{platform}]\nsources = [{quoted_units}]\n')
+                chunks.append(f'[project.platform.{platform_name}]\nsources = [{quoted_units}]\n')
             platform_block = "\n\n" + "\n\n".join(chunks)
         # a tree with no unconditional main is a library — defaulting the
         # artifact to exe would produce a link error about a missing entry
