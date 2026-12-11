@@ -555,3 +555,17 @@ extraction gap: `format.h` uses `malloc`/`free` without including `<cstdlib>`,
 relying on transitive includes that glibc/libc++ happen to leak but zig's
 bundled libc++ does not — one forced include (`-include cstdlib`) compiles
 clean, proving the boundary is the header assumption, not the translation.
+
+### leveldb — the database roundtrip
+
+leveldb (google's embedded kv store) adopts natively — three targets translate
+with 62 of 69 units voting — and the static library builds end to end. A
+consumer opening a real database, writing `key → value` and reading it back
+roundtrips correctly. The adoption surfaced two extraction gaps the tree
+genuinely exercises: `configure_file` output locations routed through
+variable-held path components (`${PROJECT_BINARY_DIR}/${LEVELDB_PORT_CONFIG_DIR}/...`,
+where the variable is a statically-knowable path constant) now resolve through
+the capture, and the capture itself learned that slashes are legitimate in
+scalar constants exactly because paths are what configure output locations
+are made of. The test suite target correctly stays a validation boundary —
+it links gtest/gmock, an external dependency no adoption can conjure.
