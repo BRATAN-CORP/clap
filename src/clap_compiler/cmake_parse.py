@@ -1366,13 +1366,22 @@ def parse_cmake_checks(text: str) -> list:
 
     for match in _re.finditer(r'(?im)^\s*check_type_size\s*\(\s*"?([^")]+)"?\s+([A-Za-z0-9_]+)', stripped):
         emit("type_size", match.group(1), match.group(2))
-    for match in _re.finditer(r'(?ims)^\s*check_c_source_compiles\s*\(\s*"((?:[^"\\]|\\.)*)"\s+([A-Za-z0-9_]+)', stripped):
-        source = match.group(1).replace('\\n', '\n').replace('\\"', '"').replace("${CMAKE_REQUIRED_FLAGS}", "")
+    # probe translation units scan the RAW text: the comment-stripped copy
+    # destroys preprocessor lines inside the snippets — snappy's intrinsics
+    # probes lose #include <tmmintrin.h> to the # stripping, and a probe
+    # without its includes answers false for the wrong reason.
+    for match in _re.finditer(r'(?ims)^\s*check_(c|cxx)_source_compiles\s*\(\s*"((?:[^"\\]|\\.)*)"\s+([A-Za-z0-9_]+)', text):
+        source = match.group(2).replace('\\n', '\n').replace('\\"', '"').replace("${CMAKE_REQUIRED_FLAGS}", "")
         # emit() would strip() the translation unit — whitespace is load-
         # bearing inside a source snippet, so the probe appends directly.
-        if match.group(2) and ("source", match.group(2)) not in seen:
-            seen.add(("source", match.group(2)))
-            probes.append({"kind": "source", "subject": source, "var": match.group(2)})
+        if match.group(3) and ("source", match.group(3)) not in seen:
+            seen.add(("source", match.group(3)))
+            probe = {"kind": "source", "subject": source, "var": match.group(3)}
+            if match.group(1) == "cxx":
+                # snappy's intrinsic probes are C++ translation units —
+                # compiling them as C answers false for the wrong reason.
+                probe["lang"] = "cxx"
+            probes.append(probe)
     for match in _re.finditer(r'(?im)^\s*check_include_file\s*\(\s*"?([^"\s)]+)"?\s+([A-Za-z0-9_]+)', stripped):
         emit("include", match.group(1), match.group(2))
     for match in _re.finditer(r'(?im)^\s*check_include_files\s*\(\s*"([^"]+)"\s*;?\s*([A-Za-z0-9_]+)', stripped):

@@ -14393,3 +14393,23 @@ def test_cmake_adoption_edges_validate_against_emitted_targets(tmp_path, monkeyp
     manifest = (tmp_path / "clap.toml").read_text()
     # lib69 is past the emission cutoff; the edge must drop with it
     assert 'lib69' not in manifest or 'link = ["lib69"]' not in manifest
+
+
+def test_cmake_cxx_source_compiles_probe_extraction():
+    """snappy's intrinsic probes are C++ translation units — compiling
+    them as C answers false for the wrong reason."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    text = 'check_cxx_source_compiles("\n#include <tmmintrin.h>\nint main() { return 0; }\n" HAVE_SSSE3)\n'
+    probes = parse_cmake_checks(text)
+    assert probes[0]["kind"] == "source"
+    assert probes[0]["lang"] == "cxx"
+    assert "#include <tmmintrin.h>" in probes[0]["subject"]
+
+
+def test_cmake_probe_sources_keep_preprocessor_lines():
+    """the comment-stripped copy destroys preprocessor lines inside probe
+    snippets — # stripping eats #include <tmmintrin.h>."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    text = 'check_c_source_compiles("\n#include <time.h>\nint main(void) { return 0; }\n" HAVE_X)\n'
+    probes = parse_cmake_checks(text)
+    assert "#include <time.h>" in probes[0]["subject"]

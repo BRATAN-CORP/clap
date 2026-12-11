@@ -699,6 +699,7 @@ def load_project(start: Path) -> Optional[Project]:
             # the probe for compile-line emission instead of substitution.
             "define": define_flag_value,
             "link": link_libs,
+            "lang": entry.get("lang", "c"),
             # AC_SEARCH_LIBS ordering: probe the bare link first, chain the
             # candidate libraries on failure. absent means AC_CHECK_LIB —
             # through-this-library-only, no bare attempt.

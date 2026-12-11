@@ -108,7 +108,15 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     shared state is the compiler's own cache, which zig/cc compilers
     already mediate for parallel ninja invocations."""
     probe = _probe_source(check)
-    suffix = ".c"
+    cxx = check.get("lang") == "cxx"
+    suffix = ".cc" if cxx else ".c"
+    if cxx:
+        # zig c++ is the same binary's C++ driver — a C compile of a C++
+        # probe answers false for the wrong reason (snappy's intrinsics).
+        compiler_command = [
+            "c++" if piece == "cc" and index == len(compiler_command) - 1 else piece
+            for index, piece in enumerate(compiler_command)
+        ]
     probe_source = probe_dir / f"probe-{key}{suffix}"
     probe_object = probe_dir / f"probe-{key}.o"
     probe_binary = probe_dir / f"probe-{key}.bin"
