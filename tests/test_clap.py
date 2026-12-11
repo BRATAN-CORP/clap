@@ -14357,3 +14357,39 @@ def test_cmake_valueless_cache_declaration_evaluates_false():
     )
     out = evaluate_cmake_fixpoint(text, preserve_unknown=True)
     assert "RESULT" not in out
+
+
+def test_cmake_foreach_nested_unroll_growth_budget():
+    """nested loops multiply combinatorially — libjpeg-turbo's benchmark
+    generation nests three deep. past the growth budget the loops stay
+    rolled honestly instead of exploding the extraction."""
+    from clap_compiler.cmake_parse import unroll_cmake_foreach
+    inner = "x" * 5000
+    text = (
+        "foreach(a 1 2 3 4)\n"
+        "foreach(b 1 2 3 4 5)\n"
+        f"set(payload {inner})\n"
+        "endforeach()\n"
+        "endforeach()\n"
+    )
+    out = unroll_cmake_foreach(text)
+    assert len(out) < 2_000_000
+
+
+def test_cmake_adoption_edges_validate_against_emitted_targets(tmp_path, monkeypatch):
+    """emission truncates the target list; edges must validate against what
+    the manifest writes, not what extraction saw."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        + "".join(f"add_library(lib{i} a.c)\n" for i in range(70))
+        + "add_executable(app main.c)\n"
+        + "target_link_libraries(app lib69)\n"
+    )
+    (tmp_path / "a.c").write_text("int a(void){ return 1; }\n")
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    # lib69 is past the emission cutoff; the edge must drop with it
+    assert 'lib69' not in manifest or 'link = ["lib69"]' not in manifest

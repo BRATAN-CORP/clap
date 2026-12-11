@@ -512,6 +512,14 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
         return "\n".join(out)
 
     unrolled = pattern.sub(_expand, text)
+    # nested loops multiply: libjpeg-turbo's benchmark generation nests
+    # subsamp/tile/sample_bits three deep with bodies in the tens of
+    # kilobytes — a faithful unroll is combinatorially correct but the
+    # text explodes past anything extraction can use. cmake itself would
+    # generate those instances iteratively; a static expansion cannot.
+    # past the growth budget the loops stay rolled honestly.
+    if len(unrolled) > max(len(text) * 6, 2_000_000):
+        return text
     if unrolled != text and pattern.search(unrolled):
         unrolled = unroll_cmake_foreach(unrolled, variables, depth + 1)
     return unrolled
