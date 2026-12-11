@@ -538,3 +538,20 @@ over the comment-stripped text whose # handling destroys preprocessor
 lines inside the snippets — every probe's #include silently vanished.
 probe sources now scan the raw text. libsnappy.a builds with correct
 intrinsic detection and compression round-trips byte-exact.
+
+### fmt — extraction correct through `cmake_parse_arguments`, compile blocked by upstream header hygiene
+
+fmt 11.x dispatches its library sources through `add_module_library`, a project
+function that parses its arguments with the fixed cmake vocabulary command
+`cmake_parse_arguments`. The extraction now evaluates that command exactly —
+options bind TRUE/FALSE, one-value and multi-value keywords bind their token
+lists — and the inlined body yields the correct fallback source set
+(`src/format.cc`, `src/os.cc`; the module interface `src/fmt.cc` correctly
+excluded). The confidence gate honestly passes the tree through regardless,
+because fmt's gtest-based test suite does not translate and dominates the
+unit vote — the library target itself extracts cleanly. Compiling the correct
+source set then surfaces an upstream header-hygiene boundary rather than an
+extraction gap: `format.h` uses `malloc`/`free` without including `<cstdlib>`,
+relying on transitive includes that glibc/libc++ happen to leak but zig's
+bundled libc++ does not — one forced include (`-include cstdlib`) compiles
+clean, proving the boundary is the header assumption, not the translation.

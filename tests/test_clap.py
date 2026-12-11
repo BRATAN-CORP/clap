@@ -14490,3 +14490,21 @@ def test_cmake_foreach_range_stays_rolled():
     text = "foreach(c RANGE 3)\nset(x 1)\nendforeach()\n"
     out = unroll_cmake_foreach(text)
     assert "foreach" in out
+
+
+def test_cmake_parse_arguments_binds_keywords():
+    """cmake_parse_arguments is fixed cmake vocabulary — fmt's
+    add_module_library dispatches fallback sources through it."""
+    from clap_compiler.cmake_parse import eval_cmake_parse_arguments
+    text = 'cmake_parse_arguments(AML "" "IF" "FALLBACK" FALLBACK a.cc b.cc IF USE_MOD)\n'
+    out = eval_cmake_parse_arguments(text)
+    assert "set(AML_FALLBACK a.cc b.cc)" in out
+    assert "set(AML_IF USE_MOD)" in out
+
+
+def test_cmake_parse_arguments_missing_keywords_bind_empty():
+    from clap_compiler.cmake_parse import eval_cmake_parse_arguments
+    text = 'cmake_parse_arguments(P "OPT" "ONE" "MULTI" x.cc)\n'
+    out = eval_cmake_parse_arguments(text)
+    assert "set(P_OPT FALSE)" in out
+    assert "set(P_UNPARSED_ARGUMENTS x.cc)" in out
