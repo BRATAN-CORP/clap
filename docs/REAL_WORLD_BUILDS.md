@@ -583,3 +583,14 @@ through object-list indirection (`list(APPEND LIBGIT2_OBJECTS $<TARGET_OBJECTS:u
 propagated `PARENT_SCOPE` into a differently-named final `add_library`), a
 composition chain one level deeper than the direct-spelling TARGET_OBJECTS
 support. The units compile; the composition is what review writes.
+
+### libxml2 — the version-file chain, partially translated
+
+libxml2 reads its version at configure time: `file(READ "VERSION" VERSION)`,
+`string(STRIP ...)`, then `project(libxml2 VERSION ${VERSION})` — all fixed
+cmake vocabulary, now captured in file order (the tree's own VERSION file is
+static truth at adoption time). The remaining review surface is honestly
+procedural: `LIBXML_VERSION_NUMBER` is a `math(EXPR)` fossil, `MODULE_EXTENSION`
+a builtin the extraction does not model, and the twenty-seven `WITH_*` feature
+booleans are option-probe intersections. xmllint's translation units compile;
+the catalog path constants are the documented review tail.
