@@ -171,6 +171,75 @@ def extract_cmake_functions(text: str) -> dict:
     return functions
 
 
+
+def substitute_cmake_sequential(text: str, base_dir=None) -> str:
+    """cmake is imperative: a variable's value at a use site is whatever the
+    assignments ABOVE it produced. flat capture + global substitution gets
+    loop-derived chains wrong — every unrolled iteration reassigns FILE_UL
+    and HAVE_FILE_DEF before its own use, so substituting the final captured
+    value backwards mislabels every probe but the last (libevent's
+    CHECK_INCLUDE_FILE_CONCAT chain exactly). this pass walks the text in
+    order, tracks the fixed-vocabulary assignments (set, string TOUPPER /
+    REGEX REPLACE / STRIP) and rewrites ${VAR} uses with the CURRENT value —
+    the exact sequential semantics for straight-line cmake."""
+    import re as _re
+
+    variables = {}
+    out_lines = []
+    assign_re = _re.compile(
+        r"^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)\s*$"
+    )
+    toupper_re = _re.compile(
+        r'^\s*string\s*\(\s*TOUPPER\s+"?([^")\s]+)"?\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$'
+    )
+    regex_re = _re.compile(
+        r'^\s*string\s*\(\s*REGEX\s+REPLACE\s+"?([^")\s]+)"?\s+"?([^")\s]*)"?\s+"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)\s*$'
+    )
+    strip_re = _re.compile(
+        r'^\s*string\s*\(\s*STRIP\s+(\S+)\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$'
+    )
+    var_ref = _re.compile(r"\$\{([A-Za-z0-9_+-]+)\}")
+
+    def subst(line):
+        def repl(match):
+            if match.group(1) in variables:
+                return variables[match.group(1)]
+            return match.group(0)
+        return var_ref.sub(repl, line)
+
+    for raw_line in text.splitlines():
+        line = subst(raw_line)
+        match = assign_re.match(line)
+        if match:
+            body = match.group(2).strip().strip('"')
+            keywords = {"CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL", "PARENT_SCOPE"}
+            pieces = [p for p in body.split() if p not in keywords]
+            variables[match.group(1)] = " ".join(pieces)
+            out_lines.append(line)
+            continue
+        match = toupper_re.match(line)
+        if match:
+            variables[match.group(2)] = match.group(1).strip().strip('"').upper()
+            out_lines.append(line)
+            continue
+        match = regex_re.match(line)
+        if match:
+            pattern, replacement, out_var = match.group(1), match.group(2), match.group(3)
+            input_text = match.group(4).strip().strip('"')
+            try:
+                variables[out_var] = _re.sub(pattern, replacement, input_text)
+            except _re.error:
+                pass
+            out_lines.append(line)
+            continue
+        match = strip_re.match(line)
+        if match:
+            variables[match.group(2)] = variables.get(match.group(2), match.group(1)).strip()
+            out_lines.append(line)
+            continue
+        out_lines.append(line)
+    return "\n".join(out_lines)
+
 def eval_cmake_parse_arguments(text: str) -> str:
     """cmake_parse_arguments is fixed cmake vocabulary, not project scripting:
     cmake_parse_arguments(PFX "options" "one-value" "multi-value" args...)
@@ -183,7 +252,11 @@ def eval_cmake_parse_arguments(text: str) -> str:
     import re as _re
 
     def _parse(match):
-        tokens = [piece for piece in _re.split(r"\s+", match.group(1).strip()) if piece]
+        # comments are legal inside the invocation itself — libevent's
+        # add_event_library documents each list inline ("VERSION" # One val)
+        # and the words are not tokens.
+        args_text = _re.sub(r"#[^\n]*", "", match.group(1))
+        tokens = [piece for piece in _re.split(r"\s+", args_text.strip()) if piece]
         if len(tokens) < 4:
             return match.group(0)
         prefix = tokens[0]
@@ -409,7 +482,9 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         r"|file\s*\(\s*(GLOB(?:_RECURSE)?)\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|file\s*\(\s*READ\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
-        r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\))"
+        r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
+        r"|string\s*\(\s*TOUPPER\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
+        r"|string\s*\(\s*REGEX\s+REPLACE\s+\"?([^\")\s]+)\"?\s+\"?([^\")\s]*)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\))"
     )
     import glob as _glob
     import posixpath as _posix
@@ -465,6 +540,23 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             strip_var = match.group(12)
             if strip_var in variables:
                 variables[strip_var] = [value.strip() for value in variables[strip_var]]
+            continue
+        if match.group(13) is not None:
+            # string(TOUPPER x out) — fixed vocabulary of the derive-a-name
+            # idiom (libevent's probe macros).
+            upper_src = expand_embedded(match.group(13).strip().strip('"'))
+            variables[match.group(14)] = [upper_src.upper()]
+            continue
+        if match.group(15) is not None:
+            # string(REGEX REPLACE pattern replacement out input...) — static
+            # when the pattern and input are literals post-inlining, which is
+            # exactly what macro-inlined probe derivations produce.
+            pattern, replacement, out_var = match.group(15), match.group(16), match.group(17)
+            input_text = expand_embedded(match.group(18).strip().strip('"'))
+            try:
+                variables[out_var] = [_re.sub(pattern, replacement, input_text)]
+            except _re.error:
+                pass
             continue
         if match.group(1) is not None:
             var_name = match.group(1)
@@ -1579,7 +1671,9 @@ def parse_cmake_checks(text: str) -> list:
     seen = set()
 
     def emit(kind, subject, var, headers=None, link=None):
-        if not var or (kind, var) in seen:
+        # an empty subject is not a probe — variable-held sources that never
+        # resolved would otherwise emit validation-breaking noise.
+        if not var or not subject.strip().strip('"') or (kind, var) in seen:
             return
         seen.add((kind, var))
         probe = {"kind": kind, "subject": subject.strip().strip('"'), "var": var.strip()}
@@ -1613,8 +1707,14 @@ def parse_cmake_checks(text: str) -> list:
         # the plural form is an AND-probe over a header list — clap's
         # include kind answers one header at a time, so the honest
         # translation probes all of them in one translation unit.
-        headers = [h.strip() for h in match.group(1).split(";") if h.strip()]
-        emit("include", headers[0] if headers else "", match.group(2), headers=headers)
+        # accumulation prefixes stay invisible: libevent builds the probe
+        # input as "${EVENT_INCLUDES};fcntl.h" where the variable accumulates
+        # probe outcomes at configure time — genuinely dynamic — but the
+        # literal header is the actual subject and system headers probe
+        # independently in practice.
+        headers = [h.strip() for h in match.group(1).split(";") if h.strip() and "$" not in h]
+        if headers:
+            emit("include", headers[0], match.group(2), headers=headers)
     for match in _re.finditer(r'(?im)^\s*check_function_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+([A-Za-z0-9_]+)', stripped):
         emit("function", match.group(1), match.group(2))
     for match in _re.finditer(r'(?im)^\s*check_symbol_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+"([^"]+)"\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):

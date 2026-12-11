@@ -4748,7 +4748,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # tree is created through it. definitions collect across both
             # CMakeLists.txt files and the *.cmake includes they pull in;
             # call sites inline before any parsing pass.
-            from .cmake_parse import extract_cmake_functions, inline_cmake_functions
+            from .cmake_parse import extract_cmake_functions, inline_cmake_functions, unroll_cmake_foreach, substitute_cmake_sequential
             cmake_functions = {}
             function_sources = list(cmake_files)
             try:
@@ -4942,14 +4942,35 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             configure_pairs = []
             cmake_probes = []
             seen_probe_vars = set()
+            from .cmake_parse import capture_cmake_variables as _capture_vars
             for probe_source in function_sources:
                 try:
-                    for probe in parse_cmake_checks(probe_source.read_text(encoding="utf-8", errors="ignore")):
-                        if probe["var"] not in seen_probe_vars:
-                            seen_probe_vars.add(probe["var"])
-                            cmake_probes.append(probe)
+                    probe_text = probe_source.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
                     continue
+                # probes hiding behind the derive-a-name idiom — libevent's
+                # foreach(FILE ${FILES_TO_CHECK}) CHECK_INCLUDE_FILE_CONCAT —
+                # only exist after the same pipeline the target scan sees:
+                # inline the macros, unroll the loops, substitute the
+                # single-valued variables the capture knows.
+                # ordering matters: unroll BEFORE inlining — the loop body
+                # passes ${FILE} as the macro argument, and inlining first
+                # would nest the substitution into ${${FILE}}; unrolling
+                # first makes every call site's argument literal.
+                probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
+                probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
+                probe_text = inline_cmake_functions(probe_text, cmake_functions)
+                probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
+
+                # sequential substitution IS the semantics — a flat pass
+                # would mislabel every reassigned loop variable backwards
+                # (libevent's HAVE_FILE_DEF chain), so the sequential
+                # evaluator is the only substitution this text sees.
+                probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
+                for probe in parse_cmake_checks(probe_text):
+                    if probe["var"] not in seen_probe_vars:
+                        seen_probe_vars.add(probe["var"])
+                        cmake_probes.append(probe)
             for cmake_file in cmake_files:
                 try:
                     cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
@@ -5139,6 +5160,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 for probe in cmake_probes[:80]:
                     if not re.match(r"^[A-Z][A-Z0-9_]*$", probe["var"]):
                         continue  # project-validation shape — underscore-led internals stay unwritten
+                    if not probe["subject"].strip().strip('"'):
+                        continue  # variable-held sources that never resolved are not probes
                     if probe["kind"] == "source":
                         # the probe translation unit is multiline by nature —
                         # TOML triple-quote carries it verbatim, with the

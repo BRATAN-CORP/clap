@@ -14578,3 +14578,32 @@ def test_cmake_string_strip_trims_whitespace(tmp_path):
     text = 'file(READ "VERSION" VERSION)\nstring(STRIP ${VERSION} VERSION)\n'
     result = capture_cmake_variables(text, base_dir=tmp_path)
     assert result.get("VERSION") == ["1.2.3"]
+
+
+def test_cmake_sequential_substitution_loop_derived_names():
+    """per-iteration derivation chains: every unrolled instance reassigns the
+    intermediate vars before its own use — flat capture mislabels all but the
+    last (libevent's CHECK_INCLUDE_FILE_CONCAT chain)."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+    text = (
+        'string(REGEX REPLACE "[./]" "_" FILE_UL fcntl.h)\n'
+        'string(TOUPPER "${FILE_UL}" FILE_UL_UPPER)\n'
+        'set(HAVE_FILE_DEF "EVENT__HAVE_${FILE_UL_UPPER}")\n'
+        'CHECK_INCLUDE_FILES("fcntl.h" ${HAVE_FILE_DEF})\n'
+        'string(REGEX REPLACE "[./]" "_" FILE_UL stdint.h)\n'
+        'string(TOUPPER "${FILE_UL}" FILE_UL_UPPER)\n'
+        'set(HAVE_FILE_DEF "EVENT__HAVE_${FILE_UL_UPPER}")\n'
+        'CHECK_INCLUDE_FILES("stdint.h" ${HAVE_FILE_DEF})\n'
+    )
+    out = substitute_cmake_sequential(text)
+    assert 'CHECK_INCLUDE_FILES("fcntl.h" EVENT__HAVE_FCNTL_H)' in out
+    assert 'CHECK_INCLUDE_FILES("stdint.h" EVENT__HAVE_STDINT_H)' in out
+
+
+def test_cmake_parse_arguments_comments_inside_invocation():
+    """comments are legal inside the invocation — libevent documents each
+    list inline ("VERSION" # One val) and the words are not tokens."""
+    from clap_compiler.cmake_parse import eval_cmake_parse_arguments
+    text = 'cmake_parse_arguments(LIB\n  "" # Options\n  "VERSION" # One val\n  "SOURCES" # Multi\n  SOURCES a.cc)\n'
+    out = eval_cmake_parse_arguments(text)
+    assert "set(LIB_VERSION" in out or "set(LIB_SOURCES a.cc)" in out

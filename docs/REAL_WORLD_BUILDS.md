@@ -594,3 +594,20 @@ procedural: `LIBXML_VERSION_NUMBER` is a `math(EXPR)` fossil, `MODULE_EXTENSION`
 a builtin the extraction does not model, and the twenty-seven `WITH_*` feature
 booleans are option-probe intersections. xmllint's translation units compile;
 the catalog path constants are the documented review tail.
+
+### libevent — the derive-a-name probe idiom, machinery crossed
+
+libevent builds its probe surface through the canonical cmake idiom that was
+entirely invisible before this wave: `foreach(FILE ${FILES_TO_CHECK})` calling
+a user macro that derives each probe variable name with `string(REGEX REPLACE)`
+and `string(TOUPPER)` — control flow over data, exactly. Three machinery pieces
+crossed it: comments inside `cmake_parse_arguments` invocations (the macro
+documents its lists inline), loop unrolling ordered BEFORE function inlining
+(inline-first nests `${${FILE}}`), and a sequential substitution evaluator —
+cmake is imperative, so a variable's value at a use site is whatever the
+assignments above produced; flat capture mislabels every reassigned loop
+variable backwards. The extraction now recovers 77 probes with correct
+per-file names (`EVENT__HAVE_STDINT_H` and family), 25 targets translate, and
+the libraries compile — the residual is probe-semantics depth (the ipv6
+fallback types activate when their detection probes disagree), the documented
+review class.
