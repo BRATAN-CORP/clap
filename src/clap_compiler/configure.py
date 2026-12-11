@@ -96,6 +96,11 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     # of the chain the answer needed — cached bare answers predate the
     # encoding and must re-probe once rather than guess.
     digest.update(b"chainv2" if check.get("link") else b"")
+    # header-filter-v2: the tolerant include filter previously probed with
+    # -fsyntax-only, which zig cc answers with a cache-rename error — every
+    # accumulated header read as uncompilable. cached false negatives from
+    # that era must re-probe once rather than keep the wrong answer.
+    digest.update(b"hdrv2" if check.get("headers") else b"")
     digest.update(probe.encode())
     return digest.hexdigest()[:24]
 
