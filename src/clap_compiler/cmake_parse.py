@@ -5,7 +5,6 @@ language stay invisible on purpose. what is fixed vocabulary is the shape
 of `set(VAR a.c b.c)`, `add_executable(name ...)`, `add_library(name ...)`
 and `target_sources(name ...)`, and that is exactly the part adoption
 needs: which translation units the project itself says it is made of."""
-import posixpath
 import re
 
 
