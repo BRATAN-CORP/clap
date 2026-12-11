@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.145.0
+
+### Added
+
+- cmake adoption: `target_compile_options` literal -D tokens extract into defines — cmocka's HAVE_CONFIG_H shape
+- cmake adoption: valueless cache declarations (`set(X CACHE PATH "doc")`) evaluate false per cmake truthiness
+- cmake adoption: `check_cxx_source_compiles` extraction — probes carry lang = "cxx" and compile through the C++ driver
+- cmake adoption: emission cap rises 12 → 64 targets — real trees carry dozens of legitimate targets
+
+### Fixed
+
+- cmake adoption: nested foreach loops past the growth budget stay rolled instead of exploding — libjpeg-turbo adoption completes in seconds instead of hanging
+- cmake adoption: link edges validate against emitted targets, not everything extraction saw
+- probes: probe translation units scan raw text — comment-stripping silently ate every #include inside probe snippets, answering false for the wrong reason
+
+### Validated
+
+- freetype 2.13.3 zero-edit: libfreetype.a rasterizes real glyphs from DejaVuSans
+- cmocka: real cmocka test groups run green
+- expat upstream test suite: 3624 checks, 0 failures against the clap build
+- snappy: correct intrinsic detection, compression round-trips byte-exact
+
 ## 0.144.0
 
 ### Added
