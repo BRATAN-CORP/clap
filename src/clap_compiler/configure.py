@@ -100,7 +100,7 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     # -fsyntax-only, which zig cc answers with a cache-rename error — every
     # accumulated header read as uncompilable. cached false negatives from
     # that era must re-probe once rather than keep the wrong answer.
-    digest.update(b"hdrv2" if check.get("headers") else b"")
+    digest.update(b"hdrv4" if check.get("headers") else b"")
     # width-candidates-v2: the candidate tuple grew struct-plausible sizes
     # (sockaddr_in6 is 28 bytes — no small-power width ever matched, so
     # struct presence probes false-negatived wholesale). cached zeros from
@@ -131,15 +131,16 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     probe_object = probe_dir / f"probe-{key}.o"
     probe_binary = probe_dir / f"probe-{key}.bin"
     outcome = "0"
-    if check.get("headers") and check["kind"] in {"symbol", "function"}:
+    if check.get("headers") and check["kind"] in {"symbol", "function", "include"}:
         # header accumulations are probe-dependent upstream — curl's
         # CURL_INCLUDES collects what exists through its concat macro, and
         # adoption reads the accumulation as a superset (amigaos and windows
         # headers ride along). the faithful build-time reading tolerantly
         # includes exactly the headers that compile, never the ones that do
         # not — same contract the type-size probes already carry. include-kind
-        # probes are excluded deliberately: check_include_files is an AND
-        # combination question, so filtering would invert its meaning.
+        # probes filter too: upstream accumulation idioms (libevent's
+        # EVENT_INCLUDES) only ever list headers that individually exist,
+        # so the AND over the compilable subset is the faithful reading.
         kept = []
         for header in check["headers"]:
             probe_source.write_text(f"#include <{header}>\nint main(void) {{ return 0; }}\n", encoding="utf-8")
@@ -152,6 +153,12 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
                     kept.append(header)
             except (OSError, subprocess.SubprocessError):
                 pass
+        # the upstream accumulation idiom appends the queried header LAST:
+        # check_include_files("${EVENT_INCLUDES}sys/random.h" ...) asks about
+        # the tail specifically. it must survive filtering, or a missing
+        # header would answer true through the compilable rest.
+        if check["headers"] and check["headers"][-1] not in kept:
+            kept.append(check["headers"][-1])
         if kept != list(check["headers"]):
             check = dict(check, headers=kept)
             probe = _probe_source(check)

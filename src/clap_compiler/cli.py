@@ -5177,6 +5177,19 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         chunk += f"\n[configure.vars]\n{var_lines}"
                     entries.append(chunk)
                 configure_block = "\n\n" + "\n\n".join(entries) + "\n"
+            # underscore-led probe vars are normally internal noise, but a
+            # #cmakedefine line that names one makes it a configuration
+            # output — libevent's _GNU_SOURCE is exactly this: the probe
+            # answer decides whether evconfig-private.h carries the feature
+            # test macro every glibc-facing unit needs.
+            template_consumed_vars = set()
+            for in_rel, _out in written_pairs:
+                try:
+                    for template_line in (directory / in_rel).read_text(encoding="utf-8", errors="ignore").splitlines():
+                        if template_line.strip().startswith(("#cmakedefine", "#undef")):
+                            template_consumed_vars.update(var_pattern.findall(template_line))
+                except OSError:
+                    continue
             if cmake_probes:
                 # the ConfigureChecks half of the cmake world: probes the
                 # template consumes answer at build time against the target
@@ -5195,8 +5208,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     except OSError:
                         pass
                 for probe in cmake_probes[:256]:
-                    if not re.match(r"^[A-Z][A-Z0-9_]*$", probe["var"]):
-                        continue  # project-validation shape — underscore-led internals stay unwritten
+                    if not re.match(r"^[A-Z][A-Z0-9_]*$", probe["var"]) and probe["var"] not in template_consumed_vars:
+                        continue  # project-validation shape — underscore-led internals stay unwritten unless a template consumes them
                     if not probe["subject"].strip().strip('"'):
                         continue  # variable-held sources that never resolved are not probes
                     if probe["kind"] == "source":

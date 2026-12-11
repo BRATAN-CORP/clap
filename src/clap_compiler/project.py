@@ -673,7 +673,10 @@ def load_project(start: Path) -> Optional[Project]:
         else:
             default_var = "HAVE_" + _re.sub(r"[^A-Z0-9]", "_", subject.upper())
         var = entry.get("var", default_var)
-        if not isinstance(var, str) or not _re.match(r"^[A-Z][A-Z0-9_]*$", var):
+        # leading-underscore vars are legal configuration: feature test
+        # macros are exactly that shape (_GNU_SOURCE is the canonical one),
+        # and libevent's cmake probes them under their own names.
+        if not isinstance(var, str) or not _re.match(r"^_?[A-Z][A-Z0-9_]*$", var):
             raise ProjectError(f"{config_path}: check var {var!r} must be an UPPER_SNAKE_CASE define name")
         if var in seen_check_vars:
             raise ProjectError(f"{config_path}: duplicate check var {var!r}")
