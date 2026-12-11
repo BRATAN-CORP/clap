@@ -644,3 +644,22 @@ per-file names (`EVENT__HAVE_STDINT_H` and family), 25 targets translate, and
 the libraries compile — the residual is probe-semantics depth (the ipv6
 fallback types activate when their detection probes disagree), the documented
 review class.
+
+**Update — the core libraries build and run, zero edits.** Three later waves
+closed the residual. Tolerant include-probe filtering with tail pinning made
+`EVENT__HAVE_SYS_RANDOM_H` answer correctly through the `EVENT_INCLUDES`
+accumulation (upstream only ever lists headers that individually compile; the
+queried header rides the tail). `_GNU_SOURCE` survived emission into the
+generated `evconfig-private.h` once underscore-led probe vars referenced by
+configure templates stopped filtering out. And the fixed-point probe
+evaluator — adoption answers the extracted probes against the host toolchain
+before scanning targets, iterating until cross-probe definitions stabilize —
+plus platform-dead source selection (`if(WIN32 AND NOT CYGWIN)
+set(EVENT__HAVE_WEPOLL 1)` is cmake-false on a linux host, so the windows
+epoll shim no longer sweeps into linux objects) turned source selection
+correct. The result: `libevent_static.a` and the core/extra/pthreads archives
+build end-to-end, and a consumer running a real event loop — timerfd through
+epoll, callback firing, `event_base_dispatch` returning — executes against
+them. The documented remainder is the test-binary layer (regress/bench want
+openssl and the feature-selection modules), the same dependency-boundary
+class as everywhere.

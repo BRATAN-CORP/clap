@@ -4768,47 +4768,56 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     continue
 
             from .cmake_parse import parse_cmake_checks
-            cmake_probes = []
-            seen_probe_vars = set()
             from .cmake_parse import capture_cmake_variables as _capture_vars
-            for probe_source in function_sources:
-                try:
-                    probe_text = probe_source.read_text(encoding="utf-8", errors="ignore")
-                except OSError:
-                    continue
-                # probes hiding behind the derive-a-name idiom — libevent's
-                # foreach(FILE ${FILES_TO_CHECK}) CHECK_INCLUDE_FILE_CONCAT —
-                # only exist after the same pipeline the target scan sees:
-                # inline the macros, unroll the loops, substitute the
-                # single-valued variables the capture knows.
-                # ordering matters: unroll BEFORE inlining — the loop body
-                # passes ${FILE} as the macro argument, and inlining first
-                # would nest the substitution into ${${FILE}}; unrolling
-                # first makes every call site's argument literal.
-                # conditional branches evaluate first — a windows-only header
-                # inside if(_MSC_VER) must never reach a linux probe.
-                from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix
-                probe_text = _eval_fix(probe_text)
-                probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
-                probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
-                probe_text = inline_cmake_functions(probe_text, cmake_functions)
-                probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
-                # inlining exposes loops that lived INSIDE macro bodies —
-                # libevent's CHECK_SYMBOLS_EXIST iterates its own parameter,
-                # which only becomes a literal foreach after the call site
-                # expands. a second unroll with the refreshed capture is the
-                # exact semantics: the loop is ordinary cmake at that point.
-                probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
 
-                # sequential substitution IS the semantics — a flat pass
-                # would mislabel every reassigned loop variable backwards
-                # (libevent's HAVE_FILE_DEF chain), so the sequential
-                # evaluator is the only substitution this text sees.
-                probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
-                for probe in parse_cmake_checks(probe_text):
-                    if probe["var"] not in seen_probe_vars:
-                        seen_probe_vars.add(probe["var"])
-                        cmake_probes.append(probe)
+            def _extract_probes(facts):
+                probes = []
+                seen = set()
+                for probe_source in function_sources:
+                    try:
+                        probe_text = probe_source.read_text(encoding="utf-8", errors="ignore")
+                    except OSError:
+                        continue
+                    # probes hiding behind the derive-a-name idiom — libevent's
+                    # foreach(FILE ${FILES_TO_CHECK}) CHECK_INCLUDE_FILE_CONCAT —
+                    # only exist after the same pipeline the target scan sees:
+                    # inline the macros, unroll the loops, substitute the
+                    # single-valued variables the capture knows.
+                    # ordering matters: unroll BEFORE inlining — the loop body
+                    # passes ${FILE} as the macro argument, and inlining first
+                    # would nest the substitution into ${${FILE}}; unrolling
+                    # first makes every call site's argument literal.
+                    # conditional branches evaluate first — a windows-only header
+                    # inside if(_MSC_VER) must never reach a linux probe. the
+                    # facts argument carries probe answers on iteration passes
+                    # past the first — curl's epilogue accumulation decides
+                    # probe contents conditionally on other probes' answers.
+                    from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix
+                    probe_text = _eval_fix(probe_text, probe_facts=facts or None)
+                    probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
+                    probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
+                    probe_text = inline_cmake_functions(probe_text, cmake_functions)
+                    probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
+                    # inlining exposes loops that lived INSIDE macro bodies —
+                    # libevent's CHECK_SYMBOLS_EXIST iterates its own parameter,
+                    # which only becomes a literal foreach after the call site
+                    # expands. a second unroll with the refreshed capture is the
+                    # exact semantics: the loop is ordinary cmake at that point.
+                    probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
+
+                    # sequential substitution IS the semantics — a flat pass
+                    # would mislabel every reassigned loop variable backwards
+                    # (libevent's HAVE_FILE_DEF chain), so the sequential
+                    # evaluator is the only substitution this text sees.
+                    probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
+                    for probe in parse_cmake_checks(probe_text):
+                        if probe["var"] not in seen:
+                            seen.add(probe["var"])
+                            probes.append(probe)
+                return probes
+
+            cmake_probes = _extract_probes(None)
+            seen_probe_vars = {p["var"] for p in cmake_probes}
 
             # the fixed-point probe evaluator: probe answers decide source
             # selection (libevent's if(EVENT__HAVE_WEPOLL) adding the windows
@@ -4840,8 +4849,19 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             break
                         probe_facts = dict(answers)
                         flags = [f"-D{var}=1" for var, answer in sorted(answers.items()) if answer == "1"]
+                        # re-extract with the answers in hand: probes decide
+                        # other probes' contents upstream (curl's epilogue
+                        # accumulation appends headers conditionally on what
+                        # earlier probes found), so the extraction itself is
+                        # a fixed-point question. converged answers with a
+                        # changed extraction keep iterating; the pass cap
+                        # bounds the cost exactly like the answer loop does.
+                        reprobes = _extract_probes(probe_facts)
+                        if len(reprobes) != len(cmake_probes) or {p["var"] for p in reprobes} != {p["var"] for p in cmake_probes}:
+                            cmake_probes = reprobes
             except Exception:
                 probe_facts = {}
+            seen_probe_vars = {p["var"] for p in cmake_probes}
 
             # directory-scope inheritance: a parent CMakeLists' variables are
             # visible in its add_subdirectory children — zstd defines

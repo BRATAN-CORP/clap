@@ -100,7 +100,7 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     # -fsyntax-only, which zig cc answers with a cache-rename error — every
     # accumulated header read as uncompilable. cached false negatives from
     # that era must re-probe once rather than keep the wrong answer.
-    digest.update(b"hdrv4" if check.get("headers") else b"")
+    digest.update(b"hdrv5" if check.get("headers") else b"")
     # width-candidates-v2: the candidate tuple grew struct-plausible sizes
     # (sockaddr_in6 is 28 bytes — no small-power width ever matched, so
     # struct presence probes false-negatived wholesale). cached zeros from
@@ -156,8 +156,11 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
         # the upstream accumulation idiom appends the queried header LAST:
         # check_include_files("${EVENT_INCLUDES}sys/random.h" ...) asks about
         # the tail specifically. it must survive filtering, or a missing
-        # header would answer true through the compilable rest.
-        if check["headers"] and check["headers"][-1] not in kept:
+        # header would answer true through the compilable rest. this pinning
+        # is include-kind logic exactly — a symbol probe's subject is the
+        # symbol, and its tail header is just another passenger (curl's
+        # proto/bsdsocket.h riding the recv probe) that must drop freely.
+        if check["kind"] == "include" and check["headers"] and check["headers"][-1] not in kept:
             kept.append(check["headers"][-1])
         if kept != list(check["headers"]):
             check = dict(check, headers=kept)
