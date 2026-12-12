@@ -4963,7 +4963,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         if stem:
                             upper = package.upper()
                             inherited_vars.setdefault(f"{upper}_LIBRARY", [stem])
-                            inherited_vars.setdefault(f"{upper}_LIBRARIES", [stem])
+                            # the plural is the module's full link set —
+                            # OpenSSL seeds ssl+crypto, single-library
+                            # modules seed their stem alone.
+                            from .cmake_parse import find_package_library_stems as _find_stems
+                            inherited_vars.setdefault(f"{upper}_LIBRARIES", _find_stems(package) or [stem])
                 except OSError:
                     continue
             # include() is textual inclusion in cmake: assignments made in a
