@@ -14771,6 +14771,33 @@ def test_sequential_quoted_string_with_spaces_is_one_value():
     out = substitute_cmake_sequential("\n".join(lines))
     assert 'message("hello world")' in out
 
+def test_cmake_capture_math_expr_multiline_and_indirection_operands(tmp_path):
+    """libxml2's version-number arithmetic: math(EXPR) spelled across
+    multiple lines (cmake tokenizes on whitespace — a newline is a
+    separator exactly like a space) with operands that are themselves
+    indirections unresolved at scan time — the post-resolution pass
+    evaluates exactly when cmake would."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    (tmp_path / "VERSION").write_text("2.16.0\n")
+    text = (
+        'file(READ "VERSION" VERSION)\n'
+        'string(STRIP ${VERSION} VERSION)\n'
+        'if(${VERSION} MATCHES [[([0-9]+)\\.([0-9]+)\\.([0-9]+)]])\n'
+        '  set(LIBXML_MAJOR_VERSION ${CMAKE_MATCH_1})\n'
+        '  set(LIBXML_MINOR_VERSION ${CMAKE_MATCH_2})\n'
+        '  set(LIBXML_MICRO_VERSION ${CMAKE_MATCH_3})\n'
+        'endif()\n'
+        'math(EXPR LIBXML_VERSION_NUMBER "\n'
+        '    ${LIBXML_MAJOR_VERSION} * 10000 +\n'
+        '    ${LIBXML_MINOR_VERSION} * 100 +\n'
+        '    ${LIBXML_MICRO_VERSION}\n'
+        '")\n'
+    )
+    variables = cmake_parse.capture_cmake_variables(text, base_dir=str(tmp_path))
+    assert variables["LIBXML_VERSION_NUMBER"] == ["21600"]
+
+
 def test_cmake_capture_matches_groups_feed_version_chain(tmp_path):
     """libxml2's version chain end to end: file(READ) + string(STRIP) feed
     if(x MATCHES regex) whose capture groups bind CMAKE_MATCH_1..n exactly

@@ -813,7 +813,11 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             expr_resolved = _re.sub(r"\$\{([A-Za-z0-9_+-]+)\}", _math_repl, expr_text)
             if "NANX" not in expr_resolved and _re.match(r"^[0-9+\-*/%()\s]+$", expr_resolved):
                 try:
-                    tree = _ast.parse(expr_resolved.strip(), mode="eval")
+                    # cmake tokenizes the expression on whitespace — a newline
+                    # inside the quoted form is a separator exactly like a space
+                    # (libxml2 spells its version-number arithmetic across four
+                    # lines), while python's parser reads it as a hard stop.
+                    tree = _ast.parse(_re.sub(r"\s+", " ", expr_resolved.strip()), mode="eval")
                     if all(isinstance(node, (_ast.Expression, _ast.BinOp, _ast.UnaryOp, _ast.Constant, _ast.Add, _ast.Sub, _ast.Mult, _ast.Div, _ast.Mod, _ast.USub, _ast.UAdd, _ast.FloorDiv)) for node in _ast.walk(tree)):
                         variables[match.group(23)] = [str(int(eval(compile(tree, "<math>", "eval"), {"__builtins__": {}}, {})))]
                 except (SyntaxError, ZeroDivisionError, ValueError, TypeError):
@@ -939,6 +943,28 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                 changed = True
         if not changed:
             break
+    # second math pass: expressions feeding on indirections (libxml2 derives
+    # LIBXML_VERSION_NUMBER from the MATCHES-chain variables) are invisible
+    # at scan time because the reference has not resolved yet — after the
+    # fixpoint above every operand is a literal, which is exactly when cmake
+    # would evaluate the expression.
+    import ast as _ast2
+    for math_match in _re.finditer(r'(?im)^\s*math\s*\(\s*EXPR\s+"?([A-Za-z0-9_+-]+)"?\s+"([^"]+)"\s*\)', stripped):
+        out_var, expr2 = math_match.group(1), math_match.group(2)
+        if variables.get(out_var):
+            continue
+        def _repl2(m, _vars=variables):
+            vals = _vars.get(m.group(1))
+            return vals[0] if vals and len(vals) == 1 and _re.match(r"^-?[0-9]+$", str(vals[0])) else "NANX"
+        resolved2 = _re.sub(r"\$\{([A-Za-z0-9_+-]+)\}", _repl2, expr2)
+        if "NANX" in resolved2 or not _re.match(r"^[0-9+\-*/%()\s]+$", resolved2):
+            continue
+        try:
+            tree2 = _ast2.parse(_re.sub(r"\s+", " ", resolved2.strip()), mode="eval")
+            if all(isinstance(node, (_ast2.Expression, _ast2.BinOp, _ast2.UnaryOp, _ast2.Constant, _ast2.Add, _ast2.Sub, _ast2.Mult, _ast2.Div, _ast2.Mod, _ast2.USub, _ast2.UAdd, _ast2.FloorDiv)) for node in _ast2.walk(tree2)):
+                variables[out_var] = [str(int(eval(compile(tree2, "<math>", "eval"), {"__builtins__": {}}, {})))]
+        except (SyntaxError, ZeroDivisionError, ValueError, TypeError):
+            pass
     return variables
 
 
