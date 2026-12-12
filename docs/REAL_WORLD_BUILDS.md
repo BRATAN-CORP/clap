@@ -1002,3 +1002,14 @@ bytes to 29 compressed and back). brotli's cmake is the modern composed
 shape — object-free library decomposition with per-target include surfaces —
 and the point-in-time variable semantics carry its source lists exactly.
 
+## simdjson — extraction wins, build depth blocked by runtime codegen
+
+simdjson 3.10.1's tree extracts its full 18-target manifest once the
+coverage gate reads angle-bracket unity includes and stops counting
+non-product directories. The build remainder is a named frontier of a
+new class: `simdjson_add_props()` accumulates compile commands as
+STRINGS into a generated cmake script included at flush time — the
+props (including the `src/` include dir the amalgamated units need)
+never appear as literal cmake vocabulary anywhere. This is procedural
+cmake metaprogramming; cracking it generically means interpreting
+cmake, and the honest answer today is the passthrough.

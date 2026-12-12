@@ -13699,6 +13699,34 @@ def test_adopt_cmake_samples_directory_does_not_dilute_confidence(tmp_path, monk
     assert 'name = "core"' in (tmp_path / "clap.toml").read_text()
 
 
+def test_adopted_with_stamp_surfaces_staleness_in_doctor(tmp_path, monkeypatch, capsys):
+    """extraction improves release over release — the adopted_with stamp
+    makes a stale manifest visible in doctor instead of silently
+    debugging output an older extractor wrote."""
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "demo"\nadopted_with = "0.1.0"\nsources = ["main.c"]\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["doctor"]) == 0
+    out = capsys.readouterr().out
+    assert "adopted with: clap 0.1.0" in out
+    assert "extraction has improved" in out
+
+
+def test_adopted_with_current_version_reports_no_staleness(tmp_path, monkeypatch, capsys):
+    from clap_compiler import __version__
+    (tmp_path / "clap.toml").write_text(
+        f'[project]\nname = "demo"\nadopted_with = "{__version__}"\nsources = ["main.c"]\n'
+    )
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["doctor"]) == 0
+    out = capsys.readouterr().out
+    assert f"adopted with: clap {__version__} (current)" in out
+    assert "extraction has improved" not in out
+
+
 def test_adopt_cmake_angle_bracket_unity_includes_collapse_denominator(tmp_path, monkeypatch):
     """simdjson's amalgamated shape: simdjson.cpp includes implementation
     units through angle brackets (<to_chars.cpp>) — angle-bracket unity

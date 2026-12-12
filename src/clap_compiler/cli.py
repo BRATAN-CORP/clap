@@ -3461,6 +3461,15 @@ def _doctor_json(probe=False):
             "drifted": [s.get("name", "?") for s in statuses if s.get("status") == "drifted"],
             "missing": [s.get("name", "?") for s in statuses if s.get("status") == "missing"],
         }
+    if project is not None and project.adopted_with:
+        # extraction improves release over release; a manifest written by an
+        # older clap may miss what the current one recovers. the stamp makes
+        # the staleness visible instead of silently debugging old output.
+        data["adoption"] = {
+            "adopted_with": project.adopted_with,
+            "current": __version__,
+            "stale": project.adopted_with != __version__,
+        }
     return data
 
 
@@ -3512,6 +3521,15 @@ def _doctor(use_json, probe=False) -> int:
                 print(f"cross-run {arch}: {state}")
         if data.get("browser_tests"):
             print(f"browser tests: {data['browser_tests']}")
+        adoption = data.get("adoption")
+        if adoption:
+            if adoption["stale"]:
+                print(
+                    f"adopted with: clap {adoption['adopted_with']} (current {adoption['current']}"
+                    " — extraction has improved; consider re-running `clap init --adopt`)"
+                )
+            else:
+                print(f"adopted with: clap {adoption['adopted_with']} (current)")
         if data.get("probe"):
             for language in ("c", "cpp"):
                 probe_result = data["probe"][language]
@@ -5829,7 +5847,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             if cmake_include_dirs:
                 includes_line = "includes = [" + ", ".join(f'"{d}"' for d in cmake_include_dirs) + "]\n"
             toml_path.write_text(
-                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{includes_line}warnings = true\n\n{targets_block}\n{configure_block}',
+                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\n{includes_line}warnings = true\n\n{targets_block}\n{configure_block}',
                 encoding="utf-8",
             )
             print(
@@ -6328,7 +6346,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     + ", ".join(skipped)
                 )
         toml_path.write_text(
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{features_block}{conditional_block}',
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{features_block}{conditional_block}',
             encoding="utf-8",
         )
         total_units = len(sources) + sum(len(units) for units in platform_units.values())

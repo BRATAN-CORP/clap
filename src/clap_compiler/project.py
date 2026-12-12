@@ -66,6 +66,7 @@ class Project:
     interface_defines: List[str] = field(default_factory=list)
     interface_link: List[str] = field(default_factory=list)
     interface_declared: bool = False
+    adopted_with: Optional[str] = None
     pch: Optional[str] = None
 
 
@@ -501,6 +502,7 @@ def load_project(start: Path) -> Optional[Project]:
         "lto",
         "unity",
         "pch",
+        "adopted_with",
     }
     unknown = sorted(set(section) - allowed)
     if unknown:
@@ -961,6 +963,7 @@ def load_project(start: Path) -> Optional[Project]:
         interface_link=interface_link,
         interface_declared=interface_declared,
         lto=_lto(section.get("lto"), config_path, "project.lto"),
+        adopted_with=section.get("adopted_with"),
     )
 
 

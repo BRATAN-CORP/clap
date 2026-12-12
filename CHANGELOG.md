@@ -4,6 +4,13 @@
 
 ### Added
 
+- adoption staleness signal: extracted manifests now carry
+  `adopted_with = "<version>"` in the project table, and `clap doctor`
+  surfaces when the manifest was written by an older clap — extraction
+  improves release over release, and stale manifests silently debugging
+  old output was a real trap found while regression-testing the validated
+  tree inventory.
+
 - cmake adoption: the coverage gate reads unity includes spelled with angle
   brackets — simdjson's amalgamated shape (`#include <to_chars.cpp>`) is the
   same one-translation-unit idiom as the quoted form — and no longer counts
