@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.162.0
+
 ### Added
 
 - capture seeds `CMAKE_SYSTEM_NAME` host truth and executes `string(REGEX MATCH pattern out input)` derivations — libevent's solaris platform-link vocabulary derives exactly this way, and the no-match empty result is the cmake-false conviction the evaluation layer consumes.
