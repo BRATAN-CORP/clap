@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- adoption performance: target extraction no longer expands target-free foreach noise — libpng's pngsuite multiplication is 104 test-generation instances with thirteen nested loops each and zero target vocabulary, and the combinatorial text explosion cost 25 seconds of regex scanning per file. loops whose bodies carry no target-relevant commands stay rolled for extraction (the capture already read their variable truth from the rolled form). parse_cmake_targets on libpng: 25.5s → 0.2s, same ten targets; extraction verified byte-identical in shape across curl/libxml2/libevent/libuv/expat/snappy.
+
+### Fixed
+
 - inter-target link closure now propagates system libraries: lld validates transitive shared-library symbols at executable link time, so every consumer of png_shared needs its z on the link line — DT_NEEDED alone does not satisfy the linker. libpng validates end-to-end: `pngtest` reads real PNG files exit 0 and the upstream `pngvalid --standard` suite passes against the clap build.
 
 ### Added
