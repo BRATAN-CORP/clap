@@ -15848,3 +15848,33 @@ def test_project_name_source_dir_seeds_without_version():
     text = 'project(CURL C)\nset(CMAKE_REQUIRED_INCLUDES "${CURL_SOURCE_DIR}/include")\n'
     out = substitute_cmake_sequential(text, base_dir=Path("/proj"))
     assert 'set(CMAKE_REQUIRED_INCLUDES "/proj/include")' in out
+
+
+def test_solaris_host_constant_convicts_platform_region():
+    # libevent appends socket/nsl to its link libraries inside if(SOLARIS) —
+    # the variable is the tree's own derivation (string(REGEX MATCH "SunOS")),
+    # but on a linux host the region is dead regardless of how the variable
+    # is assigned, exactly like WIN32. the host constants must carry it or
+    # solaris-only system libraries reach linux link lines and the shared
+    # libraries never build.
+    from clap_compiler.cmake_parse import strip_dead_host_regions
+    host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True,
+            "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False,
+            "WINDOWS_STORE": False, "SOLARIS": False}
+    text = "if (SOLARIS)\n  list(APPEND LIB_PLATFORM socket nsl)\nendif()\n"
+    assert "socket" not in strip_dead_host_regions(text, host)
+
+
+def test_link_edges_dedupe_first_occurrence_order():
+    # libevent's sample binaries spell target_link_libraries once per
+    # dependency variable whose expansions overlap — triplicated edges carry
+    # no information; first-occurrence order is the only ordering the list
+    # ever meant.
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(core STATIC a.c)\n"
+        "add_executable(prog main.c)\n"
+        "target_link_libraries(prog core core core)\n"
+    )
+    targets = {t["name"]: t for t in parse_cmake_targets(text)}
+    assert targets["prog"]["link"] == ["core"]

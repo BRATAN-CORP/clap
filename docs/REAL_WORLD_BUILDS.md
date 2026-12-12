@@ -868,7 +868,7 @@ build end-to-end, and a consumer running a real event loop — timerfd through
 epoll, callback firing, `event_base_dispatch` returning — executes against
 them. The documented remainder is the test-binary layer (regress/bench want
 openssl and the feature-selection modules), the same dependency-boundary
-class as everywhere.
+class as everywhere. — and the wave after closed the user-facing half: point-in-time foreach unrolling (a variable unset AFTER the loop still holds its accumulated value AT the loop position — libevent builds FILES_TO_CHECK, iterates it, then unsets it) recovered the full probe surface at 116 variables, and SOLARIS joining the host-false platform constants kept solaris-only socket/nsl libraries off linux link lines. The result now: all five `libevent*_shared.so` shared libraries build, the static archives build, and the sample and benchmark binaries — hello-world, dns-example, bench_http, http-server and family — link end-to-end. The residual is the regress-test suite binaries, whose openssl link closure wants the plural `OPENSSL_LIBRARIES` find-module shape (ssl+crypto as a pair), the documented find-module-depth class.
 
 ## Catch2 v3.7.1 — validated
 
