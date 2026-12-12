@@ -4,6 +4,7 @@
 
 ### Added
 
+- platform-dead detection is nesting-aware: a `set()`/`list(APPEND)` inside any provably-false branch convicts however deep it nests, because the false ancestor strips the whole subtree — curl's CoreFoundation/CoreServices link flags live three levels inside `if(APPLE)`. else/elseif flip semantics track per-level truth; unknowns never convict.
 - multi-target builds configure ONCE per tree, cmake semantics exactly: probe answers and configure outputs compute on the first target and every sibling reuses them. per-target rewrites raced the units — curl's `curl_config.h` regenerated three times a build and compiles drew whichever generation their scheduling met (a `${SIZEOF_CURL_SOCKET_T_CODE}` literal mid-write). curl's compile errors fall 48 → 12, the remainder being the documented configure-value-chain fossils and feature-selection boundary.
 - the sequential cmake evaluator matches commands case-insensitively (`SET`/`LIST(APPEND`/`string(TOUPPER` — cmake commands are case-insensitive and c-ares spells everything uppercase), and foreach unrolling accepts the `endforeach(var)` spelling that repeats the loop variable. both were silent dead spots for uppercase house styles.
 ## 0.152.0

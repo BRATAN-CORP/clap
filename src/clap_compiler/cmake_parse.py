@@ -521,15 +521,70 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
         # everywhere a static read honestly cannot decide. nested blocks are
         # invisible to this scan, which is the honest incomplete direction.
         import re as _re2
-        dead_candidates = {}
-        for block in _re2.finditer(r"(?ims)^\s*if\s*\(([^)\n]+?)\)\s*\n(.*?)^\s*endif", text):
-            cond, body = block.group(1).strip(), block.group(2)
+
+        def _verdict(cond):
             probe_text = f"if({cond})\nset(CLAP_COND_PROBE 1)\nendif()\n"
             probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True)
-            verdict = False if "CLAP_COND_PROBE" not in probe_out else (True if "if(" not in probe_out else None)
-            if verdict is False:
-                for set_match in _re2.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', body):
-                    dead_candidates.setdefault(set_match.group(1), True)
+            return False if "CLAP_COND_PROBE" not in probe_out else (True if "if(" not in probe_out else None)
+
+        # nesting-aware scan: a set() inside a provably-false branch is dead no
+        # matter how deep it nests, because the false ancestor strips the whole
+        # subtree (curl's CoreFoundation link flags live three levels inside
+        # if(APPLE)). else() flips the innermost branch — a false if's else is
+        # live — so the stack tracks per-level truth and dead means EVERY
+        # enclosing level is either true-or-dead-by-ancestor with at least one
+        # false conviction. unknowns never convict, either direction.
+        dead_candidates = {}
+        # stack entries: list of per-level states; state is one of
+        # "live" (taken), "dead" (provably not taken), "unknown"
+        stack = []
+        def _dead_now():
+            if not stack:
+                return False
+            if any(state == "dead" for state in stack):
+                return True
+            return False
+        for raw_line in text.splitlines():
+            stripped_line = raw_line.strip()
+            low = stripped_line.lower()
+            if re.match(r"if\s*\(", low):
+                cond = stripped_line[stripped_line.index("(") + 1:stripped_line.rindex(")")].strip() if ")" in stripped_line else stripped_line[2:].strip()
+                v = _verdict(cond)
+                if v is False:
+                    stack.append("dead")
+                elif v is True:
+                    stack.append("live")
+                else:
+                    stack.append("unknown")
+                continue
+            if re.match(r"elseif\s*\(", low):
+                if stack:
+                    top = stack.pop()
+                    if top == "dead":
+                        # the if-branch was false — elseif gets its own verdict
+                        cond = stripped_line[stripped_line.index("(") + 1:stripped_line.rindex(")")].strip() if ")" in stripped_line else ""
+                        v = _verdict(cond)
+                        stack.append("dead" if v is False else ("live" if v is True else "unknown"))
+                    else:
+                        # if-branch taken or unknown — elseif content never runs
+                        # when taken, and stays unknown when unknown.
+                        stack.append("dead" if top == "live" else "unknown")
+                continue
+            if low.startswith("else"):
+                if stack:
+                    top = stack.pop()
+                    stack.append("live" if top == "dead" else ("dead" if top == "live" else "unknown"))
+                continue
+            if re.match(r"endif\b", low):
+                if stack:
+                    stack.pop()
+                continue
+            # list(APPEND x ...) writes x exactly like set() does — curl's
+            # platform link libraries accumulate through appends inside the
+            # same dead branches.
+            set_match = re.match(r'(?i)(?:set|list)\s*\(\s*(?:APPEND\s+)?"?([A-Za-z0-9_+-]+)"?', stripped_line)
+            if set_match and _dead_now():
+                dead_candidates.setdefault(set_match.group(1), True)
         # a var assigned anywhere outside a false block stays alive
         for set_match in _re2.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', cmake_unconditional_text(evaluated)):
             dead_candidates.pop(set_match.group(1), None)
