@@ -665,6 +665,8 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         project_match = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)", stripped)
         if project_match:
             variables.setdefault(project_match.group(1) + "_SOURCE_DIR", [str(base_dir)])
+            variables.setdefault("PROJECT_NAME", [project_match.group(1)])
+            variables.setdefault("CMAKE_PROJECT_NAME", [project_match.group(1)])
     # project(name VERSION x.y.z) defines the PROJECT_VERSION family —
     # expat's PACKAGE_VERSION expands through exactly this chain.
     version_match = _re.search(r"(?im)^\s*project\s*\([^)]*?VERSION\s+([0-9]+)(?:\.([0-9]+))?(?:\.([0-9]+))?", stripped)
@@ -674,6 +676,14 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         variables.setdefault("PROJECT_VERSION_MAJOR", [parts[0]])
         variables.setdefault("PROJECT_VERSION_MINOR", [parts[1]])
         variables.setdefault("PROJECT_VERSION_PATCH", [parts[2]])
+        # the CMAKE_PROJECT_* family mirrors the top-level project's values —
+        # libzip's config.h.in spells its version substitution through them.
+        # the capture is per-file and root scans dominate, so seeding the
+        # same decomposition is the honest static approximation.
+        variables.setdefault("CMAKE_PROJECT_VERSION", [".".join(parts)])
+        variables.setdefault("CMAKE_PROJECT_VERSION_MAJOR", [parts[0]])
+        variables.setdefault("CMAKE_PROJECT_VERSION_MINOR", [parts[1]])
+        variables.setdefault("CMAKE_PROJECT_VERSION_PATCH", [parts[2]])
 
 
     def expand_embedded(token, depth=0):

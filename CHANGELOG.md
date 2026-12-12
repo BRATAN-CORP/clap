@@ -5,6 +5,7 @@
 ### Fixed
 
 - configure_file extraction cap raised 6 → 32: foreach-driven configure families (nghttp2's sixteen-entry loop) are all static writes; six was simply too few for real trees.
+- capture now seeds the `CMAKE_PROJECT_*` family (`CMAKE_PROJECT_NAME`, `CMAKE_PROJECT_VERSION` and components) mirroring the top-level `project()` decomposition — libzip's config.h.in substitution chain reads exactly these, and the configure output previously dropped for invisible variables.
 
 ### Added
 
