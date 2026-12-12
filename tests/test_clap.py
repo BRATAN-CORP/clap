@@ -14768,3 +14768,17 @@ def test_sequential_quoted_string_with_spaces_is_one_value():
     out = substitute_cmake_sequential("\n".join(lines))
     assert 'message("hello world")' in out
 
+def test_cmake_capture_file_strings_regex_replace_chain(tmp_path):
+    """the xxhash shape: file(STRINGS) lines feed string(REGEX REPLACE) extraction."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    header = tmp_path / "version.h"
+    header.write_text("#define DEMO_VERSION_MAJOR    3\n#define DEMO_VERSION_MINOR    9\n")
+    cmake = (
+        'file(STRINGS "version.h" DEMO_VERSION_MAJOR REGEX "^#define DEMO_VERSION_MAJOR +([0-9]+) *$")\n'
+        'string(REGEX REPLACE "^#define DEMO_VERSION_MAJOR +([0-9]+) *$" "\\\\1" DEMO_VERSION_MAJOR "${DEMO_VERSION_MAJOR}")\n'
+        'set(VER "${DEMO_VERSION_MAJOR}")\n'
+    )
+    variables = capture_cmake_variables(cmake, base_dir=tmp_path)
+    assert variables.get("DEMO_VERSION_MAJOR") == ["3"]
+    assert variables.get("VER") == ["3"]
+
