@@ -106,6 +106,18 @@ $ ./zstd-1.5.7 --version
 
 The one line is honest boundary, not a hack: `zlibWrapper/` is an optional shim that wraps *external* zlib — nothing in the zstd tree provides those symbols, because they are not zstd. The makefile links real zlib when building the gz-enabled CLI; adoption writes the baseline and one glob exclude drops the shim. Assembly needed zero configuration: the `.S` file was discovered, compiled without a language-standard flag and linked like any other unit.
 
+## google/benchmark 1.9.1
+
+`git clone --depth 1 --branch v1.9.1 https://github.com/google/benchmark.git`, `clap init --adopt .`, `clap build .` — zero edits, zero compile errors. `libbenchmark.a`/`libbenchmark_main.a` archive; consumer evidence: a `BENCHMARK`-registered benchmark executes through the clap-built archives, the harness detecting host CPU topology and caches correctly.
+
+## quickjs-ng 0.10.0 (partial)
+
+`git clone --depth 1 --branch v0.10.0 https://github.com/quickjs-ng/quickjs.git`, `clap init --adopt .`, `clap build .` — zero edits. Thirteen targets extract; `libqjs.a` archives, the `hello` binary executes JavaScript end-to-end (prints its greeting), the `qjsc` compiler builds. Honest remainder: the `qjs` interpreter link pulls an optional `mimalloc-static` the host does not carry (the canonical optional-dependency over-include class), and the interpreter's `main` unit sits behind configure-time generation.
+
+## glfw 3.4 (partial)
+
+`git clone --depth 1 --branch 3.4 https://github.com/glfw/glfw.git`, `clap init --adopt .` — zero edits, correct platform selection: win32/cocoa units drop on linux exactly as cmake configures them (the cmake_dependent_option resolution), x11/wayland stay. Honest remainder: the validation host carries X11 dev headers but not wayland — real cmake configure fails identically there, so the adoption truthfully cannot do better.
+
 ## double-conversion 3.3.0
 
 `git clone --depth 1 --branch v3.3.0 https://github.com/google/double-conversion.git`, `clap init --adopt .`, `clap build .` — zero edits, zero compile errors. `libdouble-conversion.a` archives; consumer evidence: `StringToDoubleConverter` parses `3.14159` and `DoubleToStringConverter::EcmaScriptConverter` formats `2.718281828` correctly through the clap-built archive.
