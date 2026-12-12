@@ -35,6 +35,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- cmake adoption: `add_compile_definitions` extraction — the modern spelling (bare names, no -D prefix) carried xz's entire baseline vocabulary (HAVE_STDINT_H and friends), and a scan knowing only legacy add_definitions compiled every unit against the missing-feature fallback path.
+- cmake adoption: `option(X "doc")` without a default value reads OFF exactly as cmake defines it — the form spells with line-continuation docstrings and nothing after (xz's ENABLE_SMALL), and reading it as unknown baked dead feature defines into compile lines.
+- cmake adoption: conviction in extraction — a variable neither probed nor assigned anywhere in the tree is cmake-false exactly. probe outcomes carry answers through probe_facts, and genuinely-declared knobs (option, cmake_dependent_option, any set anywhere) stay protected by the assigned-names scan; what convicts is only the truly undefined. xz's threading selection baked MYTHREAD_WIN95 and MYTHREAD_POSIX together because CMAKE_USE_WIN32_THREADS_INIT (a FindThreads output never assigned on linux) survived unknown. xz 5.6.3: 247 compile errors → 12, liblzma.a builds; libuv's uv_run_tests still enumerates the full TAP plan of 440 under conviction.
+
 ### Added
 
 - validated: nghttp2 1.64.0 — the core library builds zero-error and a consumer creates a real HTTP/2 session through the clap-built archive (settings frame serializes, version tuple correct). the nghttpx server sources stay an honest external boundary (libev/libevent are system dependencies). PACKAGE_VERSION_NUM computes exactly: the sequential evaluator seeds the project() version family, the HexVersion nibble walk evaluates end-to-end through function inlining, RANGE unroll, math(EXPR) and string(SUBSTRING), and the configure-capture inheritance harvests the computed literal across the parent-child file boundary — overwriting the "0x" fossil the flat capture seeds, which is not a captured value at all.
