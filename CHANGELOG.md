@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- `cmake_dependent_option` resolves against host platform constants in the extraction-time option scan — glfw's entire backend selection (`GLFW_BUILD_WIN32`/`COCOA`/`X11`/`WAYLAND` gating on `WIN32`/`APPLE`/`UNIX`) is this idiom, and unresolved it over-included every platform's sources into every host's build. win32/cocoa units now drop on linux exactly as cmake configures them; x11/wayland stay, matching the host truth.
+
+### Fixed
+
 - adoption performance: target extraction no longer expands target-free foreach noise — libpng's pngsuite multiplication is 104 test-generation instances with thirteen nested loops each and zero target vocabulary, and the combinatorial text explosion cost 25 seconds of regex scanning per file. loops whose bodies carry no target-relevant commands stay rolled for extraction (the capture already read their variable truth from the rolled form). parse_cmake_targets on libpng: 25.5s → 0.2s, same ten targets; extraction verified byte-identical in shape across curl/libxml2/libevent/libuv/expat/snappy.
 
 ### Fixed

@@ -15392,3 +15392,19 @@ def test_target_link_closure_propagates_system_libraries(tmp_path):
     assert "z" in shared.get("libraries", []), shared.get("libraries")
     consumer = next(t for t in targets if t["name"] == "pngvalid")
     assert "png_shared" in consumer.get("link", []), consumer.get("link")
+
+def test_cmake_dependent_option_resolves_against_host_constants():
+    """glfw's backend selection: cmake_dependent_option(GLFW_BUILD_WIN32
+    "doc" ON "WIN32" OFF) — the option is force-OFF where the host constant
+    fails, default-valued where it holds. the extraction-time option scan
+    must resolve it or every platform backend over-includes."""
+    from clap_compiler.cmake_parse import parse_cmake_options
+    text = (
+        'cmake_dependent_option(GLFW_BUILD_WIN32 "Build support for Win32" ON "WIN32" OFF)\n'
+        'cmake_dependent_option(GLFW_BUILD_X11 "Build support for X11" ON "UNIX;NOT APPLE" OFF)\n'
+        'cmake_dependent_option(GLFW_BUILD_COCOA "Build support for Cocoa" ON "APPLE" OFF)\n'
+    )
+    options = parse_cmake_options(text)
+    assert options.get("GLFW_BUILD_WIN32") is False, options
+    assert options.get("GLFW_BUILD_COCOA") is False, options
+    assert options.get("GLFW_BUILD_X11") is True, options
