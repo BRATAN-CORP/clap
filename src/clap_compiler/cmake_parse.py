@@ -1315,9 +1315,18 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                         "OpenSSL::SSL": "ssl",
                         "OpenSSL::Crypto": "crypto",
                         "CURL::libcurl": "curl",
-                        "Iconv::Iconv": "iconv",
                         "LibXml2::LibXml2": "xml2",
                     }
+                    # Iconv::Iconv is host-conditional: glibc carries iconv
+                    # inside libc and no separate libiconv exists to link —
+                    # the namespaced target maps to nothing there. only a
+                    # standalone libiconv (macOS, musl setups) earns the -l.
+                    import os as _os_iconv
+                    if any(
+                        _os_iconv.path.exists(_os_iconv.path.join(d, "libiconv.so")) or _os_iconv.path.exists(_os_iconv.path.join(d, "libiconv.a")) or _os_iconv.path.exists(_os_iconv.path.join(d, "libiconv.dylib"))
+                        for d in ("/usr/lib/x86_64-linux-gnu", "/usr/lib", "/usr/local/lib", "/lib/x86_64-linux-gnu")
+                    ):
+                        namespaced_system["Iconv::Iconv"] = "iconv"
                     if candidate in namespaced_system:
                         candidate = namespaced_system[candidate]
                     elif "::" in candidate:
@@ -1772,19 +1781,8 @@ def resolve_find_package_host(name: str) -> bool:
     pkg-config knowledge is a second independent witness."""
     import os as _os
     import subprocess as _sp
-    stem_overrides = {
-        "zlib": ("z", "zlib.h"),
-        "openssl": ("ssl", "openssl/ssl.h"),
-        "ldap": ("ldap", "ldap.h"),
-        "brotli": ("brotlidec", "brotli/decode.h"),
-        "libssh2": ("ssh2", "libssh2.h"),
-        "libpsl": ("psl", "libpsl.h"),
-        "nghttp2": ("nghttp2", "nghttp2/nghttp2.h"),
-        "libidn2": ("idn2", "idn2.h"),
-        "cares": ("cares", "ares.h"),
-    }
     key = name.lower()
-    lib_stem, header = stem_overrides.get(key, (key, key + ".h"))
+    lib_stem, header = find_package_stem_overrides().get(key, (key, key + ".h"))
     lib_dirs = ("/usr/lib/x86_64-linux-gnu", "/usr/lib", "/usr/local/lib", "/lib/x86_64-linux-gnu")
     inc_dirs = ("/usr/include", "/usr/local/include")
     lib_hit = any(
@@ -1800,6 +1798,39 @@ def resolve_find_package_host(name: str) -> bool:
     except (OSError, _sp.TimeoutExpired):
         pass
     return False
+
+
+def find_package_stem_overrides() -> dict:
+    """the package-name → (library stem, probe header) table shared by the
+    host resolver and the variable seeding: a found package seeds its
+    conventional library variables with the stem so `${ZLIB_LIBRARY}` in a
+    target_link_libraries list reads as the system library exactly the way
+    the real FindZLIB module would have assigned it."""
+    return {
+        "zlib": ("z", "zlib.h"),
+        "openssl": ("ssl", "openssl/ssl.h"),
+        "ldap": ("ldap", "ldap.h"),
+        "brotli": ("brotlidec", "brotli/decode.h"),
+        "libssh2": ("ssh2", "libssh2.h"),
+        "libpsl": ("psl", "libpsl.h"),
+        "nghttp2": ("nghttp2", "nghttp2/nghttp2.h"),
+        "libidn2": ("idn2", "idn2.h"),
+        "cares": ("cares", "ares.h"),
+        "libpng": ("png", "png.h"),
+        "expat": ("expat", "expat.h"),
+        "libxml2": ("xml2", "libxml/parser.h"),
+        "libcurl": ("curl", "curl/curl.h"),
+        "curl": ("curl", "curl/curl.h"),
+    }
+
+
+def find_package_library_stem(name: str):
+    """the library stem a found package seeds into its conventional
+    variables, or None when the host resolver would not find it — the stem
+    is only meaningful together with presence."""
+    if resolve_find_package_host(name):
+        return find_package_stem_overrides().get(name.lower(), (name.lower(), ""))[0]
+    return None
 
 
 def scan_cmake_assigned_names(text: str) -> set:

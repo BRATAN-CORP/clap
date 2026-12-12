@@ -15373,3 +15373,22 @@ def test_string_regex_match_capture_and_system_name_seed():
     assert captured.get("SOLARIS") == [""], captured.get("SOLARIS")
     assert captured.get("LINUXISH") == ["Linux"], captured.get("LINUXISH")
     assert captured.get("CMAKE_SYSTEM_NAME") == ["Linux"]
+
+def test_target_link_closure_propagates_system_libraries(tmp_path):
+    """lld validates transitive shared-library symbols at executable link
+    time: a consumer linking png_shared needs png_shared's z on its own
+    link line — DT_NEEDED alone does not satisfy the linker. libpng is the
+    canonical tree: pngvalid → png_shared → z."""
+    import clap_compiler.cmake_parse as cp
+    text = (
+        "add_library(png_shared SHARED png.c)\n"
+        "target_link_libraries(png_shared PUBLIC ZLIB::ZLIB)\n"
+        "add_executable(pngvalid contrib/pngvalid.c)\n"
+        "target_link_libraries(pngvalid png_shared)\n"
+    )
+    targets = cp.parse_cmake_targets(text, base_dir=str(tmp_path))
+    assert targets is not None
+    shared = next(t for t in targets if t["name"] == "png_shared")
+    assert "z" in shared.get("libraries", []), shared.get("libraries")
+    consumer = next(t for t in targets if t["name"] == "pngvalid")
+    assert "png_shared" in consumer.get("link", []), consumer.get("link")

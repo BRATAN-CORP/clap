@@ -106,6 +106,10 @@ $ ./zstd-1.5.7 --version
 
 The one line is honest boundary, not a hack: `zlibWrapper/` is an optional shim that wraps *external* zlib — nothing in the zstd tree provides those symbols, because they are not zstd. The makefile links real zlib when building the gz-enabled CLI; adoption writes the baseline and one glob exclude drops the shim. Assembly needed zero configuration: the `.S` file was discovered, compiled without a language-standard flag and linked like any other unit.
 
+## libpng 1.6.44
+
+`git clone --depth 1 --branch v1.6.44 https://github.com/pnggroup/libpng.git`, `clap init --adopt .`, `clap build .` — zero edits. Ten targets extract including the png_shared/png_static pair and the test binaries; the shared library carries libz in DT_NEEDED, pngvalid/pngtest link through the propagated system-library closure, and the upstream validation suite passes: `pngvalid --standard` exits 0, `pngtest contrib/pngsuite/basn0g01.png` parses a real PNG exit 0.
+
 ## lz4 1.10.0 as a multi-target project — the lib/programs shape, declared honestly
 
 lz4's real shape is a static library and a CLI linking it — the makefile knows, and now clap.toml can say it. Twenty lines of configuration, zero edits to the tree, verified end to end:
