@@ -14845,6 +14845,61 @@ def test_cmake_undefined_variable_in_bare_if_convicts_false():
     assert "PROBE_TAKEN" in evaluated and "PROBE_FALLBACK" in evaluated
 
 
+def test_cmake_multiline_if_condition_evaluates():
+    """cmake conditions span lines freely — the condition ends at the
+    parenthesis balancing the opening one. curl spells its TLS backend
+    selection as if(WIN32 OR CURL_USE_SCHANNEL OR ...) across five lines,
+    and a line-oriented reader sees a malformed region that never dies."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    text = "if(WIN32 OR\n   WIN32)\n  set(DEAD 1)\nendif()\nset(LIVE 1)\n"
+    evaluated = cmake_parse.evaluate_cmake_fixpoint(text, drop_dead=True)
+    assert "set(DEAD 1)" not in evaluated
+    assert "set(LIVE 1)" in evaluated
+
+
+def test_cmake_option_inside_dead_host_region_does_not_scan():
+    """cmake executes option() conditionally: option(USE_WIN32_LDAP ON)
+    inside if(WIN32 AND NOT WINDOWS_STORE) is undefined on linux. a scan
+    of the raw text invents it and poisons the entire feature chain."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    text = (
+        "if(WIN32 AND NOT WINDOWS_STORE)\n  option(USE_WIN32_LDAP \"doc\" ON)\nendif()\n"
+        "if(NOT USE_WIN32_LDAP)\n  set(CHAIN_ALIVE 1)\nendif()\n"
+    )
+    evaluated = cmake_parse.evaluate_cmake_fixpoint(text, drop_dead=True, convict_undefined=True)
+    assert "set(CHAIN_ALIVE 1)" in evaluated
+
+
+def test_cmake_conditional_cache_bool_set_does_not_scan_as_fact():
+    """a cache-bool set inside a conditional region executes conditionally.
+    scanning it as a fact poisons the very gate deciding whether the region
+    lives — curl's set(CURL_DISABLE_LDAP ON CACHE BOOL "" FORCE) inside
+    if(NOT CURL_DISABLE_LDAP) dead-drops its own enclosing chain."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    text = (
+        "if(NOT CURL_DISABLE_LDAP)\n  if(LDAP_FOUND)\n    set(HAVE_LBER 1)\n  else()\n"
+        "    set(CURL_DISABLE_LDAP ON CACHE BOOL \"\" FORCE)\n  endif()\nendif()\n"
+    )
+    evaluated = cmake_parse.evaluate_cmake_fixpoint(text, probe_facts={"LDAP_FOUND": "0"}, drop_dead=True)
+    assert "CURL_DISABLE_LDAP ON CACHE" in evaluated
+
+
+def test_cmake_scan_find_packages_reads_the_dependency_surface():
+    import clap_compiler.cmake_parse as cmake_parse
+
+    text = "find_package(LDAP MODULE)\nfind_package(OpenSSL REQUIRED)\nfind_package(LDAP)\n"
+    assert cmake_parse.scan_find_packages(text) == ["LDAP", "OpenSSL"]
+
+
+def test_cmake_find_package_host_resolution_false_for_absent():
+    import clap_compiler.cmake_parse as cmake_parse
+
+    assert cmake_parse.resolve_find_package_host("NoSuchPackageExistsAnywhere123") is False
+
+
 def test_cmake_target_extraction_never_convicts_undefined():
     """the conviction is a configure-capture tool only. target extraction
     is over-inclusive by design — a feature branch surviving as unknown
