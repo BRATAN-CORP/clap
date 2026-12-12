@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- well-known namespaced imported targets translate to the system libraries they are by definition: `ZLIB::ZLIB` is the system zlib find_package located, so the link translation is `z` exactly — libxml2's xmllint and runtest binaries link end to end. unknown namespaces stay invisible as before.
+
 ## 0.155.0
 
 ### Added

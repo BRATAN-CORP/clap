@@ -1203,6 +1203,24 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # paths) stays invisible.
                 candidates = resolve(tok) if tok.startswith("$") else [tok.strip().strip('"')]
                 for candidate in candidates:
+                    # well-known namespaced imported targets are cmake's own
+                    # spelling for system libraries — ZLIB::ZLIB is by
+                    # definition the system zlib find_package located, so the
+                    # link translation is the system library exactly, not a
+                    # guess. unknown namespaces stay invisible as before.
+                    namespaced_system = {
+                        "ZLIB::ZLIB": "z",
+                        "Threads::Threads": "pthread",
+                        "OpenSSL::SSL": "ssl",
+                        "OpenSSL::Crypto": "crypto",
+                        "CURL::libcurl": "curl",
+                        "Iconv::Iconv": "iconv",
+                        "LibXml2::LibXml2": "xml2",
+                    }
+                    if candidate in namespaced_system:
+                        candidate = namespaced_system[candidate]
+                    elif "::" in candidate:
+                        continue
                     cand = candidate[2:] if candidate.startswith("-l") else candidate
                     if _re.match(r"^[A-Za-z][A-Za-z0-9_.+-]*$", cand) and not cand.endswith((".c", ".h", ".o")):
                         libs = target.setdefault("libraries", [])
