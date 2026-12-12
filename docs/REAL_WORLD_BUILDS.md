@@ -498,6 +498,25 @@ Compile errors fell 48 → 12; the remainder is the documented frontier —
 for CA paths through `if(EXISTS)` logic) and framework-link feature
 selection.
 
+**Update — the conditional-evaluation wave.** Two linked fixes in how
+clap evaluates cmake conditionals pushed the remainder down further:
+compound evaluation now short-circuits the way cmake does (`FALSE AND x`
+is false regardless of what x is — the win32-only branch of curl's
+library accumulation was surviving into linux extraction because an
+unresolvable conjunct was rescuing the whole branch), and the cross-file
+inheritance capture reads the conditionally-evaluated text exactly like
+the target scan does, so dead-platform libraries no longer enter
+`CURL_LIBS` at all. The linux link line is clean of CoreFoundation,
+CoreServices and wldap32 entirely; compile errors stand at ~11 in a
+tree this size, and the named remainder is precise: the
+`curl_internal_test` fragment probes (flavor detection — is strerror_r
+the POSIX or glibc spelling — compiles fragments extracted at
+configure time out of `CMake/CurlTests.c`), the `find_package(LDAP)`
+module chain that decides `CURL_DISABLE_LDAP` procedurally, and the
+CA-path autodetect, all one class: procedural configure-time logic
+that a static evaluator cannot decide, documented here rather than
+hidden.
+
 libgit2 shares the composition half of this frontier and now shows it
 clearly: the util/object libraries build (`libutil.a` plus five more
 dep archives), the composition chains resolve — what remains is
