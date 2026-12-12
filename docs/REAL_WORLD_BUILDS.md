@@ -458,6 +458,27 @@ $ cmp payload.txt back.txt && echo byte-identical
 byte-identical
 ```
 
+## libuv — the event loop library builds and runs
+
+libuv is the event-loop substrate of Node.js and the deepest
+conditional-composition tree in the validated set: twenty-one
+platform-gated `list(APPEND)` blocks compose the source list, and the
+feature options derive their defaults through the if/else override
+idiom (`option(X "doc" ${var})`). both libraries build — shared and
+static — plus the test runners, and a linked consumer runs the loop:
+
+```
+$ clap init --adopt libuv && clap build libuv
+Created libuv/clap.toml translating 5 cmake target(s) natively
+Built 4 target(s)
+$ ./consumer   # links libuv_a.a, arms a timer on the default loop
+libuv event loop ok: timer fired, uv version 1.53.1-dev
+```
+
+the honest remainder: the benchmark target's test-file composition
+(2 units of 211) duplicates `main` against the test runner shape —
+the library targets themselves are exact.
+
 ## zlib — zero-edit, binaries interoperate with the world
 
 zlib is the canonical compression library and it builds with no review

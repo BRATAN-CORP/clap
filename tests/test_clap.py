@@ -15134,3 +15134,50 @@ def test_cmakedefine_decision_resolves_nested_probe_rename():
     assert "#define RENAMED" in defined
     undefined = substitute_template(template, {"RENAMED": "@PROBE@", "PROBE": "0"})
     assert "/* #undef RENAMED */" in undefined
+
+
+def test_cmake_option_variable_held_default_resolves_through_boolean_scalars(tmp_path, monkeypatch):
+    """option(X "doc" ${VAR}) — libuv derives its freertos option from a
+    scalar produced by the if/else override idiom. last-wins scalar truth
+    resolves the default: the else-arm IS the default assignment."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "if(EXOTIC_CONDITION)\n"
+        "  set(feature_default ON)\n"
+        "else()\n"
+        "  set(feature_default OFF)\n"
+        "endif()\n"
+        "option(USE_FEATURE \"use the feature\" ${feature_default})\n"
+        "add_library(core core.c)\n"
+        "if(USE_FEATURE)\n"
+        "  target_sources(core PRIVATE feature.c)\n"
+        "endif()\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    (tmp_path / "feature.c").write_text("int feature(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    # feature_default convicts OFF through the else-arm, so the false-gated
+    # feature unit does not exist in the default build.
+    assert "feature.c" not in manifest
+    assert "core.c" in manifest
+
+
+def test_cmake_option_literal_default_still_reads(tmp_path, monkeypatch):
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "option(USE_FEATURE \"use the feature\" ON)\n"
+        "add_library(core core.c)\n"
+        "if(USE_FEATURE)\n"
+        "  target_sources(core PRIVATE feature.c)\n"
+        "endif()\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    (tmp_path / "feature.c").write_text("int feature(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "feature.c" in manifest

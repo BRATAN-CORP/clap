@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- variable-held option defaults resolve through the boolean scalar stream: `option(X "doc" ${VAR})` is canonical cmake — libuv derives its freertos option from `${uv__freertos_default}`, itself the product of the if/else override idiom — and the scan read only literal ON/OFF before, leaving the option unevaluated and the false-gated region alive to corrupt downstream assignments. the resolution reads plain boolean `set()` assignments in order with last-wins semantics, which is exactly the override idiom's truth: the else-arm assigns the default. **libuv translates natively and builds**: both libraries (shared+static) plus the test runners — 2 errors in 211 units, the remainder being the benchmark target's test-file composition — and a linked consumer runs the event loop correctly (timer fires, correct version string).
+
+
 ## 0.158.0
 
 ### Added

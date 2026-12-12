@@ -1895,9 +1895,27 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         scan_host = {}
     scan_text = strip_dead_host_regions(stripped, scan_host) if scan_host else stripped
     options = {}
-    for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", scan_text):
-        value = match.group(2).upper()
-        options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
+    # boolean scalars in assignment order: option defaults are canonically
+    # variable-held — libuv derives LIBUV_BUILD_FOR_FREERTOS from
+    # ${uv__freertos_default}, itself the product of an if/else override
+    # idiom. last-wins is the honest approximation for exactly that idiom:
+    # the else-arm assigns the default, and the default is what the option
+    # wants. only single-token boolean literals close the form — cache
+    # declarations and computed values stay out.
+    bool_scalars = {}
+    for bs_match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*\)\s*$', scan_text):
+        bool_scalars[bs_match.group(1)] = bs_match.group(2).upper() in ("ON", "TRUE", "YES", "1")
+    for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0|\$\{[A-Za-z0-9_]+\})", scan_text):
+        raw_default = match.group(2)
+        var_ref = _re.match(r"^\$\{([A-Za-z0-9_]+)\}$", raw_default)
+        if var_ref:
+            ref_name = var_ref.group(1)
+            if ref_name not in bool_scalars:
+                continue
+            options[match.group(1)] = bool_scalars[ref_name]
+        else:
+            value = raw_default.upper()
+            options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
     # the cache-bool spelling is the same knob in another dialect —
     # set(X OFF CACHE BOOL ...) declares a boolean configuration default
     # exactly like option(X ... OFF). expat's shy-set idiom resolves to
