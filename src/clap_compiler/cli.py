@@ -5956,6 +5956,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             stem = Path(token).stem
                             if re.match(r"^[A-Za-z0-9_+.-]+$", stem):
                                 am_stems.add(stem)
+                        elif token.endswith((".y", ".l")):
+                            # automake grammar semantics: foo.y compiles to a
+                            # generated foo.c which is the unit the link
+                            # consumes — release tarballs ship it pregenerated
+                            # exactly so the build needs no yacc. voting the
+                            # stem adopts the pregenerated unit where it ships.
+                            stem = Path(token).stem
+                            if re.match(r"^[A-Za-z0-9_+.-]+$", stem):
+                                am_stems.add(stem)
                 if len(am_stems) >= 3:
                     return am_stems
             for candidate in (root / "GNUmakefile", root / "makefile", root / "Makefile", root / "src" / "Makefile"):
@@ -6091,7 +6100,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 template_text = template.read_text(encoding="utf-8", errors="ignore")
             except OSError:
                 continue
-            for var in re.findall(r"#cmakedefine(?:01)?\s+([A-Z][A-Z0-9_]+)", template_text):
+            for var in re.findall(r"(?:#cmakedefine(?:01)?|#undef)\s+([A-Z][A-Z0-9_]+)", template_text):
                 if var in seen_check_vars:
                     continue
                 seen_check_vars.add(var)
@@ -6156,9 +6165,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     var_lines = "\n".join(f'{name} = "{ac_subst_vars[name]}"' for name in entry_vars)
                     chunk += f"\n[configure.vars]\n{var_lines}"
                 chunks.append(chunk + "\n")
-            for kind, subject, var in derived_checks[:24]:
+            for kind, subject, var in derived_checks[:128]:
                 chunks.append(f'[[check]]\n{kind} = "{subject}"\nvar = "{var}"\n')
-            for probe in autoconf_checks[:64]:
+            # the cap is noise control, not architecture: probe compiles are
+            # cheap and cached, and per-file gates convict honestly whatever
+            # the cost — tmux's AC_REPLACE_FUNCS family alone is twenty-one
+            # probes deep before the header and function families start, and
+            # a probe dropped past a low cutoff strands its gate dangling.
+            for probe in autoconf_checks[:256]:
                 define_line = "\ndefine = true" if not configure_entries else ""
                 link_line = ""
                 if probe.get("link"):
@@ -6203,6 +6217,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             segments = [seg for seg in re.split(r"[-_]", stem) if seg]
             token = segments[-1] if segments else ""
             token = token_aliases.get(token, token)
+            # a unit the makefile votes into the unconditional core selection
+            # is upstream truth that beats the stem vocabulary: tmux's
+            # cmd-list-windows.c is about tmux panes, not the operating
+            # system — the stem heuristic is only ever a fallback guess.
+            if makefile_voted and rel in makefile_voted:
+                base_sources.append(rel)
+                continue
             if token in platform_token_map and len(segments) >= 2:
                 for platform_name in platform_token_map[token]:
                     platform_units.setdefault(platform_name, []).append(rel)
@@ -6210,6 +6231,37 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 dropped_platform_units.append(rel)
             else:
                 base_sources.append(rel)
+        # automake conditional regions are the truth of feature-gated
+        # sources: tmux spells it `if ENABLE_SIXEL / dist_tmux_SOURCES +=
+        # image.c image-sixel.c / endif` — BOTH units are gated, and a stem
+        # heuristic only ever catches the one named after the feature. parse
+        # the if/endif regions of every *.am file here so the per-file gates
+        # below carry what upstream wrote.
+        am_conditional_sources = {}
+        for am in sorted(directory.glob("*.am")) + sorted(directory.glob("src/*.am")):
+            try:
+                am_raw = am.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            am_raw = re.sub(r"#[^\n]*", "", am_raw)
+            am_raw = re.sub(r"\\\n", " ", am_raw)
+            cond_stack = []
+            for line in am_raw.splitlines():
+                stripped_line = line.strip()
+                if re.match(r"^if\s+[A-Z][A-Z0-9_]*$", stripped_line):
+                    cond_stack.append(stripped_line.split()[1])
+                    continue
+                if stripped_line == "endif":
+                    if cond_stack:
+                        cond_stack.pop()
+                    continue
+                if stripped_line.startswith("if ") or stripped_line == "else":
+                    continue
+                src_match = re.match(r"^[A-Za-z0-9_]*_SOURCES\s*[:+]?=\s*(.+)$", stripped_line)
+                if src_match and cond_stack and "EXTRA" not in stripped_line.split("=")[0]:
+                    for token in src_match.group(1).split():
+                        if token.endswith((".c", ".cc", ".cpp", ".cxx")) and "@" not in token:
+                            am_conditional_sources[token] = cond_stack[-1]
         # probe-conditional compat units: when configure.ac says REPLACE and
         # the tree ships <func>.c (usually under compat/), the unit compiles
         # exactly when the probe fails — the wiring autoconf expresses through
@@ -6219,6 +6271,19 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             probe["subject"]: probe["var"]
             for probe in autoconf_checks if probe.get("replace")
         }
+        # the LIBOBJ dedupe interplay: AC_SEARCH_LIBS(fdforkpty, util) plants
+        # HAVE_FDFORKPTY first, the conditional AC_LIBOBJ(fdforkpty) dedupes
+        # away — but the compile-the-fallback contract is exactly the same.
+        # a function probe whose subject names a unit under compat/ is that
+        # contract: upstream ships the shim precisely for when the probe
+        # fails. the probe itself is the truthful gate either way.
+        for probe in autoconf_checks:
+            if probe.get("kind") == "function" and not probe.get("replace"):
+                subject = probe["subject"]
+                if subject not in replace_vars:
+                    compat_candidate = f"compat/{subject}.c"
+                    if (directory / compat_candidate).is_file():
+                        replace_vars[subject] = probe["var"]
         conditional_block = ""
         # pkg-config module integration units are the inverse shape of
         # REPLACE shims: compat/systemd.c compiles exactly when libsystemd
@@ -6237,9 +6302,54 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             feature_gates[feature] = feature
         if replace_vars or pkg_gate_vars or feature_gates:
             cond_chunks = []
+            # automake condition names normalize onto the vocabulary the
+            # manifest already carries: ENABLE_<feature>/WITH_<feature> name
+            # AC_ARG_ENABLE features, HAVE_<x> names a probe outcome exactly.
+            def _cond_gate(cond):
+                for prefix in ("ENABLE_", "WITH_", "BUILD_", "USE_"):
+                    if cond.startswith(prefix):
+                        candidate = cond[len(prefix):].lower()
+                        if candidate in feature_gates:
+                            return ("feature", candidate)
+                if cond.startswith("HAVE_"):
+                    return ("if", cond)
+                return (None, None)
+
+            # the automake conditional and the pkg-config probe often spell
+            # the same outcome differently: tmux gates on HAVE_SYSTEMD while
+            # the package probe emits HAVE_LIBSYSTEMD. the manifest can only
+            # gate on a var some [[check]] declares, so the gate resolves to
+            # the declared spelling — a dangling gate name is a manifest
+            # validation error, rightly.
+            declared_probe_vars = {probe["var"] for probe in autoconf_checks if probe.get("var")}
+            for pkg in ac_packages[:8]:
+                declared_probe_vars.add("HAVE_" + re.sub(r"[^A-Z0-9]", "_", pkg.upper()))
+            def _resolve_probe_spelling(cond):
+                if cond in declared_probe_vars:
+                    return cond
+                if cond.startswith("HAVE_"):
+                    rest = cond[len("HAVE_"):]
+                    for variant in ("HAVE_LIB" + rest,):
+                        if variant in declared_probe_vars:
+                            return variant
+                return cond
+            am_gated = {}
+            for am_token, am_cond in am_conditional_sources.items():
+                am_stem = Path(am_token).stem
+                kind, value = _cond_gate(am_cond)
+                if kind:
+                    am_gated[am_stem] = (kind, value)
             for rel in base_sources:
                 stem = Path(rel).stem.lower()
-                if stem in replace_vars:
+                # the automake conditional region is upstream truth and beats
+                # every stem heuristic — tmux gates image.c AND image-sixel.c
+                # behind ENABLE_SIXEL while only the latter's stem hints at it.
+                if Path(rel).stem in am_gated:
+                    kind, value = am_gated[Path(rel).stem]
+                    if kind == "if":
+                        value = _resolve_probe_spelling(value)
+                    cond_chunks.append(f'[per-file."{rel}"]\n{kind} = "{value}"\n')
+                elif stem in replace_vars:
                     cond_chunks.append(f'[per-file."{rel}"]\nunless = "{replace_vars[stem]}"\n')
                 elif stem in pkg_gate_vars:
                     cond_chunks.append(f'[per-file."{rel}"]\nif = "{pkg_gate_vars[stem]}"\n')
@@ -6264,7 +6374,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for feature in ac_features[:12]:
                 lines.append(f"{feature} = []")
             features_block = "\n" + "\n".join(lines) + "\n"
-        replace_stems = set(replace_vars) | set(pkg_gate_vars) | {
+        # unconditional AC_LIBOBJ units compile ALWAYS — upstream's
+        # dist_EXTRA compat glob ships them exactly because configure
+        # substitutes them into the build unconditionally. immunity from the
+        # makefile vote pruning is the same contract, with no probe gate.
+        unconditional_libobj_stems = {
+            stem.lower()
+            for stem in (ac_result.get("unconditional_libobjs", []) if ac_result else [])
+        }
+        replace_stems = set(replace_vars) | set(pkg_gate_vars) | unconditional_libobj_stems | {
             # feature-gated and pkg-gated units share the immunity: upstream's
             # makefile object list votes for the default build, and an opt-in
             # or integration unit absent from it is correct — not dead weight.
@@ -6317,7 +6435,86 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         if platform_units:
             quoted = ", ".join(f'"{source}"' for source in base_sources)
             sources = base_sources
-        gnu_defines = 'defines = ["_GNU_SOURCE"]\n' if ac_wants_gnu_source else ""
+        # AC_INIT seeds the package substitution family — autoconf defines
+        # VERSION/PACKAGE_VERSION/PACKAGE_NAME/PACKAGE from it, and the .am
+        # CPPFLAGS substitution (@VERSION@ in tmux's -DTMUX_VERSION) consumes
+        # exactly those.
+        ac_init_vars = {}
+        if configure_ac.is_file():
+            try:
+                init_match = re.search(
+                    r"AC_INIT\(\s*\[?([A-Za-z0-9_.+-]+)\]?\s*,\s*\[?([A-Za-z0-9_.+-]+)\]?",
+                    ac_text,
+                )
+                if init_match:
+                    ac_init_vars = {
+                        "PACKAGE_NAME": init_match.group(1),
+                        "PACKAGE": init_match.group(1),
+                        "VERSION": init_match.group(2),
+                        "PACKAGE_VERSION": init_match.group(2),
+                        "PACKAGE_STRING": init_match.group(1) + " " + init_match.group(2),
+                    }
+            except (OSError, NameError):
+                pass
+        # AM_CPPFLAGS -D flags are the compile definitions automake carries
+        # outside configure substitution: tmux's -DTMUX_VERSION='"@VERSION@"'
+        # is the canonical shape. tokens carrying an unresolvable @SUBST@ are
+        # configure-time knowledge and honestly drop.
+        am_define_tokens = []
+        for am in sorted(directory.glob("*.am")) + sorted(directory.glob("src/*.am")):
+            try:
+                am_flags_text = am.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            am_flags_text = re.sub(r"#[^\n]*", "", am_flags_text)
+            am_flags_text = re.sub(r"\\\n", " ", am_flags_text)
+            flag_region_depth = 0
+            for flag_line in am_flags_text.splitlines():
+                flag_line = flag_line.strip()
+                if re.match(r"^if\s+[A-Z][A-Z0-9_]*$", flag_line):
+                    flag_region_depth += 1
+                    continue
+                if flag_line == "endif":
+                    flag_region_depth = max(0, flag_region_depth - 1)
+                    continue
+                if flag_region_depth:
+                    # conditional-region flags are not static truth — tmux's
+                    # -DDEBUG and solaris-only -D_XPG6 live exactly there.
+                    continue
+                match = re.match(r"^(?:AM_CPPFLAGS|AM_CFLAGS|CPPFLAGS)\s*\+?=\s*(.+)$", flag_line)
+                if not match:
+                    continue
+                for token in match.group(1).split():
+                    if not token.startswith("-D"):
+                        continue
+                    define_token = token[2:]
+                    def _am_sub(m):
+                        return ac_init_vars.get(m.group(1), m.group(0))
+                    define_token = re.sub(r"@([A-Za-z0-9_]+)@", _am_sub, define_token)
+                    if "@" in define_token:
+                        continue
+                    if "$" in define_token:
+                        # make-variable expansions ($(sysconfdir), $$XDG...) are
+                        # configure-time knowledge — the honest answer is out.
+                        continue
+                    define_token = define_token.strip()
+                    # shell quoting is adjacency-concatenation: the literal
+                    # spelling -DX='"value"' strips every single quote and the
+                    # compiler sees -DX="value" — tmux's TMUX_VERSION exactly.
+                    define_token = define_token.replace("'", "")
+                    if define_token and re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=.*)?$", define_token, re.S) and define_token not in am_define_tokens:
+                        am_define_tokens.append(define_token)
+        gnu_defines_list = []
+        if ac_wants_gnu_source:
+            gnu_defines_list.append("_GNU_SOURCE")
+        gnu_defines_list.extend(t for t in am_define_tokens if t not in gnu_defines_list)
+        gnu_defines = ""
+        if gnu_defines_list:
+            escaped = []
+            for token in gnu_defines_list:
+                token_toml = token.replace("\\", "\\\\").replace('"', '\\"')
+                escaped.append(f'"{token_toml}"')
+            gnu_defines = "defines = [" + ", ".join(escaped) + "]\n"
         packages_line = ""
         if ac_packages:
             # pkg-config modules admit no static truth about alternatives —

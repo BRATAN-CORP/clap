@@ -13699,6 +13699,54 @@ def test_adopt_cmake_samples_directory_does_not_dilute_confidence(tmp_path, monk
     assert 'name = "core"' in (tmp_path / "clap.toml").read_text()
 
 
+def test_autoconf_libobj_extracts_replace_probe():
+    """AC_LIBOBJ(compat-unit) inside shell action arms is the same
+    compile-the-fallback contract as AC_REPLACE_FUNCS — tmux gates
+    compat/strtonum.c exactly this way through AC_RUN_IFELSE result arms."""
+    from clap_compiler.configure import parse_configure_ac
+    text = """
+AC_RUN_IFELSE([AC_LANG_PROGRAM([#include <stdlib.h>], [return 0;])],
+    [AC_DEFINE(HAVE_STRTONUM)],
+    [AC_LIBOBJ(strtonum)],
+    [AC_LIBOBJ(strtonum)]
+)
+if test "x$found_imsg_init" = xno; then
+	AC_LIBOBJ(imsg)
+	AC_LIBOBJ(imsg-buffer)
+fi
+AC_LIBOBJ(getopt)
+"""
+    result = parse_configure_ac(text)
+    subjects = {c["subject"]: c for c in result["checks"]}
+    assert "strtonum" in subjects
+    assert subjects["strtonum"].get("replace") is True
+    assert "imsg-buffer" in subjects
+    assert subjects["imsg-buffer"]["var"] == "HAVE_IMSG_BUFFER"
+    # unconditional AC_LIBOBJ is not a probe gate: tmux's getopt means
+    # ALWAYS compile the compat unit, and a probe-conditional reading
+    # would drop a required unit on every host that has getopt.
+    assert "getopt" not in subjects
+
+
+def test_autoconf_singular_nested_header_probes_extract():
+    """singular AC_CHECK_HEADER nested in shell conditional ladders probes
+    truthfully per host whatever the shell logic decides — tmux's ncurses.h
+    probe inside the found_ncurses ladder is the canonical shape."""
+    from clap_compiler.configure import parse_configure_ac
+    text = """
+if test "x$found_ncurses" = xyes; then
+	AC_CHECK_HEADER(
+		ncurses.h,
+		LIBS="$LIBS -lncurses",
+		found_ncurses=no
+	)
+fi
+"""
+    result = parse_configure_ac(text)
+    includes = {c["subject"] for c in result["checks"] if c["kind"] == "include"}
+    assert "ncurses.h" in includes
+
+
 def test_adopted_with_stamp_surfaces_staleness_in_doctor(tmp_path, monkeypatch, capsys):
     """extraction improves release over release — the adopted_with stamp
     makes a stale manifest visible in doctor instead of silently
