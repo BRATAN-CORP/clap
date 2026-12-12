@@ -91,6 +91,8 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     digest.update(check["kind"].encode())
     digest.update(check["subject"].encode())
     digest.update("\x00".join(check.get("link", [])).encode())
+    digest.update(b"incdirv1")
+    digest.update("\x00".join(check.get("include_dirs", [])).encode())
     digest.update(str(check.get("search", False)).encode())
     # chain-encoding-v2: probe outcomes for link checks now record how much
     # of the chain the answer needed — cached bare answers predate the
@@ -127,6 +129,13 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
             "c++" if piece == "cc" and index == len(compiler_command) - 1 else piece
             for index, piece in enumerate(compiler_command)
         ]
+    # project-tree probe headers (curl/system.h for the curl_off_t width)
+    # compile only when CMAKE_REQUIRED_INCLUDES reaches the compile line —
+    # the extraction carries the positional include dirs on the probe and
+    # they are ordinary -I flags here.
+    include_flags = [f"-I{incdir}" for incdir in (check.get("include_dirs") or [])]
+    if include_flags:
+        compile_flags = [*compile_flags, *include_flags]
     probe_source = probe_dir / f"probe-{key}{suffix}"
     probe_object = probe_dir / f"probe-{key}.o"
     probe_binary = probe_dir / f"probe-{key}.bin"

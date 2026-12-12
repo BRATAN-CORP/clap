@@ -15818,3 +15818,33 @@ def test_compile_define_quoted_value_with_spaces_survives_whole():
     defines = parse_cmake_dir_defines(text)
     assert 'PACKAGE_NAME="XZ Utils"' in defines
     assert 'PACKAGE_BUGREPORT="xz@tukaani.org"' in defines
+
+
+def test_type_size_probe_carrying_project_header_materializes_code_fragment():
+    # curl's curl_off_t width probe compiles through the project's OWN
+    # header — CMAKE_REQUIRED_INCLUDES is positional truth exactly like
+    # CMAKE_EXTRA_INCLUDE_FILES, and check_type_size's module contract
+    # writes the <VAR>_CODE fragment the template consumes verbatim.
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    text = (
+        'set(CMAKE_REQUIRED_INCLUDES "/proj/include")\n'
+        'set(CMAKE_EXTRA_INCLUDE_FILES "curl/system.h")\n'
+        'check_type_size("curl_off_t" SIZEOF_CURL_OFF_T)\n'
+        'set(CMAKE_EXTRA_INCLUDE_FILES "curl/curl.h")\n'
+        'check_type_size("curl_socket_t" SIZEOF_CURL_SOCKET_T)\n'
+    )
+    probes = {p["var"]: p for p in parse_cmake_checks(text)}
+    assert probes["SIZEOF_CURL_OFF_T"]["headers"] == ["curl/system.h"]
+    assert probes["SIZEOF_CURL_OFF_T"]["include_dirs"] == ["/proj/include"]
+    assert probes["SIZEOF_CURL_SOCKET_T"]["headers"] == ["curl/curl.h"]
+
+
+def test_project_name_source_dir_seeds_without_version():
+    # curl spells project(CURL C) — no VERSION argument at all — and the
+    # <NAME>_SOURCE_DIR root still exists in cmake exactly. probe include
+    # paths spell ${CURL_SOURCE_DIR}/include.
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+    from pathlib import Path
+    text = 'project(CURL C)\nset(CMAKE_REQUIRED_INCLUDES "${CURL_SOURCE_DIR}/include")\n'
+    out = substitute_cmake_sequential(text, base_dir=Path("/proj"))
+    assert 'set(CMAKE_REQUIRED_INCLUDES "/proj/include")' in out
