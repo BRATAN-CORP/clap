@@ -4919,6 +4919,22 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     inherited_vars.setdefault("PROJECT_BINARY_DIR", ["."])
                     inherited_vars.setdefault("CMAKE_BINARY_DIR", ["."])
                     break
+            # a found package seeds its conventional library variables with
+            # the system stem — target_link_libraries(png ${ZLIB_LIBRARY})
+            # is the canonical idiom, and the real FindZLIB module assigns
+            # exactly that path. the stem form (-lz) is the portable truth
+            # for the host system search space.
+            from .cmake_parse import find_package_library_stem as _find_stem
+            for cmake_file in depth_ordered:
+                try:
+                    for package in scan_find_packages(cmake_file.read_text(encoding="utf-8", errors="ignore")):
+                        stem = _find_stem(package)
+                        if stem:
+                            upper = package.upper()
+                            inherited_vars.setdefault(f"{upper}_LIBRARY", [stem])
+                            inherited_vars.setdefault(f"{upper}_LIBRARIES", [stem])
+                except OSError:
+                    continue
             # include() is textual inclusion in cmake: assignments made in a
             # tree module execute in the same stream as the including file.
             # the tree-wide union of assigned names feeds the conviction
@@ -9866,6 +9882,14 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 flag = include_flag(toolchain, str(sibling_include))
                 if flag not in flags:
                     flags.append(flag)
+            # system libraries propagate exactly like the archives do: lld
+            # validates transitive shared-library symbols at executable link
+            # time, so libpng's z must reach every consumer of png_shared —
+            # the DT_NEEDED entry alone does not satisfy the linker.
+            for sibling_library in getattr(sibling, "libraries", []) or []:
+                lib_flag = library_flag(toolchain, sibling_library)
+                if lib_flag not in link_flags:
+                    link_flags.append(lib_flag)
     dep_shared_artifacts = list(sibling_shared_artifacts)
     if sibling_shared_artifacts and any(
         not artifact.lower().endswith(".dll") for artifact in sibling_shared_artifacts

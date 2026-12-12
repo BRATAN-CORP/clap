@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- inter-target link closure now propagates system libraries: lld validates transitive shared-library symbols at executable link time, so every consumer of png_shared needs its z on the link line — DT_NEEDED alone does not satisfy the linker. libpng validates end-to-end: `pngtest` reads real PNG files exit 0 and the upstream `pngvalid --standard` suite passes against the clap build.
+
+### Added
+
+- find_package host resolution seeds the conventional library variables (`ZLIB_LIBRARY`, `ZLIB_LIBRARIES`) with the system stem — the pre-namespaced-cmake idiom `target_link_libraries(x ${ZLIB_LIBRARY})` resolves exactly the way the real Find module assigns it.
+
 ## 0.162.0
 
 ### Added
