@@ -48,7 +48,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
     declarations for IDE visibility but are never translation units),
     generator expressions and platform conditional blocks are invisible —
     partial truth written into the manifest beats a clever guess."""
-    text = evaluate_cmake_fixpoint(text)
+    text = evaluate_cmake_fixpoint(text, join_multiline=False)
     # cmake comments are line comments; strip them before any matching.
     text = _strip_cmake_comments(text)
 
@@ -493,7 +493,7 @@ def cmake_unconditional_text(text: str) -> str:
     return "\n".join(kept) + "\n"
 
 
-def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False) -> str:
+def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False, join_multiline=True) -> str:
     """iterative conditional evaluation: assignments inside branches that
     evaluate true become facts enabling further branch evaluation — cmake
     executes this way naturally, and expat's unicode chain (the STREQUAL
@@ -509,14 +509,14 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
     import re as _re
 
     base_facts = dict(probe_facts or {})
-    evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dict(base_facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined)
+    evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dict(base_facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
     facts = dict(base_facts)
     for _round in range(3):
         round_facts = {}
         for set_match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_.+-]+)"?\s*\)', cmake_unconditional_text(evaluated)):
             round_facts.setdefault(set_match.group(1), set_match.group(2))
         round_facts.update(facts)
-        re_evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=round_facts, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined)
+        re_evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=round_facts, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
         if re_evaluated == evaluated:
             break
         evaluated = re_evaluated
@@ -1082,7 +1082,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     expressions and the scripting language stay invisible."""
     import re as _re
 
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned))
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, join_multiline=False))
     stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:
@@ -1921,7 +1921,7 @@ def strip_dead_host_regions(text: str, host_constants: dict) -> str:
     return "".join(out)
 
 
-def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False, external_assigned=None, convict_undefined=False) -> str:
+def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False, external_assigned=None, convict_undefined=False, join_multiline=True) -> str:
     """preprocessing pass: option() declarations are cmake's static boolean
     vocabulary, and if(<option>)/if(NOT <option>) blocks gated on them are
     statically evaluable — a false-gated block's targets do not exist in the
@@ -1934,7 +1934,12 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     import re as _re
     import sys as _sys
 
-    stripped = join_multiline_if_conditions(_strip_cmake_comments(text))
+    # the multi-line join is a configure-capture correctness tool: reading
+    # curl's five-line TLS-backend condition as one unit lets the capture
+    # convict dead chains. in the over-include extraction path it is strictly
+    # harmful — a condition that now evaluates drops regions whose source
+    # accumulation the honest static read must keep (libevent's regression).
+    stripped = join_multiline_if_conditions(_strip_cmake_comments(text)) if join_multiline else _strip_cmake_comments(text)
     # cmake executes option()/set() conditionally: declarations inside a
     # host-dead region do not exist on this host at all — curl's
     # option(USE_WIN32_LDAP ON) inside if(WIN32) is undefined on linux,
