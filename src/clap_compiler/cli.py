@@ -5168,6 +5168,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 stem = unit_path.name
                 needle = f'"{stem}"'
                 needle_slash = f"/{stem}"
+                needle_angle = f"<{stem}"
                 for other in non_main_units:
                     if other == unit_path:
                         continue
@@ -5175,12 +5176,24 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         if other not in include_probe_cache:
                             include_probe_cache[other] = other.read_text(encoding="utf-8", errors="ignore")
                         text = include_probe_cache[other]
-                        if needle in text or needle_slash in text:
+                        if needle in text or needle_slash in text or needle_angle in text:
                             return True
                     except OSError:
                         continue
                 return False
             non_main_units = [path for path in non_main_units if not is_included_unit(path)]
+            # trees carry their tests, examples, benchmarks and fuzzers in
+            # conventionally named directories, and those units are never part
+            # of the product targets a passing extraction would compile —
+            # extraction correctly drops them behind their option gates, and
+            # counting them in the denominator convicts honest extractions.
+            # simdjson's tree is the canonical shape: a handful of product
+            # units under src/ against hundreds under tests/ and benchmark/.
+            aux_dirs = {"test", "tests", "testing", "example", "examples", "benchmark", "benchmarks", "fuzz", "fuzzing", "doc", "docs", "demo", "demos"}
+            non_main_units = [
+                path for path in non_main_units
+                if not any(part.lower() in aux_dirs for part in path.parts)
+            ]
             voted = sum(
                 1 for path in non_main_units
                 if any(Path(path).stem == Path(unit).stem for target in cmake_targets for unit in target["sources"])
