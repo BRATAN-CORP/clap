@@ -2074,6 +2074,11 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # option space itself, so the answer is static — libxml2 declares half
     # its feature surface this way, and the macro spans lines canonically.
     # the condition's semicolons are cmake's AND inside this idiom exactly.
+    # host platform constants are the vocabulary dependent conditions
+    # evaluate against — glfw's GLFW_BUILD_WIN32 gates on "WIN32" exactly,
+    # and the host truth is the same constants the dead-region strip used.
+    for host_name, host_value in scan_host.items():
+        options.setdefault(host_name, host_value)
     dep_options = []
     for match in _re.finditer(r'(?ims)cmake_dependent_option\s*\(\s*([A-Za-z0-9_]+)\s+"[^"]*"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s+"([^"]+)"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*\)', scan_text):
         dep_options.append((match.group(1), match.group(2).upper() in ("ON", "TRUE", "YES", "1"), match.group(3), match.group(4).upper() in ("ON", "TRUE", "YES", "1")))
@@ -2489,6 +2494,46 @@ def parse_cmake_options(text: str) -> dict:
     for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", stripped):
         value = match.group(2).upper()
         options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
+    # cmake_dependent_option(NAME "doc" default "condition" force) — glfw's
+    # entire backend selection is this idiom: GLFW_BUILD_WIN32 defaults ON
+    # only where WIN32 holds. the host constants are the same platform truth
+    # the evaluator uses; semicolons are AND inside this idiom exactly.
+    import sys as _sys
+    if _sys.platform.startswith("linux"):
+        dep_host = {"WIN32": False, "UNIX": True, "APPLE": False, "LINUX": True}
+    elif _sys.platform == "darwin":
+        dep_host = {"WIN32": False, "UNIX": True, "APPLE": True, "LINUX": False}
+    elif _sys.platform.startswith("win"):
+        dep_host = {"WIN32": True, "UNIX": False, "APPLE": False, "LINUX": False}
+    else:
+        dep_host = {}
+    dep_scan = []
+    for match in _re.finditer(r'(?ims)cmake_dependent_option\s*\(\s*([A-Za-z0-9_]+)\s+"[^"]*"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s+"([^"]+)"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*\)', stripped):
+        dep_scan.append((match.group(1), match.group(2).upper() in ("ON", "TRUE", "YES", "1"), match.group(3), match.group(4).upper() in ("ON", "TRUE", "YES", "1")))
+    for _dep_round in range(4):
+        dep_changed = False
+        for dep_name, dep_default, dep_cond, dep_force in dep_scan:
+            if dep_name in options:
+                continue
+            terms = [t.strip() for t in dep_cond.split(";") if t.strip()]
+            term_values = []
+            for term in terms:
+                term_neg = term.upper().startswith("NOT ")
+                term_name = term[4:].strip() if term_neg else term
+                if term_name in options:
+                    term_values.append((not options[term_name]) if term_neg else options[term_name])
+                elif term_name in dep_host:
+                    term_values.append((not dep_host[term_name]) if term_neg else dep_host[term_name])
+                else:
+                    term_values.append(None)
+            if any(v is False for v in term_values):
+                options[dep_name] = dep_force
+                dep_changed = True
+            elif all(v is True for v in term_values):
+                options[dep_name] = dep_default
+                dep_changed = True
+        if not dep_changed:
+            break
     return options
 
 def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list:
