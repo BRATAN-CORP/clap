@@ -15666,3 +15666,45 @@ def test_configure_file_output_variable_revealing_binary_dir_prefix_strips():
     parsed = parse_cmake_configure_files(text)
     assert ("cmake/config.h.in", "include/config.h") in parsed["files"]
 
+def test_sequential_evaluator_seeds_project_version_family():
+    """project(x VERSION a.b.c) decomposes into the fixed version family and
+    the sequential evaluator seeds it — the HexVersion accumulation chains
+    read PROJECT_VERSION_MAJOR/MINOR/PATCH as their inlined arguments, and a
+    walk blind to project() leaves the accumulator at its seed."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+    text = (
+        "project(nghttp2 VERSION 1.64.0 LANGUAGES C)\n"
+        'math(EXPR version_dec "${PROJECT_VERSION_MAJOR} * 256 * 256 + ${PROJECT_VERSION_MINOR} * 256 + ${PROJECT_VERSION_PATCH}")\n'
+        "set(version_hex \u00220x\u0022)\n"
+        'math(EXPR num "(${version_dec} >> (4 * 5)) & 15")\n'
+        "string(SUBSTRING \u00220123456789abcdef\u0022 ${num} 1 num_hex)\n"
+        "set(version_hex \u0022${version_hex}${num_hex}\u0022)\n"
+        'math(EXPR num2 "(${version_dec} >> (4 * 3)) & 15")\n'
+        "set(out ${num2})\n"
+    )
+    out = substitute_cmake_sequential(text)
+    # 1.64.0 -> 0x14000: position 5 is the leading zero nibble, position 3 is 4
+    assert 'set(version_hex "0x0")' in out
+    assert "set(out 4)" in out
+
+
+def test_configure_capture_inheritance_harvests_sequential_chains():
+    """the fossil guard: a flat capture holding the '0x' seed of a math
+    chain is not a captured value — the sequential harvest overwrites it
+    with the computed literal. the unit-level contract of the inheritance
+    overwrite rule."""
+    # the rule itself lives in cli.py's adoption pipeline; exercise the
+    # semantics through the sequential rewrite it depends on.
+    from clap_compiler.cmake_parse import substitute_cmake_sequential, capture_cmake_variables
+    text = (
+        "project(x VERSION 2.3.0)\n"
+        "set(acc \u00220x\u0022)\n"
+        'math(EXPR digit "${PROJECT_VERSION_MINOR} + 1")\n'
+        "string(SUBSTRING \u00220123456789abcdef\u0022 ${digit} 1 hex_digit)\n"
+        "set(acc \u0022${acc}${hex_digit}\u0022)\n"
+        "set(EXPORTED ${acc})\n"
+    )
+    seq = substitute_cmake_sequential(text)
+    captured = capture_cmake_variables(seq)
+    assert captured.get("EXPORTED") == ["0x4"]
+

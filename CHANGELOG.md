@@ -35,6 +35,10 @@
 
 ## Unreleased
 
+### Added
+
+- validated: nghttp2 1.64.0 — the core library builds zero-error and a consumer creates a real HTTP/2 session through the clap-built archive (settings frame serializes, version tuple correct). the nghttpx server sources stay an honest external boundary (libev/libevent are system dependencies). PACKAGE_VERSION_NUM computes exactly: the sequential evaluator seeds the project() version family, the HexVersion nibble walk evaluates end-to-end through function inlining, RANGE unroll, math(EXPR) and string(SUBSTRING), and the configure-capture inheritance harvests the computed literal across the parent-child file boundary — overwriting the "0x" fossil the flat capture seeds, which is not a captured value at all.
+
 ## 0.165.0
 
 ### Fixed

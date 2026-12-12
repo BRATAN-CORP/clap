@@ -5006,11 +5006,39 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # constants into every configure entry exactly this way.
                     # same contract as configure capture: convict what the
                     # tree never assigns, then drop what stays unknown.
+                    _inh_uncond = _uncond_inh(_eval_fix_inh(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True))
                     captured = capture_cmake_variables(
-                        _uncond_inh(_eval_fix_inh(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True)),
+                        _inh_uncond,
                         base_dir=cmake_file.parent,
                         preset_vars=preset,
                     )
+                    # the sequential harvest for inheritance: accumulation
+                    # chains compute only under ordered evaluation, and the
+                    # variables they produce travel exactly through the
+                    # parent-child inheritance — nghttp2's PACKAGE_VERSION_NUM
+                    # is computed in the root file (the HexVersion nibble
+                    # walk) and consumed by configure_file in lib/includes.
+                    # harvest-only-missing, same contract as the configure
+                    # capture's own sequential pass.
+                    from .cmake_parse import substitute_cmake_sequential as _seq_inh, unroll_cmake_foreach as _unroll_inh
+                    _inh_unrolled = _unroll_inh(_inh_uncond, variables={k: v[0] if isinstance(v, list) and len(v) == 1 else v for k, v in captured.items()})
+                    _inh_seq = _seq_inh(_inh_unrolled, base_dir=cmake_file.parent)
+                    if _inh_seq != _inh_unrolled:
+                        for seq_key, seq_values in capture_cmake_variables(_inh_seq, base_dir=cmake_file.parent, preset_vars=preset).items():
+                            if len(seq_values) != 1:
+                                continue
+                            # harvest over the missing AND over the
+                            # unresolvable: the flat capture of an
+                            # accumulation chain reads the accumulator's
+                            # final mutation as indirection junk or the "0x"
+                            # fossil the math chain seeds — neither is a
+                            # captured value, and the sequential truth is
+                            # exact where it computes.
+                            existing = captured.get(seq_key)
+                            existing_flat = [str(v) for v in existing] if existing else []
+                            fossil = len(existing_flat) == 1 and existing_flat[0] in ("0x", "")
+                            if existing is None or fossil or any("$" in v for v in existing_flat):
+                                captured[seq_key] = seq_values
                     for key, value in captured.items():
                         inherited_vars.setdefault(key, value)
                 except OSError:

@@ -278,6 +278,18 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
         variables.setdefault("CMAKE_CURRENT_LIST_DIR", [anchor])
         variables["PROJECT_BINARY_DIR"] = anchor
         variables["CMAKE_BINARY_DIR"] = anchor
+    # project(x VERSION a.b.c) decomposes into the fixed version family —
+    # the same vocabulary capture_cmake_variables seeds, and the version
+    # chains compute from exactly these scalars (nghttp2's HexVersion reads
+    # PROJECT_VERSION_MAJOR/MINOR/PATCH as its function arguments after
+    # inlining).
+    proj = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_]+)[^)]*?VERSION\s+([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", text, _re.S)
+    if proj:
+        variables["PROJECT_NAME"] = proj.group(1)
+        variables["PROJECT_VERSION_MAJOR"] = proj.group(2)
+        variables["PROJECT_VERSION_MINOR"] = proj.group(3)
+        variables["PROJECT_VERSION_PATCH"] = proj.group(4) or "0"
+        variables["PROJECT_VERSION"] = proj.group(2) + "." + proj.group(3) + "." + (proj.group(4) or "0")
     out_lines = []
     assign_re = _re.compile(
         r"^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)\s*$", _re.I
