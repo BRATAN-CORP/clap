@@ -33,6 +33,12 @@
 
 - validated zero-edit: libyaml 0.2.5 — the parser roundtrips a document through the clap-built archive with correct scalar events.
 
+## Unreleased
+
+### Fixed
+
+- cmake adoption: SOLARIS joins the host-false platform constants — libevent's `if(SOLARIS)` socket/nsl link libraries no longer reach linux link lines, so all five shared libraries (`libevent*_shared.so`) build and the sample/benchmark binaries link end-to-end (hello-world, dns-example, bench_http, ...). link edges dedupe first-occurrence-order — libevent's per-variable target_link_libraries expansions triplicated every edge.
+
 ## 0.168.0
 
 ### Fixed
