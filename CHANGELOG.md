@@ -33,7 +33,7 @@
 
 - validated zero-edit: libyaml 0.2.5 — the parser roundtrips a document through the clap-built archive with correct scalar events.
 
-## Unreleased
+## 0.169.0
 
 ### Fixed
 
