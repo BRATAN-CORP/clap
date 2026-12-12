@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.165.0
+
 ### Fixed
 
 - cmake capture: quoted scalars containing parentheses — libzip's `set(X "#if !defined(Y)\n#include <inttypes.h>")` shape — no longer truncate at the preprocessor paren; a quote-aware scanner reads the whole value, and a substitution-free single quoted scalar captures verbatim instead of being retyped as empty.
