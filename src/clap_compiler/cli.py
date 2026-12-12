@@ -4902,6 +4902,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     inherited_vars.setdefault("PROJECT_BINARY_DIR", ["."])
                     inherited_vars.setdefault("CMAKE_BINARY_DIR", ["."])
                     break
+            # include() is textual inclusion in cmake: assignments made in a
+            # tree module execute in the same stream as the including file.
+            # the tree-wide union of assigned names feeds the conviction
+            # rule so per-file scans never convict a name a module owns.
+            from .cmake_parse import scan_cmake_assigned_names as _scan_assigned
+            tree_assigned = set()
+            for cmake_file in depth_ordered:
+                try:
+                    tree_assigned.update(_scan_assigned(cmake_file.read_text(encoding="utf-8", errors="ignore")))
+                except OSError:
+                    continue
             file_vars = {}
             for cmake_file in depth_ordered:
                 file_vars[cmake_file] = dict(inherited_vars)
@@ -4941,6 +4952,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         base_dir=cmake_file.parent,
                         preset_vars=file_vars.get(cmake_file),
                         probe_facts=probe_facts,
+                        external_assigned=tree_assigned,
                     ):
                         all_target_names.add(target["name"])
                 except OSError:
@@ -4957,6 +4969,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         base_dir=cmake_file.parent,
                         preset_vars=file_vars.get(cmake_file),
                         probe_facts=probe_facts,
+                        external_assigned=tree_assigned,
                     )
                 except OSError:
                     continue
@@ -5158,7 +5171,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     inherited = dict(file_vars.get(cmake_file) or {})
                     inherited.update(match_seed)
                     captured = capture_cmake_variables(
-                        cmake_unconditional_text(evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts)),
+                        cmake_unconditional_text(evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts, external_assigned=tree_assigned, convict_undefined=True)),
                         base_dir=cmake_file.parent,
                         preset_vars=inherited or None,
                     )
