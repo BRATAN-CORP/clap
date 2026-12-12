@@ -21,7 +21,7 @@ $ ./tests
 [  PASSED  ] 2 tests.
 ```
 
-Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the tree whose cmake lives entirely at `build/cmake` — the CLI compresses and decompresses byte-identical), **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (all four test binaries — uv_run_tests, uv_run_tests_a, uv_run_benchmarks_a — link and launch, the runner enumerating its full TAP plan of 440 tests), **brotli 1.1** (the CLI compresses and decompresses byte-identical and the library archives roundtrip byte-exact through the encode/decode API), **jansson 2.14** (20 targets, zero compile errors, the library roundtrips pack/serialize/parse correctly), **miniz 3.0.2** (zero-edit, compress/uncompress byte-exact), **libyaml 0.2.5** (the parser roundtrips a document with correct scalar events).
+Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the tree whose cmake lives entirely at `build/cmake` — the CLI compresses and decompresses byte-identical), **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (all four test binaries — uv_run_tests, uv_run_tests_a, uv_run_benchmarks_a — link and launch, the runner enumerating its full TAP plan of 440 tests), **brotli 1.1** (the CLI compresses and decompresses byte-identical and the library archives roundtrip byte-exact through the encode/decode API), **jansson 2.14** (20 targets, zero compile errors, the library roundtrips pack/serialize/parse correctly), **miniz 3.0.2** (zero-edit, compress/uncompress byte-exact), **libyaml 0.2.5** (the parser roundtrips a document with correct scalar events), **xz 5.6.3** (liblzma roundtrips compression byte-exact and the xzdec CLI decodes a real xz stream produced by python-lzma), **utf8proc** (zero-edit, NFC normalization roundtrips).
 
 ## hiredis and cJSON — cmake trees without cmake
 
@@ -82,6 +82,35 @@ $ echo '# wine *proof*' | wine bin/cmark_exe.exe
 ```
 
 The one manual step names the next frontier honestly: cmark generates `cmark_export.h`/`cmark_version.h` through cmake's `configure_file`, and extraction does not read that vocabulary yet — two small headers written by hand, everything else machine-translated. The fuzz target stays honest too: it has no `main` of its own (afl provides it), so it fails the link exactly as it should.
+
+## xz 5.6.3 — computed define names, quoted values, and the encoder vocabulary
+
+xz is the tree where cmake's imperative nature bites hardest in the smallest
+space: the encoder selection loop computes the define NAME per iteration —
+`string(TOUPPER)` feeding `add_compile_definitions("HAVE_ENCODER_${ENCODER_UPPER}")`
+— so the define vocabulary literally does not exist in any flat reading of the
+file. Three extraction truths fell here, each one general:
+
+- **foreach loop variables are bindings, not variables.** Inside a rolled loop
+  the membership test `if(ENCODER IN_LIST SUPPORTED_FILTERS)` has no static
+  answer at all — convicting the literal name stripped every iteration body
+  before unrolling could materialize it. Rolled-loop variables are now
+  protected exactly, and unrolled iterations substitute the value textually.
+- **define-spelling scans read the unrolled + sequentialized text.** The
+  per-iteration `string(TOUPPER)` chain only materializes under ordered
+  evaluation; `HAVE_ENCODER_LZMA1` and the whole encoder/decoder family now
+  emit into the manifest as literals.
+- **quoted define values with spaces survive whole.** `PACKAGE_NAME="XZ Utils"`
+  is one define whose value is a string literal — whitespace tokenization must
+  respect the quotes, and the payload quotes must reach the compile line or
+  every printf in the tree concatenates string fragments into garbage.
+
+The result: `liblzma.a` builds with the real encoder vocabulary and compresses
+plus decompresses roundtrip-exact through a consumer binary, and the xzdec CLI
+builds and **decodes a genuine xz stream produced by python-lzma** — full
+interop, zero edits. The documented remainder is the NLS chain:
+`GETTEXT_FOUND` probe-gated `PACKAGE`/`LOCALEDIR` defines, the probe-dependent
+feature-selection class.
 
 ## zstd 1.5.7 — assembly in the tree, one honest line
 
@@ -617,6 +646,20 @@ build time, and `HAVE_RECV` answers correctly. What honestly remains
 is the RECV_TYPE_ARG/SEND_TYPE_ARG family: curl iterates type
 candidates *inside probe logic* (compile-test each type, keep the one
 that works), which is probe-iteration in the questions themselves.
+
+**Update — the typedef chain breaks through.** Three more extraction truths
+fell, all general. `check_type_size` probes now carry *positional* context:
+`CMAKE_EXTRA_INCLUDE_FILES` and `CMAKE_REQUIRED_INCLUDES` obey exact cmake
+semantics (`set` replaces, `list(APPEND)` accumulates), so the `curl_off_t`
+width probe compiles through the project's own `curl/system.h` with the
+project include root on the compile line — exactly the way curl sequences it.
+And the `<VAR>_CODE` fragment — the `#define` line cmake's CheckTypeSize
+module generates — materializes at configure emission:
+`#define SIZEOF_CURL_OFF_T 8` now renders into `curl_config.h` verbatim.
+Compile errors dropped 272 to 30; what remains is honest external boundary —
+libpsl absent on the host, nghttp2 as an external dependency, the `curlx_dynbuf`
+visibility chain, and the documented unguarded-`find_package(X REQUIRED)`
+emulation class.
 
 **Update — the single-configuration fix.** The deepest correctness bug
 hiding in the curl tree turned out to be clap's own, not curl's:
