@@ -37,6 +37,8 @@
 
 ### Fixed
 
+- cmake extraction: the bare-name forwarder class — consumers linking a plain library name that aliases a static/shared pair through a zero-artifact interface target (libevent's `event_openssl`) — rewrite to the static variant at scan level and in the adoption pipeline instead of dangling. (libevent's openssl samples additionally need the macro-parameter-conditional edge extraction, which remains the documented per-callsite depth.)
+
 - cmake adoption: SOLARIS joins the host-false platform constants — libevent's `if(SOLARIS)` socket/nsl link libraries no longer reach linux link lines, so all five shared libraries (`libevent*_shared.so`) build and the sample/benchmark binaries link end-to-end (hello-world, dns-example, bench_http, ...). link edges dedupe first-occurrence-order — libevent's per-variable target_link_libraries expansions triplicated every edge.
 
 ## 0.168.0

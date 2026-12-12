@@ -15888,3 +15888,22 @@ def test_openssl_libraries_seed_the_pair():
     stems = find_package_library_stems("OpenSSL")
     if stems is not None:  # host-dependent: openssl present
         assert stems == ["ssl", "crypto"]
+
+
+def test_dangling_edge_rewrites_to_static_variant():
+    # cmake trees alias a static/shared pair under the plain library name —
+    # libevent's add_library(event_openssl INTERFACE) forwarding — and
+    # consumers link the bare name. when the forwarder stays invisible the
+    # honest rewrite is the static variant, never a dropped edge.
+    # the rewrite lives in the cli adoption pipeline; the scan-level truth
+    # it relies on is that <name>_static targets extract with their suffix.
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(event_openssl_static STATIC openssl_impl.c)\n"
+        "add_executable(https-client client.c)\n"
+        "target_link_libraries(https-client event_openssl)\n"
+    )
+    targets = {t["name"]: t for t in parse_cmake_targets(text)}
+    assert "event_openssl_static" in targets
+    # the bare edge rewrites to the static variant at scan level
+    assert targets["https-client"]["link"] == ["event_openssl_static"]

@@ -1641,6 +1641,18 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     resolved = resolve(tok)
                     if len(resolved) == 1 and resolved[0] in external_names:
                         link_name = resolved[0]
+            if link_name is None:
+                # the bare-name forwarder class: cmake trees alias a
+                # static/shared pair under the plain library name through a
+                # zero-artifact interface target (libevent's add_library
+                # event_openssl INTERFACE forwarding onto the variant), and
+                # consumers link the bare name exactly. the interface shell
+                # legitimately extracts as nothing, but the edge is real —
+                # the honest rewrite is the static variant, which is what a
+                # consumer links in adoption's static build either way.
+                literal_tok = tok.strip().strip('"')
+                if literal_tok + "_static" in by_name or (external_names and literal_tok + "_static" in external_names):
+                    link_name = literal_tok + "_static"
             if link_name and link_name != target_name and link_name not in target["link"]:
                 target["link"].append(link_name)
             elif link_name is None:
