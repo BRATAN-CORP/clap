@@ -4875,6 +4875,26 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 key=lambda cf: len(cf.parent.relative_to(directory).parts),
             )
             inherited_vars = {}
+            # project() names the project for the whole tree — c-ares spells
+            # every library target ${PROJECT_NAME}, and without the seed the
+            # variable-named-target resolution drops them wholesale. cmake
+            # scopes project() globally per directory, and a subdirectory
+            # re-projecting overrides through ordinary capture order.
+            for cmake_file in depth_ordered:
+                try:
+                    proj = re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)", cmake_file.read_text(encoding="utf-8", errors="ignore"))
+                except OSError:
+                    proj = None
+                if proj:
+                    inherited_vars.setdefault("PROJECT_NAME", [proj.group(1)])
+                    # PROJECT_BINARY_DIR is the configure-time build root —
+                    # c-ares writes ares_config.h there verbatim. adoption is
+                    # an in-tree operation, so the build root reads as the
+                    # project root exactly the way CMAKE_BINARY_DIR-relative
+                    # outputs already land in-tree.
+                    inherited_vars.setdefault("PROJECT_BINARY_DIR", ["."])
+                    inherited_vars.setdefault("CMAKE_BINARY_DIR", ["."])
+                    break
             file_vars = {}
             for cmake_file in depth_ordered:
                 file_vars[cmake_file] = dict(inherited_vars)
