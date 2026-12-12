@@ -5133,7 +5133,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # dangling references the validation gate rejects.
             emitted_names = {target["name"] for target in cmake_targets[:64]}
             for target in cmake_targets:
-                target["link"] = [edge for edge in target.get("link", []) if edge in emitted_names]
+                rewritten = []
+                for edge in target.get("link", []):
+                    if edge in emitted_names:
+                        rewritten.append(edge)
+                        continue
+                    # the bare-name forwarder class: cmake trees alias a
+                    # static/shared pair under the plain library name —
+                    # libevent's add_library(event_openssl INTERFACE)
+                    # forwarding onto whichever variant — and consumers link
+                    # the bare name exactly. when the forwarder itself stays
+                    # invisible (an interface target is no artifact), the
+                    # honest rewrite is the static variant: adoption's static
+                    # archives are what a consumer links in the static build.
+                    static_variant = edge + "_static"
+                    if static_variant in emitted_names:
+                        rewritten.append(static_variant)
+                target["link"] = rewritten
             main_probe = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
             non_main_units = []
             for path in discovered:
