@@ -15763,3 +15763,39 @@ def test_foreach_unroll_point_in_time_before_unset():
     assert "probe(fcntl.h)" in out
     assert "probe(stdint.h)" in out
 
+
+
+def test_foreach_loop_variable_in_list_stays_unknown_when_rolled():
+    # the loop variable of a ROLLED foreach is a binding, not a variable —
+    # membership tests against the literal name must not convict, or every
+    # iteration's body is stripped before unrolling can materialize it.
+    # xz's encoder selection loop died exactly here.
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = (
+        "set(FILTERS lzma delta)\n"
+        "foreach(FILTER IN LISTS FILTERS)\n"
+        "  if(FILTER IN_LIST FILTERS)\n"
+        "    set(MARKER ON)\n"
+        "  endif()\n"
+        "endforeach()\n"
+    )
+    evaluated = evaluate_cmake_fixpoint(text, preserve_unknown=True)
+    assert "set(MARKER ON)" in evaluated
+
+
+def test_dir_defines_materialize_sequential_encoder_names():
+    # xz computes the define NAME per iteration: string(TOUPPER) feeds
+    # add_compile_definitions("HAVE_ENCODER_${ENCODER_UPPER}"). the scan
+    # reads the unrolled + sequentialized text so the literal vocabulary
+    # materializes.
+    from clap_compiler.cmake_parse import parse_cmake_dir_defines
+    text = (
+        "set(ENCODERS lzma1 lzma2)\n"
+        "foreach(ENCODER IN LISTS ENCODERS)\n"
+        "  string(TOUPPER \"${ENCODER}\" ENCODER_UPPER)\n"
+        "  add_compile_definitions(\"HAVE_ENCODER_${ENCODER_UPPER}\")\n"
+        "endforeach()\n"
+    )
+    defines = parse_cmake_dir_defines(text)
+    assert "HAVE_ENCODER_LZMA1" in defines
+    assert "HAVE_ENCODER_LZMA2" in defines
