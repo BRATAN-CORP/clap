@@ -648,6 +648,12 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         # computes them. MODULE_EXTENSION chains end here — libxml2 derives
         # it straight from CMAKE_SHARED_LIBRARY_SUFFIX.
         import sys as _sys
+        # CMAKE_SYSTEM_NAME is host truth exactly like the library affixes —
+        # and string(REGEX MATCH "SunOS" SOLARIS "${CMAKE_SYSTEM_NAME}")
+        # derivations (libevent's platform link vocabulary) can only convict
+        # when the input exists.
+        _host_sysname = "Windows" if _sys.platform.startswith("win") else ("Darwin" if _sys.platform == "darwin" else "Linux")
+        variables.setdefault("CMAKE_SYSTEM_NAME", [_host_sysname])
         _shared_suffix = ".dll" if _sys.platform.startswith("win") else (".dylib" if _sys.platform == "darwin" else ".so")
         variables.setdefault("CMAKE_SHARED_LIBRARY_SUFFIX", [_shared_suffix])
         variables.setdefault("CMAKE_SHARED_LIBRARY_PREFIX", ["" if _sys.platform.startswith("win") else "lib"])
@@ -985,6 +991,27 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                 variables[out_var] = [str(int(eval(compile(tree2, "<math>", "eval"), {"__builtins__": {}}, {})))]
         except (SyntaxError, ZeroDivisionError, ValueError, TypeError):
             pass
+    # string(REGEX MATCH pattern out input) — the match-or-empty derivation.
+    # libevent derives its whole platform link vocabulary this way
+    # (string(REGEX MATCH "SunOS" SOLARIS "${CMAKE_SYSTEM_NAME}")): a no-match
+    # reads empty, and empty is cmake-false — the conviction that keeps
+    # solaris socket/nsl link libraries out of linux builds. scanned in a
+    # post-pass: nothing in real trees re-assigns these derivations.
+    for rm in _re.finditer(r'(?im)^\s*string\s*\(\s*REGEX\s+MATCH\s+"?([^"\s)]+)"?\s+([A-Za-z0-9_+-]+)\s+"?([^")]*?)"?\s*\)', text):
+        pattern, out_var, input_text = rm.group(1), rm.group(2), rm.group(3)
+        if input_text.startswith("$"):
+            ref = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", input_text.strip())
+            if ref and ref.group(1) in variables:
+                vals = variables[ref.group(1)]
+                input_text = vals[0] if vals else ""
+            else:
+                continue
+        try:
+            m = _re.search(pattern, input_text)
+            variables[out_var] = [m.group(0) if m else ""]
+        except _re.error:
+            continue
+
     return variables
 
 
