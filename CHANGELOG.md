@@ -36,6 +36,9 @@
 ## Unreleased
 
 ### Fixed
+- cmake extraction + builder: compile definitions with quoted values containing spaces survive whole — `PACKAGE_NAME="XZ Utils"` is one define whose value is a string literal; whitespace-splitting or quote-stripping concatenated fragments into every compile line. xz 5.6.3 validated end-to-end: liblzma.a roundtrips compression byte-exact, the xzdec CLI builds and decodes a real xz stream produced by python-lzma. (The NLS probe-dependent chain — GETTEXT_FOUND gating PACKAGE/LOCALEDIR — remains the documented procedural feature-selection remainder.)
+
+### Fixed
 - cmake extraction: foreach loop variables in rolled loops are bindings, not variables — membership tests (`FILTER IN_LIST FILTERS`) stay unknown so iteration bodies survive evaluation; unrolled iterations substitute values textually. xz's encoder selection loop was being stripped wholesale.
 - cmake extraction: `add_compile_definitions` scans unrolled + sequentialized text — computed define names (`HAVE_ENCODER_${ENCODER_UPPER}` via per-iteration `string(TOUPPER)`) materialize as literals. xz's liblzma now compiles with the real encoder vocabulary and a consumer compresses/decompresses roundtrip-exact. `add_compile_definitions`/`add_definitions` join the foreach-unroll target vocabulary so define-spelling loops are not dropped as noise.
 
