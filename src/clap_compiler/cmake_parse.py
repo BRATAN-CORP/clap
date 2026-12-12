@@ -395,6 +395,43 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
             variables[match.group(2)] = [as_scalar(variables.get(match.group(2), match.group(1))).strip()]
             out_lines.append(line)
             continue
+        # math(EXPR var "expr") — integer arithmetic over the running state.
+        # the unrolled-loop accumulation chains (nghttp2's HexVersion nibble
+        # walk) compute per-iteration values exactly this way, and a capture
+        # blind to the arithmetic leaves the accumulator stuck at its seed.
+        math_match = _re.match(r'^\s*math\s*\(\s*EXPR\s+"?([A-Za-z0-9_+-]+)"?\s+"([^"]+)"\s*\)\s*$', line, _re.I)
+        if math_match:
+            expr_text = math_match.group(2)
+            if _re.match(r"^[0-9+\-*/%()\s<>&|^~]+$", expr_text):
+                try:
+                    import ast as _ast_math
+                    tree_math = _ast_math.parse(expr_text.strip(), mode="eval")
+                    allowed_math = (_ast_math.Expression, _ast_math.BinOp, _ast_math.UnaryOp, _ast_math.Constant,
+                                    _ast_math.Add, _ast_math.Sub, _ast_math.Mult, _ast_math.Div, _ast_math.Mod,
+                                    _ast_math.LShift, _ast_math.RShift, _ast_math.BitAnd, _ast_math.BitOr,
+                                    _ast_math.BitXor, _ast_math.Invert, _ast_math.USub, _ast_math.UAdd,
+                                    _ast_math.FloorDiv, _ast_math.Pow)
+                    if all(isinstance(node, allowed_math) for node in _ast_math.walk(tree_math)):
+                        value = eval(compile(tree_math, "<math>", "eval"), {"__builtins__": {}}, {})
+                        variables[math_match.group(1)] = [str(int(value))]
+                except Exception:
+                    pass
+            out_lines.append(line)
+            continue
+        # string(SUBSTRING "input" index length outvar) — literal slicing over
+        # the running state; the hex-digit extraction of the version chains
+        # is the canonical shape.
+        substr_match = _re.match(
+            r'^\s*string\s*\(\s*SUBSTRING\s+"([^"]*)"\s+(-?\d+)\s+(-?\d+)\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$',
+            line, _re.I,
+        )
+        if substr_match:
+            source_text = substr_match.group(1)
+            start_idx = int(substr_match.group(2))
+            length = int(substr_match.group(3))
+            variables[substr_match.group(4)] = [source_text[start_idx:start_idx + length]]
+            out_lines.append(line)
+            continue
         out_lines.append(line)
     return "\n".join(out_lines)
 
@@ -1158,9 +1195,29 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
                 tokens = tokens[2:]
             else:
                 return match.group(0)
-        elif tokens and tokens[0] == "RANGE":
-            return match.group(0)  # numeric ranges stay rolled honestly
+        # numeric ranges unroll exactly when the bounds are literals —
+        # cmake's semantics: one argument means 0..n, two mean start..stop,
+        # three add the step, all inclusive. nghttp2's HexVersion walks
+        # foreach(i RANGE 5 0 -1) in exactly this shape.
+        range_items = None
+        if tokens and tokens[0] == "RANGE":
+            range_tokens = tokens[1:]
+            if range_tokens and all(t.lstrip("-").isdigit() for t in range_tokens):
+                bounds = [int(t) for t in range_tokens]
+                if len(bounds) == 1:
+                    range_items = [str(v) for v in range(0, bounds[0] + 1)]
+                elif len(bounds) == 2:
+                    step = 1 if bounds[1] >= bounds[0] else -1
+                    range_items = [str(v) for v in range(bounds[0], bounds[1] + step, step)]
+                elif len(bounds) == 3 and bounds[2] != 0:
+                    end = bounds[1] + (1 if bounds[2] > 0 else -1)
+                    range_items = [str(v) for v in range(bounds[0], end, bounds[2])]
+            if range_items is None:
+                return match.group(0)  # non-literal bounds stay rolled honestly
         items = []
+        if range_items is not None:
+            items = list(range_items)
+            tokens = []
         for token in tokens:
             token = token.strip().strip('"')
             whole = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)

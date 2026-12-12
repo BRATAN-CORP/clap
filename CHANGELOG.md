@@ -21,6 +21,11 @@
 
 ### Fixed
 
+- cmake adoption: `foreach(i RANGE ...)` with literal numeric bounds unrolls with exact cmake semantics (one argument 0..n, two start..stop inclusive, three with step) — non-literal bounds stay rolled honestly.
+- the sequential evaluator computes math(EXPR) integer arithmetic and string(SUBSTRING) extraction over the running state — the unrolled-loop accumulation chains (nghttp2's HexVersion nibble walk) evaluate end-to-end: version 1.4.0 produces 0x010400 exactly.
+
+### Fixed
+
 - cmake adoption: `generate_export_header(${PROJECT_NAME})` — variable-held target names resolve through the capture instead of skipping the emission. miniz validates zero-edit: the library builds and roundtrips compress/uncompress byte-exact.
 
 ## 0.165.0
