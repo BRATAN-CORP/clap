@@ -106,6 +106,14 @@ $ ./zstd-1.5.7 --version
 
 The one line is honest boundary, not a hack: `zlibWrapper/` is an optional shim that wraps *external* zlib — nothing in the zstd tree provides those symbols, because they are not zstd. The makefile links real zlib when building the gz-enabled CLI; adoption writes the baseline and one glob exclude drops the shim. Assembly needed zero configuration: the `.S` file was discovered, compiled without a language-standard flag and linked like any other unit.
 
+## double-conversion 3.3.0
+
+`git clone --depth 1 --branch v3.3.0 https://github.com/google/double-conversion.git`, `clap init --adopt .`, `clap build .` — zero edits, zero compile errors. `libdouble-conversion.a` archives; consumer evidence: `StringToDoubleConverter` parses `3.14159` and `DoubleToStringConverter::EcmaScriptConverter` formats `2.718281828` correctly through the clap-built archive.
+
+## c-blosc 1.21.5
+
+`git clone --depth 1 --branch v1.21.5 https://github.com/Blosc/c-blosc.git`, `clap init --adopt .`, `clap build .` — zero edits, zero compile errors, eleven targets including the internal zlib. `libblosc_static.a` archives; consumer evidence: `blosc_compress`/`blosc_decompress` roundtrip 1000 bytes to 534 (LZ4+shuffle) byte-identical through the clap-built archive.
+
 ## libpng 1.6.44
 
 `git clone --depth 1 --branch v1.6.44 https://github.com/pnggroup/libpng.git`, `clap init --adopt .`, `clap build .` — zero edits. Ten targets extract including the png_shared/png_static pair and the test binaries; the shared library carries libz in DT_NEEDED, pngvalid/pngtest link through the propagated system-library closure, and the upstream validation suite passes: `pngvalid --standard` exits 0, `pngtest contrib/pngsuite/basn0g01.png` parses a real PNG exit 0.
