@@ -5080,6 +5080,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # substitution that guessed would write a wrong header silently.
             from .cmake_parse import parse_cmake_configure_files, parse_cmake_checks
             configure_vars = {}
+            configure_assigned = set()
             configure_pairs = []
             for cmake_file in cmake_files:
                 try:
@@ -5104,7 +5105,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         preset_vars=file_vars.get(cmake_file),
                     )
                     for key, values in captured.items():
-                        if len(values) == 1 and re.match(r"^[A-Za-z0-9_.+ -]+$", values[0]) and not re.match(r"^[^A-Za-z0-9]*$|^0x$", values[0]):
+                        configure_assigned.update(captured)
+                        if not any(v.strip() for v in values):
+                            # set(X) / set(X "") assigns emptiness — cmake's
+                            # substitution for it is the empty string exactly
+                            # (c-ares's RECVFROM_QUAL_ARG5), not an unknown.
+                            configure_vars.setdefault(key, "")
+                        elif len(values) == 1 and re.match(r"^[A-Za-z0-9_.+ *-]+$", values[0]) and not re.match(r"^[^A-Za-z0-9]*$|^0x$", values[0]):
                             # degenerate fossils — "0x" is what a math(EXPR)/HexVersion
                             # chain leaves when the computation itself is invisible, and
                             # a valueless punctuation string substitutes wrong silently.
@@ -5128,7 +5135,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         base_dir=module_source.parent,
                     )
                     for key, values in captured.items():
-                        if len(values) == 1 and re.match(r"^[A-Za-z0-9_.+:/ -]+$", values[0]) and "$" not in values[0]:
+                        configure_assigned.update(captured)
+                        if len(values) == 1 and re.match(r"^[A-Za-z0-9_.+:/* -]+$", values[0]) and "$" not in values[0]:
                             configure_vars.setdefault(key, values[0])
                 except OSError:
                     continue
@@ -5188,16 +5196,24 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # name — snappy's _01 constants for preprocessor positions.
                     # the nested substitution resolves it at build time.
                     subst_name, probe_name = copy_match.group(1), copy_match.group(2)
-                    if probe_name in seen_probe_vars and subst_name not in configure_vars:
+                    # probe-copy beats a captured empty: set(X ${PROBE}) reads
+                    # empty statically only because the probe has not answered
+                    # yet — the nested reference is the faithful deferral.
+                    if probe_name in seen_probe_vars and (subst_name not in configure_vars or configure_vars.get(subst_name) == ""):
                         configure_vars[subst_name] = f"@{probe_name}@"
                 for gate_match in probe_gated.finditer(raw_text):
                     probe_var, subst_var, true_value, false_value = gate_match.groups()
-                    if probe_var in seen_probe_vars and subst_var not in configure_vars:
+                    if probe_var in seen_probe_vars and (subst_var not in configure_vars or configure_vars.get(subst_var) == ""):
                         configure_vars[subst_var] = f"@{probe_var}@" if true_value == "1" and false_value == "0" else None
                         if configure_vars[subst_var] is None:
                             del configure_vars[subst_var]
             configure_block = ""
             var_pattern = re.compile(r"(?:@|\$\{)([A-Za-z0-9_]+)(?:@|\})")
+            all_cmake_raw = "\n".join(
+                source.read_text(encoding="utf-8", errors="ignore")
+                for source in list(cmake_files) + list(function_sources)
+                if source.is_file()
+            )
             written_pairs = []
             for in_rel, out_rel in configure_pairs[:6]:
                 try:
@@ -5223,7 +5239,22 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # cmake's own spelling for the #define line the probe answer
                 # generates — never a static value, never unknown.
                 probe_derived = {v + "_CODE" for v in seen_probe_vars}
-                unknown = strict_referenced - set(configure_vars) - seen_probe_vars - probe_derived
+                # cmake substitutes undefined variables with EMPTY in @VAR@
+                # lines — the documented semantic. a variable is certainly
+                # undefined when no set() anywhere in the tree's raw text ever
+                # names it (c-ares's GETNAMEINFO_QUAL_ARG1) — extraction gaps
+                # cannot fake that, because the scan is textually exhaustive.
+                # those materialize as explicit empty substitutions. the gate
+                # keeps its teeth for everything else: variables the tree does
+                # assign but whose value stays invisible guess wrong silently.
+                missing = strict_referenced - set(configure_vars) - seen_probe_vars - probe_derived
+                certainly_empty = {
+                    v for v in missing
+                    if not re.search(r"(?im)^\s*[a-z_]+\s*\([^)\n]*\b" + re.escape(v) + r"\b", all_cmake_raw)
+                }
+                for v in certainly_empty:
+                    configure_vars.setdefault(v, "")
+                unknown = missing - certainly_empty
                 if unknown:
                     print(
                         f"configure_file output {out_rel} references variables the extraction cannot see "
