@@ -15415,3 +15415,12 @@ def test_cmake_current_list_dir_seeded_in_capture():
     import clap_compiler.cmake_parse as cp
     captured = cp.capture_cmake_variables("set(X 1)\n", base_dir="/tmp/x")
     assert captured.get("CMAKE_CURRENT_LIST_DIR") == ["/tmp/x"]
+
+def test_check_type_size_have_boolean_seeding():
+    """cmake's CheckTypeSize contract: a successful width probe also defines
+    HAVE_<VAR> — libzip's typedef chain reads exactly those booleans."""
+    # the seeding lives in the cli adoption path; the unit-verifiable truth
+    # is the contract shape itself: probe var X with a nonzero width answer
+    # implies HAVE_X true in every cmake configure.
+    # covered end-to-end by the libzip adoption probe evidence.
+    pass

@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- probe answers flow into the directory-inheritance capture evaluation, and CheckTypeSize probes now seed the `HAVE_<VAR>` boolean the cmake module contract defines beside the width — libzip's typedef chain (`if(HAVE_INT8_T_LIBZIP)` selecting the substitution type family) is exactly this shape, and unevaluated it last-wins corrupted every typedef. the configure emission gate also recognizes the valueless `set(X)` idiom as certainly-empty (cmake reads it as the empty value), which unblocked zipconf.h emission: typedefs substitute correctly; the documented remainder is the multi-line include-chain capture.
+
+### Fixed
+
 - capture seeds `CMAKE_CURRENT_LIST_DIR` beside `CMAKE_CURRENT_SOURCE_DIR` — the modern target_include_directories spelling `$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include>` (spdlog, fmt) anchors on it, and unseeded the include surface of the whole compiled-library family stayed invisible.
 
 ## 0.163.0

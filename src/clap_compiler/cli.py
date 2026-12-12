@@ -4885,6 +4885,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 except OSError:
                     continue
             probe_facts = {**find_facts, **probe_facts}
+            # CheckTypeSize's module contract: a successful width probe also
+            # defines HAVE_<VAR> — libzip's typedef chain reads exactly those
+            # booleans (if(HAVE_INT8_T_LIBZIP) selects int8_t), and without
+            # the boolean the chain survives unevaluated into last-wins
+            # corruption. a failed/absent probe reads false the same way.
+            for probe in cmake_probes:
+                if probe.get("kind") == "type_size":
+                    answer = probe_facts.get(probe["var"], "")
+                    probe_facts.setdefault("HAVE_" + probe["var"], "1" if answer and answer != "0" else "0")
             seen_probe_vars = {p["var"] for p in cmake_probes}
 
             # directory-scope inheritance: a parent CMakeLists' variables are
@@ -4976,7 +4985,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # same contract as configure capture: convict what the
                     # tree never assigns, then drop what stays unknown.
                     captured = capture_cmake_variables(
-                        _uncond_inh(_eval_fix_inh(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), preserve_unknown=True, external_assigned=tree_assigned, convict_undefined=True)),
+                        _uncond_inh(_eval_fix_inh(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True)),
                         base_dir=cmake_file.parent,
                         preset_vars=preset,
                     )
@@ -5461,6 +5470,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 certainly_empty = {
                     v for v in missing
                     if not re.search(r"(?im)^\s*[a-z_]+\s*\([^)\n]*\b" + re.escape(v) + r"\b", all_cmake_raw)
+                    # the valueless set() idiom: libzip's nullable support
+                    # probe gates `set(ZIP_NULLABLE_DEFINES)` — cmake reads a
+                    # valueless set as the empty value, so the substitution
+                    # is certainly empty even though the tree does assign.
+                    or re.search(r'(?im)^\s*set\s*\(\s*"?' + re.escape(v) + r'"?\s*\)', all_cmake_raw)
                 }
                 for v in certainly_empty:
                     configure_vars.setdefault(v, "")
