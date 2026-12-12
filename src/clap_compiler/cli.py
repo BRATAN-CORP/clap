@@ -5177,6 +5177,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # substitution that guessed would write a wrong header silently.
             from .cmake_parse import parse_cmake_configure_files
             configure_vars = {}
+            evaluated_tree_parts = []
             configure_assigned = set()
             configure_pairs = []
             for cmake_file in cmake_files:
@@ -5228,6 +5229,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # filter drops — the shim protection never needed probe
                     # conviction in the first place.
                     evaluation_facts = dict(find_facts)
+                    # probe answers ARE configure-time host truth — the
+                    # probe-conditional value selection idiom (jansson's
+                    # if(HAVE_STRTOLL) set(JSON_STRTOINT strtoll) chains)
+                    # resolves exactly once, and an unknown chain either
+                    # over-includes both arms into a last-wins corruption or
+                    # convicts the true branch dead. probe_facts carries
+                    # every answer the fixed-point probe passes computed.
+                    for probe_key, probe_answer in probe_facts.items():
+                        evaluation_facts.setdefault(probe_key, probe_answer)
                     for seed_key, seed_values in seed_capture.items():
                         if len(seed_values) == 1:
                             evaluation_facts.setdefault(seed_key, seed_values[0])
@@ -5241,8 +5251,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     match_seed = {k: v for k, v in seed_capture.items() if k.startswith("CMAKE_MATCH_")}
                     inherited = dict(file_vars.get(cmake_file) or {})
                     inherited.update(match_seed)
+                    evaluated_file_text = evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts, external_assigned=tree_assigned, convict_undefined=True)
+                    evaluated_tree_parts.append(evaluated_file_text)
                     captured = capture_cmake_variables(
-                        cmake_unconditional_text(evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts, external_assigned=tree_assigned, convict_undefined=True)),
+                        cmake_unconditional_text(evaluated_file_text),
                         base_dir=cmake_file.parent,
                         preset_vars=inherited or None,
                     )
@@ -5253,7 +5265,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             # substitution for it is the empty string exactly
                             # (c-ares's RECVFROM_QUAL_ARG5), not an unknown.
                             configure_vars.setdefault(key, "")
-                        elif len(values) == 1 and re.match(r"^[A-Za-z0-9_.+ */-]+$", values[0]) and not re.match(r"^[^A-Za-z0-9]*$|^0x$", values[0]):
+                        elif len(values) == 1 and re.match(r'^[A-Za-z0-9_.+ */-]+$', values[0].replace(chr(34), "")) and not re.match(r"^[^A-Za-z0-9]*$|^0x$", values[0]):
                             # degenerate fossils — "0x" is what a math(EXPR)/HexVersion
                             # chain leaves when the computation itself is invisible, and
                             # a valueless punctuation string substitutes wrong silently.
@@ -5314,6 +5326,39 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     else:
                         out_rel = out.replace("\\", "/") if cmake_rel == "." else str(Path(cmake_rel) / out).replace("\\", "/")
                     configure_pairs.append((in_rel, out_rel))
+                # file(COPY header DESTINATION dir) — the copy idiom projects
+                # use to stage public headers into the binary include tree
+                # (jansson's jansson.h is the canonical shape). a single-file
+                # copy of substitution-free content is byte-identical to a
+                # configure pass over it, which is exactly why so many trees
+                # use configure_file COPYONLY for the same job — emitting it
+                # as a configure pair is cmake-truthful, not a workaround.
+                # files carrying @VAR@ tokens stay out: those are templates
+                # in disguise and the copy semantics would corrupt them.
+                for copy_match in re.finditer(
+                    r'(?im)^\s*file\s*\(\s*COPY\s+"?([^"\s)]+)"?\s+DESTINATION\s+"?([^"\s)]+)"?\s*\)',
+                    cmake_text,
+                ):
+                    copy_src, copy_dest = copy_match.group(1), copy_match.group(2)
+                    for anchor_name, anchor_path in (("CMAKE_CURRENT_SOURCE_DIR", cmake_file.parent),):
+                        copy_src = copy_src.replace("${" + anchor_name + "}", str(anchor_path))
+                    copy_dest = copy_dest.replace("${CMAKE_CURRENT_BINARY_DIR}", "").replace("${PROJECT_BINARY_DIR}", "")
+                    src_path = Path(copy_src) if Path(copy_src).is_absolute() else (cmake_file.parent / copy_src)
+                    try:
+                        src_rel = src_path.resolve().relative_to(directory.resolve()).as_posix()
+                    except ValueError:
+                        continue
+                    if not src_path.is_file():
+                        continue
+                    try:
+                        content_probe = src_path.read_text(encoding="utf-8", errors="ignore")
+                    except OSError:
+                        continue
+                    if re.search(r"@[A-Za-z0-9_]+@", content_probe):
+                        continue
+                    dest_clean = copy_dest.strip("/").replace("\\", "/")
+                    out_copy = (dest_clean + "/" + src_path.name) if dest_clean else src_path.name
+                    configure_pairs.append((src_rel, out_copy))
             # generate_export_header(target) — cmake's GenerateExportHeader
             # module emits a deterministic export-macro header per target;
             # the content is fixed vocabulary (visibility attributes on
@@ -5417,7 +5462,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # probe-copy beats a captured empty: set(X ${PROBE}) reads
                     # empty statically only because the probe has not answered
                     # yet — the nested reference is the faithful deferral.
-                    if probe_name in seen_probe_vars and (subst_name not in configure_vars or configure_vars.get(subst_name) == ""):
+                    if probe_name in seen_probe_vars:
                         configure_vars[subst_name] = f"@{probe_name}@"
                 for gate_match in probe_gated.finditer(raw_text):
                     probe_var, subst_var, true_value, alt_blob = gate_match.groups()
@@ -5432,7 +5477,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     )
                     if else_fb:
                         false_value = else_fb.group(1)
-                    if probe_var in seen_probe_vars and (subst_var not in configure_vars or configure_vars.get(subst_var) == ""):
+                    if probe_var in seen_probe_vars:
                         if true_value == "1" and (false_value == "0" or false_value is None):
                             configure_vars[subst_var] = f"@{probe_var}@"
                         elif false_value is None:
@@ -5489,6 +5534,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # keeps its teeth for everything else: variables the tree does
                 # assign but whose value stays invisible guess wrong silently.
                 missing = strict_referenced - set(configure_vars) - seen_probe_vars - probe_derived
+                evaluated_tree_text = "\n".join(evaluated_tree_parts)
                 certainly_empty = {
                     v for v in missing
                     if not re.search(r"(?im)^\s*[a-z_]+\s*\([^)\n]*\b" + re.escape(v) + r"\b", all_cmake_raw)
@@ -5497,6 +5543,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # valueless set as the empty value, so the substitution
                     # is certainly empty even though the tree does assign.
                     or re.search(r'(?im)^\s*set\s*\(\s*"?' + re.escape(v) + r'"?\s*\)', all_cmake_raw)
+                    # dead-region assignments never execute: jansson's
+                    # set(JSON_SSIZE ...) lives inside if(NOT HAVE_SSIZE_T)
+                    # which the probe answers kill on every posix host, so
+                    # the variable is unassigned at configure time exactly —
+                    # cmake substitutes empty. the evaluated text is the
+                    # truth of what survives, and a variable whose every
+                    # assignment died with its region is certainly empty.
+                    or (
+                        evaluated_tree_text
+                        and not re.search(r"(?im)^\s*[a-z_]+\s*\([^)\n]*\b" + re.escape(v) + r"\b", evaluated_tree_text)
+                    )
                 }
                 for v in certainly_empty:
                     configure_vars.setdefault(v, "")
@@ -5518,7 +5575,22 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         # capture path: a punctuation remnant of an invisible
                         # computation substitutes wrong silently — dropping
                         # keeps the honest review gate instead.
-                        configure_vars.setdefault(v, qm.group(1))
+                        # cmake unescapes the scalar at assignment time —
+                        # set(X "\"lld\"") assigns the five characters
+                        # "lld" (quotes included), which is exactly what
+                        # jansson's JSON_INTEGER_FORMAT substitution needs:
+                        # a backslash surviving into the define is wrong C.
+                        raw_scalar = qm.group(1)
+                        unescaped = ""
+                        i = 0
+                        while i < len(raw_scalar):
+                            if raw_scalar[i] == chr(92) and i + 1 < len(raw_scalar) and raw_scalar[i + 1] in (chr(34), chr(92)):
+                                unescaped += raw_scalar[i + 1]
+                                i += 2
+                            else:
+                                unescaped += raw_scalar[i]
+                                i += 1
+                        configure_vars.setdefault(v, unescaped)
                         still_missing.discard(v)
                 unknown = still_missing
                 if unknown:

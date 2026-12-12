@@ -386,6 +386,15 @@ def run_checks(
         for check, key in pending:
             _record(check["var"], outcomes[key])
         cache_path.write_text(json.dumps(cache, indent=2, sort_keys=True), encoding="utf-8")
+    # cmake's check_type_size sets HAVE_<var> alongside the width — true
+    # exactly when the type exists. the derivation is part of the probe
+    # answer, not a separate probe: jansson's private config cmakedefines
+    # HAVE_SSIZE_T and nothing else in the vocabulary ever produces it.
+    for check in checks:
+        if check.get("kind") == "type_size" and check["var"] in results:
+            width = results[check["var"]]
+            exists = "1" if width not in ("", "0") else "0"
+            results.setdefault("HAVE_" + check["var"], exists)
     return results
 
 
