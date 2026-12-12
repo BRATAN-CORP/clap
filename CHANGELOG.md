@@ -9,6 +9,10 @@
 
 ### Added
 
+- cmake `generate_export_header()` emission: the GenerateExportHeader module's output is deterministic fixed vocabulary (visibility macros gated on the target's STATIC_DEFINE), and the header simply does not exist without it — libcbor's `cbor_export.h` is the canonical consumer. The standard template now emits at adoption per declared target, honoring EXPORT_FILE_NAME with binary-dir prefix resolution.
+
+### Added
+
 - lz4 validated end-to-end in REAL_WORLD_BUILDS — zero-edit adoption, cli roundtrip, and python-lz4 interop evidence.
 
 ## 0.160.0

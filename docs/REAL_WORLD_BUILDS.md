@@ -902,3 +902,14 @@ clap build .
 ```
 
 Zero errors: `libhiredis.a` and `hiredis-test` build with no manifest edits. Validation evidence: consumer creates a redisContext and a redisReader through the clap-built library without fault.
+
+## libcbor v0.11.0 — validated
+
+```
+git clone --depth 1 --branch v0.11.0 https://github.com/PJK/libcbor.git
+cd libcbor
+clap init --adopt .
+clap build .
+```
+
+Zero errors: `libcbor.a` archives with the export header emitted by the GenerateExportHeader translation. Validation evidence: a consumer serializes uint32(42) through the clap-built library and `cbor_load` reads it back correctly.

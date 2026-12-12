@@ -5267,6 +5267,78 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     else:
                         out_rel = out.replace("\\", "/") if cmake_rel == "." else str(Path(cmake_rel) / out).replace("\\", "/")
                     configure_pairs.append((in_rel, out_rel))
+            # generate_export_header(target) — cmake's GenerateExportHeader
+            # module emits a deterministic export-macro header per target;
+            # the content is fixed vocabulary (visibility attributes on
+            # gcc-shaped compilers, dllimport/export on windows) gated on the
+            # target's STATIC_DEFINE. libcbor's cbor_export.h is the canonical
+            # consumer — the header simply does not exist without the module,
+            # and writing anything but the standard template would be a guess.
+            for cmake_file in cmake_files:
+                try:
+                    geh_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for geh in re.finditer(r"(?im)^\s*generate_export_header\s*\((.*?)\)", geh_text, re.S):
+                    tokens = geh.group(1).split()
+                    if not tokens:
+                        continue
+                    target_name = tokens[0].strip().strip('"')
+                    if not re.match(r"^[A-Za-z0-9_+-]+$", target_name):
+                        continue
+                    export_rel = target_name.lower() + "_export.h"
+                    efn = re.search(r"EXPORT_FILE_NAME\s+(\S+)", geh.group(1))
+                    if efn:
+                        export_rel = efn.group(1).strip().strip('"')
+                        for binprefix in ("${CMAKE_CURRENT_BINARY_DIR}/", "${PROJECT_BINARY_DIR}/", "${CMAKE_BINARY_DIR}/"):
+                            if export_rel.startswith(binprefix):
+                                export_rel = export_rel[len(binprefix):]
+                                break
+                        if export_rel.startswith("$"):
+                            continue
+                    macro = re.sub(r"[^A-Za-z0-9]", "_", target_name).upper()
+                    try:
+                        cmake_rel = cmake_file.parent.relative_to(directory).as_posix()
+                    except ValueError:
+                        continue
+                    out_dir = directory if cmake_rel == "." else cmake_file.parent
+                    out_path = out_dir / export_rel
+                    guard = macro + "_EXPORT_H"
+                    header_text = (
+                        f"#ifndef {guard}\n#define {guard}\n\n"
+                        f"#ifdef {macro}_STATIC_DEFINE\n"
+                        f"#  define {macro}_EXPORT\n"
+                        f"#  define {macro}_NO_EXPORT\n"
+                        f"#else\n"
+                        f"#  ifndef {macro}_EXPORT\n"
+                        f"#    if defined(_WIN32) || defined(__CYGWIN__)\n"
+                        f"#      define {macro}_EXPORT __declspec(dllexport)\n"
+                        f"#    else\n"
+                        f"#      define {macro}_EXPORT __attribute__((visibility(\"default\")))\n"
+                        f"#    endif\n"
+                        f"#  endif\n"
+                        f"#  ifndef {macro}_NO_EXPORT\n"
+                        f"#    if defined(_WIN32) || defined(__CYGWIN__)\n"
+                        f"#      define {macro}_NO_EXPORT\n"
+                        f"#    else\n"
+                        f"#      define {macro}_NO_EXPORT __attribute__((visibility(\"hidden\")))\n"
+                        f"#    endif\n"
+                        f"#  endif\n"
+                        f"#endif\n\n"
+                        f"#ifndef {macro}_DEPRECATED\n"
+                        f"#  if defined(_WIN32) || defined(__CYGWIN__)\n"
+                        f"#    define {macro}_DEPRECATED __declspec(deprecated)\n"
+                        f"#  else\n"
+                        f"#    define {macro}_DEPRECATED __attribute__((__deprecated__))\n"
+                        f"#  endif\n"
+                        f"#endif\n\n"
+                        f"#endif /* {guard} */\n"
+                    )
+                    try:
+                        out_path.parent.mkdir(parents=True, exist_ok=True)
+                        out_path.write_text(header_text, encoding="utf-8")
+                    except OSError:
+                        continue
             # probe-gated value assignments: cmake's if/else idiom mapping a
             # probe outcome onto a differently-named substitution variable —
             #   if(HAVE_ATOMIC_BUILTINS) set(JSON_HAVE_ATOMIC_BUILTINS 1)
