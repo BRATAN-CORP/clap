@@ -4951,9 +4951,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # branches accumulate into inherited list variables (curl's
                     # CURL_LIBS swept CoreFoundation/wldap32 into every child
                     # target's link line on linux).
-                    from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix_inh
+                    from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix_inh, cmake_unconditional_text as _uncond_inh
+                    # probe-gated assignments inside unknown regions must not
+                    # exist in the inheritance at all: real cmake executes
+                    # set() conditionally, and reading the unevaluated survival
+                    # invents values — c-ares baked windows-only CARES_HAVE_
+                    # constants into every configure entry exactly this way.
+                    # same contract as configure capture: convict what the
+                    # tree never assigns, then drop what stays unknown.
                     captured = capture_cmake_variables(
-                        _eval_fix_inh(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), drop_dead=True),
+                        _uncond_inh(_eval_fix_inh(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), preserve_unknown=True, external_assigned=tree_assigned, convict_undefined=True)),
                         base_dir=cmake_file.parent,
                         preset_vars=preset,
                     )

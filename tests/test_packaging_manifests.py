@@ -236,3 +236,14 @@ def test_npm_and_openvsx_manual_publication_workflows_are_secret_safe():
     assert "ovsx@1.4.0 publish" in openvsx
     assert "secrets.OVSX_PAT" in openvsx
     assert "echo $OVSX_PAT" not in openvsx
+
+
+def test_package_version_syncs_across_sources():
+    """the 0.157.0 wheel shipped reporting itself as 0.156.0 because
+    __init__.__version__ drifted from pyproject — the release pipeline
+    publishes whatever pyproject says while --version reads the module."""
+    import re
+    init = (ROOT / "src" / "clap_compiler" / "__init__.py").read_text(encoding="utf-8")
+    pyproject_version = re.search(r'^version = "([^"]+)"', _PYPROJECT, re.M).group(1)
+    init_version = re.search(r'^__version__ = "([^"]+)"', init, re.M).group(1)
+    assert init_version == pyproject_version

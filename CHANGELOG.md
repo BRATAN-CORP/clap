@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.157.1
+
+### Fixed
+
+- `--version` reports the released version again: `__init__.__version__` drifted from pyproject at 0.157.0 and the wheel shipped reporting itself as 0.156.0 — a packaging test now pins the sync.
+- the cmake inheritance capture reads probe-gated assignments honestly: it ran in drop_dead semantics where unknown probe branches convicted instead of surviving for the unconditional filter, and windows-only `CARES_HAVE_*` constants baked into c-ares's configure entries on a linux host.
+
+
 ## 0.157.0
 
 ### Added
