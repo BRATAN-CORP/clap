@@ -15285,3 +15285,14 @@ def test_bool_genex_unresolvable_drops_honestly():
     targets = cp.parse_cmake_targets(text)
     defines = targets[0].get("defines", [])
     assert not any(d.startswith("X=") or d == "X" for d in defines), defines
+
+
+def test_cmake_project_family_seeds():
+    """CMAKE_PROJECT_NAME/CMAKE_PROJECT_VERSION mirror the top-level project
+    decomposition — libzip's config.h.in spells substitutions through them."""
+    import clap_compiler.cmake_parse as cp
+    text = "project(zip VERSION 1.11.2)\nset(x 1)\n"
+    captured = cp.capture_cmake_variables(text, base_dir="/tmp/x")
+    assert captured.get("CMAKE_PROJECT_NAME") == ["zip"], captured.get("CMAKE_PROJECT_NAME")
+    assert captured.get("CMAKE_PROJECT_VERSION") == ["1.11.2"], captured.get("CMAKE_PROJECT_VERSION")
+    assert captured.get("PROJECT_NAME") == ["zip"]
