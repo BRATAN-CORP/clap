@@ -476,6 +476,21 @@ $ python3 -c "import gzip; print(gzip.open('payload.gz','rb').read())"
 hello zlib world hello zlib world
 ```
 
+## tinyxml2 — the library's own test binary answers zero
+
+tinyxml2 builds zero-edit: the static archive plus `xmltest`, the
+project's own test binary, which passes its full suite (exit 0) when
+run as built. a linked consumer roundtrips parse/serialize with correct
+attribute typing:
+
+```
+$ clap init --adopt tinyxml2 && clap build tinyxml2
+Created tinyxml2/clap.toml translating 2 cmake target(s) natively
+Built 2 target(s)
+$ ./bin/xmltest ; echo $?
+0
+```
+
 ## json-c — probe-renamed configuration end to end
 
 json-c writes its public config header in the rename idiom: probes answer
