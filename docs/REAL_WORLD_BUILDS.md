@@ -880,3 +880,25 @@ clap build .
 ```
 
 Zero errors out of the box: `lz4cli`, `liblz4_static.a`, `liblz4_shared.so` all build with no manifest edits. Validation evidence: cli compress/decompress roundtrip is byte-exact, and the reference python lz4 bindings decompress clap-built-lz4 output correctly — cross-implementation interop.
+
+## cJSON v1.7.18 — validated, zero-edit
+
+```
+git clone --depth 1 --branch v1.7.18 https://github.com/DaveGamble/cJSON.git
+cd cJSON
+clap init --adopt .
+clap build .
+```
+
+Zero errors: `libcjson.a`, `cJSON_test`, `fuzz_main` all build with no manifest edits. Validation evidence: a consumer parses `{"a":[1,2,3]}`, duplicates the array into a new object, and serializes back to `{"copy":[1,2,3]}` exactly.
+
+## hiredis v1.2.0 — validated, zero-edit
+
+```
+git clone --depth 1 --branch v1.2.0 https://github.com/redis/hiredis.git
+cd hiredis
+clap init --adopt .
+clap build .
+```
+
+Zero errors: `libhiredis.a` and `hiredis-test` build with no manifest edits. Validation evidence: consumer creates a redisContext and a redisReader through the clap-built library without fault.
