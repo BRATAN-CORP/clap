@@ -1183,6 +1183,93 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
     return unrolled
 
 
+def _positional_assignment_events(text: str) -> dict:
+    """ordered set/list(APPEND)/unset mutations with their positions in the
+    text — cmake is imperative and the value of a variable at the place a
+    target consumes it is whatever the assignments ABOVE produced. libuv
+    spells the contract in a comment of its own: 'use ${uv_test_sources}
+    now to get the runner skeleton, before the actual tests are added' —
+    the benchmark target composes the pre-append value exactly. returns
+    {var: [(pos, op, raw_body)]} with op in set/append/unset."""
+    import re as _re
+    events = {}
+    head = _re.compile(r"(?im)^\s*(set|list|unset)\s*\(")
+    for match in head.finditer(text):
+        open_paren = text.index("(", match.start())
+        scanned = _scan_paren_body(text, open_paren, content_start=open_paren + 1)
+        if scanned is None:
+            continue
+        body = scanned[0].strip()
+        pos = match.start()
+        cmd = match.group(1).lower()
+        if cmd == "set":
+            parts = body.split(None, 1)
+            if len(parts) == 2:
+                events.setdefault(parts[0].strip('"'), []).append((pos, "set", parts[1]))
+        elif cmd == "list":
+            parts = body.split(None, 2)
+            if len(parts) >= 3 and parts[0].upper() == "APPEND":
+                events.setdefault(parts[1].strip('"'), []).append((pos, "append", parts[2]))
+        elif cmd == "unset":
+            name = body.split()[0].strip('"') if body.split() else ""
+            if name:
+                events.setdefault(name, []).append((pos, "unset", ""))
+    return events
+
+
+def _replay_items_at(events, var, pos, strip_item):
+    """the variable's value just before pos, replayed from the mutation
+    stream: set replaces, append accumulates, unset clears. item extraction
+    follows the capture's own discipline — quoted spans are single elements,
+    self-references expand the running value."""
+    import re as _re
+    if len(events.get(var, [])) < 2:
+        # a single mutation means the variable never changed meaning across
+        # the file — the flat capture carries it with its full semantics
+        # (cache strip, verbatim scalars, math folds), and replaying a
+        # simpler extraction here would only lose fidelity.
+        return None
+    mutations = [event for event in events.get(var, []) if event[0] <= pos]
+    if not mutations:
+        # a single mutation means the variable never changed meaning across
+        # the file — the flat capture carries it with its full semantics
+        # (cache strip, verbatim scalars, math folds), and replaying a
+        # simpler extraction here would only lose fidelity.
+        return None
+    items = []
+    for _pos, op, raw_body in sorted(mutations):
+        tokens = []
+        for piece in _re.finditer(r'"([^"]*)"|(\S+)', raw_body.strip()):
+            tokens.append(piece.group(1) if piece.group(1) is not None else piece.group(2))
+        if "CACHE" in tokens:
+            tokens = tokens[:tokens.index("CACHE")]
+        extracted = []
+        for token in tokens:
+            token = token.strip().strip('"').strip("'")
+            if token == "${" + var + "}":
+                extracted.extend(items)
+                continue
+            if token.startswith("$"):
+                # references stay literal for the resolver to expand —
+                # freezing them here would lose indirection exactly like
+                # the flat capture knows.
+                extracted.append(token)
+                continue
+            if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
+                continue
+            if _re.match(r"^[A-Za-z0-9_./+=*? -]+$", token) and token.strip():
+                extracted.append(token)
+        if op == "set":
+            items = extracted
+        elif op == "append":
+            for item in extracted:
+                if item not in items:
+                    items.append(item)
+        elif op == "unset":
+            items = []
+    return items
+
+
 def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
@@ -1237,7 +1324,9 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     text = unroll_cmake_foreach(text, variables={k: v for k, v in variables.items() if v}, target_relevant_only=True)
     stripped = _strip_cmake_comments(text)
 
-    def resolve(token, depth=0):
+    assignment_events = _positional_assignment_events(stripped)
+
+    def resolve(token, depth=0, pos=None):
         if depth > 5:
             return []
         token = token.strip().strip('"').strip("'")
@@ -1246,17 +1335,27 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         # a literal nor a whole-token reference until expanded.
         expanded = expand_embedded(token) if "$" in token else token
         if expanded != token:
-            return resolve(expanded, depth + 1)
+            return resolve(expanded, depth + 1, pos)
         ref = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)
         if ref:
             out = []
-            for item in variables.get(ref.group(1), []):
-                out.extend(resolve(item, depth + 1))
+            items = variables.get(ref.group(1), [])
+            if pos is not None and ref.group(1) in assignment_events:
+                replayed = _replay_items_at(assignment_events, ref.group(1), pos, None)
+                if replayed is not None:
+                    items = replayed
+            for item in items:
+                out.extend(resolve(item, depth + 1, pos))
             return out
         if token in variables:
             out = []
-            for item in variables[token]:
-                out.extend(resolve(item, depth + 1))
+            items = variables[token]
+            if pos is not None and token in assignment_events:
+                replayed = _replay_items_at(assignment_events, token, pos, None)
+                if replayed is not None:
+                    items = replayed
+            for item in items:
+                out.extend(resolve(item, depth + 1, pos))
             return out
         if token.startswith("$"):
             return []
@@ -1266,11 +1365,11 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                      "alias", "unknown", "win32", "macosx_bundle", "private",
                      "public", "exclude_from_all"}
 
-    def sources_of(tokens):
+    def sources_of(tokens, pos=None):
         import posixpath as _posix
         out = []
         for token in tokens:
-            for item in resolve(token):
+            for item in resolve(token, pos=pos):
                 # absolute spellings arrive through embedded expansion of
                 # parent-scope anchors (${LIBRARY_DIR}/x.c) — normalize the
                 # dots and re-relativize against this file's directory so
@@ -1309,7 +1408,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # an ALIAS declaration names its base target — registering it
                 # as a real target would shadow the alias resolution below.
                 continue
-            srcs = sources_of(rest)
+            srcs = sources_of(rest, pos=match.start())
             # zero-source declarations register too — modern cmake appends
             # the real units through target_sources afterwards (yaml-cpp's
             # shape), and the attachment needs the target to exist.
@@ -1443,7 +1542,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             continue
         target = by_name[name]
         body = [tok for tok in tokens[1:] if tok.strip().strip('"').upper() not in ("PRIVATE", "PUBLIC", "INTERFACE")]
-        for item in sources_of(body):
+        for item in sources_of(body, pos=match.start()):
             if item not in target["sources"]:
                 target["sources"].append(item)
 

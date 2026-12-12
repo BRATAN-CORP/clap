@@ -15496,3 +15496,42 @@ def test_cmake_configure_scan_cache_form_strips_metadata():
     text = 'set(PCRE2_HEAP_LIMIT "20000000" CACHE STRING "heap doc")\nconfigure_file(config.h.in config.h @ONLY)\n'
     parsed = parse_cmake_configure_files(text)
     assert parsed["vars"].get("PCRE2_HEAP_LIMIT") == "20000000"
+
+def test_cmake_point_in_time_variable_resolution():
+    """cmake is imperative: the value of a variable at the place a target
+    consumes it is whatever the assignments above produced. libuv spells
+    the contract in a comment of its own ('use ${uv_test_sources} now to
+    get the runner skeleton, before the actual tests are added') — the
+    benchmark target composes the pre-append value exactly. flat last-wins
+    capture corrupts the composition both ways."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = """
+list(APPEND test_sources runner-unix.c)
+add_executable(benchmark ${test_sources} benchmark-main.c)
+list(APPEND test_sources test-one.c test-two.c)
+add_executable(runtests ${test_sources} runner.c)
+"""
+    targets = parse_cmake_targets(text)
+    bench = next(x for x in targets if x["name"] == "benchmark")
+    tests_t = next(x for x in targets if x["name"] == "runtests")
+    assert "test-one.c" not in bench["sources"]
+    assert "runner-unix.c" in bench["sources"]
+    assert "benchmark-main.c" in bench["sources"]
+    assert "test-one.c" in tests_t["sources"]
+    assert "test-two.c" in tests_t["sources"]
+    assert "runner-unix.c" in tests_t["sources"]
+
+
+def test_cmake_point_in_time_unset_clears():
+    """an unset() between the assignment and the consumption reads as empty —
+    cmake semantics, and the replay honours it."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = """
+set(sources keep-one.c)
+unset(sources)
+add_executable(app ${sources} main.c)
+"""
+    targets = parse_cmake_targets(text)
+    app = next(x for x in targets if x["name"] == "app")
+    assert app["sources"] == ["main.c"]
+
