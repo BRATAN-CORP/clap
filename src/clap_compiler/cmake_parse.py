@@ -1690,6 +1690,38 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         value = match.group(2).upper()
         options.setdefault(match.group(1), value in ("ON", "TRUE", "YES", "1"))
 
+    # cmake_dependent_option(NAME "doc" default "condition" force) is fixed
+    # cmake module vocabulary: when the condition holds the option takes its
+    # normal default, otherwise the forced value. every input lives in the
+    # option space itself, so the answer is static — libxml2 declares half
+    # its feature surface this way, and the macro spans lines canonically.
+    # the condition's semicolons are cmake's AND inside this idiom exactly.
+    dep_options = []
+    for match in _re.finditer(r'(?ims)cmake_dependent_option\s*\(\s*([A-Za-z0-9_]+)\s+"[^"]*"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s+"([^"]+)"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*\)', stripped):
+        dep_options.append((match.group(1), match.group(2).upper() in ("ON", "TRUE", "YES", "1"), match.group(3), match.group(4).upper() in ("ON", "TRUE", "YES", "1")))
+    for _dep_round in range(4):
+        dep_changed = False
+        for dep_name, dep_default, dep_cond, dep_force in dep_options:
+            if dep_name in options:
+                continue
+            terms = [t.strip() for t in dep_cond.split(";") if t.strip()]
+            term_values = []
+            for term in terms:
+                term_neg = term.upper().startswith("NOT ")
+                term_name = term[4:].strip() if term_neg else term
+                if term_name in options:
+                    term_values.append((not options[term_name]) if term_neg else options[term_name])
+                else:
+                    term_values.append(None)
+            if any(v is False for v in term_values):
+                options[dep_name] = dep_force
+                dep_changed = True
+            elif all(v is True for v in term_values):
+                options[dep_name] = dep_default
+                dep_changed = True
+        if not dep_changed:
+            break
+
     if preset:
         # directory-scope inheritance: options declared in the root
         # CMakeLists are visible in add_subdirectory children — cmake's own
@@ -1747,6 +1779,19 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     for be_var in big_endian_vars:
         host_constants[be_var] = False
 
+    # every name the text assigns anywhere: cmake reads an undefined
+    # variable in if() as false — definitional, not a guess — and a name no
+    # set()/option()/dependent-option in the entire text ever assigns is
+    # undefined at every point of it. probe-backed HAVE_ names stay out of
+    # this conviction: they answer at build time and the over-include is
+    # what keeps their units visible when extraction has a gap.
+    assigned_names = set()
+    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', stripped):
+        assigned_names.add(match.group(1))
+    assigned_names.update(options)
+    if extra_vars:
+        assigned_names.update(extra_vars)
+
     def eval_condition(expr):
         """statically evaluate the simple conditional forms, or None when
         the expression is beyond the static vocabulary."""
@@ -1802,6 +1847,12 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                 value = raw.upper() not in ("OFF", "FALSE", "NO", "0", "") and not raw.upper().endswith("-NOTFOUND")
             elif name in empty_cache_vars:
                 value = False
+            elif not name.startswith("HAVE_") and "_HAVE_" not in name and name not in assigned_names:
+                # cmake truth: an undefined variable in if() is false by
+                # definition, and a name the entire text never assigns is
+                # undefined everywhere in it — libxml2's if(LIBXML2_WITH_X)
+                # family inside the one-zero loop convicts exactly here.
+                value = False
             if value is not None:
                 return (not value) if negated else value
         # string comparisons against host-system variables —
@@ -1820,6 +1871,12 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         if cmp_match and host_system_name is not None:
             is_ref = cmp_match.group(1) is not None
             var, op, pattern = cmp_match.group(2), cmp_match.group(3), cmp_match.group(4)
+            # bracket-argument quoting is cmake's own spelling for regex-heavy
+            # patterns — [[([0-9]+)\.([0-9]+)]] carries the brackets as
+            # QUOTES, not as regex character classes, and feeding them to the
+            # engine unmodified both warns (nested set) and matches nothing.
+            if pattern.startswith("[[") and pattern.endswith("]]" ):
+                pattern = pattern[2:-2]
             # CMAKE_SYSTEM_PROCESSOR is host truth exactly like the system
             # name — zstd gates its amd64 asm unit on MATCHES against it.
             import platform as _platform

@@ -5123,10 +5123,44 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     inlined_text = inline_cmake_functions(cmake_text, cmake_functions)
                     seed_capture = capture_cmake_variables(inlined_text, base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file))
                     unrolled_text = unroll_cmake_foreach(inlined_text, variables={k: v for k, v in seed_capture.items() if v})
+                    # the fixpoint decides far more when it reads the truth
+                    # the adoption already knows: probe answers convict the
+                    # shim branches (expat's off_t shim is FALSE on this host,
+                    # not unknowable), and the seed capture's scalars decide
+                    # the version-chain MATCHES — cmake expands the reference
+                    # before comparing, exactly this. the seed then seeds the
+                    # second capture as well, because an evaluated-true if
+                    # unwraps without leaving the CMAKE_MATCH extraction
+                    # anything to scan.
+                    # probe answers deliberately stay OUT of configure-capture
+                    # evaluation: a probe outcome is build-time truth per
+                    # target, and collapsing its branches to the host answer
+                    # here would bake host truth into a manifest whose whole
+                    # point is target-independent deferral — the probe-gated
+                    # and probe-copy extractions below own exactly that
+                    # surface. static configure-time facts are the seed
+                    # capture's scalars and nothing else. probe-dependent
+                    # branches simply stay unknown, which the unconditional
+                    # filter drops — the shim protection never needed probe
+                    # conviction in the first place.
+                    evaluation_facts = {}
+                    for seed_key, seed_values in seed_capture.items():
+                        if len(seed_values) == 1:
+                            evaluation_facts.setdefault(seed_key, seed_values[0])
+                    # the seed presets ONLY the match-group family: everything
+                    # else it carries is raw-scan truth including exactly the
+                    # shim pollution the evaluation above convicts, and the
+                    # whole point of the second pass is that convicted
+                    # assignments stay out. CMAKE_MATCH_n cannot re-extract
+                    # here because an evaluated-true if unwraps without
+                    # leaving the extraction anything to scan.
+                    match_seed = {k: v for k, v in seed_capture.items() if k.startswith("CMAKE_MATCH_")}
+                    inherited = dict(file_vars.get(cmake_file) or {})
+                    inherited.update(match_seed)
                     captured = capture_cmake_variables(
-                        cmake_unconditional_text(evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True)),
+                        cmake_unconditional_text(evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts)),
                         base_dir=cmake_file.parent,
-                        preset_vars=file_vars.get(cmake_file),
+                        preset_vars=inherited or None,
                     )
                     for key, values in captured.items():
                         configure_assigned.update(captured)
