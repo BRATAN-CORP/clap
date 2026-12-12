@@ -14845,3 +14845,22 @@ def test_substitute_template_cmakedefine_preserves_template_quotes():
     )
     assert '#define XML_SYSCONFDIR "/usr/local/etc"' in out
 
+def test_cmake_variable_foreach_link_edges_extract(tmp_path):
+    """foreach(PROGRAM ${PROGRAMS}) target_link_libraries — variable-held lists
+    unroll for link extraction exactly like they do for sources (libxml2)."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(LibXml2 parser.c)\n"
+        "set(PROGRAMS xmllint)\n"
+        "list(APPEND PROGRAMS xmlcatalog)\n"
+        "foreach(PROGRAM ${PROGRAMS})\n"
+        "  target_link_libraries(${PROGRAM} LibXml2)\n"
+        "endforeach()\n"
+        "add_executable(xmllint xmllint.c)\n"
+        "add_executable(xmlcatalog xmlcatalog.c)\n"
+    )
+    targets = parse_cmake_targets(text, base_dir=tmp_path)
+    links = {t["name"]: t.get("link", []) for t in targets}
+    assert "LibXml2" in links.get("xmllint", [])
+    assert "LibXml2" in links.get("xmlcatalog", [])
+

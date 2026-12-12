@@ -1041,6 +1041,13 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # target extraction and for the directory-scope inheritance the cli
     # threads through add_subdirectory trees.
     variables = capture_cmake_variables(text, base_dir=base_dir, preset_vars=preset_vars)
+    # variable-held foreach lists — foreach(PROGRAM ${PROGRAMS}) iterating a
+    # list accumulated across the file — only become literal once the capture
+    # knows the variable. libxml2 links every tool to its library inside
+    # exactly such a loop: without the second unroll the link edges of the
+    # whole PROGRAMS family stay invisible. expat's lesson, now for links.
+    text = unroll_cmake_foreach(text, variables={k: v for k, v in variables.items() if v})
+    stripped = _strip_cmake_comments(text)
 
     def resolve(token, depth=0):
         if depth > 5:

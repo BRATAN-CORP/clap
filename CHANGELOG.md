@@ -4,6 +4,7 @@
 
 ### Added
 
+- variable-held foreach lists unroll for LINK extraction exactly like they already did for sources: `foreach(PROGRAM ${PROGRAMS}) target_link_libraries(...)` iterating a list accumulated across the file (libxml2 links every tool to its library inside exactly such a loop) now yields the edges — `xmllint → LibXml2` resolves and libxml2's compile errors are zero across the tree, the remainder being the documented external-dependency boundary (system zlib).
 - `#cmakedefine` substitution preserves the template's own text after the variable — cmake's exact semantics: `#cmakedefine X "@X@"` emits the value INSIDE the template's quotes, and raw-value emission was landing path values as bare tokens no C translation unit can read (libxml2's SYSCONFDIR). path values join the configure-capture charset (slashes are what installation paths are made of). libxml2's library archives end to end — libLibXml2.a — with the remainder in the tools' link membership.
 - `math(EXPR)` joins the sequential capture: integer arithmetic over statically-known literals (libxml2 derives its version number and soname chain exactly this way) evaluates with anything non-arithmetic staying invisible, and GNUInstallDirs' `CMAKE_INSTALL_FULL_*` constants seed as the fixed cmake vocabulary they are — the default prefix is /usr/local by definition and trees that override it re-assign and win.
 
