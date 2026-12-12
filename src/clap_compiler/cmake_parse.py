@@ -214,6 +214,15 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     import re as _re
 
     variables = {}
+    if base_dir is not None:
+        # the tree's own anchors are static truth at adoption time — curl's
+        # try_compile paths spell ${PROJECT_SOURCE_DIR}/CMake/CurlTests.c.
+        anchor = str(base_dir)
+        variables["PROJECT_SOURCE_DIR"] = anchor
+        variables["CMAKE_SOURCE_DIR"] = anchor
+        variables["CMAKE_CURRENT_SOURCE_DIR"] = anchor
+        variables["PROJECT_BINARY_DIR"] = anchor
+        variables["CMAKE_BINARY_DIR"] = anchor
     out_lines = []
     assign_re = _re.compile(
         r"^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)\s*$", _re.I
@@ -615,12 +624,18 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     stripped = _strip_cmake_comments(evaluate_cmake_fixpoint(text))
     variables = {}
     if base_dir is not None:
+        # CMAKE_CURRENT_SOURCE_DIR is per-directory by definition — but the
+        # tree anchors are ROOT constants in cmake, inherited from the parent
+        # scope: a child file must never re-anchor PROJECT_SOURCE_DIR at its
+        # own directory or the tool target's includes (curl's lib/ root)
+        # misresolve one level deep.
         variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
-        variables["CMAKE_SOURCE_DIR"] = [str(base_dir)]
-        variables["PROJECT_SOURCE_DIR"] = [str(base_dir)]
     if preset_vars:
         for key, value in preset_vars.items():
             variables.setdefault(key, list(value))
+    if base_dir is not None:
+        variables.setdefault("CMAKE_SOURCE_DIR", [str(base_dir)])
+        variables.setdefault("PROJECT_SOURCE_DIR", [str(base_dir)])
     if base_dir is not None:
         # project(name ...) defines <name>_SOURCE_DIR — gtest spells its
         # include root through it.
@@ -1592,11 +1607,11 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # conditional would sweep both branches into every target — win32 and
     # unix sources compiled together build nothing anywhere.
     if _sys.platform.startswith("linux"):
-        host_constants = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False}
+        host_constants = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
     elif _sys.platform == "darwin":
-        host_constants = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False}
+        host_constants = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
     elif _sys.platform.startswith("win"):
-        host_constants = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False}
+        host_constants = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
     else:
         host_constants = {}
     for be_var in big_endian_vars:
@@ -1617,6 +1632,16 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         # pre-defined, so DEFINED is false unless the fixpoint facts or the
         # option vocabulary already know the name — expat's shy-set macro
         # dispatches on exactly this test.
+        # if(EXISTS path) — cmake evaluates this against the HOST filesystem
+        # at configure time, and adoption IS the configure step: the answer
+        # is static truth, not approximation. curl's CA-path autodetect chain
+        # (/etc/ssl/certs and family) resolves exactly this way. paths with
+        # variables stay unknown — those depend on configure-time computation.
+        exists_match = _re.match(r'(?i)^EXISTS\s+"?([^"\s]+)"?$', expr)
+        if exists_match and "$" not in exists_match.group(1):
+            import os as _os
+            value = _os.path.exists(exists_match.group(1))
+            return (not value) if negated else value
         defined_match = _re.match(r'(?i)^DEFINED\s+"?(?:CACHE\{)?([A-Za-z0-9_]+)\}?"?$', expr)
         if defined_match:
             name = defined_match.group(1)
@@ -1910,10 +1935,15 @@ def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list
         collect(body[first_ws.end():] if first_ws else "")
     for match in _re.finditer(r"(?im)^\s*include_directories\s*\((.*?)\)", stripped, _re.S):
         collect(match.group(1))
+    # set_property(DIRECTORY APPEND PROPERTY INCLUDE_DIRECTORIES ...) — the
+    # property spelling of the same directory-scope declaration; curl's tool
+    # target includes its own src/ root exactly this way.
+    for match in _re.finditer(r"(?ims)^\s*set_property\s*\(\s*DIRECTORY\s+(?:APPEND\s+)?PROPERTY\s+INCLUDE_DIRECTORIES\s+(.*?)\)", stripped):
+        collect(match.group(1))
     return out
 
 
-def parse_cmake_checks(text: str) -> list:
+def parse_cmake_checks(text: str, base_dir=None) -> list:
     """the probe vocabulary of cmake's ConfigureChecks idiom:
     check_include_file, check_include_files, check_function_exists,
     check_symbol_exists and check_library_exists are fixed-vocabulary
@@ -1999,6 +2029,26 @@ def parse_cmake_checks(text: str) -> list:
         # the final link line, which is exactly what check_library_exists
         # means in cmake.
         emit("function", match.group(2), match.group(3), link=[match.group(1)])
+    # try_compile of a literal source FILE with -DTESTNAME selectors — curl's
+    # curl_internal_test shape: CurlTests.c is a guard-collection where the
+    # define selects the test program. the honest translation is a source
+    # probe of the file content with the selector pre-defined.
+    import os as _os
+    for match in _re.finditer(r'(?ims)^\s*try_compile\s*\(\s*([A-Za-z0-9_]+)[^)]*?"([^"]+\.c)"[^)]*?COMPILE_DEFINITIONS\s+"?-D([A-Za-z0-9_]+)"?', stripped):
+        var, src_path, selector = match.group(1), match.group(2), match.group(3)
+        if "$" in src_path:
+            continue
+        if ("source", var) in seen:
+            continue
+        candidate = src_path
+        if base_dir is not None and not _os.path.isabs(src_path):
+            candidate = _os.path.join(str(base_dir), src_path)
+        try:
+            body = open(candidate, encoding="utf-8", errors="ignore").read()
+        except OSError:
+            continue
+        seen.add(("source", var))
+        probes.append({"kind": "source", "subject": "#define " + selector + " 1\n" + body, "var": var})
     return probes
 
 

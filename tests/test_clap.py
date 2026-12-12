@@ -14119,7 +14119,10 @@ def test_cmake_source_compiles_probe_extraction(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
-    assert 'source = """int main(void) { return 0; }"""' in manifest
+    assert (
+        'source = """int main(void) { return 0; }"""' in manifest
+        or "source = '''int main(void) { return 0; }'''" in manifest
+    )
     assert 'var = "HAVE_WORKING_C"' in manifest
 
 
@@ -14781,4 +14784,37 @@ def test_cmake_capture_file_strings_regex_replace_chain(tmp_path):
     variables = capture_cmake_variables(cmake, base_dir=tmp_path)
     assert variables.get("DEMO_VERSION_MAJOR") == ["3"]
     assert variables.get("VER") == ["3"]
+
+def test_cmake_try_compile_file_probe_extraction(tmp_path):
+    """curl's curl_internal_test shape: try_compile of a guard-collection file
+    with -DTESTNAME selectors becomes a source probe with the selector
+    pre-defined."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    (tmp_path / "CurlTests.c").write_text(
+        "#ifdef HAVE_FEATURE_X\n#include <fcntl.h>\nint main(void) { return 0; }\n#endif\n"
+    )
+    text = (
+        'try_compile(HAVE_FEATURE_X\n'
+        '  ${PROJECT_BINARY_DIR}\n'
+        '  "CurlTests.c"\n'
+        '  COMPILE_DEFINITIONS "-DHAVE_FEATURE_X")\n'
+    )
+    probes = parse_cmake_checks(text, base_dir=tmp_path)
+    assert any(p["var"] == "HAVE_FEATURE_X" and p["kind"] == "source" and p["subject"].startswith("#define HAVE_FEATURE_X 1") for p in probes)
+
+
+def test_cmake_amiga_constant_convicts_dead_library_accumulation():
+    """elseif(AMIGA) on linux — cmake's platform constants convict the whole
+    exotic-platform zoo, not just win32."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint, capture_cmake_variables
+    text = (
+        "if(CMAKE_SYSTEM_NAME STREQUAL \"Haiku\")\n"
+        "  list(APPEND LIBS \"network\")\n"
+        "elseif(AMIGA)\n"
+        "  list(APPEND LIBS \"net\" \"m\" \"atomic\")\n"
+        "endif()\n"
+    )
+    stripped = evaluate_cmake_fixpoint(text, drop_dead=True)
+    variables = capture_cmake_variables(stripped)
+    assert "net" not in (variables.get("LIBS") or [])
 
