@@ -654,16 +654,25 @@ propagated `PARENT_SCOPE` into a differently-named final `add_library`), a
 composition chain one level deeper than the direct-spelling TARGET_OBJECTS
 support. The units compile; the composition is what review writes.
 
-### libxml2 — the version-file chain, partially translated
+### libxml2 — upstream regression suite green end to end
 
 libxml2 reads its version at configure time: `file(READ "VERSION" VERSION)`,
-`string(STRIP ...)`, then `project(libxml2 VERSION ${VERSION})` — all fixed
-cmake vocabulary, now captured in file order (the tree's own VERSION file is
-static truth at adoption time). The remaining review surface is honestly
-procedural: `LIBXML_VERSION_NUMBER` is a `math(EXPR)` fossil, `MODULE_EXTENSION`
-a builtin the extraction does not model, and the twenty-seven `WITH_*` feature
-booleans are option-probe intersections. xmllint's translation units compile;
-the catalog path constants are the documented review tail.
+`string(STRIP ...)`, then `project(libxml2 VERSION ${VERSION})` — fixed cmake
+vocabulary, captured in file order. The full chain closed across several
+machinery waves: `math(EXPR)` evaluates multi-line expressions over indirection
+operands (LIBXML_VERSION_NUMBER=21600 correct), the library-affix family seeds
+as platform-fixed vocabulary (MODULE_EXTENSION=.so), `cmake_dependent_option`
+joins the option vocabulary, and the undefined-variable conviction — scoped to
+configure capture exactly — resolves the WITH_* feature booleans with correct
+cmake truth.
+
+Every target builds: the library archive, xmllint, xmlcatalog, and the whole
+test layer. xmllint parses documents end to end (valid input exits 0, broken
+input fails with libxml2's own parser errors), and **the upstream regression
+suite — `runtest`, written by libxml2's own authors — reports 3926 tests with
+no errors** against the clap-built artifacts. That is the strongest validation
+shape this project documents: not a clap-written smoke test but the library's
+own test corpus.
 
 ### c-ares — probe extraction coverage and cmake-faithful configure emission
 
