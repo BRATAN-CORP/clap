@@ -6,6 +6,8 @@
 
 - cmake include-directory extraction:
 - configure_file pair extraction: `${SOURCES_DIR}/x.h.in`-style variable-held INPUT paths now resolve through the substitution vocabulary before invisibility is decided — previously the dollar-rejection fired first and the pair dropped silently. Parent-scope scalars participate in configure-file path substitution (add_subdirectory trees declare path vocabulary at the root and consume it in children — catch2's exact shape), and `configure_file` outputs anchored at `${PROJECT_BINARY_DIR}`/`${CMAKE_BINARY_DIR}` now root at the project root rather than the declaring file's directory, matching cmake's binary-tree truth.
+
+- `$<BOOL:...>` generator expressions inside `add_definitions` now resolve statically through the variable capture — flatbuffers' `FLATBUFFERS_LOCALE_INDEPENDENT` idiom previously passed literal genex text to the preprocessor and every consumer unit failed with invalid-token errors. Unresolvable operands drop the define honestly rather than emitting poison.
  `$<BUILD_INTERFACE:...>` wrappers now unwrap before variable expansion — the canonical modern spelling `$<BUILD_INTERFACE:${SOURCES_DIR}/..>` (catch2's public include surface) previously dropped the entry silently because expansion skipped genex-wrapped tokens. Dot segments (`/..`) in resolved include paths now normalize exactly like the filesystem reads them.
 
 
