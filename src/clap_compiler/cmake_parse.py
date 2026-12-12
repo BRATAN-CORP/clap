@@ -3209,7 +3209,6 @@ def _split_cmake_args_preserving_quotes(text: str) -> list:
     definitions they are the payload itself (`PACKAGE_NAME="XZ Utils"` is
     one define whose value is a string literal, not two tokens). xz's
     PACKAGE family splits in half without this."""
-    import re as _re
     tokens = []
     current = []
     in_quotes = False
