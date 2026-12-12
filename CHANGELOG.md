@@ -7,7 +7,6 @@
 - compound condition evaluation is paren-aware: cmake's grouping parentheses are structure, and the naive keyword split mangled parenthesized terms into unbalanced fragments — `if((A MATCHES x) OR (B STREQUAL y AND ...))` read unknown, so every arm of an elseif chain survived and the flat capture corrupted overwritten variables last-wins. libssh2's visibility chain is the canonical shape: clang's visibility attribute lost to SunPro's `__global` in every compile. splitting is now paren-depth-aware with proper three-valued short-circuiting, `NOT (A OR B)` evaluates the group before negating, and `CMAKE_C_COMPILER_ID`/`CMAKE_CXX_COMPILER_ID` join the host-truth comparison vocabulary — the pinned toolchain is zig cc, clang in driver truth, exactly what the manifest's compile lines invoke.
 
 
-## Unreleased
 
 ### Added
 
