@@ -15241,3 +15241,15 @@ def test_zig_base_command_disables_alignment_traps():
     assert "-fno-sanitize=alignment" in cmd
     assert "-fno-sanitize=null" in cmd
     assert "-fno-sanitize=pointer-overflow" in cmd
+
+
+def test_include_dirs_build_interface_variable_dotdot():
+    """$<BUILD_INTERFACE:${SOURCES_DIR}/..> — the modern catch2 spelling —
+    unwraps BEFORE variable expansion, and the /.. dot segments normalize
+    exactly like the filesystem reads them."""
+    import clap_compiler.cmake_parse as cp
+    parent = "set(SOURCES_DIR /tmp/proj/src/catch2)\n"
+    child = 'target_include_directories(Catch2 PUBLIC $<BUILD_INTERFACE:${SOURCES_DIR}/..>)\n'
+    pv = cp.capture_cmake_variables(parent, base_dir="/tmp/proj")
+    incs = cp.parse_cmake_include_dirs(child, base_dir="/tmp/proj/src", preset_vars=pv)
+    assert "/tmp/proj/src" in incs, incs
