@@ -19,6 +19,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- cmake adoption: `generate_export_header(${PROJECT_NAME})` — variable-held target names resolve through the capture instead of skipping the emission. miniz validates zero-edit: the library builds and roundtrips compress/uncompress byte-exact.
+
 ## 0.165.0
 
 ### Fixed
