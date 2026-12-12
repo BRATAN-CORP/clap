@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.163.0
+
 ### Fixed
 
 - `cmake_dependent_option` resolves against host platform constants in the extraction-time option scan — glfw's entire backend selection (`GLFW_BUILD_WIN32`/`COCOA`/`X11`/`WAYLAND` gating on `WIN32`/`APPLE`/`UNIX`) is this idiom, and unresolved it over-included every platform's sources into every host's build. win32/cocoa units now drop on linux exactly as cmake configures them; x11/wayland stay, matching the host truth.
