@@ -1015,7 +1015,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     return variables
 
 
-def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
+def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relevant_only: bool = False) -> str:
     """literal-list foreach loops unroll statically: nghttp2 configures a
     dozen outputs through one `foreach(name a b c) configure_file(${name}...)`
     and the loop is control flow, not data — each iteration's body is plain
@@ -1075,6 +1075,16 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
                 items.append(token)
         if not items:
             return ""
+        if target_relevant_only and not _re.search(
+            r"(?im)^\s*(?:add_library|add_executable|target_link_libraries|target_sources|target_compile_definitions|target_compile_options|target_include_directories)\s*\(",
+            body,
+        ):
+            # test-generation noise: pngsuite's 104-instance custom-test
+            # multiplication carries zero target vocabulary but explodes
+            # the text combinatorially under the nested rescans. the capture
+            # already read the rolled form for variable truth — target
+            # extraction gains nothing from the expansion.
+            return ""
         out = []
         for item in items:
             instance = body.replace("${" + var + "}", item)
@@ -1091,7 +1101,7 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
     if len(unrolled) > max(len(text) * 6, 2_000_000):
         unrolled = text
     elif unrolled != text and pattern.search(unrolled):
-        unrolled = unroll_cmake_foreach(unrolled, variables, depth + 1)
+        unrolled = unroll_cmake_foreach(unrolled, variables, depth + 1, target_relevant_only)
     for idx, region in enumerate(def_regions):
         unrolled = unrolled.replace(f"\x00CLAPDEF{idx}\x00", region)
     return unrolled
@@ -1147,7 +1157,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # knows the variable. libxml2 links every tool to its library inside
     # exactly such a loop: without the second unroll the link edges of the
     # whole PROGRAMS family stay invisible. expat's lesson, now for links.
-    text = unroll_cmake_foreach(text, variables={k: v for k, v in variables.items() if v})
+    text = unroll_cmake_foreach(text, variables={k: v for k, v in variables.items() if v}, target_relevant_only=True)
     stripped = _strip_cmake_comments(text)
 
     def resolve(token, depth=0):
