@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- cmake adoption: point-in-time variable resolution — cmake is imperative and the value of a variable at the place a target consumes it is whatever the assignments above produced. libuv spells the contract in a comment of its own ("use ${uv_test_sources} now to get the runner skeleton, before the actual tests are added"): the benchmark target composes the pre-append value exactly, and flat last-wins capture corrupted the composition both ways. set/list(APPEND)/unset mutations now replay up to the consumption point, engaged only for variables mutated at least twice in the file. libuv's uv_run_tests and uv_run_benchmarks_a both build end-to-end with correct per-target composition.
+
 - cache-form declarations split across lines — `set(X "2" CACHE STRING` + newline + docstring — capture the scalar again: the single-quoted-verbatim test now runs before the CACHE metadata cut instead of after, so a truncated remnant no longer masquerades as a one-token body. pcre2's tunables (PCRE2_LINK_SIZE et al) substitute into generated headers.
 - the configure-file scan strips CACHE metadata the same way — `PCRE2_HEAP_LIMIT "20000000" CACHE STRING "doc"` reads as the scalar it declares.
 - registry verification covers double-conversion as a c++ pin with a real StringToDouble roundtrip — 85/85 pins compile-verify locally.
