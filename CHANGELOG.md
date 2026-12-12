@@ -4,6 +4,7 @@
 
 ### Added
 
+- probe extraction evaluates conditionals a second time after macro inlining: branches that lived inside macro bodies (c-ares's `CARES_EXTRAINCLUDE_IFSET` expanding to `if(HAVE_X) list(APPEND ...)` at every call site) never saw the first pass, so the include accumulation they build only convicts once probe facts feed the post-inline evaluation.
 - platform-dead detection is nesting-aware: a `set()`/`list(APPEND)` inside any provably-false branch convicts however deep it nests, because the false ancestor strips the whole subtree — curl's CoreFoundation/CoreServices link flags live three levels inside `if(APPLE)`. else/elseif flip semantics track per-level truth; unknowns never convict.
 - multi-target builds configure ONCE per tree, cmake semantics exactly: probe answers and configure outputs compute on the first target and every sibling reuses them. per-target rewrites raced the units — curl's `curl_config.h` regenerated three times a build and compiles drew whichever generation their scheduling met (a `${SIZEOF_CURL_SOCKET_T_CODE}` literal mid-write). curl's compile errors fall 48 → 12, the remainder being the documented configure-value-chain fossils and feature-selection boundary.
 - the sequential cmake evaluator matches commands case-insensitively (`SET`/`LIST(APPEND`/`string(TOUPPER` — cmake commands are case-insensitive and c-ares spells everything uppercase), and foreach unrolling accepts the `endforeach(var)` spelling that repeats the loop variable. both were silent dead spots for uppercase house styles.
