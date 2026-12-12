@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- cmake capture: quoted scalars containing parentheses — libzip's `set(X "#if !defined(Y)\n#include <inttypes.h>")` shape — no longer truncate at the preprocessor paren; a quote-aware scanner reads the whole value, and a substitution-free single quoted scalar captures verbatim instead of being retyped as empty.
+- check_symbol_exists with a bare (unquoted) single header is the same probe as the quoted spelling — every unquoted probe was silently invisible before.
+- bundled compat copies of cmake's probe modules (libzip's cmake-compat/CheckSymbolExists.cmake) no longer inline over the probe call sites: the check_* family is fixed vocabulary, and expanding it destroyed the very lines the probe scanner reads.
+- configure emission escapes newlines in substitution values — multiline preprocessor fragments are valid TOML now.
+- windows-only system libraries (bcrypt, ws2_32, gdi32, ...) extract with the schema's `windows:` prefix instead of landing on every platform's link line — the over-inclusive if(WIN32) region no longer poisons linux links.
+
 ### Added
 
 - curated pins: `double-conversion` (Google's exact binary-decimal floating-point conversion, v3.3.0) and `lz4` (v1.10.0 — the frame API including the streaming layer). both verified end-to-end through the declarative pin flow: fetch-pin-build-run with byte-exact roundtrips.

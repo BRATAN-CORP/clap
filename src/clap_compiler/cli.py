@@ -4768,9 +4768,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     function_sources.append(cmake_include)
             except OSError:
                 pass
+            # the probe-command family is fixed vocabulary, not user
+            # functions: a bundled compat copy (libzip carries cmake-compat/
+            # CheckSymbolExists.cmake for ancient cmakes) defines the same
+            # macro, and inlining it rewrites every check_symbol_exists call
+            # site into the module body — destroying the very lines
+            # parse_cmake_checks scans for.
+            probe_builtin_names = {
+                "check_symbol_exists", "check_include_file", "check_include_files",
+                "check_function_exists", "check_library_exists", "check_type_size",
+                "check_c_source_compiles", "check_cxx_source_compiles",
+                "check_struct_has_member", "check_c_source_runs",
+            }
             for source_file in function_sources:
                 try:
                     for fname, fdef in extract_cmake_functions(source_file.read_text(encoding="utf-8", errors="ignore")).items():
+                        if fname.lower() in probe_builtin_names:
+                            continue
                         cmake_functions.setdefault(fname, fdef)
                 except OSError:
                     continue
@@ -5541,7 +5555,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     chunk = f'[[configure]]\ninput = "{in_rel}"\noutput = "{out_rel}"'
                     if entry_vars:
                         var_lines = "\n".join(
-                            '{} = "{}"'.format(name, configure_vars[name].replace("\\", "\\\\").replace('"', '\\"'))
+                            '{} = "{}"'.format(name, configure_vars[name].replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace('"', '\\"'))
                             for name in entry_vars
                         )
                         chunk += f"\n[configure.vars]\n{var_lines}"
@@ -9178,9 +9192,17 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         fn_sources.extend(sorted(dep_root.rglob("*.cmake")))
     except OSError:
         pass
+    probe_builtin_names = {
+        "check_symbol_exists", "check_include_file", "check_include_files",
+        "check_function_exists", "check_library_exists", "check_type_size",
+        "check_c_source_compiles", "check_cxx_source_compiles",
+        "check_struct_has_member", "check_c_source_runs",
+    }
     for source_file in fn_sources:
         try:
             for fname, fdef in extract_cmake_functions(source_file.read_text(encoding="utf-8", errors="ignore")).items():
+                if fname.lower() in probe_builtin_names:
+                    continue
                 cmake_functions.setdefault(fname, fdef)
         except OSError:
             continue
@@ -9929,7 +9951,10 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # time, so libpng's z must reach every consumer of png_shared —
             # the DT_NEEDED entry alone does not satisfy the linker.
             for sibling_library in getattr(sibling, "libraries", []) or []:
-                lib_flag = library_flag(toolchain, sibling_library)
+                bare_sibling = _platform_library_name(sibling_library, _target_platform(target))
+                if bare_sibling is None:
+                    continue
+                lib_flag = library_flag(toolchain, bare_sibling)
                 if lib_flag not in link_flags:
                     link_flags.append(lib_flag)
     dep_shared_artifacts = list(sibling_shared_artifacts)
@@ -10115,7 +10140,9 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             )
             link_flags.append(library_path_flag(toolchain, library_path_value))
         for library in project.libraries:
-            link_flags.append(library_flag(toolchain, library))
+            bare = _platform_library_name(library, _target_platform(target))
+            if bare is not None:
+                link_flags.append(library_flag(toolchain, bare))
         for dependency_library in _dependency_link_libraries(project, target, include_dev=args.action == "test"):
             link_flags.append(library_flag(toolchain, dependency_library))
 
@@ -12178,6 +12205,21 @@ def _dependency_defines(project, target=None, include_dev=False):
             if value not in defines:
                 defines.append(value)
     return defines
+
+
+def _platform_library_name(library, platform_name):
+    """a target-library entry may carry the platform prefix the schema uses
+    for dependency links (`windows:bcrypt`); adopted cmake trees emit exactly
+    that spelling for windows-only system libraries whose if(WIN32) region
+    stayed unknown at extraction. the prefix filters by platform and never
+    reaches the linker verbatim."""
+    if ":" in library:
+        prefix, bare = library.split(":", 1)
+        if prefix in ("windows", "linux", "macos"):
+            if prefix != platform_name:
+                return None
+            return bare
+    return library
 
 
 def _dependency_link_libraries(project, target=None, include_dev=False):
