@@ -4,6 +4,12 @@
 
 ### Added
 
+- `math(EXPR)` evaluates multi-line expressions and operands feeding on indirections: cmake tokenizes the expression on whitespace (a newline inside the quoted form is a separator exactly like a space — libxml2 spells its version arithmetic across four lines), and expressions consuming MATCHES-chain variables are invisible at scan time because the reference has not resolved yet — a post-resolution pass evaluates exactly when cmake would. libxml2's LIBXML_VERSION_NUMBER resolves to the correct 21600 against the real tree.
+
+## 0.156.0
+
+### Added
+
 - configure capture unrolls foreach loops BEFORE evaluating conditionals: a conditional inside a loop body spells its variable as `${VAR}` until the loop expands, so evaluation-before-unrolling read every per-iteration condition as unknowable and dropped whole families — libxml2's one-zero WITH_* idiom is thirty-one configure variables in a single loop.
 - `if(x MATCHES regex)` capture groups bind `CMAKE_MATCH_1..n` exactly as cmake does, closing the version-chain idiom: libxml2 reads its VERSION file, splits major/minor/micro through one MATCHES, and the assignments feeding on the groups resolve through whole-token indirection — which required two evaluator truths: a `${REF}` comparison input no dictionary knows is unknown rather than false (cmake expands the reference; testing the literal spelling was dropping capture-scoped branches as dead), and whole-token references survive capture verbatim for late resolution (expanding an undefined-at-scan-time variable to the empty string is correct at use time but destroys indirection at capture time). unresolved references expand empty exactly as cmake reads them.
 - well-known namespaced imported targets translate to the system libraries they are by definition: `ZLIB::ZLIB` is the system zlib find_package located, so the link translation is `z` exactly — libxml2's xmllint and runtest binaries link end to end. unknown namespaces stay invisible as before.
