@@ -458,6 +458,22 @@ $ cmp payload.txt back.txt && echo byte-identical
 byte-identical
 ```
 
+## pugixml — zero-edit, the consumer roundtrip answers correct
+
+pugixml builds with no review edits: the static archive compiles clean
+and a linked consumer parses with correct attribute typing. the single
+remainder is the fuzz target — `fuzzer/FuzzedDataProvider.h` is
+libFuzzer's own header, an external dependency boundary exactly like
+nghttp2's apps layer.
+
+```
+$ clap init --adopt pugixml && clap build pugixml
+Created pugixml/clap.toml translating 2 cmake target(s) natively
+Built 1 target(s)
+$ ./consumer   # links libpugixml-static.a
+pugixml roundtrip ok
+```
+
 ## libuv — the event loop library builds and runs
 
 libuv is the event-loop substrate of Node.js and the deepest
