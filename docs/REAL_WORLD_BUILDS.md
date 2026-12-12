@@ -485,6 +485,19 @@ is the RECV_TYPE_ARG/SEND_TYPE_ARG family: curl iterates type
 candidates *inside probe logic* (compile-test each type, keep the one
 that works), which is probe-iteration in the questions themselves.
 
+**Update — the single-configuration fix.** The deepest correctness bug
+hiding in the curl tree turned out to be clap's own, not curl's:
+multi-target builds re-ran configure per target, so `curl_config.h`
+regenerated three times in one build and compile units drew whichever
+generation their scheduling met — forty of the forty-eight errors were
+units reading `${SIZEOF_CURL_SOCKET_T_CODE}` as a literal mid-rewrite.
+cmake configures a tree once, and now so does clap: probe answers and
+configure outputs compute on the first target and siblings reuse them.
+Compile errors fell 48 → 12; the remainder is the documented frontier —
+`CURL_CA_PATH`-style autodetect chains (cmake probes the host filesystem
+for CA paths through `if(EXISTS)` logic) and framework-link feature
+selection.
+
 libgit2 shares the composition half of this frontier and now shows it
 clearly: the util/object libraries build (`libutil.a` plus five more
 dep archives), the composition chains resolve — what remains is
