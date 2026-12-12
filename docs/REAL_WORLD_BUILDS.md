@@ -21,7 +21,7 @@ $ ./tests
 [  PASSED  ] 2 tests.
 ```
 
-Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the tree whose cmake lives entirely at `build/cmake` — the CLI compresses and decompresses byte-identical), **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (platform conditionals evaluate for the host, wrong-platform units absent).
+Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the tree whose cmake lives entirely at `build/cmake` — the CLI compresses and decompresses byte-identical), **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (all four test binaries — uv_run_tests, uv_run_tests_a, uv_run_benchmarks_a — link and launch, the runner enumerating its full TAP plan of 440 tests), **brotli 1.1** (the CLI compresses and decompresses byte-identical and the library archives roundtrip byte-exact through the encode/decode API).
 
 ## hiredis and cJSON — cmake trees without cmake
 
@@ -937,3 +937,15 @@ clap build .
 ```
 
 Zero errors: `libcbor.a` archives with the export header emitted by the GenerateExportHeader translation. Validation evidence: a consumer serializes uint32(42) through the clap-built library and `cbor_load` reads it back correctly.
+
+## brotli — zero-edit, cli and library both roundtrip
+
+brotli 1.1 adopts with no review edits: four cmake targets (the encoder,
+decoder and common archives plus the `brotli` cli) translate natively and
+build clean. The clap-built cli compresses and decompresses byte-identical,
+and a consumer linking the three archives roundtrips through the
+`BrotliEncoderCompress`/`BrotliDecoderDecompress` pair byte-exact (51 input
+bytes to 29 compressed and back). brotli's cmake is the modern composed
+shape — object-free library decomposition with per-target include surfaces —
+and the point-in-time variable semantics carry its source lists exactly.
+

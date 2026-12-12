@@ -62,17 +62,33 @@ COMMAND_LINE_RE = re.compile(r"^\s*(?:\$\s+)?(clap\s+[^\n]+|pip\s+install\s+[^\n
 TRAILING_COMMENT_RE = re.compile(r"\s{2,}#.*$")
 
 
+CLAP_SUBCOMMANDS = (
+    "add", "build", "clean", "cmake", "deps", "doctor", "init",
+    "inspect", "run", "sync", "test", "update", "vendor", "delete",
+)
+CLAP_INVOCATION_RE = re.compile(
+    r"^clap\s+(?:" + "|".join(CLAP_SUBCOMMANDS) + r"|-)(?:\s|$)"
+)
+
+
 def command_lines(text: str) -> list[str]:
     """Invocation lines inside fenced code blocks must be byte-identical across
     languages — a translated or drifted command is a broken user experience,
     unlike translated prose or comments. Lines are compared without their
-    trailing comments, and placeholder tails after `--` are exempt."""
+    trailing comments, and placeholder tails after `--` are exempt. prose
+    sentences happen to start with the same words ("clap evaluates ...",
+    "curl 8.x is the deepest ...") — a clap line only counts as an invocation
+    when its second token is a real subcommand or a flag."""
     lines = []
     for block in CODEBLOCK_RE.findall(text):
         for line in block.splitlines():
             match = re.match(r"^\s*(?:\$\s+)?(clap\s+.+|pip\s+install\s+.+|curl\s+.+)$", line)
             if match:
                 command = TRAILING_COMMENT_RE.sub("", match.group(1)).rstrip()
+                if command.startswith("clap ") and not CLAP_INVOCATION_RE.match(command):
+                    continue
+                if command.startswith("curl ") and not re.match(r"^curl\s+-", command):
+                    continue
                 lines.append(command)
     return sorted(lines)
 

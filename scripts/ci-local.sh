@@ -9,6 +9,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$distdir" "$work"' EXIT
 
 python -m ruff check src tests scripts
+python scripts/check_doc_parity.py
 python -m py_compile scripts/validate_platform.py
 python -m pytest -q -n auto
 python -m build --wheel --outdir "$distdir/wheel" . >/dev/null
