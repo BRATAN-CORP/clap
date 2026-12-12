@@ -5124,7 +5124,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             # substitution for it is the empty string exactly
                             # (c-ares's RECVFROM_QUAL_ARG5), not an unknown.
                             configure_vars.setdefault(key, "")
-                        elif len(values) == 1 and re.match(r"^[A-Za-z0-9_.+ *-]+$", values[0]) and not re.match(r"^[^A-Za-z0-9]*$|^0x$", values[0]):
+                        elif len(values) == 1 and re.match(r"^[A-Za-z0-9_.+ */-]+$", values[0]) and not re.match(r"^[^A-Za-z0-9]*$|^0x$", values[0]):
                             # degenerate fossils — "0x" is what a math(EXPR)/HexVersion
                             # chain leaves when the computation itself is invisible, and
                             # a valueless punctuation string substitutes wrong silently.
