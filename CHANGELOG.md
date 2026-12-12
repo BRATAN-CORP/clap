@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- autotools adoption: AC_LIBOBJ extraction with exact conditional semantics —
+  occurrences inside shell conditionals or m4 action arms are probe-gated
+  compile-the-fallback contracts (tmux's strtonum/recallocarray/vis family),
+  while top-level unconditional invocations (tmux's getopt — upstream
+  distrusts every host implementation) mean always-compile and are never
+  probe-gated or pruned. hyphenated unit names (imsg-buffer) extract.
+- autotools adoption: singular nested AC_CHECK_HEADER/AC_CHECK_FUNC probes
+  extract — tmux's ncurses.h probe inside the found_ncurses shell ladder
+  answers truthfully per host whatever the shell logic around it decides.
+- autotools adoption: automake conditional regions (`if ENABLE_SIXEL` …
+  `endif`) are the truth of feature-gated sources — tmux gates image.c AND
+  image-sixel.c behind sixel while stem heuristics only ever caught the one
+  named after the feature. condition names normalize onto declared probe
+  spellings (HAVE_SYSTEMD resolves to the HAVE_LIBSYSTEMD the package probe
+  actually declares).
+- autotools adoption: AM_CPPFLAGS -D flags extract with shell-quote
+  adjacency semantics (`-DTMUX_VERSION='"@VERSION@"'` renders the C string
+  correctly), AC_INIT seeds the VERSION/PACKAGE substitution family, and
+  conditional-region flags (-DDEBUG, solaris-only -D_XPG6) correctly stay
+  out. make-variable expansions drop as configure-time knowledge.
+- autotools adoption: automake grammar stems vote — foo.y compiles to a
+  generated foo.c the link consumes, and release tarballs ship it
+  pregenerated exactly so the build needs no yacc.
+- autotools adoption: platform-stem reclassification never overrides the
+  makefile's unconditional core vote — tmux's cmd-list-windows.c is about
+  tmux panes, not the operating system.
+- autotools adoption: #undef template scan + probe cap alignment — per-file
+  gates convict honestly whatever the probe count (tmux's config family
+  alone is twenty-plus deep).
+
+### Validation
+
+- tmux 3.5a release tarball: the full 150-unit tree compiles end-to-end
+  through the declarative adoption — zero compile errors, probe-conditional
+  compat selection working (13 units the platform provides dropped at build
+  time). remainder: the AC_LINK_IFELSE -lresolv ladder for b64_ntop —
+  procedural configure-time probe chains, the named frontier.
+
 ## 0.170.0
 
 ### Added

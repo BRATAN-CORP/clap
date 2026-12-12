@@ -604,6 +604,70 @@ def parse_configure_ac(text: str) -> dict:
         if var not in seen:
             seen.add(var)
             checks.append({"kind": "function", "subject": func, "var": var, "link": [lib]})
+    # the singular forms nested in shell conditionals: tmux probes ncurses.h
+    # through AC_CHECK_HEADER deep inside the found_ncurses shell ladder.
+    # the probe answers truthfully per host whatever the shell logic around
+    # it decides — extracting it is the same over-inclusive philosophy as
+    # the cmake scan: a false probe result is the truth a fallback needs,
+    # and the actions the shell wraps around it stay invisible either way.
+    for match in re.finditer(r"AC_CHECK_HEADER\(\s*([A-Za-z0-9_./+-]+)", text):
+        header = match.group(1)
+        var = _header_var(header)
+        if var not in seen:
+            seen.add(var)
+            checks.append({"kind": "include", "subject": header, "var": var})
+    for match in re.finditer(r"AC_CHECK_FUNC\(\s*([A-Za-z0-9_]+)", text):
+        func = match.group(1)
+        var = _func_var(func)
+        if var not in seen:
+            seen.add(var)
+            checks.append({"kind": "function", "subject": func, "var": var})
+    # AC_LIBOBJ(func) inside shell actions is the same compile-the-fallback
+    # contract as AC_REPLACE_FUNCS — tmux gates compat/strtonum.c exactly
+    # this way through AC_RUN_IFELSE result arms. the probe semantics here
+    # are function existence, which is a faithful approximation on every
+    # platform where the function is either absent (probe false, compat
+    # compiles — correct) or present-and-working (probe true, compat stays
+    # out — correct); the exists-but-broken refinement the AC_RUN test
+    # distinguishes is documented configure-time knowledge, not extraction
+    # truth, and the manifest stays reviewable either way.
+    # unconditional AC_LIBOBJ is not a probe gate at all — tmux's
+    # AC_LIBOBJ(getopt) at top level means ALWAYS compile the compat unit
+    # (upstream distrusts every host getopt), and emitting it as a
+    # probe-conditional replace would drop a required unit on every host
+    # where the function exists. only the shell-conditional occurrences
+    # carry the replace contract.
+    def _is_unconditional_invocation(position):
+        # an unconditional AC_LIBOBJ stands alone on its own line outside
+        # any shell conditional — tmux's `AC_LIBOBJ(getopt)` at column zero.
+        # conditional occurrences ride inside m4 action brackets
+        # ([AC_LIBOBJ(strtonum) AC_MSG...]) where other tokens share the
+        # line, or inside shell if bodies the depth tracking sees.
+        line_start = text.rfind("\n", 0, position) + 1
+        line_end = text.find("\n", position)
+        line = text[line_start: line_end if line_end != -1 else len(text)]
+        stripped = line.strip()
+        alone = bool(re.match(r"^AC_LIBOBJ\(\s*[A-Za-z0-9_-]+\s*\)\s*$", stripped))
+        if not alone:
+            return False
+        depth = 0
+        for preceding in text[:position].splitlines():
+            token = preceding.strip()
+            if re.match(r"^if\s", token) or re.match(r"^elif\s", token):
+                depth += 1 if re.match(r"^if\s", token) else 0
+            elif token == "fi" or token.startswith("fi "):
+                depth = max(0, depth - 1)
+        return depth == 0
+    unconditional_libobjs = []
+    for match in re.finditer(r"AC_LIBOBJ\(\s*([A-Za-z0-9_-]+)\s*\)", text):
+        if _is_unconditional_invocation(match.start()):
+            unconditional_libobjs.append(match.group(1))
+            continue
+        func = match.group(1)
+        var = _func_var(func)
+        if var not in seen:
+            seen.add(var)
+            checks.append({"kind": "function", "subject": func, "var": var, "replace": True})
     for macro in ("AC_CHECK_FUNCS", "AC_REPLACE_FUNCS"):
         for func in _list_args(macro):
             var = _func_var(func)
@@ -665,7 +729,7 @@ def parse_configure_ac(text: str) -> dict:
     # header; empty is the correct default-path answer.
     for exported in subst_exported:
         subst_vars.setdefault(exported, "")
-    return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features, "vars": subst_vars}
+    return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features, "vars": subst_vars, "unconditional_libobjs": unconditional_libobjs}
 
 
 def synthesize_config_template(checks: list) -> str:
