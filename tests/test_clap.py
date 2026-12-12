@@ -14511,9 +14511,12 @@ def test_cmake_foreach_in_lists_form_unrolls():
     assert "add_executable(fuzzb x.c)" in out
 
 
-def test_cmake_foreach_range_stays_rolled():
+def test_cmake_foreach_range_nonliteral_bounds_stay_rolled():
+    """numeric ranges with literal bounds unroll exactly; bounds computed
+    through variables stay rolled honestly — a guessed expansion is worse
+    than a rolled loop the reviewer can see."""
     from clap_compiler.cmake_parse import unroll_cmake_foreach
-    text = "foreach(c RANGE 3)\nset(x 1)\nendforeach()\n"
+    text = "foreach(c RANGE ${start} ${stop})\nset(x 1)\nendforeach()\n"
     out = unroll_cmake_foreach(text)
     assert "foreach" in out
 
@@ -15613,4 +15616,36 @@ def test_generate_export_header_variable_target_name():
     assert (tmp / "miniz_export.h").is_file()
     content = (tmp / "miniz_export.h").read_text()
     assert "MINIZ_EXPORT" in content
+
+def test_cmake_foreach_range_unrolls_numeric_bounds():
+    """foreach(i RANGE 5 0 -1) unrolls with exact cmake semantics — one
+    argument means 0..n, two mean start..stop inclusive, three add the step.
+    nghttp2's HexVersion nibble walk is the canonical shape."""
+    from clap_compiler.cmake_parse import unroll_cmake_foreach
+    out = unroll_cmake_foreach("foreach(i RANGE 2 0 -1)\nmath(EXPR x ${i})\nendforeach()\n")
+    values = [line for line in out.splitlines() if line.strip()]
+    assert values == ["math(EXPR x 2)", "math(EXPR x 1)", "math(EXPR x 0)"]
+    out2 = unroll_cmake_foreach("foreach(i RANGE 2)\nmath(EXPR x ${i})\nendforeach()\n")
+    values2 = [line for line in out2.splitlines() if line.strip()]
+    assert values2 == ["math(EXPR x 0)", "math(EXPR x 1)", "math(EXPR x 2)"]
+
+
+def test_sequential_evaluator_math_and_substring_accumulate():
+    """math(EXPR) and string(SUBSTRING) evaluate inside the sequential
+    substitution — the unrolled-loop accumulation chains compute per-iteration
+    values exactly. nghttp2's HexVersion produces 0x010400 for version 1.4.0."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential, unroll_cmake_foreach
+    hexv = (
+        'math(EXPR version_dec "1 * 256 * 256 + 4 * 256 + 0")\n'
+        'set(version_hex "0x")\n'
+        "foreach(i RANGE 5 0 -1)\n"
+        'math(EXPR num "(${version_dec} >> (4 * ${i})) & 15")\n'
+        'string(SUBSTRING "0123456789abcdef" ${num} 1 num_hex)\n'
+        'set(version_hex "${version_hex}${num_hex}")\n'
+        "endforeach()\n"
+        "set(OUT ${version_hex})\n"
+    )
+    sub = substitute_cmake_sequential(unroll_cmake_foreach(hexv))
+    out_lines = [line.strip() for line in sub.splitlines() if line.strip().startswith("set(OUT")]
+    assert out_lines == ["set(OUT 0x010400)"]
 
