@@ -33,28 +33,16 @@
 
 - validated zero-edit: libyaml 0.2.5 — the parser roundtrips a document through the clap-built archive with correct scalar events.
 
-## Unreleased
+## 0.168.0
 
 ### Fixed
+
 - cmake adoption: `check_type_size` probes now carry positional `CMAKE_EXTRA_INCLUDE_FILES` (set replaces, list(APPEND) accumulates — curl's curl/system.h → curl/curl.h sequencing) and positional `CMAKE_REQUIRED_INCLUDES` as probe compile `-I` flags, and the `<VAR>_CODE` fragment materializes at configure emission — `#define SIZEOF_CURL_OFF_T 8` renders into curl_config.h. `project(<NAME>)` seeds `<NAME>_SOURCE_DIR` even without a VERSION argument (curl spells `project(CURL C)`). curl 8.x compile errors 272 → 30; the remainder is honest external boundaries (libpsl absent on host, nghttp2 as an external dependency) plus the documented unguarded-find_package class.
-
-### Fixed
 - cmake extraction + builder: compile definitions with quoted values containing spaces survive whole — `PACKAGE_NAME="XZ Utils"` is one define whose value is a string literal; whitespace-splitting or quote-stripping concatenated fragments into every compile line. xz 5.6.3 validated end-to-end: liblzma.a roundtrips compression byte-exact, the xzdec CLI builds and decodes a real xz stream produced by python-lzma. (The NLS probe-dependent chain — GETTEXT_FOUND gating PACKAGE/LOCALEDIR — remains the documented procedural feature-selection remainder.)
-
-### Fixed
 - cmake extraction: foreach loop variables in rolled loops are bindings, not variables — membership tests (`FILTER IN_LIST FILTERS`) stay unknown so iteration bodies survive evaluation; unrolled iterations substitute values textually. xz's encoder selection loop was being stripped wholesale.
 - cmake extraction: `add_compile_definitions` scans unrolled + sequentialized text — computed define names (`HAVE_ENCODER_${ENCODER_UPPER}` via per-iteration `string(TOUPPER)`) materialize as literals. xz's liblzma now compiles with the real encoder vocabulary and a consumer compresses/decompresses roundtrip-exact. `add_compile_definitions`/`add_definitions` join the foreach-unroll target vocabulary so define-spelling loops are not dropped as noise.
-
-### Fixed
-
 - cmake adoption: point-in-time foreach unrolling — cmake is imperative and a variable unset AFTER the loop still holds its accumulated value AT the loop position. libevent builds FILES_TO_CHECK through list(APPEND), iterates it, then unsets it; every flat capture reads the post-unset emptiness and the derive-a-name probe loop never materialized. the positional fallback replays the mutations up to the loop's own position. libevent 2.1.12: 20 → 116 probe variables extracted, 1178 compile errors → 29, and the core/extra/openssl archives build end-to-end.
-
-### Fixed
-
 - cmake adoption: `if(X IN_LIST Y)` evaluation — cmake's list membership test resolves against semicolon-joined list facts after foreach unrolling, and the bare loop-variable token inside conditions substitutes the iteration's value (cmake dereferences bare condition tokens exactly). xz's encoder/filter selection is the canonical shape. the facts scan captures multi-token list values and cuts cache declarations at the CACHE keyword — joining keyword tokens would convict valueless declarations true.
-
-### Fixed
-
 - cmake adoption: `add_compile_definitions` extraction — the modern spelling (bare names, no -D prefix) carried xz's entire baseline vocabulary (HAVE_STDINT_H and friends), and a scan knowing only legacy add_definitions compiled every unit against the missing-feature fallback path.
 - cmake adoption: `option(X "doc")` without a default value reads OFF exactly as cmake defines it — the form spells with line-continuation docstrings and nothing after (xz's ENABLE_SMALL), and reading it as unknown baked dead feature defines into compile lines.
 - cmake adoption: conviction in extraction — a variable neither probed nor assigned anywhere in the tree is cmake-false exactly. probe outcomes carry answers through probe_facts, and genuinely-declared knobs (option, cmake_dependent_option, any set anywhere) stay protected by the assigned-names scan; what convicts is only the truly undefined. xz's threading selection baked MYTHREAD_WIN95 and MYTHREAD_POSIX together because CMAKE_USE_WIN32_THREADS_INIT (a FindThreads output never assigned on linux) survived unknown. xz 5.6.3: 247 compile errors → 12, liblzma.a builds; libuv's uv_run_tests still enumerates the full TAP plan of 440 under conviction.
