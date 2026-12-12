@@ -914,22 +914,26 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             raw_tokens = []
             for piece in _re.finditer(r'"([^"]*)"|(\S+)', match.group(2).strip()):
                 raw_tokens.append(piece.group(1) if piece.group(1) is not None else piece.group(2))
-            # the cache form — set(VAR value CACHE TYPE "docstring") — puts
-            # the type and documentation after the keyword; neither is the
-            # value. pugixml's PUGIXML_BUILD_DEFINES is the canonical shape:
-            # the docstring words were expanding into compile definitions.
-            if "CACHE" in raw_tokens:
-                raw_tokens = raw_tokens[:raw_tokens.index("CACHE")]
             # a body that is exactly one quoted string is one cmake element
             # verbatim — preprocessor fragments like libzip's
             # "#if !defined(X)\n#include <inttypes.h>" carry characters the
             # scalar filter below rejects, and dropping them retypes the
-            # variable as empty, poisoning downstream substitution.
+            # variable as empty, poisoning downstream substitution. the test
+            # must run BEFORE the cache cut: a cache declaration's truncated
+            # remnant is one token by construction, never evidence the body
+            # was a single quoted string.
             whole = match.group(2).strip()
             verbatim_scalar = None
+            # the cache form — set(VAR value CACHE TYPE "docstring") — puts
+            # the type and documentation after the keyword; neither is the
+            # value. pugixml's PUGIXML_BUILD_DEFINES is the canonical shape:
+            # the docstring words were expanding into compile definitions.
+            pre_cache_len = len(raw_tokens)
+            if "CACHE" in raw_tokens:
+                raw_tokens = raw_tokens[:raw_tokens.index("CACHE")]
             if len(whole) >= 2 and whole.startswith('"') and whole.endswith('"'):
                 inner = whole[1:-1]
-                if len(raw_tokens) == 1 and "$" not in inner and not _re.match(r"^[A-Za-z0-9_./+=*? -]+$", inner):
+                if pre_cache_len == 1 and "$" not in inner and not _re.match(r"^[A-Za-z0-9_./+=*? -]+$", inner):
                     # only a substitution-free literal earns verbatim capture —
                     # a quoted ${VAR} token is indirection that must expand.
                     verbatim_scalar = inner
@@ -1756,7 +1760,19 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
         if var in variables:
             variables[var] = variables[var].strip()
     for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)", stripped, _re.S):
-        body = match.group(2).strip().strip('"')
+        body = match.group(2).strip()
+        # the cache form — set(VAR value CACHE TYPE "docstring") — puts the
+        # metadata after the keyword; the value is what precedes it. pcre2
+        # spells every tunable exactly this way (PCRE2_LINK_SIZE "2" CACHE
+        # STRING ...), and a scan blind to the form never substitutes the
+        # config header the tree generates.
+        cache_cut = _re.search(r"\s+CACHE\s+", body)
+        if cache_cut:
+            body = body[:cache_cut.start()].strip()
+        # exactly one layer of quotes strips — cmake's own argument semantics.
+        if len(body) >= 2 and body.startswith('"') and body.endswith('"'):
+            body = body[1:-1]
+        body = body.strip().strip('"')
         # only single-token scalar constants are static truth — slashes are
         # legitimate here exactly because paths are what configure_file
         # output locations are made of (leveldb's include/port).

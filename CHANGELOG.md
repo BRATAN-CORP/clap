@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- cache-form declarations split across lines — `set(X "2" CACHE STRING` + newline + docstring — capture the scalar again: the single-quoted-verbatim test now runs before the CACHE metadata cut instead of after, so a truncated remnant no longer masquerades as a one-token body. pcre2's tunables (PCRE2_LINK_SIZE et al) substitute into generated headers.
+- the configure-file scan strips CACHE metadata the same way — `PCRE2_HEAP_LIMIT "20000000" CACHE STRING "doc"` reads as the scalar it declares.
+- registry verification covers double-conversion as a c++ pin with a real StringToDouble roundtrip — 85/85 pins compile-verify locally.
+
 ## 0.165.0
 
 ### Fixed
