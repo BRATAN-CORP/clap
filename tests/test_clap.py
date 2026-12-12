@@ -14831,7 +14831,6 @@ def test_cmake_capture_math_expr_arithmetic():
 def test_cmake_capture_gnuinstalldirs_defaults():
     """GNUInstallDirs FULL_ constants are fixed cmake vocabulary."""
     from clap_compiler.cmake_parse import capture_cmake_variables
-    variables = capture_cmake_variables("", base_dir=None)
     variables2 = capture_cmake_variables("set(X 1)", base_dir="/tmp")
     assert variables2.get("CMAKE_INSTALL_FULL_SYSCONFDIR") == ["/usr/local/etc"]
 
