@@ -36,6 +36,10 @@
 ## Unreleased
 
 ### Fixed
+- cmake extraction: foreach loop variables in rolled loops are bindings, not variables — membership tests (`FILTER IN_LIST FILTERS`) stay unknown so iteration bodies survive evaluation; unrolled iterations substitute values textually. xz's encoder selection loop was being stripped wholesale.
+- cmake extraction: `add_compile_definitions` scans unrolled + sequentialized text — computed define names (`HAVE_ENCODER_${ENCODER_UPPER}` via per-iteration `string(TOUPPER)`) materialize as literals. xz's liblzma now compiles with the real encoder vocabulary and a consumer compresses/decompresses roundtrip-exact. `add_compile_definitions`/`add_definitions` join the foreach-unroll target vocabulary so define-spelling loops are not dropped as noise.
+
+### Fixed
 
 - cmake adoption: point-in-time foreach unrolling — cmake is imperative and a variable unset AFTER the loop still holds its accumulated value AT the loop position. libevent builds FILES_TO_CHECK through list(APPEND), iterates it, then unsets it; every flat capture reads the post-unset emptiness and the derive-a-name probe loop never materialized. the positional fallback replays the mutations up to the loop's own position. libevent 2.1.12: 20 → 116 probe variables extracted, 1178 compile errors → 29, and the core/extra/openssl archives build end-to-end.
 

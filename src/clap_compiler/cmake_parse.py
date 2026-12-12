@@ -1275,7 +1275,7 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
         if not items:
             return ""
         if target_relevant_only and not _re.search(
-            r"(?im)^\s*(?:add_library|add_executable|target_link_libraries|target_sources|target_compile_definitions|target_compile_options|target_include_directories)\s*\(",
+            r"(?im)^\s*(?:add_library|add_executable|target_link_libraries|target_sources|target_compile_definitions|target_compile_options|target_include_directories|add_compile_definitions|add_definitions)\s*\(",
             body,
         ):
             # test-generation noise: pngsuite's 104-instance custom-test
@@ -1873,7 +1873,15 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # carries its whole baseline vocabulary (HAVE_STDINT_H and friends) in
     # exactly one root-file invocation, and a scan blind to the modern form
     # compiles every unit against the missing-feature fallback path.
-    for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", stripped, _re.S):
+    # the define scans read the sequentialized text: cmake is imperative,
+    # and the define NAME itself is computed vocabulary in the encoder
+    # selection class — xz iterates string(TOUPPER) per filter and spells
+    # add_compile_definitions("HAVE_ENCODER_${ENCODER_UPPER}"), which only
+    # a positional/sequential read materializes. substitution is exact for
+    # the straight-line vocabulary the evaluator owns; whatever it cannot
+    # compute keeps its $ and is rejected by the same honesty filter.
+    defines_scan_text = substitute_cmake_sequential(stripped, base_dir=base_dir)
+    for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", defines_scan_text, _re.S):
         for tok in _re.split(r"\s+", match.group(1).strip()):
             tok = tok.strip().strip('"')
             if tok.startswith("-D"):
@@ -2555,6 +2563,13 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     assigned_names = set()
     for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', scan_text):
         assigned_names.add(match.group(1))
+    # foreach loop variables are bindings, not variables: inside a rolled
+    # loop they have no static value at all, and every test against the
+    # literal name must stay unknown. unrolled iterations substitute the
+    # value textually, so protection here costs nothing exact.
+    loop_variables = set()
+    for match in _re.finditer(r'(?im)^\s*foreach\s*\(\s*([A-Za-z0-9_]+)', scan_text):
+        loop_variables.add(match.group(1))
     # cmake_dependent_option IS an assignment of its name even when the
     # condition cannot statically resolve — convicting the name as
     # never-assigned would misread a declared configuration knob as
@@ -2622,8 +2637,13 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         # encoder name against SUPPORTED_FILTERS exactly this way); the
         # right side is a variable whose list value the fixpoint facts
         # carry semicolon-joined. unknown membership stays unknown —
-        # over-inclusion is safer than a guessed drop.
+        # over-inclusion is safer than a guessed drop. the loop variable of
+        # a ROLLED foreach is a binding, not a variable: the literal name
+        # is never the iterated value, so membership tests against it convict
+        # every iteration falsely — xz's encoder loop died exactly here.
         inlist_match = _re.match(r'^"?(\$\{)?([A-Za-z0-9_+.-]+)\}?"?\s+IN_LIST\s+([A-Za-z0-9_+-]+)$', expr)
+        if inlist_match and inlist_match.group(2) in loop_variables:
+            return None
         if inlist_match:
             needle = inlist_match.group(2)
             list_var = inlist_match.group(3)
@@ -3178,7 +3198,12 @@ def parse_cmake_dir_defines(text: str) -> list:
     reach lib/ and src/ targets. extraction is per-file, so the cross-file
     flow is the caller's job — this helper only reads one file's surface."""
     import re as _re
-    stripped = _strip_cmake_comments(text)
+    # the encoder-selection class lives inside foreach loops — xz iterates
+    # its filter list spelling per-iteration defines — so the scan text is
+    # the unrolled form: the capture feeds list-valued iteration variables,
+    # and the positional fallback covers the unset-after-use idiom.
+    cap_vars = capture_cmake_variables(text)
+    stripped = _strip_cmake_comments(unroll_cmake_foreach(text, variables={k: v for k, v in cap_vars.items() if v}))
     defines = []
     names = set()
     def add(tok):
@@ -3196,7 +3221,12 @@ def parse_cmake_dir_defines(text: str) -> list:
             if tok.strip():
                 add(tok)
     # the modern spelling — bare names, no -D prefix (xz's baseline family).
-    for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", stripped, _re.S):
+    # read the sequentialized text: the define NAME itself is computed
+    # vocabulary in the encoder-selection class — xz's per-filter
+    # string(TOUPPER) feeding add_compile_definitions only materializes
+    # under ordered evaluation.
+    seq_stripped = substitute_cmake_sequential(stripped)
+    for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", seq_stripped, _re.S):
         for tok in _re.split(r"\s+", match.group(1).strip()):
             if tok.strip():
                 add(tok)
