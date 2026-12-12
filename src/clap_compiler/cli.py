@@ -187,6 +187,14 @@ CURATED_DEPENDENCIES = {
         "include": "",
         "description": "b64.c — small base64 encode/decode for C, verified by a real roundtrip through the NDI= test vector; the header is not self-contained — include <stddef.h> and <stdlib.h> before <b64.h> (commit-pinned)",
     },
+    "double-conversion": {
+        "url": "https://github.com/google/double-conversion/archive/refs/tags/v3.3.0.tar.gz",
+        "category": "cli and utilities",
+        "sha256": "04ec44461850abbf33824da84978043b22554896b552c5fd11a9c5ae4b4d296e",
+        "sources": ["double-conversion/bignum.cc", "double-conversion/bignum-dtoa.cc", "double-conversion/cached-powers.cc", "double-conversion/double-to-string.cc", "double-conversion/fast-dtoa.cc", "double-conversion/fixed-dtoa.cc", "double-conversion/string-to-double.cc", "double-conversion/strtod.cc"],
+        "include": "",
+        "description": "double-conversion — Google's exact binary-decimal floating-point conversion library for C++ (the V8/SpiderMonkey strtod), verified by a StringToDouble/DoubleToString roundtrip through the pinned sources (v3.3.0)",
+    },
     "cjson": {
         "url": "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz",
         "category": "serialization",
@@ -297,14 +305,6 @@ CURATED_DEPENDENCIES = {
         "category": "graphics and media",
         "sha256": "5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b",
         "description": "image writing (png/jpg/bmp) — define STB_IMAGE_WRITE_IMPLEMENTATION in one .c file",
-    },
-        "lz4": {
-        "url": "https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz",
-        "sha256": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
-        "sources": ["lib/lz4.c", "lib/lz4hc.c"],
-        "include": "lib",
-        "category": "serialization",
-        "description": "LZ4 extremely fast compression — block format with the high-compression variant, verified by round-trip",
     },
     "mbedtls": {
         "url": "https://github.com/Mbed-TLS/mbedtls/archive/refs/tags/v3.6.8.tar.gz",
@@ -553,6 +553,14 @@ CURATED_DEPENDENCIES = {
         "sources": ["adler32.c", "compress.c", "crc32.c", "deflate.c", "gzclose.c", "gzlib.c", "gzread.c", "gzwrite.c", "infback.c", "inffast.c", "inflate.c", "inftrees.c", "trees.c", "uncompr.c", "zutil.c"],
         "defines": ["Z_HAVE_UNISTD_H"],
         "description": "the compression library — full deflate/inflate + gz io compiled in (v1.3.1)",
+    },
+    "lz4": {
+        "url": "https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz",
+        "category": "serialization",
+        "sha256": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
+        "sources": ["lib/lz4.c", "lib/lz4hc.c", "lib/lz4frame.c", "lib/xxhash.c"],
+        "include": "lib",
+        "description": "lz4 — extremely fast compression in C; the frame API roundtrip was verified byte-identical through the pinned sources (v1.10.0)",
     },
     "zstd": {
         "url": "https://github.com/facebook/zstd/archive/refs/tags/v1.5.7.tar.gz",

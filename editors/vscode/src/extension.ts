@@ -373,6 +373,7 @@ async function addDependency(): Promise<boolean> {
     { label: "cmp", description: "MessagePack in C" },
     { label: "cute-c2", description: "2D collision detection in one header" },
     { label: "cpp-httplib", description: "C++11 single-header HTTP server and client" },
+    { label: "double-conversion", description: "exact binary-decimal floating-point conversion for C++" },
     { label: "doctest", description: "single-header C++ test framework" },
     { label: "dr-flac", description: "FLAC decoding, single header" },
     { label: "dr-mp3", description: "mp3 decoding, single header" },

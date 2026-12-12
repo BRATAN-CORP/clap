@@ -123,7 +123,7 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
    "cls": ""
   },
   "clap search": {
-   "out": "84 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>",
+   "out": "85 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>",
    "cls": ""
   },
   "clap build --profile windows-x86_64": {
@@ -198,10 +198,10 @@ description: Compile C and C++ on a clean machine with nothing but pip. No Visua
 <div data-rise>
 <p class="tz-section-tag">registry</p>
 <h2>Eighty-four libraries, one command each</h2>
-<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — eighty-four curated pins ship inside the tool, hashes verified against the real downloads. <code>clap add</code> fetches one, verifies the bytes again, and wires it into your build. No flags to learn.</p>
+<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — eighty-five curated pins ship inside the tool, hashes verified against the real downloads. <code>clap add</code> fetches one, verifies the bytes again, and wires it into your build. No flags to learn.</p>
 <p><a class="tz-link" href="REGISTRY.html">Browse the registry →</a></p>
 <div class="tz-stats">
-<div class="tz-stat"><div class="tz-stat-n">84</div><div class="tz-stat-l">curated pins<br/>in the registry</div></div>
+<div class="tz-stat"><div class="tz-stat-n">85</div><div class="tz-stat-l">curated pins<br/>in the registry</div></div>
 <div class="tz-stat"><div class="tz-stat-n">84/84</div><div class="tz-stat-l">contracts pass<br/>by execution</div></div>
 <div class="tz-stat"><div class="tz-stat-n">82/82</div><div class="tz-stat-l">cross-compile<br/>to Windows</div></div>
 </div>

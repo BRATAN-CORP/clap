@@ -5,7 +5,7 @@ title: Реестр пинов
 
 # Кураторский реестр пинов
 
-84 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
+85 библиотек встроены прямо в CLI — каждая запинена на точные байты и перепроверяется по хэшу при каждой загрузке. Одно слово добавляет любую в проект:
 
 ```bash
 clap add yyjson
@@ -24,13 +24,14 @@ clap add yyjson
 | `stb-hexwave` | bandlimited anti-aliased audio oscillator — define STB_HEXWAVE_IMPLEMENTATION in one .c file |
 | `stb-vorbis` | ogg vorbis decoding — include the .c in exactly one translation unit (no implementation macro exists) |
 
-## cli and utilities (22)
+## cli and utilities (23)
 
 | pin | description |
 | --- | --- |
 | `argparse` | modern C++ argument parser, single header (v3.2) |
 | `argparse-c` | cofyc/argparse — command-line parsing for C (no getopt dependency, so Windows works too), verified by parsing real boolean/integer/string options (commit-pinned); argparse is the C++ one, this is its C counterpart |
 | `cwalk` | cwalk — portable path manipulation (join, normalize, basename) for C, verified by collapsing a real .. segment and splitting a basename (v1.2.9) |
+| `double-conversion` | double-conversion — Google's exact binary-decimal floating-point conversion library for C++ (the V8/SpiderMonkey strtod), verified by a StringToDouble/DoubleToString roundtrip through the pinned sources (v3.3.0) |
 | `fmt` | fmt — the standard modern C++ formatting library (the model for std::format), pinned header-only — verified by formatting a real string (12.2.1) — **platforms: linux, macos, windows** |
 | `linenoise` | minimal readline-style line editing for REPLs and CLIs — the library redis and mongo shell use; POSIX terminals only, the pin refuses Windows targets honestly — **platforms: linux, macos** |
 | `logc` | minimal structured logging for C — log_info/log_warn/log_error with timestamps and file:line (rxi log.c) |
@@ -118,7 +119,7 @@ clap add yyjson
 | `cmp` | MessagePack in C — user-supplied read/write callbacks, no allocation policy forced on you |
 | `inih` | simple .INI file parser for C (r63) |
 | `libyaml` | libyaml — the reference YAML parser in C, event-based; the version macros upstream generates with autotools are carried by the pin itself (0.2.5) |
-| `lz4` | LZ4 extremely fast compression — block format with the high-compression variant, verified by round-trip |
+| `lz4` | lz4 — extremely fast compression in C; the frame API roundtrip was verified byte-identical through the pinned sources (v1.10.0) |
 | `md4c` | fast markdown parser (CommonMark-compliant) — the first markdown library in the registry (0.5.2) |
 | `nlohmann-json` | JSON for Modern C++, single header (v3.11.3) |
 | `parson` | lightweight JSON parser in C with a mutation API (kgabis/parson) |

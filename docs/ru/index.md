@@ -123,7 +123,7 @@ description: Компилируйте C и C++ на чистой машине, �
    "cls": ""
   },
   "clap search": {
-   "out": "84 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>",
+   "out": "85 curated pins, grouped by category — sqlite, cjson,\nquickjs, raylib, sokol, fmt, mbedtls, stb_image…\nfilter with: clap search &lt;term>",
    "cls": ""
   },
   "clap build --profile windows-x86_64": {
@@ -198,10 +198,10 @@ description: Компилируйте C и C++ на чистой машине, �
 <div data-rise>
 <p class="tz-section-tag">реестр</p>
 <h2>Восемьдесят четыре библиотеки, по одной команде на каждую</h2>
-<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — восемьдесят четыре кураторских пина встроено в инструмент, хэши проверены по настоящим загрузкам. <code>clap add</code> скачивает одну, проверяет байты ещё раз и подключает к сборке. Никаких флагов учить.</p>
+<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — восемьдесят пять кураторских пина встроено в инструмент, хэши проверены по настоящим загрузкам. <code>clap add</code> скачивает одну, проверяет байты ещё раз и подключает к сборке. Никаких флагов учить.</p>
 <p><a class="tz-link" href="REGISTRY.html">Смотреть реестр →</a></p>
 <div class="tz-stats">
-<div class="tz-stat"><div class="tz-stat-n">84</div><div class="tz-stat-l">кураторских пинов<br/>в реестре</div></div>
+<div class="tz-stat"><div class="tz-stat-n">85</div><div class="tz-stat-l">кураторских пинов<br/>в реестре</div></div>
 <div class="tz-stat"><div class="tz-stat-n">84/84</div><div class="tz-stat-l">контрактов проходят<br/>исполнением</div></div>
 <div class="tz-stat"><div class="tz-stat-n">82/82</div><div class="tz-stat-l">кросс-компилируются<br/>в Windows</div></div>
 </div>
