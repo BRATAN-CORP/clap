@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- configure_file extraction cap raised 6 → 32: foreach-driven configure families (nghttp2's sixteen-entry loop) are all static writes; six was simply too few for real trees.
+
+### Added
+
+- lz4 validated end-to-end in REAL_WORLD_BUILDS — zero-edit adoption, cli roundtrip, and python-lz4 interop evidence.
+
 ## [0.160.0]
 
 ### Fixed
