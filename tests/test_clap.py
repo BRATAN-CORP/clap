@@ -15296,3 +15296,18 @@ def test_cmake_project_family_seeds():
     assert captured.get("CMAKE_PROJECT_NAME") == ["zip"], captured.get("CMAKE_PROJECT_NAME")
     assert captured.get("CMAKE_PROJECT_VERSION") == ["1.11.2"], captured.get("CMAKE_PROJECT_VERSION")
     assert captured.get("PROJECT_NAME") == ["zip"]
+
+
+def test_changelog_current_version_section_format():
+    """the release pipeline extracts `## X.Y.Z` sections WITHOUT brackets —
+    a bracketed or dated header fails the release workflow at publish time.
+    pin: the pyproject version's section exists in the exact expected format."""
+    import re
+    pyproject = open("pyproject.toml").read()
+    version = re.search(r'version\s*=\s*"([0-9.]+)"', pyproject).group(1)
+    changelog = open("CHANGELOG.md").read()
+    assert re.search(rf"^## {re.escape(version)}\s*$", changelog, re.MULTILINE), \
+        f"CHANGELOG.md has no `## {version}` section (exact format, no brackets)"
+    # bracketed headers anywhere in the file are the format drift this pins
+    assert not re.search(r"^## \[\d+\.\d+\.\d+\]", changelog, re.MULTILINE), \
+        "bracketed version section headers break the release pipeline extraction"
