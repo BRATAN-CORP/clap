@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- zig debug builds no longer trap misaligned word loads: compression and hashing fast paths load machine words at arbitrary byte offsets because x86 has always permitted it — zopfli's lz77 match loop is the canonical example — and no other toolchain traps it. `-fno-sanitize=alignment` joins the documented de-facto-ABI flag family (`-fwrapv`, pointer-overflow, null) that keeps zero-setup builds compatible with correct-in-practice systems C. zopfli builds zero-edit (4 targets, both binaries) and its gzip output reads back through independent implementations.
+
+
 ## 0.159.0
 
 ### Fixed

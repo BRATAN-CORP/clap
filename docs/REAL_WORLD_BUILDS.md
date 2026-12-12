@@ -458,6 +458,22 @@ $ cmp payload.txt back.txt && echo byte-identical
 byte-identical
 ```
 
+## zopfli — gzip interop with the canonical fast-path shape
+
+zopfli is the shape that exercises real-world C most honestly: its
+match loop loads machine words at arbitrary byte offsets, the
+compression fast path universal in systems C. builds zero-edit — four
+targets, both binaries — and the evidence is interoperation:
+
+```
+$ clap init --adopt zopfli && clap build zopfli
+Created zopfli/clap.toml translating 4 cmake target(s) natively
+Built 4 target(s)
+$ ./bin/zopfli --gzip payload.txt
+$ python3 -c "import gzip; print(gzip.open('payload.txt.gz','rb').read())"
+zopfli test payload zopfli test payload
+```
+
 ## pugixml — zero-edit, the consumer roundtrip answers correct
 
 pugixml builds with no review edits: the static archive compiles clean

@@ -15228,3 +15228,16 @@ def test_cmake_compiler_id_is_host_truth():
     text_dead = 'if(CMAKE_C_COMPILER_ID MATCHES "GNU")\n  set(X gnu)\nendif()\n'
     out_dead = evaluate_cmake_fixpoint(text_dead, drop_dead=True)
     assert "set(X gnu)" not in out_dead
+
+
+def test_zig_base_command_disables_alignment_traps():
+    """compression/hashing fast paths load machine words at arbitrary byte
+    offsets — the de-facto ABI of systems C on x86. zig's default UB traps
+    abort correct-in-practice library code no other toolchain rejects."""
+    from clap_compiler.builder import _base_command
+    from clap_compiler.models import Toolchain
+    toolchain = Toolchain("zig", "zig", version="0.17.1", source="private")
+    cmd = _base_command(toolchain, cpp=False, target=None)
+    assert "-fno-sanitize=alignment" in cmd
+    assert "-fno-sanitize=null" in cmd
+    assert "-fno-sanitize=pointer-overflow" in cmd

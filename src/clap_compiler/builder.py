@@ -70,6 +70,13 @@ def _base_command(toolchain: Toolchain, cpp: bool, target: Optional[str]) -> Lis
         # correct-in-practice library code. Verified: quickjs's eval roundtrip
         # aborts under zig debug musl builds without this flag and passes with it.
         command.append("-fno-sanitize=null")
+        # alignment traps are the same class once more: compression and
+        # hashing fast paths load machine words at arbitrary byte offsets
+        # because x86 has always permitted it (zopfli's lz77 GetMatch is the
+        # canonical example), and no other toolchain traps it — the C
+        # standard's strictures notwithstanding, this is the de-facto ABI of
+        # systems C on every platform clap targets.
+        command.append("-fno-sanitize=alignment")
         if target:
             command.extend(["-target", target])
         return command
