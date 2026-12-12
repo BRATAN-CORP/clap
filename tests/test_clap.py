@@ -311,13 +311,17 @@ def test_run_captured_posix_interrupt_kills_process_tree(tmp_path):
         cwd=tmp_path,
         env=env,
     )
-    deadline = time.time() + 5
+    # generous margins: under parallel pytest-xdist load three levels of
+    # python subprocess startup (wrapper -> child -> grandchild) can exceed
+    # five seconds on a busy box, and the assertion — the grandchild dies
+    # with the interrupted tree — is unaffected by how long startup took.
+    deadline = time.time() + 20
     while not pid_file.exists() and time.time() < deadline:
         time.sleep(0.02)
     assert pid_file.exists()
     grandchild_pid = int(pid_file.read_text())
     wrapper.send_signal(signal.SIGINT)
-    stdout, stderr = wrapper.communicate(timeout=5)
+    stdout, stderr = wrapper.communicate(timeout=15)
     assert "interrupted" in stdout
     assert _wait_for_pid_exit(grandchild_pid)
 
