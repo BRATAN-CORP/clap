@@ -5111,9 +5111,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # project() seeding and whole-token resolution, none of which
                 # the shallow single-token scan can see.
                 try:
-                    from .cmake_parse import evaluate_cmake_fixpoint, cmake_unconditional_text
+                    from .cmake_parse import evaluate_cmake_fixpoint, cmake_unconditional_text, unroll_cmake_foreach
+                    # unroll BEFORE the fixpoint: a conditional inside a
+                    # foreach body spells its variable as ${VAR} until the
+                    # loop expands, so evaluation-before-unrolling reads
+                    # every per-iteration condition as unknowable and drops
+                    # the whole family — libxml2's one-zero WITH_* idiom,
+                    # thirty-one configure variables in a single loop. the
+                    # first capture exists only to feed the unroller's
+                    # variable dictionary; the second reads the truth.
+                    inlined_text = inline_cmake_functions(cmake_text, cmake_functions)
+                    seed_capture = capture_cmake_variables(inlined_text, base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file))
+                    unrolled_text = unroll_cmake_foreach(inlined_text, variables={k: v for k, v in seed_capture.items() if v})
                     captured = capture_cmake_variables(
-                        cmake_unconditional_text(evaluate_cmake_fixpoint(inline_cmake_functions(cmake_text, cmake_functions), preserve_unknown=True)),
+                        cmake_unconditional_text(evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True)),
                         base_dir=cmake_file.parent,
                         preset_vars=file_vars.get(cmake_file),
                     )
