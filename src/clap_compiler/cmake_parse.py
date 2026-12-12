@@ -643,6 +643,16 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         # ends here. a tree that overrides the prefix re-assigns and wins,
         # which is cmake's own ordering.
         variables.setdefault("CMAKE_INSTALL_PREFIX", ["/usr/local"])
+        # the library affix family is platform-fixed vocabulary exactly like
+        # the system name: cmake documents them per-platform and no probe
+        # computes them. MODULE_EXTENSION chains end here — libxml2 derives
+        # it straight from CMAKE_SHARED_LIBRARY_SUFFIX.
+        import sys as _sys
+        _shared_suffix = ".dll" if _sys.platform.startswith("win") else (".dylib" if _sys.platform == "darwin" else ".so")
+        variables.setdefault("CMAKE_SHARED_LIBRARY_SUFFIX", [_shared_suffix])
+        variables.setdefault("CMAKE_SHARED_LIBRARY_PREFIX", ["" if _sys.platform.startswith("win") else "lib"])
+        variables.setdefault("CMAKE_STATIC_LIBRARY_SUFFIX", [".lib" if _sys.platform.startswith("win") else ".a"])
+        variables.setdefault("CMAKE_STATIC_LIBRARY_PREFIX", ["" if _sys.platform.startswith("win") else "lib"])
         for _name, _suffix in (
             ("BINDIR", "bin"), ("SBINDIR", "sbin"), ("LIBDIR", "lib"),
             ("LIBEXECDIR", "libexec"), ("INCLUDEDIR", "include"),

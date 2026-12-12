@@ -4,6 +4,7 @@
 
 ### Added
 
+- the library-affix family seeds as platform-fixed vocabulary: `CMAKE_SHARED_LIBRARY_SUFFIX` is `.so`/`.dylib`/`.dll` by platform definition and no probe computes it — libxml2's MODULE_EXTENSION chain ends here, closing the last unknown variable of the xmlversion template surface.
 - `math(EXPR)` evaluates multi-line expressions and operands feeding on indirections: cmake tokenizes the expression on whitespace (a newline inside the quoted form is a separator exactly like a space — libxml2 spells its version arithmetic across four lines), and expressions consuming MATCHES-chain variables are invisible at scan time because the reference has not resolved yet — a post-resolution pass evaluates exactly when cmake would. libxml2's LIBXML_VERSION_NUMBER resolves to the correct 21600 against the real tree.
 
 ## 0.156.0
