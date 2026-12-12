@@ -15334,3 +15334,28 @@ def test_generate_export_header_emits_standard_template(tmp_path, monkeypatch):
     assert "CBOR_EXPORT" in text
     assert "CBOR_STATIC_DEFINE" in text
     assert "visibility" in text
+
+def test_extraction_path_does_not_join_multiline_conditions():
+    """the multi-line join is configure-capture machinery: convicting dead
+    chains is what capture is FOR. target extraction is over-include by
+    design — a joined condition that evaluates drops the very source
+    accumulation the honest static read must keep. libevent regressed to
+    passthrough exactly this way; the extraction path must not join."""
+    import clap_compiler.cmake_parse as cp
+    text = (
+        "if(SOME_PROBE OR\n   OTHER_PROBE)\n"
+        "  list(APPEND SOURCES gated.c)\n"
+        "endif()\n"
+        "add_library(core ${SOURCES})\n"
+    )
+    targets = cp.parse_cmake_targets(text)
+    assert targets, "no targets extracted"
+
+def test_capture_path_still_joins_multiline_conditions():
+    """the same join is load-bearing in the capture path — curl's five-line
+    TLS backend condition only convicts when read as one unit."""
+    import clap_compiler.cmake_parse as cp
+    text = "if(WIN32 OR\n   WIN32)\n  set(DEAD 1)\nendif()\nset(LIVE 1)\n"
+    evaluated = cp.evaluate_cmake_fixpoint(text, drop_dead=True)
+    assert "set(DEAD 1)" not in evaluated
+    assert "set(LIVE 1)" in evaluated
