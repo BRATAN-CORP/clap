@@ -507,15 +507,20 @@ unresolvable conjunct was rescuing the whole branch), and the cross-file
 inheritance capture reads the conditionally-evaluated text exactly like
 the target scan does, so dead-platform libraries no longer enter
 `CURL_LIBS` at all. The linux link line is clean of CoreFoundation,
-CoreServices and wldap32 entirely; compile errors stand at ~11 in a
-tree this size, and the named remainder is precise: the
-`curl_internal_test` fragment probes (flavor detection — is strerror_r
-the POSIX or glibc spelling — compiles fragments extracted at
-configure time out of `CMake/CurlTests.c`), the `find_package(LDAP)`
-module chain that decides `CURL_DISABLE_LDAP` procedurally, and the
-CA-path autodetect, all one class: procedural configure-time logic
-that a static evaluator cannot decide, documented here rather than
-hidden.
+CoreServices and wldap32 entirely. Then the fragment-probe frontier
+itself fell: `curl_internal_test` turned out to be `try_compile` of a
+guard-collection file — CurlTests.c holds every test program behind
+its own ifdef and `-DTESTNAME` selects one — which translates exactly
+into a source probe with the selector pre-defined. The whole unix
+feature-test family (nonblocking-io flavors, strerror_r flavor
+detection, gethostbyname variants) now answers at build time, compile
+errors stand at 3, `libcurltool.a` archives and the `curlinfo` tool
+binary links. The named remainder is down to one line: the CA-path
+autodetect chain — curl probes the host filesystem through foreach +
+`if(EXISTS)` + cache-variable unset/set chains whose final value flows
+into `CURL_CA_PATH` — plus the `find_package(LDAP)` module chain that
+decides `CURL_DISABLE_LDAP` procedurally: procedural configure-time
+logic, one class, documented here rather than hidden.
 
 libgit2 shares the composition half of this frontier and now shows it
 clearly: the util/object libraries build (`libutil.a` plus five more
