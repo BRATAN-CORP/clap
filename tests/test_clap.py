@@ -14771,6 +14771,56 @@ def test_sequential_quoted_string_with_spaces_is_one_value():
     out = substitute_cmake_sequential("\n".join(lines))
     assert 'message("hello world")' in out
 
+def test_cmake_capture_matches_groups_feed_version_chain(tmp_path):
+    """libxml2's version chain end to end: file(READ) + string(STRIP) feed
+    if(x MATCHES regex) whose capture groups bind CMAKE_MATCH_1..n exactly
+    as cmake does, and the version variables derive through whole-token
+    indirection resolved late — the reference must survive capture verbatim
+    rather than expanding to the empty string at scan time."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    (tmp_path / "VERSION").write_text("2.13.9\n")
+    text = (
+        'file(READ "VERSION" VERSION)\n'
+        'string(STRIP ${VERSION} VERSION)\n'
+        'if(${VERSION} MATCHES [[([0-9]+)\\.([0-9]+)\\.([0-9]+)]])\n'
+        '  set(LIBXML_MAJOR_VERSION ${CMAKE_MATCH_1})\n'
+        '  set(LIBXML_MINOR_VERSION ${CMAKE_MATCH_2})\n'
+        '  set(LIBXML_MICRO_VERSION ${CMAKE_MATCH_3})\n'
+        'endif()\n'
+    )
+    variables = cmake_parse.capture_cmake_variables(text, base_dir=str(tmp_path))
+    assert variables["CMAKE_MATCH_1"] == ["2"]
+    assert variables["CMAKE_MATCH_2"] == ["13"]
+    assert variables["LIBXML_MAJOR_VERSION"] == ["2"]
+    assert variables["LIBXML_MINOR_VERSION"] == ["13"]
+    assert variables["LIBXML_MICRO_VERSION"] == ["9"]
+
+
+def test_cmake_capture_unresolved_whole_token_reference_expands_empty():
+    """cmake reads a reference to a never-set name as the empty string:
+    capture must not keep the literal "${X}" spelling as a fossil value."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    variables = cmake_parse.capture_cmake_variables(
+        "set(GONE ${NEVER_DEFINED_ANYWHERE})\nset(KEPT static)\n"
+    )
+    assert variables.get("GONE") == []
+    assert variables["KEPT"] == ["static"]
+
+
+def test_cmake_evaluate_reference_matches_unknown_variable_stays_unknown():
+    """if(${VAR} MATCHES ...) with VAR unknown to the evaluator is not a
+    decision: the variable reference expands at configure time from facts
+    the capture scan owns, so the branch must survive rather than drop as
+    dead. bare words keep their literal-spelling semantics."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    text = "if(${SOME_VERSION} MATCHES [[x]])\nset(INSIDE 1)\nendif()\n"
+    stripped = cmake_parse._strip_cmake_comments(cmake_parse.evaluate_cmake_fixpoint(text))
+    assert "set(INSIDE 1)" in stripped
+
+
 def test_cmake_capture_file_strings_regex_replace_chain(tmp_path):
     """the xxhash shape: file(STRINGS) lines feed string(REGEX REPLACE) extraction."""
     from clap_compiler.cmake_parse import capture_cmake_variables

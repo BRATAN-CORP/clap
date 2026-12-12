@@ -839,12 +839,19 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                 if token == "${" + var_name + "}":
                     items.extend(variables.get(var_name, []))
                     continue
+                if _re.match(r"^\$\{[A-Za-z0-9_]+\}$", token):
+                    # whole-token references are indirection, not text: the
+                    # late-resolution pass owns them. expanding now would
+                    # either freeze the value too early or — for a variable
+                    # the scan has not reached yet, like CMAKE_MATCH_1
+                    # feeding libxml2's version chain — expand to the empty
+                    # string and destroy the indirection entirely.
+                    items.append(token)
+                    continue
                 token = expand_embedded(token)
                 if not token:
                     continue
                 if token.startswith("$"):
-                    if _re.match(r"^\$\{[A-Za-z0-9_]+\}$", token):
-                        items.append(token)
                     continue
                 if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
                     continue  # set() keywords, never values
@@ -892,6 +899,21 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     # chains like PACKAGE_VERSION = ${PROJECT_VERSION} only resolve once
     # every assignment in the file has been captured.
     whole_token = _re.compile(r"^\$\{([A-Za-z0-9_+-]+)\}$")
+    for match in _re.finditer(r'(?ims)^\s*if\s*\(\s*(?:\$\{([A-Za-z0-9_+-]+)\}|([A-Za-z0-9_+-]+))\s+MATCHES\s+(?:\[\[(.*?)\]\]|"([^"]+)")', text):
+        input_var = match.group(1) or match.group(2)
+        pattern = match.group(3) if match.group(3) is not None else match.group(4)
+        vals = variables.get(input_var)
+        if not vals or len(vals) != 1:
+            continue
+        try:
+            m = _re.search(pattern, str(vals[0]))
+        except _re.error:
+            continue
+        if m:
+            variables.setdefault("CMAKE_MATCH_0", [m.group(0)])
+            for idx, group in enumerate(m.groups(), start=1):
+                if group is not None:
+                    variables.setdefault("CMAKE_MATCH_" + str(idx), [group])
     for _round in range(4):
         changed = False
         for var_name, items in list(variables.items()):
@@ -905,6 +927,12 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                         resolved.extend(target_items)
                         dirty = True
                         continue
+                elif ref:
+                    # cmake reads a reference to a name that was never set as
+                    # the empty string — keeping the literal "${X}" spelling
+                    # would feed fossil noise into substitutions.
+                    dirty = True
+                    continue
                 resolved.append(item)
             if dirty:
                 variables[var_name] = resolved
@@ -1752,9 +1780,10 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             host_system_name = "Windows"
         else:
             host_system_name = None
-        cmp_match = _re.match(r'^(?:\$\{)?([A-Za-z0-9_]+)\}?\s+(STREQUAL|MATCHES)\s+"?([^"\s]+)"?$', expr)
+        cmp_match = _re.match(r'^(\$\{)?([A-Za-z0-9_]+)\}?\s+(STREQUAL|MATCHES)\s+"?([^"\s]+)"?$', expr)
         if cmp_match and host_system_name is not None:
-            var, op, pattern = cmp_match.group(1), cmp_match.group(2), cmp_match.group(3)
+            is_ref = cmp_match.group(1) is not None
+            var, op, pattern = cmp_match.group(2), cmp_match.group(3), cmp_match.group(4)
             # CMAKE_SYSTEM_PROCESSOR is host truth exactly like the system
             # name — zstd gates its amd64 asm unit on MATCHES against it.
             import platform as _platform
@@ -1805,6 +1834,8 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                 # is what a fresh configure evaluates. probe-backed names
                 # stay out of this: they answer at build time, never in a
                 # configure-time string comparison.
+                if is_ref:
+                    return None
                 if var not in ("HAVE_",) and not var.startswith("HAVE_"):
                     # cmake if() truth: an unquoted word that names no
                     # defined variable evaluates as the LITERAL string of
