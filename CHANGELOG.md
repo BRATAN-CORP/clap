@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- curated pins: `double-conversion` (Google's exact binary-decimal floating-point conversion, v3.3.0) and `lz4` (v1.10.0 — the frame API including the streaming layer). both verified end-to-end through the declarative pin flow: fetch-pin-build-run with byte-exact roundtrips.
+
 ### Fixed
 
 - configure emission reads quoted multiline scalars directly from the tree: cmake reads `set(X "line1\nline2")` as one string value and substitution consumes exactly it, while the capture layer keeps its single-token noise discipline. the fossil exclusion applies identically — punctuation remnants of invisible computations still drop to the honest review gate.
