@@ -791,6 +791,17 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
     import re as _re
     if depth > 4:
         return text
+    # loops inside macro/function DEFINITIONS are templates, not live control
+    # flow — cmake executes them at call time with call-time bindings, so a
+    # definition-time unroll with the wrong (or empty) list mangles the body
+    # before inlining ever sees it (c-ares's CARES_TYPE_EXISTS accumulating
+    # CMAKE_EXTRA_INCLUDE_FILES). mask the definition regions, unroll the
+    # live text, restore afterwards.
+    def_regions = []
+    def _mask(match):
+        def_regions.append(match.group(0))
+        return "\x00CLAPDEF" + str(len(def_regions) - 1) + "\x00"
+    text = _re.sub(r"(?ims)^\s*(?:macro|function)\s*\(.*?^\s*end(?:macro|function)\s*\([^)]*\)[ \t]*$", _mask, text)
     pattern = _re.compile(
         r"(?ims)^\s*foreach\s*\(\s*([A-Za-z0-9_]+)\s+([^)]+?)\s*\)\s*\n(.*?)^\s*endforeach\s*\(\s*\)\s*$",
         _re.M,
@@ -842,9 +853,11 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
     # generate those instances iteratively; a static expansion cannot.
     # past the growth budget the loops stay rolled honestly.
     if len(unrolled) > max(len(text) * 6, 2_000_000):
-        return text
-    if unrolled != text and pattern.search(unrolled):
+        unrolled = text
+    elif unrolled != text and pattern.search(unrolled):
         unrolled = unroll_cmake_foreach(unrolled, variables, depth + 1)
+    for idx, region in enumerate(def_regions):
+        unrolled = unrolled.replace(f"\x00CLAPDEF{idx}\x00", region)
     return unrolled
 
 
