@@ -458,6 +458,24 @@ $ cmp payload.txt back.txt && echo byte-identical
 byte-identical
 ```
 
+## zlib — zero-edit, binaries interoperate with the world
+
+zlib is the canonical compression library and it builds with no review
+edits at all: six targets translate, zero compile errors, both archives
+plus the example and minigzip binaries. The validation that matters is
+interoperation — minigzip's output reads back through python's gzip
+module, and a consumer linking `libzlibstatic.a` roundtrips
+compress/uncompress byte-exact:
+
+```
+$ clap init --adopt zlib && clap build zlib
+Created zlib/clap.toml translating 6 cmake target(s) natively (13 of 13 units voted)
+Built 6 target(s)
+$ ./bin/minigzip < payload.txt > payload.gz
+$ python3 -c "import gzip; print(gzip.open('payload.gz','rb').read())"
+hello zlib world hello zlib world
+```
+
 ## json-c — probe-renamed configuration end to end
 
 json-c writes its public config header in the rename idiom: probes answer
