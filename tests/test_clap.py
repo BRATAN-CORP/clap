@@ -15426,3 +15426,50 @@ def test_check_type_size_have_boolean_seeding():
     # implies HAVE_X true in every cmake configure.
     # covered end-to-end by the libzip adoption probe evidence.
     pass
+
+
+def test_cmake_capture_paren_inside_quoted_multiline_scalar():
+    """set(VAR "#if !defined(X)\\n#include <inttypes.h>") — libzip's zipconf
+    types chain — must survive capture whole: a regex blind to quote state
+    truncates the value at the preprocessor paren and retypes the variable
+    as empty, which poisoned the emitted header downstream."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+
+    text = 'set(LIBZIP_TYPES_INCLUDE "#if !defined(__STDC_FORMAT_MACROS)\n#define __STDC_FORMAT_MACROS 1\n#endif\n#include <inttypes.h>")\nset(ZIP_INT8_T int8_t)\n'
+    captured = capture_cmake_variables(text)
+    assert captured["LIBZIP_TYPES_INCLUDE"] == ["#if !defined(__STDC_FORMAT_MACROS)\n#define __STDC_FORMAT_MACROS 1\n#endif\n#include <inttypes.h>"]
+    assert captured["ZIP_INT8_T"] == ["int8_t"]
+
+
+def test_cmake_symbol_probe_unquoted_single_header():
+    """check_symbol_exists(strcasecmp strings.h HAVE_STRCASECMP) — the header
+    argument bare rather than quoted — is the same probe cmake means; only
+    the ;-list shape needs quotes."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+
+    probes = parse_cmake_checks("check_symbol_exists(strcasecmp strings.h HAVE_STRCASECMP)\ncheck_symbol_exists(foo \"stdio.h;stdlib.h\" HAVE_FOO)\n")
+    by_var = {p["var"]: p for p in probes}
+    assert by_var["HAVE_STRCASECMP"]["headers"] == ["strings.h"]
+    assert by_var["HAVE_STRCASECMP"]["kind"] == "symbol"
+    assert by_var["HAVE_FOO"]["headers"] == ["stdio.h", "stdlib.h"]
+
+
+def test_cmake_extraction_tags_windows_only_system_libraries():
+    """bcrypt and friends survive over-inclusive extraction whenever their
+    if(WIN32) region stays unknown; the windows: platform prefix keeps them
+    off linux link lines while preserving them for windows targets."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+
+    text = "add_library(zip STATIC zip.c)\ntarget_link_libraries(zip PRIVATE bcrypt z)\n"
+    targets = parse_cmake_targets(text)
+    assert targets[0]["libraries"] == ["windows:bcrypt", "z"] or targets[0]["libraries"] == ["z", "windows:bcrypt"]
+
+
+def test_platform_library_name_filters_prefixed_entries():
+    from clap_compiler.cli import _platform_library_name
+
+    assert _platform_library_name("windows:bcrypt", "linux") is None
+    assert _platform_library_name("windows:bcrypt", "windows") == "bcrypt"
+    assert _platform_library_name("z", "linux") == "z"
+    assert _platform_library_name("linux:rt", "linux") == "rt"
+    assert _platform_library_name("linux:rt", "windows") is None

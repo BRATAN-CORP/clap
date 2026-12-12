@@ -8,6 +8,60 @@ needs: which translation units the project itself says it is made of."""
 import re
 
 
+def _scan_paren_body(text: str, open_paren: int, content_start: int = None):
+    """scan the command whose '(' sits at open_paren, honoring
+    double-quoted strings: parens inside quotes do not open or close
+    groups. a regex like [^)]* truncates values such as
+    "#if !defined(X)" at the preprocessor paren, corrupting both the
+    value and everything after it in the file — libzip's zipconf
+    templates carry exactly that shape. content_start marks where the
+    returned body begins (defaults to just past the paren). returns
+    (body, index_after_close) or None when unbalanced."""
+    depth = 0
+    in_quotes = False
+    escaped = False
+    i = open_paren
+    start = open_paren + 1 if content_start is None else content_start
+    while i < len(text):
+        ch = text[i]
+        if escaped:
+            escaped = False
+        elif ch == "\\" and in_quotes:
+            escaped = True
+        elif ch == '"':
+            in_quotes = not in_quotes
+        elif not in_quotes:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return text[start:i], i + 1
+        i += 1
+    return None
+
+
+def _iter_command_bodies(text: str, head_pattern: str):
+    """yield (name, body) for commands whose head matches head_pattern
+    (capturing the variable name in group 1), scanning the argument body
+    with quote-aware paren matching instead of regex truncation."""
+    for match in re.finditer(head_pattern, text, re.S):
+        open_paren = text.index("(", match.start())
+        scanned = _scan_paren_body(text, open_paren, content_start=match.end())
+        if scanned is not None:
+            yield match.group(1), scanned[0]
+
+
+_WINDOWS_ONLY_SYSTEM_LIBS = frozenset({
+    "bcrypt", "advapi32", "ws2_32", "wsock32", "crypt32", "ncrypt",
+    "dbghelp", "gdi32", "winmm", "user32", "kernel32", "shell32", "ole32",
+    "oleaut32", "wininet", "shlwapi", "psapi", "iphlpapi", "secur32",
+    "userenv", "comdlg32", "imm32", "msimg32", "rpcrt4", "netapi32",
+    "wldap32", "normaliz", "winspool", "comctl32", "dwmapi", "uxtheme",
+    "setupapi", "sspi",
+})
+
+
 def _unquote(token: str) -> str:
     return token.strip().strip('"').strip("'")
 
@@ -77,9 +131,8 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
             return token
         return expand_embedded(token[:match.start()] + values[0] + token[match.end():], depth + 1)
 
-    for match in re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)", text, re.S):
-        name = match.group(1)
-        body = match.group(2)
+    for name, body in _iter_command_bodies(text, r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+"):
+
         items = []
         for token in re.split(r"\s+", body.strip()):
             token = _unquote(token)
@@ -715,7 +768,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     # set("${var}" ...) substitution output, which is set("NAME" ...) once
     # the parameter expands.
     assignment_pattern = _re.compile(
-        r"(?im)^\s*(?:set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
+        r"(?im)^\s*(?:set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+((?s:(?:[^)\"\\]|\\.|\"(?:[^\"\\]|\\.)*\"))*?)\)"
         r"|list\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|file\s*\(\s*(GLOB(?:_RECURSE)?)\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
@@ -867,6 +920,22 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             # the docstring words were expanding into compile definitions.
             if "CACHE" in raw_tokens:
                 raw_tokens = raw_tokens[:raw_tokens.index("CACHE")]
+            # a body that is exactly one quoted string is one cmake element
+            # verbatim — preprocessor fragments like libzip's
+            # "#if !defined(X)\n#include <inttypes.h>" carry characters the
+            # scalar filter below rejects, and dropping them retypes the
+            # variable as empty, poisoning downstream substitution.
+            whole = match.group(2).strip()
+            verbatim_scalar = None
+            if len(whole) >= 2 and whole.startswith('"') and whole.endswith('"'):
+                inner = whole[1:-1]
+                if len(raw_tokens) == 1 and "$" not in inner and not _re.match(r"^[A-Za-z0-9_./+=*? -]+$", inner):
+                    # only a substitution-free literal earns verbatim capture —
+                    # a quoted ${VAR} token is indirection that must expand.
+                    verbatim_scalar = inner
+            if verbatim_scalar is not None:
+                variables[var_name] = [verbatim_scalar]
+                continue
             for token in raw_tokens:
                 token = token.strip().strip('"').strip("'")
                 if token == "${" + var_name + "}":
@@ -1349,6 +1418,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     if _re.match(r"^[A-Za-z][A-Za-z0-9_.+-]*$", cand) and not cand.endswith((".c", ".h", ".o")):
                         libs = target.setdefault("libraries", [])
                         if cand not in libs and cand.upper() not in ("PRIVATE", "PUBLIC", "INTERFACE", "DEBUG", "OPTIMIZED", "GENERAL"):
+                            # windows-only system libraries survive extraction
+                            # whenever their if(WIN32) region stays unknown —
+                            # the over-inclusive doctrine by design. tagging
+                            # them with the platform prefix the schema already
+                            # honours keeps them off linux link lines while
+                            # preserving them for windows targets.
+                            if cand.lower() in _WINDOWS_ONLY_SYSTEM_LIBS:
+                                cand = "windows:" + cand
                             libs.append(cand)
     # target_sources(t PRIVATE x.cc) — modern cmake appends sources after
     # creation rather than listing them in add_library; yaml-cpp's shape.
@@ -2718,9 +2795,12 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
             emit("include", headers[0], match.group(3), headers=headers)
     for match in _re.finditer(r'(?im)^\s*check_function_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+([A-Za-z0-9_]+)', stripped):
         emit("function", match.group(1), match.group(2))
-    for match in _re.finditer(r'(?im)^\s*check_symbol_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+"([^"]+)"\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
-        headers = [h.strip() for h in match.group(2).split(";") if h.strip()]
-        emit("symbol", match.group(1), match.group(3), headers=headers)
+    for match in _re.finditer(r'(?im)^\s*check_symbol_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
+        # the header argument is quoted when it carries a ;-list and bare
+        # when it is one file — libzip spells strcasecmp the unquoted way
+        # and every one of those probes was silently invisible before.
+        headers = [h.strip() for h in (match.group(2) or match.group(3) or "").split(";") if h.strip()]
+        emit("symbol", match.group(1), match.group(4), headers=headers)
     for match in _re.finditer(r'(?im)^\s*check_library_exists\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_]+)"?[^)]*?\s([A-Za-z0-9_]+)\s*\)', stripped):
         # clap's shape for a library probe is a function probe carrying the
         # link contract — the probe answering means the library belongs on
