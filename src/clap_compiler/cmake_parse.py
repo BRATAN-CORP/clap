@@ -1205,6 +1205,8 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
         _re.M,
     )
 
+    var_events_cache = [None]
+
     def _expand(match):
         var, items_text, body = match.group(1), match.group(2), match.group(3)
         tokens = [piece for piece in _re.split(r"\s+", items_text.strip()) if piece]
@@ -1246,11 +1248,26 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
         for token in tokens:
             token = token.strip().strip('"')
             whole = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)
-            if whole and variables:
-                values = variables.get(whole.group(1), [])
+            if whole:
+                values = variables.get(whole.group(1), []) if variables else []
+                if not values:
+                    # point-in-time fallback: cmake is imperative and the
+                    # value at the loop's position is what the mutations
+                    # ABOVE produced — libevent builds FILES_TO_CHECK through
+                    # list(APPEND) and unsets it AFTER the foreach, so any
+                    # flat capture reads the post-unset emptiness while the
+                    # loop itself iterates the full list. the positional
+                    # replay reconstructs exactly the loop-time truth.
+                    if var_events_cache[0] is None:
+                        var_events_cache[0] = _positional_assignment_events(text)
+                    events = var_events_cache[0]
+                    if whole.group(1) in events:
+                        replayed = _replay_items_at(events, whole.group(1), match.start(), None)
+                        if replayed:
+                            values = replayed
+                if not values and not variables:
+                    return match.group(0)  # unresolvable indirection stays rolled
                 items.extend(v for v in values if v)
-            elif whole:
-                return match.group(0)  # unresolvable indirection stays rolled
             elif "$" in token:
                 return match.group(0)
             else:
