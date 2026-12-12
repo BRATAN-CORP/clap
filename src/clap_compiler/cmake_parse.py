@@ -663,9 +663,10 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         r"|file\s*\(\s*(GLOB(?:_RECURSE)?)\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|file\s*\(\s*READ\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
+        r"|file\s*\(\s*STRINGS\s+\"([^\"]+)\"\s+([A-Za-z0-9_+-]+)\s+REGEX\s+\"([^\"]+)\"\s*\)"
         r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*TOUPPER\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
-        r"|string\s*\(\s*REGEX\s+REPLACE\s+\"?([^\")\s]+)\"?\s+\"?([^\")\s]*)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\))"
+        r"|string\s*\(\s*REGEX\s+REPLACE\s+\"([^\"]+)\"\s+\"([^\"]*)\"\s+\"?([A-Za-z0-9_+-]+)\"?\s+(\"[^\"]*\"|\S+)\s*\))"
     )
     import glob as _glob
     import posixpath as _posix
@@ -718,24 +719,47 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                     pass
             continue
         if match.group(12) is not None:
-            strip_var = match.group(12)
+            # file(STRINGS path var REGEX pattern) — the version-extraction
+            # idiom of xxhash/pcre2: lines matching the regex, exactly the
+            # lines cmake would hand to the string(REGEX REPLACE) chain below.
+            s_path, s_var, s_regex = match.group(12), match.group(13), match.group(14)
+            if not s_path.startswith("$"):
+                candidate = s_path
+                if base_dir is not None and not s_path.startswith("/"):
+                    candidate = str(base_dir) + "/" + s_path
+                try:
+                    lines = open(candidate, encoding="utf-8", errors="ignore").read().splitlines()
+                    variables[s_var] = [line for line in lines if _re.search(s_regex, line)]
+                except (OSError, _re.error):
+                    pass
+            continue
+        if match.group(15) is not None:
+            strip_var = match.group(15)
             if strip_var in variables:
                 variables[strip_var] = [value.strip() for value in variables[strip_var]]
             continue
-        if match.group(13) is not None:
+        if match.group(16) is not None:
             # string(TOUPPER x out) — fixed vocabulary of the derive-a-name
             # idiom (libevent's probe macros).
-            upper_src = expand_embedded(match.group(13).strip().strip('"'))
-            variables[match.group(14)] = [upper_src.upper()]
+            upper_src = expand_embedded(match.group(16).strip().strip('"'))
+            variables[match.group(17)] = [upper_src.upper()]
             continue
-        if match.group(15) is not None:
+        if match.group(18) is not None:
             # string(REGEX REPLACE pattern replacement out input...) — static
             # when the pattern and input are literals post-inlining, which is
-            # exactly what macro-inlined probe derivations produce.
-            pattern, replacement, out_var = match.group(15), match.group(16), match.group(17)
-            input_text = expand_embedded(match.group(18).strip().strip('"'))
+            # exactly what macro-inlined probe derivations produce. cmake
+            # replacement backreferences spell \1 where python wants \g<1>;
+            # the version chains of xxhash/pcre2 extract exactly this way.
+            pattern, replacement, out_var = match.group(18), match.group(19), match.group(20)
+            input_text = expand_embedded(match.group(21).strip().strip('"'))
+            if input_text.startswith("$"):
+                ref = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", input_text)
+                if ref and ref.group(1) in variables:
+                    vals = variables[ref.group(1)]
+                    input_text = vals[0] if vals else ""
             try:
-                variables[out_var] = [_re.sub(pattern, replacement, input_text)]
+                py_replacement = replacement.replace("\\\\", "\\")
+                variables[out_var] = [_re.sub(pattern, py_replacement, input_text)]
             except _re.error:
                 pass
             continue

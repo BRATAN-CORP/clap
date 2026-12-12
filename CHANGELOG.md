@@ -4,6 +4,7 @@
 
 ### Added
 
+- the sequential evaluator reads `file(STRINGS)` with its REGEX filter and `string(REGEX REPLACE)` with capture-group backreferences — the version-extraction chain nearly every cmake tree uses to pull its version out of a header or configure.ac (`file(STRINGS xxhash.h V REGEX ...)` feeding `string(REGEX REPLACE ... "\\1" ...)`) resolves statically for the first time.
 - compound conditional evaluation short-circuits correctly: `FALSE AND x` is false regardless of x (`if(WIN32 AND NOT WINDOWS_STORE)` on linux — WINDOWS_STORE statically unknowable no longer rescues the branch), and OR mirrors. platform-dead library accumulations nested inside unknown outer branches strip for the first time.
 - the inheritance capture reads conditionally-evaluated text exactly like the target scan does: cross-file list variables (curl's `CURL_LIBS` accumulating in the root, consumed in `lib/`) no longer sweep dead-platform libraries into child link lines — CoreFoundation/wldap32 off the linux link entirely.
 ## 0.153.0
