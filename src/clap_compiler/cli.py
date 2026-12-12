@@ -4817,7 +4817,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # (libevent's HAVE_FILE_DEF chain), so the sequential
                     # evaluator is the only substitution this text sees.
                     probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
-                    for probe in parse_cmake_checks(probe_text):
+                    for probe in parse_cmake_checks(probe_text, base_dir=probe_source.parent):
                         if probe["var"] not in seen:
                             seen.add(probe["var"])
                             probes.append(probe)
@@ -5334,11 +5334,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     if not probe["subject"].strip().strip('"'):
                         continue  # variable-held sources that never resolved are not probes
                     if probe["kind"] == "source":
-                        # the probe translation unit is multiline by nature —
-                        # TOML triple-quote carries it verbatim, with the
-                        # delimiter itself escaped out of the snippet.
-                        snippet = probe["subject"].replace('"""', '"\""')
-                        lines = ["[[check]]", f'source = """{snippet}"""', f'var = "{probe["var"]}"']
+                        # the probe translation unit is multiline by nature.
+                        # TOML literal strings carry backslashes verbatim —
+                        # curl's CurlTests.c ascii art is invalid inside a
+                        # basic string precisely because \ starts an escape
+                        # there; the basic-string fallback escapes both the
+                        # delimiter and every backslash.
+                        if "'''" not in probe["subject"]:
+                            lines = ["[[check]]", "source = '''" + probe["subject"] + "'''", f'var = "{probe["var"]}"']
+                        else:
+                            snippet = probe["subject"].replace("\\", "\\\\").replace('"""', '\\"""')
+                            lines = ["[[check]]", f'source = """{snippet}"""', f'var = "{probe["var"]}"']
                     else:
                         lines = ["[[check]]", f'{probe["kind"]} = "{probe["subject"]}"', f'var = "{probe["var"]}"']
                     if probe.get("headers") and probe["kind"] != "include":
