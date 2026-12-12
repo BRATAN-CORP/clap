@@ -622,6 +622,37 @@ def parse_configure_ac(text: str) -> dict:
         if var not in seen:
             seen.add(var)
             checks.append({"kind": "function", "subject": func, "var": var})
+    # the manual AC_LINK_IFELSE ladder: autoconf projects probe "function X
+    # needs -lfoo" by flipping LIBS and link-testing a body that calls the
+    # function — tmux's b64_ntop-with-lresolv is the canonical shape. the
+    # extraction reads exactly the fixed shape: a LIBS="-l<lib>" assignment
+    # within a few lines before the test, and exactly one lowercase function
+    # call in the probe body. the variable naming follows the AC_DEFINE in
+    # the enclosing region when one exists (HAVE_B64_NTOP), the default
+    # otherwise — the define is what the compile lines consume either way.
+    for match in re.finditer(
+        r'LIBS="\$OLD_LIBS\s+(-l[A-Za-z0-9_+-]+)"[^;]{0,400}?AC_LINK_IFELSE\(\[?AC_LANG_PROGRAM\(\s*\[[^\]]*\]\s*,\s*\[([^\]]{1,400}?)\]',
+        text, re.S,
+    ):
+        lib = match.group(1).lstrip("-l")
+        body = match.group(2)
+        calls = re.findall(r"\b([a-z][a-z0-9_]{2,})\s*\(", body)
+        calls = [c for c in calls if c not in ("if", "for", "while", "return", "sizeof", "switch")]
+        if len(set(calls)) != 1:
+            continue
+        func = calls[0]
+        # the AC_DEFINE naming the outcome lives in the shell logic around
+        # the ladder — scan a window after the probe for the conventional
+        # HAVE_ define carrying the function's uppercased name.
+        window = text[match.end(): match.end() + 1200]
+        define_match = re.search(r"AC_DEFINE\(\s*\[?(HAVE_[A-Z0-9_]+)\]?\s*[,\)]", window)
+        if define_match and func.upper() in define_match.group(1):
+            var = define_match.group(1)
+        else:
+            var = _func_var(func)
+        if var not in seen:
+            seen.add(var)
+            checks.append({"kind": "function", "subject": func, "var": var, "link": [lib]})
     # AC_LIBOBJ(func) inside shell actions is the same compile-the-fallback
     # contract as AC_REPLACE_FUNCS — tmux gates compat/strtonum.c exactly
     # this way through AC_RUN_IFELSE result arms. the probe semantics here

@@ -4,6 +4,20 @@
 
 ### Added
 
+- autotools adoption: autoheader synthesis — most autotools projects
+  generate config.h.in at autoreconf time so a git checkout carries no
+  template, yet every unit includes config.h. when configure.ac declares
+  AC_CONFIG_HEADERS and no template ships, adoption writes the probe
+  vocabulary as #undef lines (exactly what autoheader emits) into
+  .clap-templates/ and configures against it — htop's tree is the canonical
+  shape.
+
+- autotools adoption: the manual AC_LINK_IFELSE ladder extraction — LIBS
+  flipped to -l<lib> before a link test whose body calls exactly one
+  function probes function-in-library exactly like AC_SEARCH_LIBS, and the
+  AC_DEFINE in the enclosing region names the outcome variable (tmux's
+  b64_ntop → HAVE_B64_NTOP with resolv).
+
 - autotools adoption: AC_LIBOBJ extraction with exact conditional semantics —
   occurrences inside shell conditionals or m4 action arms are probe-gated
   compile-the-fallback contracts (tmux's strtonum/recallocarray/vis family),

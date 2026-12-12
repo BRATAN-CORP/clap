@@ -6150,6 +6150,45 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     autoconf_checks.append(probe)
             except OSError:
                 pass
+        # the autoheader shape: most autotools projects generate config.h.in
+        # at autoreconf time, so a git checkout carries no template at all —
+        # yet every unit does #include "config.h" and the probes adoption
+        # extracted are exactly the content autoheader would template. when
+        # configure.ac declares the header and no template ships, synthesis
+        # is not a guess: #undef lines for the probe set are literally what
+        # autoheader emits, and clap's configure substitution answers them
+        # against the target exactly like a configure run.
+        if ac_result and ac_result.get("config_headers") and autoconf_checks:
+            for config_header in ac_result["config_headers"]:
+                header_name = Path(config_header).name
+                template_candidates = [
+                    directory / (config_header + ".in"),
+                    directory / (config_header + ".in.in"),
+                    directory / header_name.replace(".h", "") / (config_header + ".in"),
+                ]
+                if any(candidate.is_file() for candidate in template_candidates):
+                    continue
+                if any(entry[1] == config_header for entry in configure_entries):
+                    continue
+                template_dir = directory / ".clap-templates"
+                try:
+                    template_dir.mkdir(exist_ok=True)
+                    template_path = template_dir / (header_name + ".in")
+                    undef_lines = []
+                    seen_undef = set()
+                    for probe in autoconf_checks:
+                        var = probe.get("var", "")
+                        if var and re.match(r"^[A-Z][A-Z0-9_]*$", var) and var not in seen_undef:
+                            seen_undef.add(var)
+                            undef_lines.append("#undef " + var)
+                    header_guard = "// synthesized by clap adoption: the tree carries no " + header_name + ".in\n"
+                    header_guard += "// because autoheader generates it at autoreconf time.\n"
+                    header_guard += "// the #undef set is the probe vocabulary configure.ac declares.\n"
+                    template_path.write_text(header_guard + "\n".join(undef_lines) + "\n", encoding="utf-8")
+                    rel_synth = ".clap-templates/" + header_name + ".in"
+                    configure_entries.append((rel_synth, config_header))
+                except OSError:
+                    pass
         if configure_entries or autoconf_checks or ac_packages:
             chunks = []
             ac_subst_vars = ac_result.get("vars", {}) if ac_result else {}

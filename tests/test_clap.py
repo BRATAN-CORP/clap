@@ -13728,6 +13728,68 @@ AC_LIBOBJ(getopt)
     assert "getopt" not in subjects
 
 
+def test_autoconf_autoheader_synthesis_when_template_absent(tmp_path, monkeypatch):
+    """most autotools projects generate config.h.in at autoreconf time —
+    a git checkout carries no template, yet every unit includes config.h.
+    synthesis writes the probe vocabulary as #undef lines, which is what
+    autoheader itself emits."""
+    (tmp_path / "configure.ac").write_text(
+        "AC_INIT([demo], 1.0)\n"
+        "AC_CONFIG_HEADERS([config.h])\n"
+        "AC_CHECK_HEADERS([unistd.h])\n"
+        "AC_CHECK_FUNCS([fork])\n"
+    )
+    (tmp_path / "Makefile.am").write_text("bin_PROGRAMS = demo\ndemo_SOURCES = main.c\n")
+    (tmp_path / "main.c").write_text(
+        '#include "config.h"\nint main(void){ return 0; }\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    template = tmp_path / ".clap-templates" / "config.h.in"
+    assert template.is_file()
+    body = template.read_text()
+    assert "#undef HAVE_UNISTD_H" in body
+    assert "#undef HAVE_FORK" in body
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'input = ".clap-templates/config.h.in"' in manifest
+    assert 'output = "config.h"' in manifest
+
+
+def test_autoconf_link_ladder_extracts_function_with_library():
+    """the manual AC_LINK_IFELSE ladder — LIBS flipped to -l<lib> before a
+    link test whose body calls exactly one function — is how autoconf
+    projects probe function-in-library without AC_SEARCH_LIBS. tmux's
+    b64_ntop-with-lresolv is the canonical shape, and the AC_DEFINE in the
+    enclosing region names the outcome variable."""
+    from clap_compiler.configure import parse_configure_ac
+    text = """
+OLD_LIBS="$LIBS"
+if test "x$found_b64_ntop" = xno; then
+	AC_MSG_CHECKING(for b64_ntop with -lresolv)
+	LIBS="$OLD_LIBS -lresolv"
+	AC_LINK_IFELSE([AC_LANG_PROGRAM(
+		[
+			#include <sys/types.h>
+			#include <resolv.h>
+		],
+		[
+			b64_ntop(NULL, 0, NULL, 0);
+		])],
+		found_b64_ntop=yes,
+		found_b64_ntop=no
+	)
+fi
+if test "x$found_b64_ntop" = xyes; then
+	AC_DEFINE(HAVE_B64_NTOP)
+fi
+"""
+    result = parse_configure_ac(text)
+    probes = {c["subject"]: c for c in result["checks"] if c["kind"] == "function"}
+    assert "b64_ntop" in probes
+    assert probes["b64_ntop"]["link"] == ["resolv"]
+    assert probes["b64_ntop"]["var"] == "HAVE_B64_NTOP"
+
+
 def test_autoconf_singular_nested_header_probes_extract():
     """singular AC_CHECK_HEADER nested in shell conditional ladders probes
     truthfully per host whatever the shell logic decides — tmux's ncurses.h
