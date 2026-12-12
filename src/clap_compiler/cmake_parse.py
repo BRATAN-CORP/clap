@@ -681,7 +681,8 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         r"|file\s*\(\s*STRINGS\s+\"([^\"]+)\"\s+([A-Za-z0-9_+-]+)\s+REGEX\s+\"([^\"]+)\"\s*\)"
         r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*TOUPPER\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
-        r"|string\s*\(\s*REGEX\s+REPLACE\s+\"([^\"]+)\"\s+\"([^\"]*)\"\s+\"?([A-Za-z0-9_+-]+)\"?\s+(\"[^\"]*\"|\S+)\s*\))"
+        r"|string\s*\(\s*REGEX\s+REPLACE\s+\"([^\"]+)\"\s+\"([^\"]*)\"\s+\"?([A-Za-z0-9_+-]+)\"?\s+(\"[^\"]*\"|\S+)\s*\)"
+        r"|unset\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?(?:\s+CACHE)?\s*\))"
     )
     import glob as _glob
     import posixpath as _posix
@@ -777,6 +778,13 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                 variables[out_var] = [_re.sub(pattern, py_replacement, input_text)]
             except _re.error:
                 pass
+            continue
+        if match.group(22) is not None:
+            # unset(X [CACHE]) — the anti-assignment is sequential truth
+            # exactly like set: curl's CA chain unsets the "auto" sentinel
+            # before the procedural autodetect, and whatever the chain never
+            # re-assigns must stay absent rather than substitute garbage.
+            variables.pop(match.group(22), None)
             continue
         if match.group(1) is not None:
             var_name = match.group(1)
