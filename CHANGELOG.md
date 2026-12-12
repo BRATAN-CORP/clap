@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- configure emission reads quoted multiline scalars directly from the tree: cmake reads `set(X "line1\nline2")` as one string value and substitution consumes exactly it, while the capture layer keeps its single-token noise discipline. the fossil exclusion applies identically — punctuation remnants of invisible computations still drop to the honest review gate.
+
 ## 0.164.0
 
 ### Fixed

@@ -5478,7 +5478,27 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 }
                 for v in certainly_empty:
                     configure_vars.setdefault(v, "")
-                unknown = missing - certainly_empty
+                # quoted multiline scalars: cmake reads set(X "line1\nline2")
+                # as ONE string value, and configure substitution consumes
+                # exactly it — libzip's types-include chain selects the
+                # stdint/inttypes include block this way. the capture layer
+                # keeps its single-token noise discipline; the emission gate
+                # reads the quoted literal directly because a quoted cmake
+                # string is scalar truth, never a list.
+                still_missing = missing - certainly_empty
+                for v in list(still_missing):
+                    qm = re.search(
+                        r'(?ms)^\s*set\s*\(\s*"?' + re.escape(v) + r'"?\s+"((?:[^"\\]|\\.){1,2000})"\s*\)',
+                        all_cmake_raw,
+                    )
+                    if qm and len(qm.group(1).splitlines()) <= 16 and not re.match(r"^[^A-Za-z0-9]*$|^0x$", qm.group(1)):
+                        # the fossil exclusion applies here exactly like the
+                        # capture path: a punctuation remnant of an invisible
+                        # computation substitutes wrong silently — dropping
+                        # keeps the honest review gate instead.
+                        configure_vars.setdefault(v, qm.group(1))
+                        still_missing.discard(v)
+                unknown = still_missing
                 if unknown:
                     print(
                         f"configure_file output {out_rel} references variables the extraction cannot see "
