@@ -15799,3 +15799,22 @@ def test_dir_defines_materialize_sequential_encoder_names():
     defines = parse_cmake_dir_defines(text)
     assert "HAVE_ENCODER_LZMA1" in defines
     assert "HAVE_ENCODER_LZMA2" in defines
+
+
+def test_compile_define_quoted_value_with_spaces_survives_whole():
+    # xz spells PACKAGE_NAME="${PACKAGE_NAME_DEFINITION}" — after
+    # substitution the value is a string literal containing a space:
+    # PACKAGE_NAME="XZ Utils" is ONE define. splitting on whitespace inside
+    # the quotes — or stripping the trailing quote — concatenates string
+    # fragments into garbage on every compile line in the tree.
+    from clap_compiler.cmake_parse import parse_cmake_dir_defines
+    text = (
+        'set(PACKAGE_NAME_DEFINITION "XZ Utils")\n'
+        "add_compile_definitions(\n"
+        '    PACKAGE_NAME="${PACKAGE_NAME_DEFINITION}"\n'
+        '    PACKAGE_BUGREPORT="xz@tukaani.org"\n'
+        ")\n"
+    )
+    defines = parse_cmake_dir_defines(text)
+    assert 'PACKAGE_NAME="XZ Utils"' in defines
+    assert 'PACKAGE_BUGREPORT="xz@tukaani.org"' in defines

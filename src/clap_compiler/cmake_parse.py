@@ -1767,7 +1767,13 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             if entry not in defines:
                 defines.append(entry)
     for match in _re.finditer(r"target_compile_definitions\s*\((.*?)\)", stripped, _re.S | _re.I):
-        tokens = [tok.strip().strip('"') for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+        tokens = []
+        for raw_tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
+            # a fully-quoted token sheds its grouping quotes; embedded value
+            # quotes (PACKAGE_NAME="XZ Utils") are payload and survive.
+            if len(raw_tok) >= 2 and raw_tok.startswith('"') and raw_tok.endswith('"') and '=' not in raw_tok.split('"', 1)[0]:
+                raw_tok = raw_tok[1:-1]
+            tokens.append(raw_tok)
         if not tokens:
             continue
         target_name = resolve_name(tokens[0])
@@ -1803,7 +1809,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # cmake strips a leading -D; expat writes -DXML_TESTING
                 if candidate.startswith("-D"):
                     candidate = candidate[2:]
-                if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", candidate):
+                if _re.match(r'^[A-Za-z_][A-Za-z0-9_]*(=("[^"]*"|[^\s]+))?$', candidate):
                     # cmake scoping: PRIVATE compiles the owning target only,
                     # PUBLIC both the owner and its consumers, INTERFACE the
                     # consumers alone. snappy's HAVE_CONFIG_H rides PUBLIC on
@@ -1882,15 +1888,22 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # compute keeps its $ and is rejected by the same honesty filter.
     defines_scan_text = substitute_cmake_sequential(stripped, base_dir=base_dir)
     for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", defines_scan_text, _re.S):
-        for tok in _re.split(r"\s+", match.group(1).strip()):
-            tok = tok.strip().strip('"')
+        for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
+            tok = tok.strip()
+            # grouping quotes shed only when the whole token is one quoted
+            # string without a value assignment; embedded value quotes are
+            # the payload — PACKAGE_NAME="XZ Utils" is one define whose
+            # value is a string literal, and splitting or stripping it
+            # concatenates garbage into every printf in the tree.
+            if len(tok) >= 2 and tok.startswith('"') and tok.endswith('"') and "=" not in tok:
+                tok = tok[1:-1]
             if tok.startswith("-D"):
                 tok = tok[2:]
             tok = resolve_bool_genex(tok)
             if tok is None or "$" in tok:
                 continue
             define_name = tok.split("=", 1)[0]
-            if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and define_name not in dir_define_names:
+            if _re.match(r'^[A-Za-z_][A-Za-z0-9_]*(=("[^"]*"|[^\s]+))?$', tok) and define_name not in dir_define_names:
                 dir_define_names.add(define_name)
                 dir_defines.append(tok)
     if dir_defines:
@@ -3190,6 +3203,31 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
 
 
 
+def _split_cmake_args_preserving_quotes(text: str) -> list:
+    """whitespace tokenization with cmake's quote grouping: quoted regions
+    never split, and the quote characters stay in the token — for compile
+    definitions they are the payload itself (`PACKAGE_NAME="XZ Utils"` is
+    one define whose value is a string literal, not two tokens). xz's
+    PACKAGE family splits in half without this."""
+    import re as _re
+    tokens = []
+    current = []
+    in_quotes = False
+    for char in text:
+        if char == '"':
+            in_quotes = not in_quotes
+            current.append(char)
+        elif char.isspace() and not in_quotes:
+            if current:
+                tokens.append("".join(current))
+                current = []
+        else:
+            current.append(char)
+    if current:
+        tokens.append("".join(current))
+    return tokens
+
+
 def parse_cmake_dir_defines(text: str) -> list:
     """directory-scoped compile definitions — add_definitions(-DX) and
     set_property(DIRECTORY ... COMPILE_DEFINITIONS). cmake applies these to
@@ -3207,17 +3245,22 @@ def parse_cmake_dir_defines(text: str) -> list:
     defines = []
     names = set()
     def add(tok):
-        tok = tok.strip().strip('"')
+        tok = tok.strip()
+        # a fully-quoted token sheds its grouping quotes; embedded value
+        # quotes are payload — PACKAGE_NAME="XZ Utils" must survive whole
+        # or the compile line concatenates string fragments into garbage.
+        if len(tok) >= 2 and tok.startswith('"') and tok.endswith('"') and "=" not in tok:
+            tok = tok[1:-1]
         if tok.startswith("-D"):
             tok = tok[2:]
         name = tok.split("=", 1)[0]
         if "$" in tok:
             return  # unsubstituted variable in the value is never a define
-        if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and name not in names:
+        if _re.match(r'^[A-Za-z_][A-Za-z0-9_]*(=("[^"]*"|[^\s]+))?$', tok) and name not in names:
             names.add(name)
             defines.append(tok)
     for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
-        for tok in _re.split(r"\s+", match.group(1).strip()):
+        for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
             if tok.strip():
                 add(tok)
     # the modern spelling — bare names, no -D prefix (xz's baseline family).
@@ -3227,7 +3270,7 @@ def parse_cmake_dir_defines(text: str) -> list:
     # under ordered evaluation.
     seq_stripped = substitute_cmake_sequential(stripped)
     for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", seq_stripped, _re.S):
-        for tok in _re.split(r"\s+", match.group(1).strip()):
+        for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
             if tok.strip():
                 add(tok)
     for match in _re.finditer(
