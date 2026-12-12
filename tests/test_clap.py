@@ -15649,3 +15649,20 @@ def test_sequential_evaluator_math_and_substring_accumulate():
     out_lines = [line.strip() for line in sub.splitlines() if line.strip().startswith("set(OUT")]
     assert out_lines == ["set(OUT 0x010400)"]
 
+def test_configure_file_output_variable_revealing_binary_dir_prefix_strips():
+    """set(config_h ${CMAKE_CURRENT_BINARY_DIR}/include/config.h) + a
+    configure_file whose output is the variable — libyaml's exact spelling.
+    the substitution must surface the anchor prefix and the strip must
+    re-run afterwards, or the pair stays invisible and config.h never
+    materializes."""
+    from clap_compiler.cmake_parse import parse_cmake_configure_files
+    text = (
+        "set(config_h ${CMAKE_CURRENT_BINARY_DIR}/include/config.h)\n"
+        "configure_file(\n"
+        "  cmake/config.h.in\n"
+        "  ${config_h}\n"
+        "  )\n"
+    )
+    parsed = parse_cmake_configure_files(text)
+    assert ("cmake/config.h.in", "include/config.h") in parsed["files"]
+

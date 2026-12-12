@@ -1955,8 +1955,13 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
         body = body.strip().strip('"')
         # only single-token scalar constants are static truth — slashes are
         # legitimate here exactly because paths are what configure_file
-        # output locations are made of (leveldb's include/port).
-        if _re.match(r"^[A-Za-z0-9_./+-]+$", body):
+        # output locations are made of (leveldb's include/port). variable
+        # REFERENCES participate too when they compose anchors and literals —
+        # libyaml's set(config_h ${CMAKE_CURRENT_BINARY_DIR}/include/config.h)
+        # is static truth exactly, and the dollar rejection downstream drops
+        # whatever substitution could not resolve, so an unresolvable ref
+        # costs nothing here.
+        if _re.match(r"^[A-Za-z0-9_./+${}-]+$", body):
             variables[match.group(1)] = body
     # indirection: a variable whose value is exactly another variable's name
     # resolves once the capture knows the target — set(VERSION ${VERSION})
@@ -2035,6 +2040,17 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
                         substituted = True
             if not substituted:
                 break
+        # substitution can surface a build-dir prefix that was hidden inside
+        # the variable — libyaml routes the output through
+        # set(config_h ${CMAKE_CURRENT_BINARY_DIR}/include/config.h) exactly,
+        # so the prefix stripping must re-run after substitution resolves.
+        if out.startswith("${CMAKE_CURRENT_BINARY_DIR}/"):
+            out = out[len("${CMAKE_CURRENT_BINARY_DIR}/"):]
+        else:
+            for root_prefix in ("${CMAKE_BINARY_DIR}/", "${PROJECT_BINARY_DIR}/"):
+                if out.startswith(root_prefix):
+                    out = "__clap_root__/" + out[len(root_prefix):]
+                    break
         # the dollar rejection lives AFTER substitution: a variable-held
         # input path (${SOURCES_DIR}/x.h.in — catch2's exact shape) is only
         # invisible when substitution could not resolve it.
