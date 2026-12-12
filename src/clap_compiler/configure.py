@@ -425,7 +425,12 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
             var = parts[0] if parts else ""
             if var in values and values[var].lower() in truthy or (var in values and values[var] not in {"0", "false", "no", "off", ""}):
                 if len(parts) > 1 and parts[1]:
-                    output_lines.append(f"#define {var} {values[var]}")
+                    # cmake's exact semantics: the text after the variable is
+                    # the template's own — `#cmakedefine X "@X@"` emits the
+                    # value INSIDE the template's quotes. raw-value emission
+                    # drops them, and a path value lands as bare tokens that
+                    # no C translation unit can read (libxml2's SYSCONFDIR).
+                    output_lines.append(f"#define {var} {parts[1]}")
                 else:
                     output_lines.append(f"#define {var}")
             else:

@@ -14835,3 +14835,13 @@ def test_cmake_capture_gnuinstalldirs_defaults():
     variables2 = capture_cmake_variables("set(X 1)", base_dir="/tmp")
     assert variables2.get("CMAKE_INSTALL_FULL_SYSCONFDIR") == ["/usr/local/etc"]
 
+def test_substitute_template_cmakedefine_preserves_template_quotes():
+    """#cmakedefine X "@X@" emits the value inside the template's own quotes —
+    cmake's exact semantics; a path value as bare tokens is unparseable C."""
+    from clap_compiler.configure import substitute_template
+    out = substitute_template(
+        '#cmakedefine XML_SYSCONFDIR "@XML_SYSCONFDIR@"',
+        {"XML_SYSCONFDIR": "/usr/local/etc"},
+    )
+    assert '#define XML_SYSCONFDIR "/usr/local/etc"' in out
+
