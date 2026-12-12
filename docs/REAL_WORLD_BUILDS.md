@@ -845,3 +845,16 @@ epoll, callback firing, `event_base_dispatch` returning — executes against
 them. The documented remainder is the test-binary layer (regress/bench want
 openssl and the feature-selection modules), the same dependency-boundary
 class as everywhere.
+
+## Catch2 v3.7.1 — validated
+
+Catch2 is the canonical modern C++ test framework — the adoption shape that exercises subdirectory-scope inheritance hardest: the root declares the path vocabulary (`SOURCES_DIR`), children consume it for both the public include surface (`$<BUILD_INTERFACE:${SOURCES_DIR}/..>`) and the configure-generated user config header.
+
+```
+git clone --depth 1 --branch v3.7.1 https://github.com/catchorg/Catch2.git
+cd Catch2
+clap init --adopt .
+clap build .
+```
+
+Both libraries archive (`libCatch2.a`, `libCatch2WithMain.a`) and the configure-generated `catch_user_config.hpp` lands at the root-anchored `generated-includes/` exactly where cmake's binary tree would put it. Validation evidence: consumer test cases compiled against the clap-built libraries report `All tests passed (3 assertions in 2 test cases)` — real Catch2 test macros executing. The single remaining error is `tools/misc/coverage-helper.cpp`'s `_popen` — a windows-developer-tool spelling outside the library surface.

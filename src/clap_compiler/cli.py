@@ -5135,7 +5135,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for cmake_file in cmake_files:
                 try:
                     cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
-                    parsed = parse_cmake_configure_files(cmake_text)
+                    parsed = parse_cmake_configure_files(cmake_text, preset_vars=file_vars.get(cmake_file))
                 except OSError:
                     continue
                 # the shallow scan inside parse_cmake_configure_files is
@@ -5239,7 +5239,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 try:
                     parsed = {"files": []}
                     cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
-                    parsed = parse_cmake_configure_files(cmake_text)
+                    parsed = parse_cmake_configure_files(cmake_text, preset_vars=file_vars.get(cmake_file))
                 except OSError:
                     continue
                 for inp, out in parsed["files"]:
@@ -5260,7 +5260,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         cmake_rel = cmake_file.parent.relative_to(directory).as_posix()
                     except ValueError:
                         continue
-                    out_rel = out.replace("\\", "/") if cmake_rel == "." else str(Path(cmake_rel) / out).replace("\\", "/")
+                    if out.startswith("__clap_root__/"):
+                        # PROJECT_BINARY_DIR-anchored outputs root at the project root
+                        # regardless of which child file declares them.
+                        out_rel = out[len("__clap_root__/"):].replace("\\", "/")
+                    else:
+                        out_rel = out.replace("\\", "/") if cmake_rel == "." else str(Path(cmake_rel) / out).replace("\\", "/")
                     configure_pairs.append((in_rel, out_rel))
             # probe-gated value assignments: cmake's if/else idiom mapping a
             # probe outcome onto a differently-named substitution variable —
