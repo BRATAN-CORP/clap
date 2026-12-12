@@ -1876,7 +1876,7 @@ def parse_cmake_checks(text: str) -> list:
             probes.append(probe)
     for match in _re.finditer(r'(?im)^\s*check_include_file\s*\(\s*"?([^"\s)]+)"?\s+([A-Za-z0-9_]+)', stripped):
         emit("include", match.group(1), match.group(2))
-    for match in _re.finditer(r'(?im)^\s*check_include_files\s*\(\s*"([^"]+)"\s*;?\s*([A-Za-z0-9_]+)', stripped):
+    for match in _re.finditer(r'(?im)^\s*check_include_files\s*\(\s*(?:"([^"]+)"|([^\s;)]+))\s*;?\s*([A-Za-z0-9_]+)', stripped):
         # the plural form is an AND-probe over a header list — clap's
         # include kind answers one header at a time, so the honest
         # translation probes all of them in one translation unit.
@@ -1885,9 +1885,9 @@ def parse_cmake_checks(text: str) -> list:
         # probe outcomes at configure time — genuinely dynamic — but the
         # literal header is the actual subject and system headers probe
         # independently in practice.
-        headers = [h.strip() for h in match.group(1).split(";") if h.strip() and "$" not in h]
+        headers = [h.strip() for h in (match.group(1) or match.group(2) or "").split(";") if h.strip() and "$" not in h]
         if headers:
-            emit("include", headers[0], match.group(2), headers=headers)
+            emit("include", headers[0], match.group(3), headers=headers)
     for match in _re.finditer(r'(?im)^\s*check_function_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+([A-Za-z0-9_]+)', stripped):
         emit("function", match.group(1), match.group(2))
     for match in _re.finditer(r'(?im)^\s*check_symbol_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+"([^"]+)"\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
