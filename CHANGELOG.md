@@ -4,6 +4,7 @@
 
 ### Added
 
+- configure capture unrolls foreach loops BEFORE evaluating conditionals: a conditional inside a loop body spells its variable as `${VAR}` until the loop expands, so evaluation-before-unrolling read every per-iteration condition as unknowable and dropped whole families — libxml2's one-zero WITH_* idiom is thirty-one configure variables in a single loop. the named remainder: `if(x MATCHES regex)` capture groups (CMAKE_MATCH_n) and the libxml2 version chain they feed.
 - well-known namespaced imported targets translate to the system libraries they are by definition: `ZLIB::ZLIB` is the system zlib find_package located, so the link translation is `z` exactly — libxml2's xmllint and runtest binaries link end to end. unknown namespaces stay invisible as before.
 
 ## 0.155.0
