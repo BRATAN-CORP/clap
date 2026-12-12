@@ -15708,3 +15708,40 @@ def test_configure_capture_inheritance_harvests_sequential_chains():
     captured = capture_cmake_variables(seq)
     assert captured.get("EXPORTED") == ["0x4"]
 
+def test_cmake_in_list_membership_evaluates_per_iteration():
+    """if(X IN_LIST Y) after foreach unrolling: the bare loop variable in
+    the condition substitutes the iteration's value (cmake dereferences
+    bare condition tokens exactly), and membership decides against the
+    semicolon-joined list facts. xz's encoder selection — foreach(ENCODER
+    IN LISTS ENCODERS) testing SUPPORTED_FILTERS — is the canonical shape."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint, unroll_cmake_foreach
+    text = (
+        "set(SUPPORTED lzma1 lzma2)\n"
+        "set(ENCODERS lzma1 lzma2 delta)\n"
+        "foreach(ENCODER IN LISTS ENCODERS)\n"
+        "if(ENCODER IN_LIST SUPPORTED)\n"
+        "set(HIT_${ENCODER} 1)\n"
+        "endif()\n"
+        "endforeach()\n"
+    )
+    un = unroll_cmake_foreach(text, variables={"SUPPORTED": ["lzma1", "lzma2"], "ENCODERS": ["lzma1", "lzma2", "delta"]})
+    out = evaluate_cmake_fixpoint(un, drop_dead=True, join_multiline=False)
+    assert "HIT_lzma1" in out
+    assert "HIT_lzma2" in out
+    assert "HIT_delta" not in out
+
+
+def test_cmake_facts_scan_cache_form_cut_at_keyword():
+    """set(X val CACHE STRING doc) contributes val to the facts; the
+    valueless declaration form contributes nothing — joining the keyword
+    tokens would convict empty declarations true."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = (
+        "set(KNOB somevalue CACHE STRING \"doc\")\n"
+        "if(KNOB)\n"
+        "set(HIT 1)\n"
+        "endif()\n"
+    )
+    out = evaluate_cmake_fixpoint(text, preserve_unknown=True)
+    assert "HIT" in out
+

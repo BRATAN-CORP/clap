@@ -617,8 +617,21 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
     facts = dict(base_facts)
     for _round in range(3):
         round_facts = {}
-        for set_match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_.+-]+)"?\s*\)', cmake_unconditional_text(evaluated)):
-            round_facts.setdefault(set_match.group(1), set_match.group(2))
+        for set_match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)', cmake_unconditional_text(evaluated)):
+            # multi-token values are cmake lists — semicolon-joining them is
+            # cmake's own encoding, and IN_LIST evaluation reads exactly that
+            # form (xz's ENCODERS/SUPPORTED_FILTERS filter-selection chains).
+            body_text = set_match.group(2)
+            # the cache form carries metadata after the keyword, and the
+            # keyword tokens themselves are never the value — a scan that
+            # joined them would convict valueless cache declarations true
+            # (set(KNOB CACHE PATH "doc") declares emptiness exactly).
+            cache_cut = _re.search(r"(?:^|\s)CACHE(?:\s|$)", body_text)
+            if cache_cut:
+                body_text = body_text[:cache_cut.start()]
+            tokens = [tok.strip('"') for tok in body_text.split() if tok.strip('"')]
+            if tokens:
+                round_facts.setdefault(set_match.group(1), ";".join(tokens))
         round_facts.update(facts)
         re_evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=round_facts, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
         if re_evaluated == evaluated:
@@ -1257,6 +1270,23 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
         out = []
         for item in items:
             instance = body.replace("${" + var + "}", item)
+            # the bare-token form inside if/elseif conditions: cmake
+            # dereferences a bare loop-variable token in a condition exactly
+            # like the ${} spelling — xz tests if(ENCODER IN_LIST
+            # SUPPORTED_FILTERS) per iteration, and after unrolling each
+            # iteration's condition must read the iteration's value. the
+            # substitution quotes the item, which is cmake-faithful: the
+            # dereferenced string is exactly what the condition compares.
+            # conditions are the only lines where a bare word is a variable
+            # reference — everywhere else it is a literal.
+            def _subst_condition(match):
+                line_text = match.group(0)
+                return _re.sub(
+                    r"(?<![A-Za-z0-9_])" + _re.escape(var) + r"(?![A-Za-z0-9_])",
+                    '"' + item + '"',
+                    line_text,
+                )
+            instance = _re.sub(r"(?im)^\s*(?:if|elseif)\s*\([^\n]*", _subst_condition, instance)
             out.append(instance)
         return "\n".join(out)
 
@@ -2570,6 +2600,24 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             known = name in options or name in host_constants
             value = bool(known)
             return (not value) if negated else value
+        # X IN_LIST Y — cmake's list membership test. after foreach
+        # unrolling the left side is canonically a literal (xz tests every
+        # encoder name against SUPPORTED_FILTERS exactly this way); the
+        # right side is a variable whose list value the fixpoint facts
+        # carry semicolon-joined. unknown membership stays unknown —
+        # over-inclusion is safer than a guessed drop.
+        inlist_match = _re.match(r'^"?(\$\{)?([A-Za-z0-9_+.-]+)\}?"?\s+IN_LIST\s+([A-Za-z0-9_+-]+)$', expr)
+        if inlist_match:
+            needle = inlist_match.group(2)
+            list_var = inlist_match.group(3)
+            haystack = None
+            if extra_vars and list_var in extra_vars:
+                haystack = extra_vars[list_var]
+            if haystack is not None:
+                members = [piece for piece in _re.split(r"[;\s]+", str(haystack)) if piece]
+                value = needle in members
+                return (not value) if negated else value
+            return None
         # plain variable reference, optionally ${}-wrapped
         var_match = _re.match(r"^(?:\$\{)?([A-Za-z0-9_]+)\}?$", expr)
         if var_match:
