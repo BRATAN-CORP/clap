@@ -5334,7 +5334,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if source.is_file()
             )
             written_pairs = []
-            for in_rel, out_rel in configure_pairs[:6]:
+            for in_rel, out_rel in configure_pairs[:32]:
+                # the cap is noise control, not architecture: foreach-driven
+                # configure families (nghttp2's sixteen-entry loop) are all
+                # static writes, and six was simply too few for real trees.
                 try:
                     template_text = (directory / in_rel).read_text(encoding="utf-8", errors="ignore")
                 except OSError:
