@@ -7,8 +7,8 @@ class ClapCompiler < Formula
 
   desc "Zero-setup C/C++ compiler frontend"
   homepage "https://github.com/BRATAN-CORP/clap"
-  url "https://files.pythonhosted.org/packages/01/6c/bfcfa2d7a1e8f86871b99bee68f51fc24383ffb6e91887b5d2498a2e22f9/clap_compiler-0.162.0.tar.gz"
-  sha256 "bad46f483c6db03981168327f53f1ae0beef652824899cad123f0b4d78f78153"
+  url "https://files.pythonhosted.org/packages/6b/10/86727145d961d8d2518cf5d44be9ae5538aff93e1fcd377b4451c060b547/clap_compiler-0.163.0.tar.gz"
+  sha256 "4e55bd869d3749aea26e11745e0ec6775c78e808d9d2e3f3af96c35855acd059"
   license "MIT"
 
   depends_on "cmake"
