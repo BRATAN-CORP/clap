@@ -1375,7 +1375,16 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     expressions and the scripting language stay invisible."""
     import re as _re
 
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, join_multiline=False))
+    # conviction in extraction: a variable neither probed nor assigned
+    # anywhere in the tree is cmake-false exactly — probe outcomes carry
+    # their answers through probe_facts and genuinely-declared knobs
+    # (option, cmake_dependent_option, any set anywhere) are protected by
+    # the assigned-names scan, so what convicts here is only the truly
+    # undefined. the over-inclusive default corrupts in BOTH directions
+    # for compile definitions: xz's threading selection baked MYTHREAD_WIN95
+    # and MYTHREAD_POSIX together because CMAKE_USE_WIN32_THREADS_INIT (a
+    # FindThreads output, never assigned on linux) survived unknown.
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=False))
     stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:
@@ -1808,6 +1817,23 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             # =0 in the fallback) — the first write in file order is the
             # success arm, which is the answer the probe gives on any host
             # where the feature exists.
+            define_name = tok.split("=", 1)[0]
+            if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and define_name not in dir_define_names:
+                dir_define_names.add(define_name)
+                dir_defines.append(tok)
+    # add_compile_definitions is the modern spelling (cmake 3.12+): bare
+    # names without the -D prefix, several per call, genex-capable — xz
+    # carries its whole baseline vocabulary (HAVE_STDINT_H and friends) in
+    # exactly one root-file invocation, and a scan blind to the modern form
+    # compiles every unit against the missing-feature fallback path.
+    for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", stripped, _re.S):
+        for tok in _re.split(r"\s+", match.group(1).strip()):
+            tok = tok.strip().strip('"')
+            if tok.startswith("-D"):
+                tok = tok[2:]
+            tok = resolve_bool_genex(tok)
+            if tok is None or "$" in tok:
+                continue
             define_name = tok.split("=", 1)[0]
             if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and define_name not in dir_define_names:
                 dir_define_names.add(define_name)
@@ -2338,8 +2364,14 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     bool_scalars = {}
     for bs_match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*\)\s*$', scan_text):
         bool_scalars[bs_match.group(1)] = bs_match.group(2).upper() in ("ON", "TRUE", "YES", "1")
-    for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0|\$\{[A-Za-z0-9_]+\})", scan_text):
+    for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"(?:\s+|\s*\)))?(ON|OFF|TRUE|FALSE|YES|NO|1|0|\$\{[A-Za-z0-9_]+\})?", scan_text):
         raw_default = match.group(2)
+        if raw_default is None:
+            # option(X "doc") with no value at all — cmake's own semantics
+            # default the knob to OFF exactly (xz's ENABLE_SMALL spells the
+            # form with a line-continuation docstring and nothing after).
+            options.setdefault(match.group(1), False)
+            continue
         var_ref = _re.match(r"^\$\{([A-Za-z0-9_]+)\}$", raw_default)
         if var_ref:
             ref_name = var_ref.group(1)
@@ -2475,6 +2507,14 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # what keeps their units visible when extraction has a gap.
     assigned_names = set()
     for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', scan_text):
+        assigned_names.add(match.group(1))
+    # cmake_dependent_option IS an assignment of its name even when the
+    # condition cannot statically resolve — convicting the name as
+    # never-assigned would misread a declared configuration knob as
+    # undefined: libuv's LIBUV_BUILD_TESTS depends on a STREQUAL chain the
+    # static vocabulary honestly cannot answer, and the knob exists in the
+    # configure exactly as cmake declares it.
+    for match in _re.finditer(r'(?ims)cmake_dependent_option\s*\(\s*([A-Za-z0-9_]+)', scan_text):
         assigned_names.add(match.group(1))
     assigned_names.update(options)
     if extra_vars:
@@ -3087,6 +3127,11 @@ def parse_cmake_dir_defines(text: str) -> list:
             names.add(name)
             defines.append(tok)
     for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
+        for tok in _re.split(r"\s+", match.group(1).strip()):
+            if tok.strip():
+                add(tok)
+    # the modern spelling — bare names, no -D prefix (xz's baseline family).
+    for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", stripped, _re.S):
         for tok in _re.split(r"\s+", match.group(1).strip()):
             if tok.strip():
                 add(tok)
