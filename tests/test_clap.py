@@ -14798,6 +14798,65 @@ def test_cmake_capture_math_expr_multiline_and_indirection_operands(tmp_path):
     assert variables["LIBXML_VERSION_NUMBER"] == ["21600"]
 
 
+def test_cmake_dependent_option_joins_option_vocabulary():
+    """cmake_dependent_option is fixed module vocabulary: the condition
+    holds -> the normal default; otherwise the forced value. libxml2
+    declares half its feature surface this way, and the answers feed the
+    one-zero configure idiom exactly."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    text = (
+        "option(LIBXML2_WITH_LEGACY \"dep\" OFF)\n"
+        "cmake_dependent_option(\n"
+        '    LIBXML2_WITH_ZLIB "Use libz" OFF\n'
+        '    "NOT LIBXML2_WITH_LEGACY" ON)\n'
+        "cmake_dependent_option(\n"
+        '    LIBXML2_WITH_READER "reader" ON\n'
+        '    "LIBXML2_WITH_PUSH" OFF)\n'
+        "option(LIBXML2_WITH_PUSH \"dep\" ON)\n"
+        "if(LIBXML2_WITH_ZLIB)\n  set(WITH_ZLIB 1)\nelse()\n  set(WITH_ZLIB 0)\nendif()\n"
+        "if(LIBXML2_WITH_READER)\n  set(WITH_READER 1)\nelse()\n  set(WITH_READER 0)\nendif()\n"
+    )
+    evaluated = cmake_parse.evaluate_cmake_fixpoint(text, preserve_unknown=True)
+    stripped = cmake_parse.cmake_unconditional_text(evaluated)
+    variables = cmake_parse.capture_cmake_variables(stripped)
+    # LEGACY is OFF -> NOT LEGACY holds -> ZLIB takes its normal default OFF
+    assert variables["WITH_ZLIB"] == ["0"]
+    # PUSH is ON -> READER takes its normal default ON
+    assert variables["WITH_READER"] == ["1"]
+
+
+def test_cmake_undefined_variable_in_bare_if_convicts_false():
+    """cmake reads an undefined variable in if() as false — definitional,
+    not a guess — and a name no set()/option() in the entire text assigns
+    is undefined everywhere in it. probe-backed HAVE_ names stay unknown
+    because they answer at build time."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    text = (
+        "if(NEVER_ASSIGNED_ANYWHERE)\n  set(TAKEN 1)\nelse()\n  set(TAKEN 0)\nendif()\n"
+        "if(HAVE_SOME_HEADER)\n  set(PROBE_TAKEN 1)\nelse()\n  set(PROBE_FALLBACK 1)\nendif()\n"
+    )
+    evaluated = cmake_parse.evaluate_cmake_fixpoint(text, preserve_unknown=True)
+    # the undefined name convicts: the else branch survives, the then dies
+    assert "set(TAKEN 0)" in evaluated
+    assert "set(TAKEN 1)" not in evaluated
+    # probe-backed names stay unknown — both branches survive evaluation
+    assert "PROBE_TAKEN" in evaluated and "PROBE_FALLBACK" in evaluated
+
+
+def test_cmake_evaluate_matches_bracket_argument_regex():
+    """[[...]] is cmake's bracket-argument quoting, not regex character
+    classes: if(${VERSION} MATCHES a bracket-quoted digit regex) with VERSION in
+    the fact dictionary decides on the unquoted pattern."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    text = "if(${VERSION} MATCHES [[([0-9]+)\\.([0-9]+)]])\nset(SPLIT 1)\nendif()\n"
+    evaluated = cmake_parse.evaluate_cmake_fixpoint(text, preserve_unknown=True, probe_facts={"VERSION": "2.16"})
+    assert "set(SPLIT 1)" in evaluated
+    assert "if(" not in evaluated
+
+
 def test_cmake_capture_matches_groups_feed_version_chain(tmp_path):
     """libxml2's version chain end to end: file(READ) + string(STRIP) feed
     if(x MATCHES regex) whose capture groups bind CMAKE_MATCH_1..n exactly
