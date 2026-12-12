@@ -4918,8 +4918,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for key, value in parse_makefile_inc(makefile_inc.read_text(encoding="utf-8", errors="ignore")).items():
                             preset.setdefault(key, value)
                         file_vars[cmake_file] = dict(preset)
+                    # the inheritance capture reads conditionally-evaluated
+                    # text exactly like the target scan does — otherwise dead
+                    # branches accumulate into inherited list variables (curl's
+                    # CURL_LIBS swept CoreFoundation/wldap32 into every child
+                    # target's link line on linux).
+                    from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix_inh
                     captured = capture_cmake_variables(
-                        inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
+                        _eval_fix_inh(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), drop_dead=True),
                         base_dir=cmake_file.parent,
                         preset_vars=preset,
                     )
