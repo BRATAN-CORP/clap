@@ -709,6 +709,16 @@ regex-backend detection inside cmake modules), the same named class.
 utf8proc 2.9.0 adopts with every unit voting and the library builds clean;
 a consumer decoding "Hello" through `utf8proc_iterate` reads back the right
 codepoint. The smallest cmake trees are now zero-review adoptions.
+
+## yyjson — zero-edit adoption, now a curated pin
+
+yyjson 0.10.0 adopts with one target and zero compile errors; the
+`yyjson_read`/`yyjson_mut_write` roundtrip passes byte expectations
+(sum aggregation across a parsed array serializes back correctly).
+The declarative pin flow was verified end-to-end as well: a fresh
+scaffold, `clap add yyjson`, build and run print the same passing
+roundtrip against the curated pin.
+
 ## libsodium — 126 units of real cryptography through autotools adoption
 
 libsodium 1.0.20 adopts its whole library — 126 units through the
