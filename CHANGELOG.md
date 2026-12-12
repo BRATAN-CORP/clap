@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- cmake include-directory extraction: `$<BUILD_INTERFACE:...>` wrappers now unwrap before variable expansion — the canonical modern spelling `$<BUILD_INTERFACE:${SOURCES_DIR}/..>` (catch2's public include surface) previously dropped the entry silently because expansion skipped genex-wrapped tokens. Dot segments (`/..`) in resolved include paths now normalize exactly like the filesystem reads them.
+
+
 ## 0.159.1
 
 ### Fixed

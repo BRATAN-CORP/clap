@@ -2394,21 +2394,33 @@ def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list
 
     def normalize(token):
         token = token.strip().strip('"')
-        # embedded ${VAR}/rest spellings resolve through the capture first —
-        # whole-token resolution cannot see a partly-variable path.
-        if "$" in token and not token.startswith("$<"):
-            embedded = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", token)
-            if embedded:
-                values = inc_variables.get(embedded.group(1))
-                if values and len(values) == 1:
-                    token = token[:embedded.start()] + values[0] + token[embedded.end():]
-        # unwrap $<BUILD_INTERFACE:...> — the build-side of the modern
-        # spelling is exactly the in-tree answer.
+        # unwrap $<BUILD_INTERFACE:...> FIRST — the build-side of the modern
+        # spelling is exactly the in-tree answer, and the variable inside
+        # the wrapper must expand like any other: catch2 spells its public
+        # include surface as $<BUILD_INTERFACE:${SOURCES_DIR}/..> and an
+        # expansion order that skips genex-wrapped tokens strands it.
         wrap = _re.match(r"^\$<BUILD_INTERFACE:(.*)>$", token)
         if wrap:
             token = wrap.group(1)
         elif token.startswith("$<"):
             return None
+        # embedded ${VAR}/rest spellings resolve through the capture —
+        # whole-token resolution cannot see a partly-variable path.
+        for _pass in range(3):
+            embedded = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", token)
+            if not embedded:
+                break
+            values = inc_variables.get(embedded.group(1))
+            if values and len(values) == 1:
+                token = token[:embedded.start()] + values[0] + token[embedded.end():]
+            else:
+                break
+        # dot segments normalize exactly like the filesystem reads them —
+        # the /.. in ${SOURCES_DIR}/.. is how cmake spells "the parent
+        # directory" and a literal comparison downstream never matches it.
+        import posixpath as _posix
+        if ".." in token.split("/") or ("/./" in token):
+            token = _posix.normpath(token)
         # source-dir variables name the tree root — or the current dir,
         # which rooting handles upstream.
         for prefix in ("${PROJECT_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/", "${PROJECT_SOURCE_DIR}", "${CMAKE_SOURCE_DIR}"):
