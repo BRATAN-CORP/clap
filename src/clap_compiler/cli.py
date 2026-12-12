@@ -4797,6 +4797,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
                     probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
                     probe_text = inline_cmake_functions(probe_text, cmake_functions)
+                    # inlining introduces conditionals that lived inside macro
+                    # bodies — c-ares's CARES_EXTRAINCLUDE_IFSET expands to
+                    # if(HAVE_X) list(APPEND ...) at every call site, and those
+                    # branches never saw the first evaluation pass. convicting
+                    # them here (with the same probe facts) is what grows the
+                    # probe include accumulation on iteration passes.
+                    probe_text = _eval_fix(probe_text, probe_facts=facts or None)
                     probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
                     # inlining exposes loops that lived INSIDE macro bodies —
                     # libevent's CHECK_SYMBOLS_EXIST iterates its own parameter,
