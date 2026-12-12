@@ -21,7 +21,7 @@ $ ./tests
 [  PASSED  ] 2 tests.
 ```
 
-Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the tree whose cmake lives entirely at `build/cmake` — the CLI compresses and decompresses byte-identical), **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (all four test binaries — uv_run_tests, uv_run_tests_a, uv_run_benchmarks_a — link and launch, the runner enumerating its full TAP plan of 440 tests), **brotli 1.1** (the CLI compresses and decompresses byte-identical and the library archives roundtrip byte-exact through the encode/decode API).
+Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the tree whose cmake lives entirely at `build/cmake` — the CLI compresses and decompresses byte-identical), **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (all four test binaries — uv_run_tests, uv_run_tests_a, uv_run_benchmarks_a — link and launch, the runner enumerating its full TAP plan of 440 tests), **brotli 1.1** (the CLI compresses and decompresses byte-identical and the library archives roundtrip byte-exact through the encode/decode API), **jansson 2.14** (20 targets, zero compile errors, the library roundtrips pack/serialize/parse correctly), **miniz 3.0.2** (zero-edit, compress/uncompress byte-exact), **libyaml 0.2.5** (the parser roundtrips a document with correct scalar events).
 
 ## hiredis and cJSON — cmake trees without cmake
 

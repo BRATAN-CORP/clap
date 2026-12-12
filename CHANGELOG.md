@@ -17,20 +17,23 @@
 
 - validated zero-edit: brotli 1.1 — four cmake targets translate natively and build clean, the clap-built cli compresses and decompresses byte-identical, and a consumer linking the three archives roundtrips byte-exact through BrotliEncoderCompress/BrotliDecoderDecompress.
 
-## Unreleased
+## 0.167.0
 
 ### Fixed
 
 - cmake adoption: configure_file scalar capture admits variable references that compose anchors and literals — libyaml's `set(config_h ${CMAKE_CURRENT_BINARY_DIR}/include/config.h)` idiom resolves, the build-dir prefix strip re-runs after substitution, and the config header materializes: libyaml builds zero-edit and its parser roundtrips a document correctly.
 
-### Fixed
-
 - cmake adoption: `foreach(i RANGE ...)` with literal numeric bounds unrolls with exact cmake semantics (one argument 0..n, two start..stop inclusive, three with step) — non-literal bounds stay rolled honestly.
+
 - the sequential evaluator computes math(EXPR) integer arithmetic and string(SUBSTRING) extraction over the running state — the unrolled-loop accumulation chains (nghttp2's HexVersion nibble walk) evaluate end-to-end: version 1.4.0 produces 0x010400 exactly.
 
-### Fixed
-
 - cmake adoption: `generate_export_header(${PROJECT_NAME})` — variable-held target names resolve through the capture instead of skipping the emission. miniz validates zero-edit: the library builds and roundtrips compress/uncompress byte-exact.
+
+### Added
+
+- validated zero-edit: libyaml 0.2.5 — the parser roundtrips a document through the clap-built archive with correct scalar events.
+
+## Unreleased
 
 ## 0.165.0
 
