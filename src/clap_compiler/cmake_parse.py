@@ -2217,7 +2217,8 @@ def resolve_find_package_host(name: str) -> bool:
     import os as _os
     import subprocess as _sp
     key = name.lower()
-    lib_stem, header = find_package_stem_overrides().get(key, (key, key + ".h"))
+    entry = find_package_stem_overrides().get(key, (key, key + ".h"))
+    lib_stem, header = entry[0], entry[1]
     lib_dirs = ("/usr/lib/x86_64-linux-gnu", "/usr/lib", "/usr/local/lib", "/lib/x86_64-linux-gnu")
     inc_dirs = ("/usr/include", "/usr/local/include")
     lib_hit = any(
@@ -2243,7 +2244,11 @@ def find_package_stem_overrides() -> dict:
     the real FindZLIB module would have assigned it."""
     return {
         "zlib": ("z", "zlib.h"),
-        "openssl": ("ssl", "openssl/ssl.h"),
+        # FindOpenSSL is the canonical multi-library module: the link set
+        # is the pair, and consumers spelling ${OPENSSL_LIBRARIES} mean
+        # both — libevent's openssl archive never resolves RAND_poll
+        # without crypto riding along.
+        "openssl": ("ssl", "openssl/ssl.h", ["crypto"]),
         "ldap": ("ldap", "ldap.h"),
         "brotli": ("brotlidec", "brotli/decode.h"),
         "libssh2": ("ssh2", "libssh2.h"),
@@ -2266,6 +2271,21 @@ def find_package_library_stem(name: str):
     if resolve_find_package_host(name):
         return find_package_stem_overrides().get(name.lower(), (name.lower(), ""))[0]
     return None
+
+
+def find_package_library_stems(name: str):
+    """the full library list a found package seeds into <PKG>_LIBRARIES —
+    one stem for the single-library modules, the pair for the multi-library
+    ones (OpenSSL is ssl+crypto always). None when absent on the host."""
+    if not resolve_find_package_host(name):
+        return None
+    entry = find_package_stem_overrides().get(name.lower())
+    if entry is None:
+        return [name.lower()]
+    stems = [entry[0]]
+    if len(entry) > 2:
+        stems.extend(entry[2])
+    return stems
 
 
 def scan_cmake_assigned_names(text: str) -> set:

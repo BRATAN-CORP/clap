@@ -15878,3 +15878,13 @@ def test_link_edges_dedupe_first_occurrence_order():
     )
     targets = {t["name"]: t for t in parse_cmake_targets(text)}
     assert targets["prog"]["link"] == ["core"]
+
+
+def test_openssl_libraries_seed_the_pair():
+    # FindOpenSSL is the canonical multi-library module: ${OPENSSL_LIBRARIES}
+    # means ssl+crypto — libevent's openssl archive never resolves RAND_poll
+    # without crypto riding along. single-library modules keep their stem.
+    from clap_compiler.cmake_parse import find_package_library_stems
+    stems = find_package_library_stems("OpenSSL")
+    if stems is not None:  # host-dependent: openssl present
+        assert stems == ["ssl", "crypto"]
