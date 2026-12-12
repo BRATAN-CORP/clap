@@ -4,6 +4,7 @@
 
 ### Added
 
+- `project()` seeds `PROJECT_NAME`/`PROJECT_BINARY_DIR`/`CMAKE_BINARY_DIR` into the adoption inheritance: variable-named targets (`add_library(${PROJECT_NAME} ...)` — the c-ares spelling) resolve instead of dropping wholesale. c-ares moves from full passthrough to 94/94 units voting with three translated targets.
 - cmake comment stripping is quote-aware everywhere: `#` opens a comment only outside quotes — probe epilogue values carry literal preprocessor lines (curl's `set(_source_epilogue "#undef inline")`) and the naive stripper ate the closing quote with them, unbalancing every line after. curl's epilogue accumulation now resolves into probe sources end-to-end.
 - the probe extraction itself iterates inside the fixed-point evaluator: answers re-feed conditional evaluation during extraction, since probes decide other probes' contents upstream (curl's `curl_add_header_include` epilogue macro).
 - tail pinning in tolerant probe filtering is include-kind logic exactly: a symbol probe's subject is the symbol and its tail header is just another passenger — curl's `proto/bsdsocket.h` no longer poisons `HAVE_RECV` (compile errors 193 → 48, `sread`/`timeval` error classes gone entirely).
