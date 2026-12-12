@@ -58,6 +58,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
         # canonically derives every path from it. re-relativized at capture
         # time so downstream resolution sees ordinary cmake-relative paths.
         variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
+        variables.setdefault("CMAKE_CURRENT_LIST_DIR", [str(base_dir)])
         variables["CMAKE_SOURCE_DIR"] = [str(base_dir)]
         variables["PROJECT_SOURCE_DIR"] = [str(base_dir)]
 
@@ -221,6 +222,7 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
         variables["PROJECT_SOURCE_DIR"] = anchor
         variables["CMAKE_SOURCE_DIR"] = anchor
         variables["CMAKE_CURRENT_SOURCE_DIR"] = anchor
+        variables.setdefault("CMAKE_CURRENT_LIST_DIR", [anchor])
         variables["PROJECT_BINARY_DIR"] = anchor
         variables["CMAKE_BINARY_DIR"] = anchor
     out_lines = []
@@ -630,6 +632,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         # own directory or the tool target's includes (curl's lib/ root)
         # misresolve one level deep.
         variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
+        variables.setdefault("CMAKE_CURRENT_LIST_DIR", [str(base_dir)])
     if preset_vars:
         for key, value in preset_vars.items():
             variables.setdefault(key, list(value))
@@ -1128,6 +1131,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         # through preset_vars; file-local declarations win over it, which
         # is cmake's own scoping rule.
         variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
+        variables.setdefault("CMAKE_CURRENT_LIST_DIR", [str(base_dir)])
         variables["CMAKE_SOURCE_DIR"] = [str(base_dir)]
         variables["PROJECT_SOURCE_DIR"] = [str(base_dir)]
     if preset_vars:

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- capture seeds `CMAKE_CURRENT_LIST_DIR` beside `CMAKE_CURRENT_SOURCE_DIR` — the modern target_include_directories spelling `$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include>` (spdlog, fmt) anchors on it, and unseeded the include surface of the whole compiled-library family stayed invisible.
+
 ## 0.163.0
 
 ### Fixed

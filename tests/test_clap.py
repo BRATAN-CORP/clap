@@ -15408,3 +15408,10 @@ def test_cmake_dependent_option_resolves_against_host_constants():
     assert options.get("GLFW_BUILD_WIN32") is False, options
     assert options.get("GLFW_BUILD_COCOA") is False, options
     assert options.get("GLFW_BUILD_X11") is True, options
+
+def test_cmake_current_list_dir_seeded_in_capture():
+    """spdlog/fmt spell includes as $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include> —
+    the list dir is the same anchor as the source dir for direct file execution."""
+    import clap_compiler.cmake_parse as cp
+    captured = cp.capture_cmake_variables("set(X 1)\n", base_dir="/tmp/x")
+    assert captured.get("CMAKE_CURRENT_LIST_DIR") == ["/tmp/x"]
