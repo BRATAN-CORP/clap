@@ -1424,6 +1424,26 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                         defines.append(candidate)
                     if scope in ("PUBLIC", "INTERFACE") and candidate not in public:
                         public.append(candidate)
+    def resolve_bool_genex(tok):
+        """$<BOOL:${VAR}>/$<BOOL:literal> inside a define value — flatbuffers'
+        FLATBUFFERS_LOCALE_INDEPENDENT idiom. cmake truth: 1 unless the operand
+        is empty, 0, OFF, NO, FALSE, N, IGNORE, NOTFOUND or *-NOTFOUND. resolves
+        statically through the capture; an unresolvable operand poisons the
+        preprocessor with literal genex text, so the honest answer is absence."""
+        match = _re.search(r"\$<BOOL:([^>]*)>", tok)
+        if not match:
+            return tok
+        operand = match.group(1).strip()
+        inner = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", operand)
+        if inner:
+            values = variables.get(inner.group(1))
+            if not values:
+                return None
+            operand = values[0] if len(values) == 1 else ""
+        falsey = ("", "0", "OFF", "NO", "FALSE", "N", "IGNORE", "NOTFOUND")
+        truth = "0" if operand.upper() in falsey or operand.endswith("-NOTFOUND") else "1"
+        return tok[:match.start()] + truth + tok[match.end():]
+
     dir_defines = []
     dir_define_names = set()
     # set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS "X") — the
@@ -1447,6 +1467,9 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             tok = tok.strip().strip('"')
             if tok.startswith("-D"):
                 tok = tok[2:]
+            tok = resolve_bool_genex(tok)
+            if tok is None or "$" in tok:
+                continue
             # cmake executes top-down and probe-guarded branches often carry
             # the same define with contradictory values (=1 in the found arm,
             # =0 in the fallback) — the first write in file order is the

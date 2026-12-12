@@ -15256,3 +15256,32 @@ def test_include_dirs_build_interface_variable_dotdot():
     pv = cp.capture_cmake_variables(parent, base_dir="/tmp/proj")
     incs = cp.parse_cmake_include_dirs(child, base_dir="/tmp/proj/src", preset_vars=pv)
     assert "/tmp/proj/src" in incs, incs
+
+
+def test_bool_genex_in_define_resolves_statically():
+    """$<BOOL:${VAR}> inside add_definitions — flatbuffers'
+    FLATBUFFERS_LOCALE_INDEPENDENT idiom — resolves through the capture:
+    cmake truth is 1 unless the operand reads false; an unresolvable
+    operand drops the define honestly rather than poisoning the
+    preprocessor with literal genex text."""
+    import clap_compiler.cmake_parse as cp
+    text = (
+        "set(FLATBUFFERS_LOCALE_INDEPENDENT 0)\n"
+        "add_definitions(-DFLATBUFFERS_LOCALE_INDEPENDENT=$<BOOL:${FLATBUFFERS_LOCALE_INDEPENDENT}>)\n"
+        "add_library(fb lib.cpp)\n"
+    )
+    targets = cp.parse_cmake_targets(text)
+    assert targets, "target extraction empty"
+    defines = targets[0].get("defines", [])
+    assert "FLATBUFFERS_LOCALE_INDEPENDENT=0" in defines, defines
+
+
+def test_bool_genex_unresolvable_drops_honestly():
+    import clap_compiler.cmake_parse as cp
+    text = (
+        "add_definitions(-DX=$<BOOL:${NEVER_DEFINED}>)\n"
+        "add_library(fb lib.cpp)\n"
+    )
+    targets = cp.parse_cmake_targets(text)
+    defines = targets[0].get("defines", [])
+    assert not any(d.startswith("X=") or d == "X" for d in defines), defines
