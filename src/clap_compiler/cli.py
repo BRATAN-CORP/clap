@@ -9248,7 +9248,7 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
     return include_dirs, archives, defines, link_libraries, None
 
 
-def _build_or_run(args, program_args, project_override=None, siblings=None) -> int:
+def _build_or_run(args, program_args, project_override=None, siblings=None, configure_memo=None) -> int:
     profiles = getattr(args, "profile", None)
     if isinstance(profiles, list):
         if len(profiles) > 1:
@@ -9403,6 +9403,13 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                 return 2
         if len(materialized) > 1 or run_target is not None:
             failures = []
+            # one configuration per tree, cmake semantics exactly: probe
+            # answers and configure outputs compute on the first target and
+            # every sibling reuses them — per-target rewrites race the units
+            # (curl_config.h regenerated three times a build, compiles drawing
+            # whichever generation their scheduling met).
+            if configure_memo is None:
+                configure_memo = {}
             for target_project in materialized:
                 if run_target is not None and target_project.name == run_target.name:
                     continue  # the run target is built by the run recursion itself
@@ -9413,7 +9420,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                     sub_args.action = "build"
                 if not args.json:
                     print(f"=== target {target_project.name} ===")
-                result = _build_or_run(sub_args, program_args, project_override=target_project, siblings=by_name)
+                result = _build_or_run(sub_args, program_args, project_override=target_project, siblings=by_name, configure_memo=configure_memo)
                 if result != 0:
                     failures.append(target_project.name)
             if failures:
@@ -9426,7 +9433,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             if run_target is None:
                 _merge_target_compilation_databases(materialized, project)
                 return 0
-        return _build_or_run(args, program_args, project_override=run_target or materialized[0], siblings=by_name)
+        return _build_or_run(args, program_args, project_override=run_target or materialized[0], siblings=by_name, configure_memo=configure_memo)
 
     project_base_sources_snapshot = list(project.sources) if project else None
     sources = (
@@ -10055,14 +10062,22 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
             compiler_command = _base_command(toolchain, probe_cpp, target)
             object_dir_for_cache = (project.root / ".clap-ninja") if project.root else Path(".clap-ninja")
             probe_meta: dict = {}
-            check_values = run_checks(
-                project.checks,
-                compiler_command,
-                list(flags),
-                object_dir_for_cache / "configure-cache.json",
-                target=target,
-                probe_meta=probe_meta,
-            ) if project.checks else {}
+            memo_key = str(project.root.resolve()) if project.root else "."
+            if configure_memo is not None and memo_key in configure_memo:
+                check_values = configure_memo[memo_key]
+                configure_already_written = True
+            else:
+                check_values = run_checks(
+                    project.checks,
+                    compiler_command,
+                    list(flags),
+                    object_dir_for_cache / "configure-cache.json",
+                    target=target,
+                    probe_meta=probe_meta,
+                ) if project.checks else {}
+                if configure_memo is not None:
+                    configure_memo[memo_key] = check_values
+                configure_already_written = False
             # probes that answer through libraries write the link contract
             # themselves: AC_CHECK_LIB succeeding means the library belongs on
             # the final link, and a search probe carries exactly the chain
@@ -10082,7 +10097,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None) -> i
                     flag = f"-l{lib}"
                     if flag not in link_flags:
                         link_flags.append(flag)
-            written = run_configure(project.configure, check_values, project.root) if project.configure else []
+            written = run_configure(project.configure, check_values, project.root) if project.configure and not configure_already_written else []
             if written and not args.json:
                 for path in written:
                     print(f"configured {path.relative_to(project.root)}")
