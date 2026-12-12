@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.164.0
+
 ### Fixed
 
 - probe answers flow into the directory-inheritance capture evaluation, and CheckTypeSize probes now seed the `HAVE_<VAR>` boolean the cmake module contract defines beside the width — libzip's typedef chain (`if(HAVE_INT8_T_LIBZIP)` selecting the substitution type family) is exactly this shape, and unevaluated it last-wins corrupted every typedef. the configure emission gate also recognizes the valueless `set(X)` idiom as certainly-empty (cmake reads it as the empty value), which unblocked zipconf.h emission: typedefs substitute correctly; the documented remainder is the multi-line include-chain capture.
