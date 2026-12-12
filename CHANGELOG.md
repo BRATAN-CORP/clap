@@ -1,37 +1,13 @@
 # Changelog
 
-## 0.166.0
-
-### Fixed
-
-- cmake adoption: point-in-time variable resolution — cmake is imperative and the value of a variable at the place a target consumes it is whatever the assignments above produced. libuv spells the contract in a comment of its own ("use ${uv_test_sources} now to get the runner skeleton, before the actual tests are added"): the benchmark target composes the pre-append value exactly, and flat last-wins capture corrupted the composition both ways. set/list(APPEND)/unset mutations now replay up to the consumption point, engaged only for variables mutated at least twice in the file. libuv's uv_run_tests and uv_run_benchmarks_a both build end-to-end — all four test binaries link and launch, the runner enumerating its full TAP plan of 440 tests.
-- cmake adoption: the elseif-chain evaluator resurrection — once any arm of an if/elseif/else chain matched, the else arm still emitted content (the per-arm decision inversion ignored chain state), corrupting every probe-selection chain both ways. jansson's strtoll/strtol selection is the canonical shape.
-- cmake adoption: probe answers now feed the configure-capture evaluation — probe-conditional value selection (`if(HAVE_STRTOLL) set(X strtoll)`) resolves exactly once instead of over-including both arms into last-wins corruption. probe-gated deferred substitution forms (`Y = "@PROBE@"`) keep precedence over static capture where the idiom expresses them — they are the cross-compile truth per-target.
-- cmake adoption: escaped-quote scalars capture correctly — cmake unescapes `set(X "\"lld\"")` to the five characters `"lld"`, and the capture tokenizer was blind to the escape layer.
-- cmake adoption: check_type_size probes derive `HAVE_<var>` alongside the width — cmake sets it exactly when the type exists, and nothing else in the vocabulary produces it.
-- cmake adoption: `file(COPY header DESTINATION dir)` extraction — the header-staging idiom (jansson's jansson.h) emits as a configure pair, byte-identical for substitution-free content.
-- configure emission: variables whose every assignment died inside probe-killed regions read as certainly empty — cmake never executes the dead assignment, so the substitution is empty exactly. jansson validates end-to-end: 20 targets, zero compile errors, the library roundtrips pack/serialize/parse correctly.
-- docs: the parity checker no longer reads prose sentences inside console blocks ("clap evaluates …", "curl 8.x is the deepest …") as invocations — a clap line only counts when its second token is a real subcommand or a flag. the check is wired into ci-local now.
+## Unreleased
 
 ### Added
 
-- validated zero-edit: brotli 1.1 — four cmake targets translate natively and build clean, the clap-built cli compresses and decompresses byte-identical, and a consumer linking the three archives roundtrips byte-exact through BrotliEncoderCompress/BrotliDecoderDecompress.
-
-## 0.167.0
-
-### Fixed
-
-- cmake adoption: configure_file scalar capture admits variable references that compose anchors and literals — libyaml's `set(config_h ${CMAKE_CURRENT_BINARY_DIR}/include/config.h)` idiom resolves, the build-dir prefix strip re-runs after substitution, and the config header materializes: libyaml builds zero-edit and its parser roundtrips a document correctly.
-
-- cmake adoption: `foreach(i RANGE ...)` with literal numeric bounds unrolls with exact cmake semantics (one argument 0..n, two start..stop inclusive, three with step) — non-literal bounds stay rolled honestly.
-
-- the sequential evaluator computes math(EXPR) integer arithmetic and string(SUBSTRING) extraction over the running state — the unrolled-loop accumulation chains (nghttp2's HexVersion nibble walk) evaluate end-to-end: version 1.4.0 produces 0x010400 exactly.
-
-- cmake adoption: `generate_export_header(${PROJECT_NAME})` — variable-held target names resolve through the capture instead of skipping the emission. miniz validates zero-edit: the library builds and roundtrips compress/uncompress byte-exact.
-
-### Added
-
-- validated zero-edit: libyaml 0.2.5 — the parser roundtrips a document through the clap-built archive with correct scalar events.
+- yyjson validation wave: the upstream cmake tree adopts with zero
+  compile errors and the parse/serialize roundtrip passes, and the
+  existing curated pin's declarative flow (init → `clap add yyjson` →
+  build → run) was verified end-to-end printing the same roundtrip.
 
 ## 0.169.0
 
@@ -58,6 +34,39 @@
 ### Added
 
 - validated: nghttp2 1.64.0 — the core library builds zero-error and a consumer creates a real HTTP/2 session through the clap-built archive (settings frame serializes, version tuple correct). the nghttpx server sources stay an honest external boundary (libev/libevent are system dependencies). PACKAGE_VERSION_NUM computes exactly: the sequential evaluator seeds the project() version family, the HexVersion nibble walk evaluates end-to-end through function inlining, RANGE unroll, math(EXPR) and string(SUBSTRING), and the configure-capture inheritance harvests the computed literal across the parent-child file boundary — overwriting the "0x" fossil the flat capture seeds, which is not a captured value at all.
+
+## 0.167.0
+
+### Fixed
+
+- cmake adoption: configure_file scalar capture admits variable references that compose anchors and literals — libyaml's `set(config_h ${CMAKE_CURRENT_BINARY_DIR}/include/config.h)` idiom resolves, the build-dir prefix strip re-runs after substitution, and the config header materializes: libyaml builds zero-edit and its parser roundtrips a document correctly.
+
+- cmake adoption: `foreach(i RANGE ...)` with literal numeric bounds unrolls with exact cmake semantics (one argument 0..n, two start..stop inclusive, three with step) — non-literal bounds stay rolled honestly.
+
+- the sequential evaluator computes math(EXPR) integer arithmetic and string(SUBSTRING) extraction over the running state — the unrolled-loop accumulation chains (nghttp2's HexVersion nibble walk) evaluate end-to-end: version 1.4.0 produces 0x010400 exactly.
+
+- cmake adoption: `generate_export_header(${PROJECT_NAME})` — variable-held target names resolve through the capture instead of skipping the emission. miniz validates zero-edit: the library builds and roundtrips compress/uncompress byte-exact.
+
+### Added
+
+- validated zero-edit: libyaml 0.2.5 — the parser roundtrips a document through the clap-built archive with correct scalar events.
+
+## 0.166.0
+
+### Fixed
+
+- cmake adoption: point-in-time variable resolution — cmake is imperative and the value of a variable at the place a target consumes it is whatever the assignments above produced. libuv spells the contract in a comment of its own ("use ${uv_test_sources} now to get the runner skeleton, before the actual tests are added"): the benchmark target composes the pre-append value exactly, and flat last-wins capture corrupted the composition both ways. set/list(APPEND)/unset mutations now replay up to the consumption point, engaged only for variables mutated at least twice in the file. libuv's uv_run_tests and uv_run_benchmarks_a both build end-to-end — all four test binaries link and launch, the runner enumerating its full TAP plan of 440 tests.
+- cmake adoption: the elseif-chain evaluator resurrection — once any arm of an if/elseif/else chain matched, the else arm still emitted content (the per-arm decision inversion ignored chain state), corrupting every probe-selection chain both ways. jansson's strtoll/strtol selection is the canonical shape.
+- cmake adoption: probe answers now feed the configure-capture evaluation — probe-conditional value selection (`if(HAVE_STRTOLL) set(X strtoll)`) resolves exactly once instead of over-including both arms into last-wins corruption. probe-gated deferred substitution forms (`Y = "@PROBE@"`) keep precedence over static capture where the idiom expresses them — they are the cross-compile truth per-target.
+- cmake adoption: escaped-quote scalars capture correctly — cmake unescapes `set(X "\"lld\"")` to the five characters `"lld"`, and the capture tokenizer was blind to the escape layer.
+- cmake adoption: check_type_size probes derive `HAVE_<var>` alongside the width — cmake sets it exactly when the type exists, and nothing else in the vocabulary produces it.
+- cmake adoption: `file(COPY header DESTINATION dir)` extraction — the header-staging idiom (jansson's jansson.h) emits as a configure pair, byte-identical for substitution-free content.
+- configure emission: variables whose every assignment died inside probe-killed regions read as certainly empty — cmake never executes the dead assignment, so the substitution is empty exactly. jansson validates end-to-end: 20 targets, zero compile errors, the library roundtrips pack/serialize/parse correctly.
+- docs: the parity checker no longer reads prose sentences inside console blocks ("clap evaluates …", "curl 8.x is the deepest …") as invocations — a clap line only counts when its second token is a real subcommand or a flag. the check is wired into ci-local now.
+
+### Added
+
+- validated zero-edit: brotli 1.1 — four cmake targets translate natively and build clean, the clap-built cli compresses and decompresses byte-identical, and a consumer linking the three archives roundtrips byte-exact through BrotliEncoderCompress/BrotliDecoderDecompress.
 
 ## 0.165.0
 
