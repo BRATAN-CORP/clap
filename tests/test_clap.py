@@ -15745,3 +15745,21 @@ def test_cmake_facts_scan_cache_form_cut_at_keyword():
     out = evaluate_cmake_fixpoint(text, preserve_unknown=True)
     assert "HIT" in out
 
+def test_foreach_unroll_point_in_time_before_unset():
+    """cmake is imperative: a variable unset AFTER the loop still holds its
+    accumulated value AT the loop — libevent builds FILES_TO_CHECK through
+    list(APPEND), iterates it, then unsets it, and any flat capture reads
+    the post-unset emptiness. the positional fallback replays the mutations
+    up to the loop's own position."""
+    from clap_compiler.cmake_parse import unroll_cmake_foreach
+    text = (
+        "list(APPEND FILES_TO_CHECK fcntl.h stdint.h)\n"
+        "foreach(FILE ${FILES_TO_CHECK})\n"
+        "probe(${FILE})\n"
+        "endforeach()\n"
+        "unset(FILES_TO_CHECK)\n"
+    )
+    out = unroll_cmake_foreach(text, variables={"FILES_TO_CHECK": []})
+    assert "probe(fcntl.h)" in out
+    assert "probe(stdint.h)" in out
+

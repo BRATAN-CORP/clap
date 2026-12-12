@@ -37,6 +37,10 @@
 
 ### Fixed
 
+- cmake adoption: point-in-time foreach unrolling — cmake is imperative and a variable unset AFTER the loop still holds its accumulated value AT the loop position. libevent builds FILES_TO_CHECK through list(APPEND), iterates it, then unsets it; every flat capture reads the post-unset emptiness and the derive-a-name probe loop never materialized. the positional fallback replays the mutations up to the loop's own position. libevent 2.1.12: 20 → 116 probe variables extracted, 1178 compile errors → 29, and the core/extra/openssl archives build end-to-end.
+
+### Fixed
+
 - cmake adoption: `if(X IN_LIST Y)` evaluation — cmake's list membership test resolves against semicolon-joined list facts after foreach unrolling, and the bare loop-variable token inside conditions substitutes the iteration's value (cmake dereferences bare condition tokens exactly). xz's encoder/filter selection is the canonical shape. the facts scan captures multi-token list values and cuts cache declarations at the CACHE keyword — joining keyword tokens would convict valueless declarations true.
 
 ### Fixed
