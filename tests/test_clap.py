@@ -15535,3 +15535,54 @@ add_executable(app ${sources} main.c)
     app = next(x for x in targets if x["name"] == "app")
     assert app["sources"] == ["main.c"]
 
+def test_cmake_elseif_chain_else_arm_dies_when_first_arm_taken():
+    """chain semantics: once any arm of an if/elseif/else chain matches, the
+    else arm is dead — inverting the per-arm decision resurrected else
+    content into every taken chain (jansson's strtoll/strtol selection
+    corrupted both ways)."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    snippet = (
+        "if (HAVE_STRTOLL)\n"
+        "   set (X strtoll)\n"
+        "elseif (HAVE_STRTOQ)\n"
+        "   set (X strtoq)\n"
+        "else ()\n"
+        "   set (X strtol)\n"
+        "endif ()\n"
+    )
+    out = evaluate_cmake_fixpoint(snippet, probe_facts={"HAVE_STRTOLL": "1"}, drop_dead=True)
+    surviving = [l.strip() for l in out.splitlines() if l.strip()]
+    assert surviving == ["set (X strtoll)"]
+    out2 = evaluate_cmake_fixpoint(snippet, probe_facts={"HAVE_STRTOLL": "0", "HAVE_STRTOQ": "0"}, drop_dead=True)
+    surviving2 = [l.strip() for l in out2.splitlines() if l.strip()]
+    assert surviving2 == ["set (X strtol)"]
+
+
+def test_cmake_capture_escaped_quote_scalar_unescapes():
+    """cmake processes escapes inside quoted arguments: set(X "\"lld\"")
+    assigns the five characters "lld" — jansson's JSON_INTEGER_FORMAT is the
+    canonical shape, and a capture blind to the escape layer reads backslash
+    fragments instead of the substitution value."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    result = capture_cmake_variables('set(JSON_INTEGER_FORMAT "\\"lld\\"")')
+    assert result.get("JSON_INTEGER_FORMAT") == ['"lld"']
+
+
+def test_type_size_probe_derives_have_variable():
+    """cmake's check_type_size sets HAVE_<var> alongside the width — true
+    exactly when the type exists. the derivation is part of the probe answer:
+    jansson's private config cmakedefines HAVE_SSIZE_T and nothing else in
+    the vocabulary ever produces it."""
+    from clap_compiler.configure import run_checks
+    from clap_compiler.toolchains import cached_zig
+    from pathlib import Path
+    import tempfile
+    zig = cached_zig()
+    if not zig:
+        return
+    probes = [{"kind": "type_size", "subject": "ssize_t", "var": "SSIZE_T"}]
+    cache = Path(tempfile.mkdtemp()) / "cache.json"
+    answers = run_checks(probes, [zig, "cc"], [], cache)
+    assert answers.get("SSIZE_T") == "8"
+    assert answers.get("HAVE_SSIZE_T") == "1"
+

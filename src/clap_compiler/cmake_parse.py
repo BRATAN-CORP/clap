@@ -669,6 +669,30 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
     return "\n".join(flat) + "\n"
 
 
+def _cmake_unescape(text: str) -> str:
+    """cmake processes escapes inside quoted arguments: \\ and \" are the
+    literal characters, \n \t the control ones. a capture blind to the
+    layer reads set(X "\"lld\"") as backslash fragments instead of the
+    five-character value "lld" the substitution consumes."""
+    out = []
+    i = 0
+    escapes = {"n": "\n", "t": "\t"}
+    while i < len(text):
+        if text[i] == chr(92) and i + 1 < len(text):
+            nxt = text[i + 1]
+            if nxt in (chr(34), chr(92)):
+                out.append(nxt)
+                i += 2
+                continue
+            if nxt in escapes:
+                out.append(escapes[nxt])
+                i += 2
+                continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
+
+
 def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     """the ordered assignment vocabulary of a cmake file: set(), list(APPEND)
     and file(GLOB) in file order, because cmake is imperative and the
@@ -912,8 +936,8 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             # though it contains a space — PACKAGE_STRING expands through
             # exactly this shape. tokenize quoted spans first.
             raw_tokens = []
-            for piece in _re.finditer(r'"([^"]*)"|(\S+)', match.group(2).strip()):
-                raw_tokens.append(piece.group(1) if piece.group(1) is not None else piece.group(2))
+            for piece in _re.finditer(r'"((?:[^"\\]|\\.)*)"|(\S+)', match.group(2).strip()):
+                raw_tokens.append(_cmake_unescape(piece.group(1)) if piece.group(1) is not None else piece.group(2))
             # a body that is exactly one quoted string is one cmake element
             # verbatim — preprocessor fragments like libzip's
             # "#if !defined(X)\n#include <inttypes.h>" carry characters the
@@ -932,7 +956,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             if "CACHE" in raw_tokens:
                 raw_tokens = raw_tokens[:raw_tokens.index("CACHE")]
             if len(whole) >= 2 and whole.startswith('"') and whole.endswith('"'):
-                inner = whole[1:-1]
+                inner = _cmake_unescape(whole[1:-1])
                 if pre_cache_len == 1 and "$" not in inner and not _re.match(r"^[A-Za-z0-9_./+=*? -]+$", inner):
                     # only a substitution-free literal earns verbatim capture —
                     # a quoted ${VAR} token is indirection that must expand.
@@ -2670,11 +2694,21 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         visible = True
         for frame in stack:
             decision = frame["decision"]
-            if decision is None:
-                continue  # beyond static vocabulary — over-include honest
-            effective = (not decision) if frame["in_else"] else decision
-            if effective and not frame["in_else"]:
-                frame["matched"] = True
+            if frame["in_else"]:
+                # chain semantics: the else arm runs only when NO arm of the
+                # chain matched. inverting the current per-arm decision is
+                # wrong — an elseif re-evaluation sets decision False for
+                # exactly the chains whose earlier arm already won, and the
+                # inversion resurrected the else content into every taken
+                # chain (jansson's strtoll/strtol selection corrupted both
+                # ways). an undecided chain over-includes honestly.
+                effective = not frame.get("matched")
+            else:
+                if decision is None:
+                    continue  # beyond static vocabulary — over-include honest
+                effective = decision
+                if effective:
+                    frame["matched"] = True
             if not effective:
                 visible = False
                 break
