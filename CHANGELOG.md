@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- capture seeds `CMAKE_SYSTEM_NAME` host truth and executes `string(REGEX MATCH pattern out input)` derivations — libevent's solaris platform-link vocabulary derives exactly this way, and the no-match empty result is the cmake-false conviction the evaluation layer consumes.
+
 ### Fixed
 
 - regression: libevent adoption restored. The multi-line if-condition join introduced in the find_package wave is configure-capture machinery — convicting dead chains is what capture is for — but it leaked into the over-include target-extraction path, where an evaluated joined condition drops exactly the source accumulation the honest static read must keep. The extraction path now evaluates without joining while the capture path keeps it; curl's ldap chain (234/237 units, CURL_DISABLE_LDAP emitted) and libevent (33 targets, 28/38) both verified intact.

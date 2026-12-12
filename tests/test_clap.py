@@ -15359,3 +15359,17 @@ def test_capture_path_still_joins_multiline_conditions():
     evaluated = cp.evaluate_cmake_fixpoint(text, drop_dead=True)
     assert "set(DEAD 1)" not in evaluated
     assert "set(LIVE 1)" in evaluated
+
+def test_string_regex_match_capture_and_system_name_seed():
+    """string(REGEX MATCH "SunOS" SOLARIS "${CMAKE_SYSTEM_NAME}") — libevent's
+    platform link vocabulary derivation. no-match reads empty, empty is
+    cmake-false; the capture can only derive it when CMAKE_SYSTEM_NAME seeds."""
+    import clap_compiler.cmake_parse as cp
+    text = (
+        'string(REGEX MATCH "SunOS" SOLARIS "${CMAKE_SYSTEM_NAME}")\n'
+        'string(REGEX MATCH "Linux" LINUXISH "${CMAKE_SYSTEM_NAME}")\n'
+    )
+    captured = cp.capture_cmake_variables(text, base_dir="/tmp/x")
+    assert captured.get("SOLARIS") == [""], captured.get("SOLARIS")
+    assert captured.get("LINUXISH") == ["Linux"], captured.get("LINUXISH")
+    assert captured.get("CMAKE_SYSTEM_NAME") == ["Linux"]
