@@ -52,6 +52,18 @@ PIN_CONTRACT = {
             "}",
         ],
     },
+    "double-conversion": {
+        "cpp": True,
+        "header": "double-conversion/double-conversion.h",
+        "body": [
+            "int main() {",
+            "    double_conversion::StringToDoubleConverter conv(0, 0, 0, \"inf\", \"nan\");",
+            "    int len = 0;",
+            "    double v = conv.StringToDouble(\"3.14159\", 7, &len);",
+            "    return (v > 3.14 && v < 3.15) ? 0 : 1;",
+            "}",
+        ],
+    },
     "fastnoiselite": {"cpp": True},
     "nlohmann-json": {"cpp": True},
     "argparse": {"cpp": True},

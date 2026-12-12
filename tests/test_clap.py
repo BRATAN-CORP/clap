@@ -15473,3 +15473,26 @@ def test_platform_library_name_filters_prefixed_entries():
     assert _platform_library_name("z", "linux") == "z"
     assert _platform_library_name("linux:rt", "linux") == "rt"
     assert _platform_library_name("linux:rt", "windows") is None
+
+
+def test_cmake_cache_form_multiline_declaration_captures_scalar():
+    """set(X "2" CACHE STRING\n  "docstring with (parens)") — the multiline
+    cache declaration spelling — yields the scalar 2, not a fused remnant.
+    the cache cut must happen before the single-quoted-verbatim test, or the
+    truncated remnant masquerades as a one-token body."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+
+    text = 'SET(PCRE2_LINK_SIZE "2" CACHE STRING\n    "Internal link size (2, 3 or 4 allowed). details.")\n'
+    captured = capture_cmake_variables(text)
+    assert captured["PCRE2_LINK_SIZE"] == ["2"]
+
+
+def test_cmake_configure_scan_cache_form_strips_metadata():
+    """parse_cmake_configure_files reads the same cache-form constants —
+    pcre2 spells every tunable set(X "v" CACHE TYPE "doc") and a scan blind
+    to the form never substitutes the generated config header."""
+    from clap_compiler.cmake_parse import parse_cmake_configure_files
+
+    text = 'set(PCRE2_HEAP_LIMIT "20000000" CACHE STRING "heap doc")\nconfigure_file(config.h.in config.h @ONLY)\n'
+    parsed = parse_cmake_configure_files(text)
+    assert parsed["vars"].get("PCRE2_HEAP_LIMIT") == "20000000"
