@@ -37,6 +37,10 @@
 
 ### Fixed
 
+- cmake adoption: `if(X IN_LIST Y)` evaluation — cmake's list membership test resolves against semicolon-joined list facts after foreach unrolling, and the bare loop-variable token inside conditions substitutes the iteration's value (cmake dereferences bare condition tokens exactly). xz's encoder/filter selection is the canonical shape. the facts scan captures multi-token list values and cuts cache declarations at the CACHE keyword — joining keyword tokens would convict valueless declarations true.
+
+### Fixed
+
 - cmake adoption: `add_compile_definitions` extraction — the modern spelling (bare names, no -D prefix) carried xz's entire baseline vocabulary (HAVE_STDINT_H and friends), and a scan knowing only legacy add_definitions compiled every unit against the missing-feature fallback path.
 - cmake adoption: `option(X "doc")` without a default value reads OFF exactly as cmake defines it — the form spells with line-continuation docstrings and nothing after (xz's ENABLE_SMALL), and reading it as unknown baked dead feature defines into compile lines.
 - cmake adoption: conviction in extraction — a variable neither probed nor assigned anywhere in the tree is cmake-false exactly. probe outcomes carry answers through probe_facts, and genuinely-declared knobs (option, cmake_dependent_option, any set anywhere) stay protected by the assigned-names scan; what convicts is only the truly undefined. xz's threading selection baked MYTHREAD_WIN95 and MYTHREAD_POSIX together because CMAKE_USE_WIN32_THREADS_INIT (a FindThreads output never assigned on linux) survived unknown. xz 5.6.3: 247 compile errors → 12, liblzma.a builds; libuv's uv_run_tests still enumerates the full TAP plan of 440 under conviction.
