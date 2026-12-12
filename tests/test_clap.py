@@ -14837,12 +14837,29 @@ def test_cmake_undefined_variable_in_bare_if_convicts_false():
         "if(NEVER_ASSIGNED_ANYWHERE)\n  set(TAKEN 1)\nelse()\n  set(TAKEN 0)\nendif()\n"
         "if(HAVE_SOME_HEADER)\n  set(PROBE_TAKEN 1)\nelse()\n  set(PROBE_FALLBACK 1)\nendif()\n"
     )
-    evaluated = cmake_parse.evaluate_cmake_fixpoint(text, preserve_unknown=True)
+    evaluated = cmake_parse.evaluate_cmake_fixpoint(text, preserve_unknown=True, convict_undefined=True)
     # the undefined name convicts: the else branch survives, the then dies
     assert "set(TAKEN 0)" in evaluated
     assert "set(TAKEN 1)" not in evaluated
     # probe-backed names stay unknown — both branches survive evaluation
     assert "PROBE_TAKEN" in evaluated and "PROBE_FALLBACK" in evaluated
+
+
+def test_cmake_target_extraction_never_convicts_undefined():
+    """the conviction is a configure-capture tool only. target extraction
+    is over-inclusive by design — a feature branch surviving as unknown
+    keeps its units visible to the coverage gate, and the gate is the
+    honest verdict. curl regressed to passthrough when the conviction
+    fired in source selection: BUILD_SHARED_LIBS-style names a real
+    configure answers at -D time are legitimately unassigned in the
+    tree's own text."""
+    import clap_compiler.cmake_parse as cmake_parse
+
+    text = (
+        "if(SOME_CONFIGURE_TIME_INPUT)\n  add_library(feature STATIC feature.c)\nendif()\n"
+    )
+    evaluated = cmake_parse.evaluate_cmake_fixpoint(text, drop_dead=True)
+    assert "add_library" in evaluated
 
 
 def test_cmake_evaluate_matches_bracket_argument_regex():

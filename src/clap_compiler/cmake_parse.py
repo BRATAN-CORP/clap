@@ -493,7 +493,7 @@ def cmake_unconditional_text(text: str) -> str:
     return "\n".join(kept) + "\n"
 
 
-def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False) -> str:
+def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False) -> str:
     """iterative conditional evaluation: assignments inside branches that
     evaluate true become facts enabling further branch evaluation — cmake
     executes this way naturally, and expat's unicode chain (the STREQUAL
@@ -509,14 +509,14 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
     import re as _re
 
     base_facts = dict(probe_facts or {})
-    evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dict(base_facts) or None, preserve_unknown=True)
+    evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dict(base_facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined)
     facts = dict(base_facts)
     for _round in range(3):
         round_facts = {}
         for set_match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_.+-]+)"?\s*\)', cmake_unconditional_text(evaluated)):
             round_facts.setdefault(set_match.group(1), set_match.group(2))
         round_facts.update(facts)
-        re_evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=round_facts, preserve_unknown=True)
+        re_evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=round_facts, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined)
         if re_evaluated == evaluated:
             break
         evaluated = re_evaluated
@@ -1060,7 +1060,7 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
     return unrolled
 
 
-def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None) -> list:
+def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
     (defaulting static when the keyword is absent or variable-dependent —
@@ -1072,7 +1072,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     expressions and the scripting language stay invisible."""
     import re as _re
 
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options, probe_facts=probe_facts, drop_dead=True))
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned))
     stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:
@@ -1665,7 +1665,23 @@ def parse_cmake_configure_files(text: str) -> dict:
         files.append((src, out))
     return {"files": files, "vars": variables}
 
-def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False) -> str:
+def scan_cmake_assigned_names(text: str) -> set:
+    """names any set()/option()/dependent-option in the text assigns.
+
+    include() is textual inclusion in cmake: a tree module's assignments
+    execute in the same stream as the including file, so conviction
+    decisions that need tree-wide visibility scan every file and union.
+    """
+    stripped = _strip_cmake_comments(text)
+    import re as _re
+    names = set()
+    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', stripped):
+        names.add(match.group(1))
+    names.update(parse_cmake_options(stripped))
+    return names
+
+
+def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False, external_assigned=None, convict_undefined=False) -> str:
     """preprocessing pass: option() declarations are cmake's static boolean
     vocabulary, and if(<option>)/if(NOT <option>) blocks gated on them are
     statically evaluable — a false-gated block's targets do not exist in the
@@ -1791,6 +1807,11 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     assigned_names.update(options)
     if extra_vars:
         assigned_names.update(extra_vars)
+    if external_assigned:
+        # include() is textual inclusion in cmake — a tree module's
+        # assignments execute in the same stream, and a per-file scan that
+        # cannot see them must not convict the names they own.
+        assigned_names.update(external_assigned)
 
     def eval_condition(expr):
         """statically evaluate the simple conditional forms, or None when
@@ -1847,7 +1868,8 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                 value = raw.upper() not in ("OFF", "FALSE", "NO", "0", "") and not raw.upper().endswith("-NOTFOUND")
             elif name in empty_cache_vars:
                 value = False
-            elif not name.startswith("HAVE_") and "_HAVE_" not in name and name not in assigned_names:
+            elif (convict_undefined and not name.startswith("HAVE_") and "_HAVE_" not in name
+                    and not name.endswith("_FOUND") and name not in assigned_names):
                 # cmake truth: an undefined variable in if() is false by
                 # definition, and a name the entire text never assigns is
                 # undefined everywhere in it — libxml2's if(LIBXML2_WITH_X)
