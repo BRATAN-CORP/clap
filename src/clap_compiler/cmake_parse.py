@@ -1665,6 +1665,61 @@ def parse_cmake_configure_files(text: str) -> dict:
         files.append((src, out))
     return {"files": files, "vars": variables}
 
+def scan_find_packages(text: str) -> list:
+    """package names a find_package() call requests — the configure-time
+    dependency surface of the tree. find_package(X [version] [REQUIRED]
+    [MODULE|CONFIG] ...) — the first token is the package, the rest is
+    modifiers."""
+    import re as _re
+    names = []
+    for match in _re.finditer(r'(?im)^\s*find_package\s*\(\s*([A-Za-z0-9_+-]+)', _strip_cmake_comments(text)):
+        name = match.group(1)
+        if name not in names:
+            names.append(name)
+    return names
+
+
+def resolve_find_package_host(name: str) -> bool:
+    """the host answer a find module computes procedurally: the library
+    and its header both present in the system search space. cmake's
+    FindX.cmake modules encode exactly this search — find_library plus
+    find_path — and the static host answer is the same filesystem truth:
+    a runtime library without its headers (no dev package) is NOT found,
+    matching what the real module concludes. the conventional stem is the
+    lowercase package name; the curated table carries the mismatches.
+    pkg-config knowledge is a second independent witness."""
+    import os as _os
+    import subprocess as _sp
+    stem_overrides = {
+        "zlib": ("z", "zlib.h"),
+        "openssl": ("ssl", "openssl/ssl.h"),
+        "ldap": ("ldap", "ldap.h"),
+        "brotli": ("brotlidec", "brotli/decode.h"),
+        "libssh2": ("ssh2", "libssh2.h"),
+        "libpsl": ("psl", "libpsl.h"),
+        "nghttp2": ("nghttp2", "nghttp2/nghttp2.h"),
+        "libidn2": ("idn2", "idn2.h"),
+        "cares": ("cares", "ares.h"),
+    }
+    key = name.lower()
+    lib_stem, header = stem_overrides.get(key, (key, key + ".h"))
+    lib_dirs = ("/usr/lib/x86_64-linux-gnu", "/usr/lib", "/usr/local/lib", "/lib/x86_64-linux-gnu")
+    inc_dirs = ("/usr/include", "/usr/local/include")
+    lib_hit = any(
+        _os.path.exists(_os.path.join(d, f"lib{lib_stem}.so")) or _os.path.exists(_os.path.join(d, f"lib{lib_stem}.a"))
+        for d in lib_dirs
+    )
+    header_hit = any(_os.path.exists(_os.path.join(d, header)) for d in inc_dirs)
+    if lib_hit and header_hit:
+        return True
+    try:
+        if _sp.run(["pkg-config", "--exists", lib_stem], capture_output=True, timeout=5).returncode == 0 and header_hit:
+            return True
+    except (OSError, _sp.TimeoutExpired):
+        pass
+    return False
+
+
 def scan_cmake_assigned_names(text: str) -> set:
     """names any set()/option()/dependent-option in the text assigns.
 
@@ -1674,11 +1729,142 @@ def scan_cmake_assigned_names(text: str) -> set:
     """
     stripped = _strip_cmake_comments(text)
     import re as _re
+    import sys as _sys
+    # assignments inside host-dead regions do not exist on this host —
+    # curl's option(USE_WIN32_LDAP ON) inside if(WIN32 AND NOT
+    # WINDOWS_STORE) must not protect the name from conviction on linux,
+    # or if(NOT USE_WIN32_LDAP) stays forever unknown and the unconditional
+    # filter drops the entire ldap chain with it.
+    if _sys.platform.startswith("linux"):
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False}
+    elif _sys.platform == "darwin":
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False}
+    elif _sys.platform.startswith("win"):
+        scan_host = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False}
+    else:
+        scan_host = {}
+    scan_text = strip_dead_host_regions(stripped, scan_host) if scan_host else stripped
     names = set()
-    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', stripped):
+    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', scan_text):
         names.add(match.group(1))
-    names.update(parse_cmake_options(stripped))
+    names.update(parse_cmake_options(scan_text))
     return names
+
+
+def join_multiline_if_conditions(text: str) -> str:
+    """cmake conditions span lines freely — the condition ends at the
+    parenthesis balancing the opening one, not at the newline. curl gates
+    its TLS backend selection on if(WIN32 OR CURL_USE_SCHANNEL OR ...)
+    spelled across five lines, and a line-oriented reader sees a malformed
+    region that never evaluates either way. join the continuation lines so
+    region logic reads the whole condition; inner content is untouched."""
+    import re as _re
+    out = []
+    lines = text.splitlines(keepends=True)
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        match = _re.match(r'^(\s*)(if|elseif)\s*\((.*)$', line, _re.I)
+        if match:
+            depth = line.count("(", line.index("(")) - line.count(")", line.index("("))
+            if depth > 0:
+                joined = line.rstrip("\n")
+                j = i + 1
+                while j < len(lines) and depth > 0:
+                    nxt = lines[j].rstrip("\n")
+                    joined += " " + nxt.strip()
+                    depth += nxt.count("(") - nxt.count(")")
+                    j += 1
+                out.append(joined + "\n")
+                i = j
+                continue
+        out.append(line)
+        i += 1
+    return "".join(out)
+
+
+def strip_dead_host_regions(text: str, host_constants: dict) -> str:
+    """drop if-regions whose condition is decidable from host constants
+    alone — bare if(WIN32) / if(NOT WIN32) and compound AND/OR of pure
+    host names. cmake executes option() conditionally: an option declared
+    inside if(WIN32) does not exist on linux, and a static scan that reads
+    the raw text invents it — curl's USE_WIN32_LDAP poisons the entire
+    ldap feature chain exactly this way. regions mixing host names with
+    anything else stay untouched: conservative is correct here."""
+    import re as _re
+    lines = text.splitlines(keepends=True)
+    out = []
+    # stack entries: True region live, False region dead, None undecidable
+    stack = []
+
+    def pure_host_value(condition):
+        tokens = condition.replace("(", " ").replace(")", " ").split()
+        if not tokens:
+            return None
+        value = None
+        op = None
+        position = 0
+        for token in tokens:
+            upper = token.upper()
+            if upper in ("AND", "OR"):
+                op = upper
+                continue
+            negated = upper == "NOT"
+            if negated:
+                continue
+            if token not in host_constants:
+                return None
+            term = host_constants[token]
+            # walk back for a preceding NOT by inspecting the raw condition
+            if _re.search(r'(?i)\bNOT\s+' + _re.escape(token) + r'\b', condition):
+                term = not term
+            if value is None:
+                value = term
+            elif op == "AND":
+                value = value and term
+            elif op == "OR":
+                value = value or term
+            else:
+                return None
+        return value
+
+    for line in lines:
+        stripped_line = line.strip()
+        if_match = _re.match(r'(?i)if\s*\((.*)\)\s*$', stripped_line)
+        elseif_match = _re.match(r'(?i)elseif\s*\((.*)\)', stripped_line)
+        if if_match:
+            out.append(line)
+            stack.append({"decided": pure_host_value(if_match.group(1)), "taken": False, "else": False})
+            continue
+        if elseif_match and stack:
+            top = stack[-1]
+            if top["decided"] is not None and not top["else"]:
+                if top["taken"]:
+                    top["decided"] = False
+                else:
+                    newv = pure_host_value(elseif_match.group(1))
+                    top["decided"] = newv if newv is not None else top["decided"]
+                    if newv:
+                        top["taken"] = True
+            else:
+                top["decided"] = None
+            out.append(line)
+            continue
+        if _re.match(r'(?i)else\s*(\(\s*\)\s*)?$', stripped_line) and stack:
+            top = stack[-1]
+            if top["decided"] is not None:
+                top["decided"] = (not top["taken"]) if not top["else"] else top["decided"]
+                top["else"] = True
+            out.append(line)
+            continue
+        if _re.match(r'(?i)endif\s*(\(.*\))?\s*$', stripped_line) and stack:
+            stack.pop()
+            out.append(line)
+            continue
+        dead = any(frame["decided"] is False for frame in stack)
+        if not dead:
+            out.append(line)
+    return "".join(out)
 
 
 def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False, external_assigned=None, convict_undefined=False) -> str:
@@ -1692,19 +1878,50 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     by a simple block counter since cmake's if/endif structure is balanced
     in any file that configures at all."""
     import re as _re
+    import sys as _sys
 
-    stripped = _strip_cmake_comments(text)
+    stripped = join_multiline_if_conditions(_strip_cmake_comments(text))
+    # cmake executes option()/set() conditionally: declarations inside a
+    # host-dead region do not exist on this host at all — curl's
+    # option(USE_WIN32_LDAP ON) inside if(WIN32) is undefined on linux,
+    # and a scan of the raw text invents it. strip regions decidable from
+    # host constants alone before scanning; undecidable regions stay.
+    if _sys.platform.startswith("linux"):
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+    elif _sys.platform == "darwin":
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+    elif _sys.platform.startswith("win"):
+        scan_host = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+    else:
+        scan_host = {}
+    scan_text = strip_dead_host_regions(stripped, scan_host) if scan_host else stripped
     options = {}
-    for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", stripped):
+    for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", scan_text):
         value = match.group(2).upper()
         options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
     # the cache-bool spelling is the same knob in another dialect —
     # set(X OFF CACHE BOOL ...) declares a boolean configuration default
     # exactly like option(X ... OFF). expat's shy-set idiom resolves to
     # this shape once user macros inline.
-    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_]+)"?\s+"?(ON|OFF|TRUE|FALSE|YES|NO|1|0)"?\s+"?CACHE"?\s+"?BOOL"?', stripped):
-        value = match.group(2).upper()
-        options.setdefault(match.group(1), value in ("ON", "TRUE", "YES", "1"))
+    # only depth-0 assignments: a cache-bool set inside a conditional region
+    # executes conditionally in cmake, and scanning it as a fact poisons the
+    # very gate that decides whether the region lives — curl's
+    # set(CURL_DISABLE_LDAP ON CACHE BOOL "" FORCE) inside if(NOT
+    # CURL_DISABLE_LDAP) dead-drops its own enclosing chain when read
+    # unconditionally. conditional cache assignments still capture properly
+    # through the evaluated text; the scan's job is the unconditional
+    # declaration vocabulary only.
+    scan_depth = 0
+    for scan_line in scan_text.splitlines():
+        if _re.match(r'(?im)^\s*if\s*\(', scan_line):
+            scan_depth += 1
+        elif _re.match(r'(?im)^\s*endif\s*\(', scan_line) or _re.match(r'(?im)^\s*endif\s*$', scan_line):
+            scan_depth = max(0, scan_depth - 1)
+        if scan_depth == 0:
+            cb_match = _re.match(r'(?i)^\s*set\s*\(\s*"?([A-Za-z0-9_]+)"?\s+"?(ON|OFF|TRUE|FALSE|YES|NO|1|0)"?\s+"?CACHE"?\s+"?BOOL"?', scan_line)
+            if cb_match:
+                value = cb_match.group(2).upper()
+                options.setdefault(cb_match.group(1), value in ("ON", "TRUE", "YES", "1"))
 
     # cmake_dependent_option(NAME "doc" default "condition" force) is fixed
     # cmake module vocabulary: when the condition holds the option takes its
@@ -1713,7 +1930,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # its feature surface this way, and the macro spans lines canonically.
     # the condition's semicolons are cmake's AND inside this idiom exactly.
     dep_options = []
-    for match in _re.finditer(r'(?ims)cmake_dependent_option\s*\(\s*([A-Za-z0-9_]+)\s+"[^"]*"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s+"([^"]+)"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*\)', stripped):
+    for match in _re.finditer(r'(?ims)cmake_dependent_option\s*\(\s*([A-Za-z0-9_]+)\s+"[^"]*"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s+"([^"]+)"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*\)', scan_text):
         dep_options.append((match.group(1), match.group(2).upper() in ("ON", "TRUE", "YES", "1"), match.group(3), match.group(4).upper() in ("ON", "TRUE", "YES", "1")))
     for _dep_round in range(4):
         dep_changed = False
@@ -1785,11 +2002,11 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # conditional would sweep both branches into every target — win32 and
     # unix sources compiled together build nothing anywhere.
     if _sys.platform.startswith("linux"):
-        host_constants = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+        host_constants = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
     elif _sys.platform == "darwin":
-        host_constants = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+        host_constants = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
     elif _sys.platform.startswith("win"):
-        host_constants = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+        host_constants = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
     else:
         host_constants = {}
     for be_var in big_endian_vars:
@@ -1802,7 +2019,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # this conviction: they answer at build time and the over-include is
     # what keeps their units visible when extraction has a gap.
     assigned_names = set()
-    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', stripped):
+    for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', scan_text):
         assigned_names.add(match.group(1))
     assigned_names.update(options)
     if extra_vars:

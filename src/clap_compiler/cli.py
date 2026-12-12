@@ -4868,6 +4868,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             cmake_probes = reprobes
             except Exception:
                 probe_facts = {}
+            # find_package(X) answers are configure-time host truth — the
+            # find module searches the system filesystem procedurally, and
+            # the static host probe is the same filesystem truth. unlike
+            # probe answers they are not build-time-per-target: they belong
+            # in capture evaluation exactly as much as in source selection.
+            from .cmake_parse import scan_find_packages, resolve_find_package_host
+            find_facts = {}
+            for cmake_file in cmake_files:
+                try:
+                    for package in scan_find_packages(cmake_file.read_text(encoding="utf-8", errors="ignore")):
+                        found = resolve_find_package_host(package)
+                        answer = "1" if found else "0"
+                        find_facts[f"{package.upper()}_FOUND"] = answer
+                        find_facts[f"{package}_FOUND"] = answer
+                except OSError:
+                    continue
+            probe_facts = {**find_facts, **probe_facts}
             seen_probe_vars = {p["var"] for p in cmake_probes}
 
             # directory-scope inheritance: a parent CMakeLists' variables are
@@ -5156,7 +5173,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # branches simply stay unknown, which the unconditional
                     # filter drops — the shim protection never needed probe
                     # conviction in the first place.
-                    evaluation_facts = {}
+                    evaluation_facts = dict(find_facts)
                     for seed_key, seed_values in seed_capture.items():
                         if len(seed_values) == 1:
                             evaluation_facts.setdefault(seed_key, seed_values[0])
@@ -5344,7 +5361,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # references keeps the artifact readable besides.
                     try:
                         entry_text = (directory / in_rel).read_text(encoding="utf-8", errors="ignore")
-                        entry_vars = sorted(set(var_pattern.findall(entry_text)) & set(configure_vars))
+                        # cmakedefine lines are variable references exactly
+                        # like @VAR@ — curl's curl_config template spells
+                        # half its surface as #cmakedefine CURL_DISABLE_LDAP
+                        # and a scan blind to the form never carries the
+                        # captured static values into the entry.
+                        cmakedefine_refs = set()
+                        for entry_line in entry_text.splitlines():
+                            cm_match = re.match(r"^\s*#\s*cmakedefine\d*\s+([A-Za-z0-9_]+)", entry_line)
+                            if cm_match:
+                                cmakedefine_refs.add(cm_match.group(1))
+                        entry_vars = sorted((set(var_pattern.findall(entry_text)) | cmakedefine_refs) & set(configure_vars))
                     except OSError:
                         entry_vars = []
                     chunk = f'[[configure]]\ninput = "{in_rel}"\noutput = "{out_rel}"'
