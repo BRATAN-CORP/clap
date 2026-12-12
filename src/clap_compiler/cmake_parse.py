@@ -216,19 +216,19 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     variables = {}
     out_lines = []
     assign_re = _re.compile(
-        r"^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)\s*$"
+        r"^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)\s*$", _re.I
     )
     toupper_re = _re.compile(
-        r'^\s*string\s*\(\s*TOUPPER\s+"?([^")\s]+)"?\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$'
+        r'^\s*string\s*\(\s*TOUPPER\s+"?([^")\s]+)"?\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$', _re.I
     )
     regex_re = _re.compile(
-        r'^\s*string\s*\(\s*REGEX\s+REPLACE\s+"?([^")\s]+)"?\s+"?([^")\s]*)"?\s+"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)\s*$'
+        r'^\s*string\s*\(\s*REGEX\s+REPLACE\s+"?([^")\s]+)"?\s+"?([^")\s]*)"?\s+"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)\s*$', _re.I
     )
     strip_re = _re.compile(
-        r'^\s*string\s*\(\s*STRIP\s+(\S+)\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$'
+        r'^\s*string\s*\(\s*STRIP\s+(\S+)\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$', _re.I
     )
     append_re = _re.compile(
-        r'^\s*list\s*\(\s*APPEND\s+"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)\s*$'
+        r'^\s*list\s*\(\s*APPEND\s+"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)\s*$', _re.I
     )
     var_ref = _re.compile(r"\$\{([A-Za-z0-9_+-]+)\}")
 
@@ -803,7 +803,7 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0) -> str:
         return "\x00CLAPDEF" + str(len(def_regions) - 1) + "\x00"
     text = _re.sub(r"(?ims)^\s*(?:macro|function)\s*\(.*?^\s*end(?:macro|function)\s*\([^)]*\)[ \t]*$", _mask, text)
     pattern = _re.compile(
-        r"(?ims)^\s*foreach\s*\(\s*([A-Za-z0-9_]+)\s+([^)]+?)\s*\)\s*\n(.*?)^\s*endforeach\s*\(\s*\)\s*$",
+        r"(?ims)^\s*foreach\s*\(\s*([A-Za-z0-9_]+)\s+([^)]+?)\s*\)\s*\n(.*?)^\s*endforeach\s*\([^)]*\)\s*$",
         _re.M,
     )
 

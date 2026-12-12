@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- the sequential cmake evaluator matches commands case-insensitively (`SET`/`LIST(APPEND`/`string(TOUPPER` — cmake commands are case-insensitive and c-ares spells everything uppercase), and foreach unrolling accepts the `endforeach(var)` spelling that repeats the loop variable. both were silent dead spots for uppercase house styles.
 ## 0.152.0
 
 ### Added
