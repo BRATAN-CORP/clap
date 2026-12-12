@@ -1803,7 +1803,6 @@ def strip_dead_host_regions(text: str, host_constants: dict) -> str:
             return None
         value = None
         op = None
-        position = 0
         for token in tokens:
             upper = token.upper()
             if upper in ("AND", "OR"):
