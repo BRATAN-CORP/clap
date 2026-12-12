@@ -15181,3 +15181,50 @@ def test_cmake_option_literal_default_still_reads(tmp_path, monkeypatch):
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
     assert "feature.c" in manifest
+
+
+def test_cmake_compound_condition_parenthesized_groups_evaluate():
+    """if((A) OR (B)) — cmake's grouping parens are structure, not noise:
+    a naive keyword split mangles parenthesized terms into unbalanced
+    fragments, and the whole condition reads unknown — both branches
+    survive, which is how libssh2's visibility chain corrupted LIBSSH2_API
+    last-wins (SunPro's __global over clang's visibility attribute)."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = (
+        'if(WIN32)\n'
+        '  set(X windows)\n'
+        'elseif((CMAKE_C_COMPILER_ID MATCHES "Clang") OR\n'
+        '       (CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 4.0))\n'
+        '  set(X clang)\n'
+        'elseif(CMAKE_C_COMPILER_ID MATCHES "SunPro")\n'
+        '  set(X sunpro)\n'
+        'endif()\n'
+    )
+    out = evaluate_cmake_fixpoint(text, drop_dead=True)
+    assert "set(X clang)" in out
+    assert "set(X sunpro)" not in out
+    assert "set(X windows)" not in out
+
+
+def test_cmake_compound_not_over_group_evaluates():
+    """NOT (A OR B) evaluates the group first — the parenthesized disjunction
+    is one operand of the negation, not a top-level split point."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = 'if(NOT (WIN32 OR APPLE))\n  set(X unix)\nendif()\n'
+    out = evaluate_cmake_fixpoint(text, drop_dead=True)
+    assert "set(X unix)" in out
+    text_dead = 'if(NOT (UNIX OR APPLE))\n  set(X nowhere)\nendif()\n'
+    out_dead = evaluate_cmake_fixpoint(text_dead, drop_dead=True)
+    assert "set(X nowhere)" not in out_dead
+
+
+def test_cmake_compiler_id_is_host_truth():
+    """the pinned toolchain is zig cc — clang in driver truth — and
+    CMAKE_C_COMPILER_ID comparisons evaluate against exactly that."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = 'if(CMAKE_C_COMPILER_ID MATCHES "Clang")\n  set(X clang)\nendif()\n'
+    out = evaluate_cmake_fixpoint(text, drop_dead=True)
+    assert "set(X clang)" in out
+    text_dead = 'if(CMAKE_C_COMPILER_ID MATCHES "GNU")\n  set(X gnu)\nendif()\n'
+    out_dead = evaluate_cmake_fixpoint(text_dead, drop_dead=True)
+    assert "set(X gnu)" not in out_dead

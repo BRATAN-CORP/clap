@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- compound condition evaluation is paren-aware: cmake's grouping parentheses are structure, and the naive keyword split mangled parenthesized terms into unbalanced fragments — `if((A MATCHES x) OR (B STREQUAL y AND ...))` read unknown, so every arm of an elseif chain survived and the flat capture corrupted overwritten variables last-wins. libssh2's visibility chain is the canonical shape: clang's visibility attribute lost to SunPro's `__global` in every compile. splitting is now paren-depth-aware with proper three-valued short-circuiting, `NOT (A OR B)` evaluates the group before negating, and `CMAKE_C_COMPILER_ID`/`CMAKE_CXX_COMPILER_ID` join the host-truth comparison vocabulary — the pinned toolchain is zig cc, clang in driver truth, exactly what the manifest's compile lines invoke.
+
+
+## Unreleased
+
 ### Added
 
 - variable-held option defaults resolve through the boolean scalar stream: `option(X "doc" ${VAR})` is canonical cmake — libuv derives its freertos option from `${uv__freertos_default}`, itself the product of the if/else override idiom — and the scan read only literal ON/OFF before, leaving the option unevaluated and the false-gated region alive to corrupt downstream assignments. the resolution reads plain boolean `set()` assignments in order with last-wins semantics, which is exactly the override idiom's truth: the else-arm assigns the default. **libuv translates natively and builds**: both libraries (shared+static) plus the test runners — 2 errors in 211 units, the remainder being the benchmark target's test-file composition — and a linked consumer runs the event loop correctly (timer fires, correct version string).

@@ -2050,14 +2050,21 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     def eval_condition(expr):
         """statically evaluate the simple conditional forms, or None when
         the expression is beyond the static vocabulary."""
-        expr = expr.strip()
-        if _re.search(r"(?i)\s+(OR|AND)\s+", expr):
+        expr = strip_outer_parens(expr.strip())
+        # compound dispatch is top-level only: an OR nested inside
+        # parentheses is one operand of the outer expression, and splitting
+        # on it strands the NOT/grouping structure — NOT (A OR B) evaluates
+        # the group first, exactly like cmake.
+        if len(split_top_level(expr, "OR")) > 1 or len(split_top_level(expr, "AND")) > 1:
             return eval_compound(expr)
         negated = False
         not_match = _re.match(r"(?i)^NOT\s+(.+)$", expr)
         if not_match:
             negated = True
-            expr = not_match.group(1).strip()
+            expr = strip_outer_parens(not_match.group(1).strip())
+            if len(split_top_level(expr, "OR")) > 1 or len(split_top_level(expr, "AND")) > 1:
+                value = eval_compound(expr)
+                return (not value) if (negated and value is not None) else value
         # the DEFINED test: in a fresh default configure nothing is
         # pre-defined, so DEFINED is false unless the fixpoint facts or the
         # option vocabulary already know the name — expat's shy-set macro
@@ -2155,6 +2162,21 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                     except _re.error:
                         return None
                 return (not value) if negated else value
+            if var in ("CMAKE_C_COMPILER_ID", "CMAKE_CXX_COMPILER_ID"):
+                # the pinned toolchain is zig cc — clang in driver truth —
+                # and the manifest's compile lines are exactly that driver.
+                # libssh2's visibility chain (clang → visibility attribute,
+                # SunPro → __global) is the canonical consumer: an
+                # unevaluated chain corrupts the flat capture last-wins.
+                host_compiler_id = "Clang"
+                if op == "STREQUAL":
+                    value = host_compiler_id == pattern
+                else:
+                    try:
+                        value = bool(_re.search(pattern, host_compiler_id))
+                    except _re.error:
+                        return None
+                return (not value) if negated else value
             elif extra_vars and var in extra_vars:
                 if op == "STREQUAL":
                     value = extra_vars[var] == pattern
@@ -2201,6 +2223,46 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                     return (not value) if negated else value
         return None
 
+    def strip_outer_parens(expr):
+        """balanced outer parentheses are grouping, not content —
+        if((A) OR (B)) evaluates the inner disjunction exactly."""
+        expr = expr.strip()
+        while expr.startswith("(") :
+            depth = 0
+            balanced_outer = True
+            for pos, ch in enumerate(expr):
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    if depth == 0 and pos != len(expr) - 1:
+                        balanced_outer = False
+                        break
+            if balanced_outer and depth == 0:
+                expr = expr[1:-1].strip()
+            else:
+                break
+        return expr
+
+    def split_top_level(expr, keyword):
+        """OR/AND split at paren depth zero only — cmake's own grouping
+        semantics: a compound inside parentheses is one operand, and a
+        naive regex split on the keyword mangles parenthesized terms into
+        unbalanced fragments nothing can evaluate."""
+        parts = []
+        depth = 0
+        current = []
+        tokens = expr.split(" ")
+        for token in tokens:
+            if token.upper() == keyword and depth == 0:
+                parts.append(" ".join(current))
+                current = []
+                continue
+            depth += token.count("(") - token.count(")")
+            current.append(token)
+        parts.append(" ".join(current))
+        return [part for part in (p.strip() for p in parts) if part]
+
     def eval_compound(expr):
         """OR/AND composition over the simple forms — if(APPLE OR
         CMAKE_SYSTEM_NAME MATCHES "FreeBSD") is how per-OS unix variants
@@ -2213,10 +2275,11 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         # this way, and if(WIN32 AND NOT WINDOWS_STORE) on linux is false
         # even though WINDOWS_STORE is statically unknowable. unknown only
         # survives when no part decides the outcome.
-        or_parts = _re.split(r"(?i)\s+OR\s+", expr)
+        expr = strip_outer_parens(expr.strip())
+        or_parts = split_top_level(expr, "OR")
         values = []
         for or_part in or_parts:
-            and_parts = _re.split(r"(?i)\s+AND\s+", or_part)
+            and_parts = split_top_level(strip_outer_parens(or_part), "AND")
             and_values = [eval_condition(part) for part in and_parts]
             if any(v is False for v in and_values):
                 values.append(False)
