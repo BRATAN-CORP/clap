@@ -13353,12 +13353,34 @@ def test_cmake_configure_file_extraction_writes_substitution(tmp_path, monkeypat
 
 
 def test_cmake_configure_file_unknown_vars_stay_manual(tmp_path, monkeypatch, capsys):
-    """a template referencing variables the extraction cannot see writes
-    nothing silently — the review step is where the substitution goes."""
+    """cmake substitutes never-assigned variables with empty — the documented
+    semantic — so the entry materializes with an explicit empty substitution.
+    the review gate is for variables the tree ASSIGNS but the capture cannot
+    resolve, not for genuinely-never-set names."""
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.10)\n"
         "project(x VERSION 1.0.0)\n"
         "add_executable(app main.c)\n"
+        "configure_file(mystery.h.in mystery.h)\n"
+    )
+    (tmp_path / "mystery.h.in").write_text("#define VAL @COMPUTED_SECRET@\n")
+    (tmp_path / "main.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "[[configure]]" in manifest
+    assert 'COMPUTED_SECRET = ""' in manifest
+
+
+def test_cmake_configure_file_assigned_but_unresolvable_vars_stay_manual(tmp_path, monkeypatch, capsys):
+    """a variable the tree assigns through computation the capture cannot
+    follow is the dangerous case — silent substitution would be wrong, so
+    the entry stays manual with the review message."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0.0)\n"
+        "add_executable(app main.c)\n"
+        'math(EXPR COMPUTED_SECRET \'39+3\')\n'
         "configure_file(mystery.h.in mystery.h)\n"
     )
     (tmp_path / "mystery.h.in").write_text("#define VAL @COMPUTED_SECRET@\n")
