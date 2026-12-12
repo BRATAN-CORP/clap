@@ -1997,6 +1997,20 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     if ref in by_name and ref != resolved_name and ref not in target.setdefault("link", []):
                         target["link"].append(ref)
 
+    # duplicate edges carry no information — libevent's sample binaries
+    # spell target_link_libraries once per dependency variable and the
+    # expansions overlap wholesale. first-occurrence order is the link
+    # order, which is the only thing the list ordering ever meant.
+    for target in targets:
+        if target.get("link"):
+            seen_edges = set()
+            deduped_edges = []
+            for edge in target["link"]:
+                if edge not in seen_edges:
+                    seen_edges.add(edge)
+                    deduped_edges.append(edge)
+            target["link"] = deduped_edges
+
     # PUBLIC/INTERFACE define propagation: cmake consumers compile with the
     # interface definitions of every library they link, transitively. the
     # graph is static at adoption time, so the propagation is exact — two
@@ -2270,11 +2284,11 @@ def scan_cmake_assigned_names(text: str) -> set:
     # or if(NOT USE_WIN32_LDAP) stays forever unknown and the unconditional
     # filter drops the entire ldap chain with it.
     if _sys.platform.startswith("linux"):
-        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False}
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "SOLARIS": False}
     elif _sys.platform == "darwin":
-        scan_host = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False}
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "SOLARIS": False}
     elif _sys.platform.startswith("win"):
-        scan_host = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False}
+        scan_host = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "SOLARIS": False}
     else:
         scan_host = {}
     scan_text = strip_dead_host_regions(stripped, scan_host) if scan_host else stripped
@@ -2425,11 +2439,11 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # and a scan of the raw text invents it. strip regions decidable from
     # host constants alone before scanning; undecidable regions stay.
     if _sys.platform.startswith("linux"):
-        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
     elif _sys.platform == "darwin":
-        scan_host = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
     elif _sys.platform.startswith("win"):
-        scan_host = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+        scan_host = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
     else:
         scan_host = {}
     scan_text = strip_dead_host_regions(stripped, scan_host) if scan_host else stripped
@@ -2569,11 +2583,11 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # conditional would sweep both branches into every target — win32 and
     # unix sources compiled together build nothing anywhere.
     if _sys.platform.startswith("linux"):
-        host_constants = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
+        host_constants = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
     elif _sys.platform == "darwin":
-        host_constants = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
+        host_constants = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
     elif _sys.platform.startswith("win"):
-        host_constants = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
+        host_constants = {"WIN32": True, "UNIX": False, "APPLE": False, "MSVC": True, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
     else:
         host_constants = {}
     for be_var in big_endian_vars:
