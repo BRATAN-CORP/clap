@@ -5078,7 +5078,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # scopes project() globally; an entry writes only when every
             # @VAR@ the template references is statically known, since a
             # substitution that guessed would write a wrong header silently.
-            from .cmake_parse import parse_cmake_configure_files, parse_cmake_checks
+            from .cmake_parse import parse_cmake_configure_files
             configure_vars = {}
             configure_assigned = set()
             configure_pairs = []

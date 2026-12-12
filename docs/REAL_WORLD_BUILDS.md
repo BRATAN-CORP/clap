@@ -628,6 +628,33 @@ a builtin the extraction does not model, and the twenty-seven `WITH_*` feature
 booleans are option-probe intersections. xmllint's translation units compile;
 the catalog path constants are the documented review tail.
 
+### c-ares — probe extraction coverage and cmake-faithful configure emission
+
+c-ares was a full passthrough wall: every library target spells
+`add_library(${PROJECT_NAME} ...)` — a variable-named target whose
+indirection is a cmake builtin rather than a `set()` constant — and its probe
+surface hides inside `CARES_TYPE_EXISTS` macro bodies. Three machinery waves
+opened it. `project()` now seeds `PROJECT_NAME`/`PROJECT_BINARY_DIR` into the
+adoption inheritance, so the variable-named targets resolve (zero targets →
+94/94 units voting). Foreach unrolling learned never to rewrite loops inside
+macro *definitions* — those are templates cmake executes at call time — which
+unmangled the type-existence macro bodies: probe coverage went 8 → 121 with
+the source-compile and symbol kinds present. And configure emission adopted
+cmake's documented empty-substitution semantics exactly: a variable no
+command anywhere in the tree ever names (c-ares's `GETNAMEINFO_QUAL_ARG1`)
+materializes as explicit emptiness instead of blocking the entry, while
+assigned-but-unresolvable variables still gate for honest review.
+
+The result: `ares_config.h` emits with correct derivation-chain values —
+modern c-ares derives its socket API types from plain probe-boolean
+conditionals (`size_t` when `HAVE_SSIZE_T` holds), no candidate iteration.
+The honest remainder is the include-accumulation depth: the type-existence
+probes compile their subject against headers accumulated through probe-
+conditioned appends, a fixed-point one level deeper than the evaluator
+currently iterates, so `HAVE_SOCKLEN_T` false-negatives and the tree compiles
+with redefinition noise rather than clean. The machinery boundary is named
+precisely; nothing is hand-patched.
+
 ### libevent — the derive-a-name probe idiom, machinery crossed
 
 libevent builds its probe surface through the canonical cmake idiom that was
