@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- probe-gated emission reads the full rename idiom family: the bare no-else form (`if(HAVE_X) set(Y 1)` — the canonical cmakedefine pattern where probe-false means the variable never exists) and the value-carrying form (`if(HAVE_TLS) set(SPEC___THREAD __thread)` — json-c maps probes onto non-boolean substitution values, spelled in the manifest as a conditional reference that resolves per-target at build time). platform-dead alternative arms (`elseif(MSVC)`) read as cmake reads them on the host — absent. the cmakedefine decision itself now resolves nested probe references, so a renamed `#cmakedefine RENAMED` defines or undefs by the probe's actual answer in both directions instead of guessing truthy on the literal reference spelling. json-c builds end to end (zero errors, both archives plus the json_parse binary) and a linked consumer roundtrips parse/serialize correctly.
+
+
 ## 0.157.1
 
 ### Fixed

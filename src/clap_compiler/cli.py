@@ -5274,8 +5274,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             probe_gated = re.compile(
                 r"(?ims)^\s*if\s*\(\s*([A-Za-z0-9_]+)\s*\)\s*\n"
                 r"\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([A-Za-z0-9_.+-]+)\s*\)\s*\n"
-                r"(?:\s*#\s*)?\s*else\s*\(\s*\)\s*\n"
-                r"\s*set\s*\(\s*\2\s+([A-Za-z0-9_.+-]+)\s*\)\s*\n"
+                r"((?:(?:\s*#\s*)?\s*else(?:if\s*\([^\n]*\)|\s*\(\s*\))\s*\n(?:\s*set\s*\([^\n]*\)\s*\n)?)*?)"
                 r"\s*endif\s*\("
             )
             probe_copy = re.compile(
@@ -5297,9 +5296,29 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     if probe_name in seen_probe_vars and (subst_name not in configure_vars or configure_vars.get(subst_name) == ""):
                         configure_vars[subst_name] = f"@{probe_name}@"
                 for gate_match in probe_gated.finditer(raw_text):
-                    probe_var, subst_var, true_value, false_value = gate_match.groups()
+                    probe_var, subst_var, true_value, alt_blob = gate_match.groups()
+                    # the alternative arms are platform fallbacks (elseif(MSVC))
+                    # or an explicit else — extract the plain-else fallback
+                    # value when one exists; platform-dead arms on a linux
+                    # host leave the variable undefined exactly as cmake does.
+                    false_value = None
+                    else_fb = re.search(
+                        r"(?im)^\s*else\s*\(\s*\)\s*\n\s*set\s*\(\s*" + re.escape(subst_var) + r"\s+([A-Za-z0-9_.+-]+)\s*\)",
+                        alt_blob or "",
+                    )
+                    if else_fb:
+                        false_value = else_fb.group(1)
                     if probe_var in seen_probe_vars and (subst_var not in configure_vars or configure_vars.get(subst_var) == ""):
-                        configure_vars[subst_var] = f"@{probe_var}@" if true_value == "1" and false_value == "0" else None
+                        if true_value == "1" and (false_value == "0" or false_value is None):
+                            configure_vars[subst_var] = f"@{probe_var}@"
+                        elif false_value is None:
+                            # probe gate carrying a non-boolean value —
+                            # json-c maps HAVE___THREAD onto SPEC___THREAD
+                            # as __thread, not a boolean. the conditional
+                            # form resolves at build time per-target.
+                            configure_vars[subst_var] = f"@{probe_var}?{true_value}@"
+                        else:
+                            configure_vars[subst_var] = None
                         if configure_vars[subst_var] is None:
                             del configure_vars[subst_var]
             configure_block = ""

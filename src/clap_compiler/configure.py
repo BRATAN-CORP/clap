@@ -399,12 +399,42 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
     the adopting-a-project case without inventing a new template language.
     """
     truthy = {"1", "true", "yes", "on"}
+
+    def resolve_value(value):
+        # a substitution value may itself name another variable — probe-gated
+        # renames adopt as Y = "@HAVE_X@" and the cmakedefine decision for Y
+        # is the probe's own answer, not the literal reference spelling.
+        # two levels cover the chains real trees write.
+        for _depth in range(3):
+            if not isinstance(value, str):
+                return value
+            ref = None
+            if value.startswith("@") and value.endswith("@") and len(value) > 2:
+                ref = value[1:-1]
+            elif value.startswith("${") and value.endswith("}"):
+                ref = value[2:-1]
+            if ref is None:
+                return value
+            # the conditional form carries a non-boolean probe gate:
+            # @PROBE?VALUE@ is VALUE when the probe answered true and
+            # emptiness otherwise — cmake's if(HAVE_X) set(Y something)
+            # idiom maps probes onto arbitrary substitution values, and
+            # only the boolean special case collapses to a plain rename.
+            if "?" in ref:
+                probe_name, gated = ref.split("?", 1)
+                probe_answer = values.get(probe_name, "")
+                return gated if probe_answer.lower() in truthy or (probe_answer not in {"", "0", "false", "no", "off"}) else ""
+            if ref not in values:
+                return value
+            value = values[ref]
+        return value
+
     output_lines = []
     for line in template.splitlines():
         stripped = line.strip()
         if stripped.startswith("#cmakedefine01"):
             var = stripped.split(None, 1)[1].strip() if len(stripped.split(None, 1)) > 1 else ""
-            value = values.get(var, "0")
+            value = resolve_value(values.get(var, "0"))
             output_lines.append(f"#define {var} {1 if value.lower() in truthy else 0}")
             continue
         if stripped.startswith("#undef") and len(stripped.split()) == 2:
@@ -413,7 +443,7 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
             # or leaves them commented. supporting the dialect is what makes
             # .in-only trees (the autotools half of the world) adoptable.
             var = stripped.split(None, 1)[1].strip()
-            value = values.get(var)
+            value = resolve_value(values.get(var))
             if value is not None and value.lower() in truthy or (value is not None and value not in {"0", "false", "no", "off", ""}):
                 output_lines.append(f"#define {var} 1" if value.lower() in truthy else f"#define {var} {value}")
             else:
@@ -423,7 +453,8 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
             rest = stripped[len("#cmakedefine"):].strip()
             parts = rest.split(None, 1)
             var = parts[0] if parts else ""
-            if var in values and values[var].lower() in truthy or (var in values and values[var] not in {"0", "false", "no", "off", ""}):
+            cm_value = resolve_value(values.get(var)) if var in values else None
+            if cm_value is not None and cm_value.lower() in truthy or (cm_value is not None and cm_value not in {"0", "false", "no", "off", ""}):
                 if len(parts) > 1 and parts[1]:
                     # cmake's exact semantics: the text after the variable is
                     # the template's own — `#cmakedefine X "@X@"` emits the
@@ -447,11 +478,12 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
     for _ in range(3):
         substituted = text
         for var, value in values.items():
-            substituted = substituted.replace(f"@{var}@", value)
+            resolved = resolve_value(value)
+            substituted = substituted.replace(f"@{var}@", resolved)
             # cmake's configure_file substitutes the ${VAR} spelling too
             # unless @ONLY — snappy's stubs header writes probe outcomes
             # straight into preprocessor expressions exactly that way.
-            substituted = substituted.replace("${" + var + "}", value)
+            substituted = substituted.replace("${" + var + "}", resolved)
         if substituted == text:
             break
         text = substituted
