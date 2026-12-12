@@ -4,6 +4,16 @@
 
 ### Added
 
+- cmake adoption: the coverage gate reads unity includes spelled with angle
+  brackets — simdjson's amalgamated shape (`#include <to_chars.cpp>`) is the
+  same one-translation-unit idiom as the quoted form — and no longer counts
+  units living in conventionally non-product directories (tests/, examples/,
+  benchmark/, fuzz/...) against extraction coverage: those build behind
+  option gates a correct extraction drops. simdjson 3.10.1's tree is the
+  canonical shape — a handful of product units against hundreds of harness
+  files — and now extracts its full target set instead of falling back to
+  the passthrough.
+
 - yyjson validation wave: the upstream cmake tree adopts with zero
   compile errors and the parse/serialize roundtrip passes, and the
   existing curated pin's declarative flow (init → `clap add yyjson` →

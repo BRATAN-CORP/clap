@@ -13699,6 +13699,41 @@ def test_adopt_cmake_samples_directory_does_not_dilute_confidence(tmp_path, monk
     assert 'name = "core"' in (tmp_path / "clap.toml").read_text()
 
 
+def test_adopt_cmake_angle_bracket_unity_includes_collapse_denominator(tmp_path, monkeypatch):
+    """simdjson's amalgamated shape: simdjson.cpp includes implementation
+    units through angle brackets (<to_chars.cpp>) — angle-bracket unity
+    includes are the same one-translation-unit idiom as quoted ones."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "add_library(core core.c)\n"
+    )
+    (tmp_path / "core.c").write_text(
+        '#include <impl_piece.c>\nint core_answer(void){ return 42; }\n'
+    )
+    (tmp_path / "impl_piece.c").write_text("int impl_piece(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    assert 'name = "core"' in (tmp_path / "clap.toml").read_text()
+
+
+def test_adopt_cmake_examples_benchmark_directories_do_not_dilute_confidence(tmp_path, monkeypatch):
+    """examples/ and benchmark/ units are never part of the product targets
+    — they build behind option gates a passing extraction drops, so they
+    must not count in the coverage denominator."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "add_library(core core.c)\n"
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    for aux in ("examples", "benchmark"):
+        d = tmp_path / aux
+        d.mkdir()
+        (d / "extra.c").write_text("int aux_unit(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    assert 'name = "core"' in (tmp_path / "clap.toml").read_text()
+
+
 def test_cmake_cache_form_docstring_is_not_the_value():
     """set(VAR value CACHE TYPE "docstring") — everything after CACHE is
     type and documentation, not the value. pugixml's PUGIXML_BUILD_DEFINES
