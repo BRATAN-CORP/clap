@@ -15071,3 +15071,66 @@ def test_cmake_variable_foreach_link_edges_extract(tmp_path):
     assert "LibXml2" in links.get("xmllint", [])
     assert "LibXml2" in links.get("xmlcatalog", [])
 
+
+
+def test_probe_gated_no_else_assignment_substitutes_probe_outcome(tmp_path, monkeypatch):
+    """if(HAVE_X) set(Y 1) with no else — the canonical cmakedefine pattern:
+    probe true defines Y, probe false leaves it undefined."""
+    (tmp_path / "config.h.cmakein").write_text("#cmakedefine Y\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        "check_include_file(\"unistd.h\" HAVE_UNISTD_H)\n"
+        "if (HAVE_UNISTD_H)\n"
+        "  set(Y 1)\n"
+        "endif()\n"
+        "configure_file(config.h.cmakein config.h)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'Y = "@HAVE_UNISTD_H@"' in manifest
+
+
+def test_probe_gated_value_carrying_assignment_uses_conditional_form(tmp_path, monkeypatch):
+    """if(HAVE_X) set(Y __thread) elseif(MSVC) set(Y __declspec(thread)) —
+    json-c's SPEC___THREAD idiom: the probe gates a non-boolean value and
+    the platform-dead alternative arm leaves the variable undefined."""
+    (tmp_path / "config.h.cmakein").write_text("#cmakedefine SPEC @SPEC@\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        "check_c_source_compiles(\"__thread int x = 0; int main() { return 0; }\" HAVE_TLS)\n"
+        "if (HAVE_TLS)\n"
+        "  set(SPEC __thread)\n"
+        "elseif (MSVC)\n"
+        "  set(SPEC __declspec(thread))\n"
+        "endif()\n"
+        "configure_file(config.h.cmakein config.h)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'SPEC = "@HAVE_TLS?__thread@"' in manifest
+
+
+def test_conditional_form_resolves_in_substitution():
+    from clap_compiler.configure import substitute_template
+    template = "#cmakedefine SPEC @SPEC@\n"
+    defined = substitute_template(template, {"SPEC": "@PROBE?__thread@", "PROBE": "1"})
+    assert "#define SPEC __thread" in defined
+    undefined = substitute_template(template, {"SPEC": "@PROBE?__thread@", "PROBE": "0"})
+    assert "/* #undef SPEC */" in undefined
+
+
+def test_cmakedefine_decision_resolves_nested_probe_rename():
+    from clap_compiler.configure import substitute_template
+    template = "#cmakedefine RENAMED\n"
+    defined = substitute_template(template, {"RENAMED": "@PROBE@", "PROBE": "1"})
+    assert "#define RENAMED" in defined
+    undefined = substitute_template(template, {"RENAMED": "@PROBE@", "PROBE": "0"})
+    assert "/* #undef RENAMED */" in undefined

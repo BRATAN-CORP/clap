@@ -458,6 +458,29 @@ $ cmp payload.txt back.txt && echo byte-identical
 byte-identical
 ```
 
+## json-c — probe-renamed configuration end to end
+
+json-c writes its public config header in the rename idiom: probes answer
+`HAVE_INTTYPES_H`, and the template consumes `JSON_C_HAVE_INTTYPES_H`,
+mapped through `if(HAVE_INTTYPES_H) set(JSON_C_HAVE_INTTYPES_H 1)` — the
+canonical cmake pattern with no else arm, where probe-false means the
+variable simply never exists. The adoption layer now reads all three
+shapes of this idiom: the explicit 1/0 else, the bare no-else form, and
+the value-carrying form where the probe gates a non-boolean — json-c maps
+`HAVE___THREAD` onto `SPEC___THREAD` as `__thread` (with a platform-dead
+`elseif(MSVC)` alternative), and the manifest carries it as a conditional
+substitution that resolves per-target at build time. The cmakedefine
+decision itself resolves nested probe references, which is what makes a
+renamed `#define`/`#undef` honest in both directions.
+
+```
+$ clap init --adopt json-c && clap build json-c
+Created json-c/clap.toml translating 3 cmake target(s) natively
+Built 3 target(s)
+$ ./consumer   # links libjson-c.a, parses {"a":[1,2,3],"b":"hi"}
+json-c roundtrip ok: { "a": [ 1, 2, 3 ], "b": "hi" }
+```
+
 ## curl — the composition frontier, mapped
 
 curl 8.x is the deepest cmake tree in the validated set and now the best
