@@ -15311,3 +15311,26 @@ def test_changelog_current_version_section_format():
     # bracketed headers anywhere in the file are the format drift this pins
     assert not re.search(r"^## \[\d+\.\d+\.\d+\]", changelog, re.MULTILINE), \
         "bracketed version section headers break the release pipeline extraction"
+
+
+def test_generate_export_header_emits_standard_template(tmp_path, monkeypatch):
+    """generate_export_header(cbor) — cmake's GenerateExportHeader module —
+    emits the deterministic visibility-macro header; without it libcbor's
+    units cannot compile at all. the emission happens at adoption."""
+    import clap_compiler.cli as cli
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\nproject(cbor C)\n"
+        "include(GenerateExportHeader)\n"
+        "add_library(cbor cbor.c)\n"
+        "generate_export_header(cbor)\n"
+    )
+    (tmp_path / "cbor.c").write_text("int cbor_x(void) { return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", "--adopt", "."])
+    assert rc == 0
+    header = tmp_path / "cbor_export.h"
+    assert header.is_file(), "export header not emitted"
+    text = header.read_text()
+    assert "CBOR_EXPORT" in text
+    assert "CBOR_STATIC_DEFINE" in text
+    assert "visibility" in text
