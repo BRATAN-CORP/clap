@@ -636,6 +636,19 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
     if base_dir is not None:
         variables.setdefault("CMAKE_SOURCE_DIR", [str(base_dir)])
         variables.setdefault("PROJECT_SOURCE_DIR", [str(base_dir)])
+        # GNUInstallDirs' standard values are fixed cmake vocabulary, not
+        # computation: the default prefix is /usr/local and every FULL_
+        # variant derives by concatenation. trees that include the module
+        # consume exactly these spellings — libxml2's XML_SYSCONFDIR chain
+        # ends here. a tree that overrides the prefix re-assigns and wins,
+        # which is cmake's own ordering.
+        variables.setdefault("CMAKE_INSTALL_PREFIX", ["/usr/local"])
+        for _name, _suffix in (
+            ("BINDIR", "bin"), ("SBINDIR", "sbin"), ("LIBDIR", "lib"),
+            ("LIBEXECDIR", "libexec"), ("INCLUDEDIR", "include"),
+            ("SYSCONFDIR", "etc"), ("DATADIR", "share"), ("MANDIR", "share/man"),
+        ):
+            variables.setdefault("CMAKE_INSTALL_FULL_" + _name, ["/usr/local/" + _suffix])
     if base_dir is not None:
         # project(name ...) defines <name>_SOURCE_DIR — gtest spells its
         # include root through it.
@@ -682,7 +695,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
         r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*TOUPPER\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*REGEX\s+REPLACE\s+\"([^\"]+)\"\s+\"([^\"]*)\"\s+\"?([A-Za-z0-9_+-]+)\"?\s+(\"[^\"]*\"|\S+)\s*\)"
-        r"|unset\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?(?:\s+CACHE)?\s*\))"
+        r"|unset\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?(?:\s+CACHE)?\s*\)|math\s*\(\s*EXPR\s+\"?([A-Za-z0-9_+-]+)\"?\s+\"([^\"]+)\"\s*\))"
     )
     import glob as _glob
     import posixpath as _posix
@@ -785,6 +798,26 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             # before the procedural autodetect, and whatever the chain never
             # re-assigns must stay absent rather than substitute garbage.
             variables.pop(match.group(22), None)
+            continue
+        if match.group(23) is not None:
+            # math(EXPR out "expr") — integer arithmetic over the capture's
+            # own literals. libxml2 derives its version number and soname
+            # chain exactly this way, and every operand is static truth once
+            # the version extraction above has run. anything non-arithmetic
+            # stays invisible rather than guessing.
+            import ast as _ast
+            expr_text = match.group(24)
+            def _math_repl(m):
+                vals = variables.get(m.group(1))
+                return vals[0] if vals and len(vals) == 1 and _re.match(r"^-?[0-9]+$", str(vals[0])) else "NANX"
+            expr_resolved = _re.sub(r"\$\{([A-Za-z0-9_+-]+)\}", _math_repl, expr_text)
+            if "NANX" not in expr_resolved and _re.match(r"^[0-9+\-*/%()\s]+$", expr_resolved):
+                try:
+                    tree = _ast.parse(expr_resolved.strip(), mode="eval")
+                    if all(isinstance(node, (_ast.Expression, _ast.BinOp, _ast.UnaryOp, _ast.Constant, _ast.Add, _ast.Sub, _ast.Mult, _ast.Div, _ast.Mod, _ast.USub, _ast.UAdd, _ast.FloorDiv)) for node in _ast.walk(tree)):
+                        variables[match.group(23)] = [str(int(eval(compile(tree, "<math>", "eval"), {"__builtins__": {}}, {})))]
+                except (SyntaxError, ZeroDivisionError, ValueError, TypeError):
+                    pass
             continue
         if match.group(1) is not None:
             var_name = match.group(1)
