@@ -15551,10 +15551,10 @@ def test_cmake_elseif_chain_else_arm_dies_when_first_arm_taken():
         "endif ()\n"
     )
     out = evaluate_cmake_fixpoint(snippet, probe_facts={"HAVE_STRTOLL": "1"}, drop_dead=True)
-    surviving = [l.strip() for l in out.splitlines() if l.strip()]
+    surviving = [line.strip() for line in out.splitlines() if line.strip()]
     assert surviving == ["set (X strtoll)"]
     out2 = evaluate_cmake_fixpoint(snippet, probe_facts={"HAVE_STRTOLL": "0", "HAVE_STRTOQ": "0"}, drop_dead=True)
-    surviving2 = [l.strip() for l in out2.splitlines() if l.strip()]
+    surviving2 = [line.strip() for line in out2.splitlines() if line.strip()]
     assert surviving2 == ["set (X strtol)"]
 
 
