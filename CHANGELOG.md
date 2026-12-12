@@ -36,6 +36,9 @@
 ## Unreleased
 
 ### Fixed
+- cmake adoption: `check_type_size` probes now carry positional `CMAKE_EXTRA_INCLUDE_FILES` (set replaces, list(APPEND) accumulates — curl's curl/system.h → curl/curl.h sequencing) and positional `CMAKE_REQUIRED_INCLUDES` as probe compile `-I` flags, and the `<VAR>_CODE` fragment materializes at configure emission — `#define SIZEOF_CURL_OFF_T 8` renders into curl_config.h. `project(<NAME>)` seeds `<NAME>_SOURCE_DIR` even without a VERSION argument (curl spells `project(CURL C)`). curl 8.x compile errors 272 → 30; the remainder is honest external boundaries (libpsl absent on host, nghttp2 as an external dependency) plus the documented unguarded-find_package class.
+
+### Fixed
 - cmake extraction + builder: compile definitions with quoted values containing spaces survive whole — `PACKAGE_NAME="XZ Utils"` is one define whose value is a string literal; whitespace-splitting or quote-stripping concatenated fragments into every compile line. xz 5.6.3 validated end-to-end: liblzma.a roundtrips compression byte-exact, the xzdec CLI builds and decodes a real xz stream produced by python-lzma. (The NLS probe-dependent chain — GETTEXT_FOUND gating PACKAGE/LOCALEDIR — remains the documented procedural feature-selection remainder.)
 
 ### Fixed

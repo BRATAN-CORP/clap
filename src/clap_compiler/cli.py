@@ -5533,6 +5533,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             configure_vars[subst_var] = None
                         if configure_vars[subst_var] is None:
                             del configure_vars[subst_var]
+            # CheckTypeSize's module contract, second half: the probe writes
+            # a <VAR>_CODE fragment — the #define line itself — which the
+            # template consumes verbatim as ${SIZEOF_CURL_OFF_T_CODE}. the
+            # fragment is probe-derived truth: the answered width renders
+            # the define, an unanswered probe renders cmake's empty
+            # substitution exactly. curl's curl_off_t typedef chain is the
+            # canonical consumer — without the fragment the whole offset
+            # type family compiles into type-specifier garbage.
+            for probe in cmake_probes:
+                if probe.get("kind") != "type_size":
+                    continue
+                answer = probe_facts.get(probe["var"], "")
+                if answer and answer != "0":
+                    configure_vars[probe["var"] + "_CODE"] = "#define {} {}".format(probe["var"], answer)
+                    configure_vars.setdefault(probe["var"], answer)
+                else:
+                    configure_vars[probe["var"] + "_CODE"] = ""
             configure_block = ""
             var_pattern = re.compile(r"(?:@|\$\{)([A-Za-z0-9_]+)(?:@|\})")
             all_cmake_raw = "\n".join(

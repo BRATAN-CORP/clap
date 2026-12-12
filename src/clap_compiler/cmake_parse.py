@@ -283,13 +283,25 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     # chains compute from exactly these scalars (nghttp2's HexVersion reads
     # PROJECT_VERSION_MAJOR/MINOR/PATCH as its function arguments after
     # inlining).
-    proj = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_]+)[^)]*?VERSION\s+([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", text, _re.S)
+    proj = _re.search(r'(?im)^\s*project\s*\(\s*"?([A-Za-z0-9_]+)"?[^)]*?VERSION\s+"?([0-9]+)\.([0-9]+)(?:\.([0-9]+))?"?', text, _re.S)
     if proj:
         variables["PROJECT_NAME"] = proj.group(1)
         variables["PROJECT_VERSION_MAJOR"] = proj.group(2)
         variables["PROJECT_VERSION_MINOR"] = proj.group(3)
         variables["PROJECT_VERSION_PATCH"] = proj.group(4) or "0"
         variables["PROJECT_VERSION"] = proj.group(2) + "." + proj.group(3) + "." + (proj.group(4) or "0")
+    # cmake names the source/binary roots after the project itself —
+    # curl's probe include path is ${CURL_SOURCE_DIR}/include verbatim, and
+    # the type probe carrying the project's own headers compiles only when
+    # the root resolves. the name exists whether or not VERSION is spelled
+    # (curl's project(CURL C) carries none), so the seeding is independent.
+    proj_name = _re.search(r'(?im)^\s*project\s*\(\s*"?([A-Za-z0-9_]+)"?', text)
+    if proj_name:
+        anchor_val = variables.get("CMAKE_SOURCE_DIR")
+        if anchor_val:
+            variables[proj_name.group(1).upper() + "_SOURCE_DIR"] = anchor_val
+            variables[proj_name.group(1) + "_SOURCE_DIR"] = anchor_val
+        variables.setdefault("PROJECT_NAME", proj_name.group(1))
     out_lines = []
     assign_re = _re.compile(
         r"^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)\s*$", _re.I
@@ -3123,18 +3135,53 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
 
     # CMAKE_EXTRA_INCLUDE_FILES is cmake's own documented escape hatch for
     # exactly the types system headers declare — libevent's struct in6_addr
-    # probe compiles through netdb.h or not at all. the accumulation is
-    # positional in principle; attaching the file's whole vocabulary to every
-    # type probe overincludes honestly, because extra includes cannot make a
-    # real type disappear.
-    extra_includes = []
-    for inc_match in _re.finditer(r'(?im)^\s*list\s*\(\s*APPEND\s+CMAKE_EXTRA_INCLUDE_FILES\s+([^)]+?)\)', stripped):
-        for piece in inc_match.group(1).split():
-            piece = piece.strip().strip('"')
-            if piece and "$" not in piece and piece.endswith(".h"):
-                extra_includes.append(piece)
-    for match in _re.finditer(r'(?im)^\s*check_type_size\s*\(\s*"?([^")]+)"?\s+([A-Za-z0-9_]+)', stripped):
-        emit("type_size", match.group(1), match.group(2), headers=extra_includes or None)
+    # probe compiles through netdb.h or not at all. the variable is
+    # positional truth: curl sets curl/system.h for the curl_off_t probe and
+    # REPLACES it with curl/curl.h for the socket probe, so the scan tracks
+    # set/list(APPEND) events in text order and each probe carries the
+    # includes in effect at its own position.
+    extra_events = []
+    for event_match in _re.finditer(
+        r'(?im)^\s*(?:set\s*\(\s*CMAKE_EXTRA_INCLUDE_FILES\s+([^)\n]+?)\s*\)|list\s*\(\s*APPEND\s+CMAKE_EXTRA_INCLUDE_FILES\s+([^)]+?)\)|set\s*\(\s*CMAKE_REQUIRED_INCLUDES\s+([^)\n]+?)\s*\)|check_type_size\s*\(\s*"?([^")]+)"?\s+([A-Za-z0-9_]+))',
+        stripped,
+    ):
+        if event_match.group(4) is not None:
+            extra_events.append(("probe", event_match.group(4), event_match.group(5)))
+        elif event_match.group(1) is not None:
+            pieces = [p.strip().strip('"') for p in event_match.group(1).split() if p.strip()]
+            extra_events.append(("set", [p for p in pieces if p and "$" not in p and p.endswith(".h")], None))
+        elif event_match.group(3) is not None:
+            # CMAKE_REQUIRED_INCLUDES is the probe compile's -I vocabulary —
+            # curl's curl_off_t typedef lives in the project's own include
+            # tree, and the probe answers false for the wrong reason without
+            # the path. positional exactly like the header list: the set
+            # replaces, and the probe carries what is in effect at its line.
+            pieces = [p.strip().strip('"') for p in event_match.group(3).split() if p.strip()]
+            extra_events.append(("incdir", [p for p in pieces if p and "$" not in p], None))
+        else:
+            pieces = [p.strip().strip('"') for p in event_match.group(2).split() if p.strip()]
+            extra_events.append(("append", [p for p in pieces if p and "$" not in p and p.endswith(".h")], None))
+    current_includes = []
+    current_include_dirs = []
+    seen_type_probes = set()
+    for kind, payload, var in extra_events:
+        if kind == "set":
+            current_includes = list(payload)
+        elif kind == "incdir":
+            current_include_dirs = list(payload)
+        elif kind == "append":
+            for piece in payload:
+                if piece not in current_includes:
+                    current_includes.append(piece)
+        else:
+            # duplicates collapse on the first spelling — same probe, same
+            # position semantics.
+            if var in seen_type_probes:
+                continue
+            seen_type_probes.add(var)
+            emit("type_size", payload, var, headers=current_includes or None)
+            if current_include_dirs and probes and probes[-1].get("var") == var:
+                probes[-1]["include_dirs"] = list(current_include_dirs)
     # probe translation units scan the RAW text: the comment-stripped copy
     # destroys preprocessor lines inside the snippets — snappy's intrinsics
     # probes lose #include <tmmintrin.h> to the # stripping, and a probe
