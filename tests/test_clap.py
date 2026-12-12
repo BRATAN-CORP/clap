@@ -14818,3 +14818,20 @@ def test_cmake_amiga_constant_convicts_dead_library_accumulation():
     variables = capture_cmake_variables(stripped)
     assert "net" not in (variables.get("LIBS") or [])
 
+def test_cmake_capture_math_expr_arithmetic():
+    """math(EXPR) over statically-known literals — libxml2's version chain."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    variables = capture_cmake_variables(
+        "set(MAJOR 2)\nset(MINOR 13)\nmath(EXPR VER \"${MAJOR} + ${MINOR}\")\nmath(EXPR BAD \"${UNDEFINED} + 1\")"
+    )
+    assert variables.get("VER") == ["15"]
+    assert "BAD" not in variables
+
+
+def test_cmake_capture_gnuinstalldirs_defaults():
+    """GNUInstallDirs FULL_ constants are fixed cmake vocabulary."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    variables = capture_cmake_variables("", base_dir=None)
+    variables2 = capture_cmake_variables("set(X 1)", base_dir="/tmp")
+    assert variables2.get("CMAKE_INSTALL_FULL_SYSCONFDIR") == ["/usr/local/etc"]
+

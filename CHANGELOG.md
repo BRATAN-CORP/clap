@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `math(EXPR)` joins the sequential capture: integer arithmetic over statically-known literals (libxml2 derives its version number and soname chain exactly this way) evaluates with anything non-arithmetic staying invisible, and GNUInstallDirs' `CMAKE_INSTALL_FULL_*` constants seed as the fixed cmake vocabulary they are — the default prefix is /usr/local by definition and trees that override it re-assign and win.
+
 ## 0.154.0
 
 ### Added
