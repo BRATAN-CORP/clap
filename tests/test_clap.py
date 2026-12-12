@@ -14546,7 +14546,10 @@ def test_cmake_configure_output_variable_path_components_resolve():
         ')\n'
     )
     result = parse_cmake_configure_files(text)
-    assert ("port/port_config.h.in", "include/port/port_config.h") in result["files"]
+    # PROJECT_BINARY_DIR anchors at the tree root — the extraction marks the
+    # provenance with the root sentinel so the caller roots there rather than
+    # at the declaring file's directory (catch2's generated-includes shape).
+    assert ("port/port_config.h.in", "__clap_root__/include/port/port_config.h") in result["files"]
 
 
 def test_multi_target_transitive_static_link_closure(tmp_path, monkeypatch, capfd):

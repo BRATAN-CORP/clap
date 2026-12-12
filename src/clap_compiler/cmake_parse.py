@@ -1560,7 +1560,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
 
     return [target for target in targets if target["sources"]]
 
-def parse_cmake_configure_files(text: str) -> dict:
+def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
     """configure_file() extraction — the template-substitution half of
     cmake's configure step. returns {"files": [(input, output)], "vars":
     {name: value}} where vars are the statically-knowable substitutions:
@@ -1635,22 +1635,41 @@ def parse_cmake_configure_files(text: str) -> dict:
             if src.startswith(prefix):
                 src = src[len(prefix):]
                 break
-        if src.startswith("$"):
-            continue
         # cmake writes configure_file outputs into the build tree —
         # ${CMAKE_CURRENT_BINARY_DIR}/x.h is the canonical spelling. clap
         # configures in-tree, so the honest translation drops the
         # build-dir prefix and lands the output next to its input.
-        for prefix in ("${CMAKE_CURRENT_BINARY_DIR}/", "${CMAKE_BINARY_DIR}/", "${PROJECT_BINARY_DIR}/"):
-            if out.startswith(prefix):
-                out = out[len(prefix):]
-                break
+        # the binary-dir prefixes differ in WHERE they anchor:
+        # CMAKE_CURRENT_BINARY_DIR is the binary dir of the declaring file,
+        # PROJECT_BINARY_DIR/CMAKE_BINARY_DIR the tree root — clap configures
+        # in-tree, so root-anchored outputs carry the sentinel for the caller
+        # to root at the project root instead of the file's directory.
+        # catch2's generated-includes/catch2/catch_user_config.hpp must land
+        # at the root exactly because its include surface spells
+        # $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated-includes>.
+        if out.startswith("${CMAKE_CURRENT_BINARY_DIR}/"):
+            out = out[len("${CMAKE_CURRENT_BINARY_DIR}/"):]
+        else:
+            for root_prefix in ("${CMAKE_BINARY_DIR}/", "${PROJECT_BINARY_DIR}/"):
+                if out.startswith(root_prefix):
+                    out = "__clap_root__/" + out[len(root_prefix):]
+                    break
         # variable-held path components resolve statically when the capture
         # knows them — leveldb routes its port header through exactly such a
         # variable (${PROJECT_BINARY_DIR}/${LEVELDB_PORT_CONFIG_DIR}/...).
+        # parent-scope scalars participate through the preset: add_subdirectory
+        # trees declare path vocabulary at the root and consume it in children —
+        # catch2's ${SOURCES_DIR}/catch_user_config.hpp.in is exactly that shape,
+        # and a shallow scan blind to inheritance drops the pair silently.
+        substitution_vocab = dict(variables)
+        for preset_key, preset_values in (preset_vars or {}).items():
+            if preset_key not in substitution_vocab and isinstance(preset_values, list) and len(preset_values) == 1:
+                substitution_vocab[preset_key] = preset_values[0]
+            elif preset_key not in substitution_vocab and isinstance(preset_values, str):
+                substitution_vocab[preset_key] = preset_values
         for _pass in range(3):
             substituted = False
-            for var, value in variables.items():
+            for var, value in substitution_vocab.items():
                 for spelling in ("${" + var + "}", "@" + var + "@"):
                     if spelling in out:
                         out = out.replace(spelling, value)
@@ -1660,6 +1679,9 @@ def parse_cmake_configure_files(text: str) -> dict:
                         substituted = True
             if not substituted:
                 break
+        # the dollar rejection lives AFTER substitution: a variable-held
+        # input path (${SOURCES_DIR}/x.h.in — catch2's exact shape) is only
+        # invisible when substitution could not resolve it.
         if out.startswith("$") or src.startswith("$"):
             continue
         files.append((src, out))
