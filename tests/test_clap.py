@@ -15586,3 +15586,31 @@ def test_type_size_probe_derives_have_variable():
     assert answers.get("SSIZE_T") == "8"
     assert answers.get("HAVE_SSIZE_T") == "1"
 
+def test_generate_export_header_variable_target_name():
+    """generate_export_header(${PROJECT_NAME}) — miniz's spelling — resolves
+    the variable-held target name through the capture instead of skipping
+    the emission."""
+    import textwrap
+    (tmp := __import__("pathlib").Path(__import__("tempfile").mkdtemp()))
+    (tmp / "CMakeLists.txt").write_text(textwrap.dedent("""
+        cmake_minimum_required(VERSION 3.10)
+        project(miniz C)
+        include(GenerateExportHeader)
+        add_library(${PROJECT_NAME} miniz.c)
+        generate_export_header(${PROJECT_NAME})
+    """))
+    (tmp / "miniz.c").write_text("int miniz_unit(void){ return 0; }\n")
+    import os
+    from clap_compiler.cli import main
+    cwd = os.getcwd()
+    os.chdir(tmp)
+    try:
+        main(["init", "--adopt", "."])
+    except SystemExit:
+        pass
+    finally:
+        os.chdir(cwd)
+    assert (tmp / "miniz_export.h").is_file()
+    content = (tmp / "miniz_export.h").read_text()
+    assert "MINIZ_EXPORT" in content
+

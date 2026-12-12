@@ -5371,11 +5371,26 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     geh_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
                     continue
+                geh_capture = None
                 for geh in re.finditer(r"(?im)^\s*generate_export_header\s*\((.*?)\)", geh_text, re.S):
                     tokens = geh.group(1).split()
                     if not tokens:
                         continue
                     target_name = tokens[0].strip().strip('"')
+                    if target_name.startswith("$"):
+                        # variable-held target names resolve through the same
+                        # capture the rest of adoption trusts — miniz spells
+                        # generate_export_header(${PROJECT_NAME}) exactly.
+                        if geh_capture is None:
+                            try:
+                                geh_capture = capture_cmake_variables(geh_text, base_dir=cmake_file.parent)
+                            except Exception:
+                                geh_capture = {}
+                        whole_ref = re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", target_name)
+                        if whole_ref:
+                            ref_values = geh_capture.get(whole_ref.group(1), [])
+                            if len(ref_values) == 1:
+                                target_name = ref_values[0]
                     if not re.match(r"^[A-Za-z0-9_+-]+$", target_name):
                         continue
                     export_rel = target_name.lower() + "_export.h"
