@@ -1712,22 +1712,30 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         gate, and every part is statically knowable on the host. a part
         beyond the static vocabulary makes the whole condition unknown:
         guessing one arm of an OR is how wrong-platform units sneak in."""
+        # three-valued logic with proper short-circuiting: AND is false the
+        # moment any part is false (FALSE AND x is false regardless of x),
+        # OR is true the moment any part is true — cmake evaluates exactly
+        # this way, and if(WIN32 AND NOT WINDOWS_STORE) on linux is false
+        # even though WINDOWS_STORE is statically unknowable. unknown only
+        # survives when no part decides the outcome.
         or_parts = _re.split(r"(?i)\s+OR\s+", expr)
         values = []
         for or_part in or_parts:
             and_parts = _re.split(r"(?i)\s+AND\s+", or_part)
             and_values = [eval_condition(part) for part in and_parts]
-            if any(v is True for v in and_values) and all(v is not False for v in and_values):
-                values.append(True)
-            elif all(v is False for v in and_values) or any(v is False for v in and_values) and all(v is not None for v in and_values):
+            if any(v is False for v in and_values):
                 values.append(False)
+            elif all(v is True for v in and_values):
+                values.append(True)
             elif all(v is not None for v in and_values):
                 values.append(all(and_values))
             else:
-                return None
+                values.append(None)
+        if any(v is True for v in values):
+            return True
         if any(v is None for v in values):
             return None
-        return any(values)
+        return False
 
     lines = stripped.splitlines()
     out = []
