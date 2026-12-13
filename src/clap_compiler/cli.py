@@ -2150,7 +2150,14 @@ def _default_output(
             else Path.cwd() / explicit_output
         )
     if project and project.output:
-        return project.output
+        # A manifest output is a stem unless it already has the artifact
+        # suffix. Explicit -o names above and multi-file directories stay exact.
+        output = project.output
+        suffix = _artifact_suffix(artifact, target)
+        directory = artifact in {"object", "asm", "preprocess"} and len(sources) > 1
+        if suffix and not directory and not output.name.lower().endswith(suffix):
+            return Path(str(output) + suffix)
+        return output
     windows = _windows_for_target(target)
     if project:
         base = project.root
@@ -3927,11 +3934,23 @@ def _object_cache_info():
 def _inspect(directory: Path) -> int:
     try:
         project = load_project(directory)
+        targets = []
+        if project is not None:
+            # Build expands targets before merging platform sources: each
+            # target may replace the source list and choose a different OS.
+            if project.targets:
+                targets = [
+                    apply_platform_overrides(candidate, candidate.target)
+                    for candidate in materialize_targets(project)
+                ]
+            project = apply_platform_overrides(project, project.target)
     except ProjectError as exc:
         _print_error(str(exc), True)
         return 2
     sources = project.sources if project else _discover_source_files(directory)
-    cpp = any(is_cpp_file(path) for path in sources)
+    cpp = any(is_cpp_file(path) for path in sources) or any(
+        is_cpp_file(path) for candidate in targets for path in candidate.sources
+    )
     preferred_compiler = project.compiler if project else None
     toolchain, bootstrap_error = discover(
         preferred_compiler,
@@ -3941,11 +3960,9 @@ def _inspect(directory: Path) -> int:
     )
     artifact = project.artifact if project else "exe"
     target = project.target if project else None
-    if project:
-        project = apply_platform_overrides(project, target)
     output = (
         str(_default_output(sources, None, project, artifact, target, base=directory))
-        if sources
+        if sources and not targets
         else None
     )
     data = {
@@ -3973,7 +3990,13 @@ def _inspect(directory: Path) -> int:
             "vcpkg_root": project.vcpkg_root if project else None,
             "vcpkg_triplet": project.vcpkg_triplet if project else None,
             "object_cache": project.object_cache if project else False,
-            "platform_overrides": project.platform_overrides if project else {},
+            "platform_overrides": {
+                platform: {
+                    key: sorted(map(str, values)) if isinstance(values, set) else list(map(str, values))
+                    for key, values in override.items()
+                }
+                for platform, override in (project.platform_overrides.items() if project else [])
+            },
             "generate": [
                 {
                     "output": str(entry["output"]),
@@ -3992,12 +4015,12 @@ def _inspect(directory: Path) -> int:
                     "name": candidate.name,
                     "artifact": candidate.artifact,
                     "sources": [str(path) for path in candidate.sources],
-                    "output": str(candidate.output) if candidate.output else None,
+                    "output": str(_default_output(
+                        candidate.sources, None, candidate, candidate.artifact, candidate.target
+                    )),
                 }
-                for candidate in (materialize_targets(project) if project else [])
-            ]
-            if project and project.targets
-            else [],
+                for candidate in targets
+            ],
         },
         "toolchain": _toolchain_json(toolchain),
         "toolchain_error": bootstrap_error,
@@ -10370,17 +10393,6 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
     output = _default_output(
         sources, args.output, project, artifact, target, base=discovery_base
     )
-    suffix = _artifact_suffix(artifact, target)
-    multi_object_directory = (
-        artifact in {"object", "asm", "preprocess"} and len(sources) > 1
-    )
-    if (
-        not args.output
-        and suffix
-        and not multi_object_directory
-        and not output.name.lower().endswith(suffix)
-    ):
-        output = Path(str(output) + suffix)
     if profile_name and not args.output and not (project and project.output):
         output = output.with_name(f"{output.stem}-{profile_name}{output.suffix}")
     cpp = any(is_cpp_file(path) for path in sources)
