@@ -39,12 +39,13 @@ from .builder import (
     is_cpp_file,
     library_flag,
     library_path_flag,
+    ninja_build_dir,
     write_compilation_database,
     SOURCE_SUFFIXES,
 )
 from .cmake_backend import build_cmake, find_cmake, find_ctest, find_ninja, test_cmake
 from .completion import generate_completion
-from .object_cache import max_cache_bytes
+from .object_cache import _sha256_file, max_cache_bytes
 from .doctest_dev import doctest_include_dir, uses_doctest
 from .processes import (
     _controlled_popen_kwargs,
@@ -1607,36 +1608,36 @@ def _toolchain_json(toolchain):
     }
 
 
-def _ninja_timing_steps(
-    output: Path,
-    sources,
-    artifact: str,
-    compile_wall_started: float,
-):
-    build_dir = output.parent / ".clap-ninja"
-    log = build_dir / ".ninja_log"
-    if not log.is_file():
-        return []
-    started_ns = int(compile_wall_started * 1_000_000_000)
+def _read_ninja_log(log: Path) -> bytes:
+    try:
+        return log.read_bytes()
+    except OSError:
+        return b""
+
+
+def _ninja_timing_steps(output: Path, sources, artifact: str, log: Path, before: bytes):
+    # The log records file mtimes, not invocation times. Timestamp units and
+    # epochs vary by host, and a no-op build can immediately follow a real one.
+    current = _read_ninja_log(log)
+    if current.startswith(before):
+        rows = current[len(before):].splitlines()
+    else:
+        # Ninja occasionally compacts old records instead of appending.
+        old = set(before.splitlines())
+        rows = (row for row in current.splitlines() if row not in old)
+    build_dir = log.parent
     output_resolved = output.resolve()
     steps = []
-    try:
-        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return []
-    for line in lines:
+    for row in rows:
+        line = row.decode("utf-8", errors="replace")
         if not line or line.startswith("#"):
             continue
         fields = line.split("\t")
         if len(fields) < 5:
             continue
         try:
-            start_ms = int(fields[0])
-            end_ms = int(fields[1])
-            mtime_ns = int(fields[2])
+            start_ms, end_ms, _ = map(int, fields[:3])
         except ValueError:
-            continue
-        if mtime_ns + 10_000_000 < started_ns:
             continue
         target_name = fields[3]
         target = (build_dir / target_name).resolve()
@@ -1657,7 +1658,7 @@ def _ninja_timing_steps(
             "end_ms": end_ms,
             "duration_ms": max(0, end_ms - start_ms),
         }
-        object_match = re.match(r"obj/(\d+)-", target_name)
+        object_match = re.search(r"(?:^|[/\\])obj[/\\](\d+)-[^/\\]+$", target_name)
         if object_match:
             index = int(object_match.group(1))
             if 0 <= index < len(sources):
@@ -10159,8 +10160,18 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
         # Users reach for them here because they are the only target names the
         # docs teach, so accept them and translate to the real triple.
         target = BUILD_PROFILES[args.target]["target"]
-    if project is not None and (not positional_files or files_are_all_directories) and (project.dependencies or project.dev_dependencies):
-        dependency_sources, dependency_source_problems = _dependency_source_paths(project, include_dev=args.action == "test", target=target)
+    # A status pass can hash large headers and walk archive trees. Share it
+    # within this target only; the next build (including watch) must check again.
+    include_dev = args.action == "test"
+    scoped_dependencies = _active_dependencies(project, include_dev) if project is not None else {}
+    statuses = None
+    if (not positional_files or files_are_all_directories) and any(
+        dep.get("sources") for dep in scoped_dependencies.values()
+    ):
+        statuses = _dependency_status(project, include_dev)
+        dependency_sources, dependency_source_problems = _dependency_source_paths(
+            project, include_dev=include_dev, target=target, statuses=statuses
+        )
         if dependency_source_problems:
             _print_error("; ".join(dependency_source_problems), args.json)
             return 2
@@ -10210,7 +10221,6 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             args.json,
         )
         return 2
-    scoped_dependencies = _active_dependencies(project, include_dev=args.action == "test") if project is not None else {}
     if project is not None and scoped_dependencies:
         platform_problems = []
         for dep_name, dep_entry in sorted(scoped_dependencies.items()):
@@ -10395,6 +10405,9 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
         isinstance(entry, dict) and (entry.get("path") or entry.get("git"))
         for entry in (scoped_dependencies or {}).values()
     ):
+        # Resolving a path or git dependency may adopt it and create clap.toml.
+        # Do not let a pre-adoption status survive into flag resolution.
+        statuses = None
         dep_includes, dep_archives, dep_defines, dep_links, dep_error = _resolve_path_dependencies(project, args, target, dependencies=scoped_dependencies)
         if dep_error is not None:
             _print_error(dep_error, args.json)
@@ -10538,8 +10551,12 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 else str((project.root / include).resolve())
             )
             flags.append(include_flag(toolchain, include_path))
-        if project.dependencies or project.dev_dependencies:
-            dependency_includes, dependency_problems = _dependency_include_paths(project, include_dev=args.action == "test")
+        if statuses is None:
+            statuses = _dependency_status(project, include_dev) if scoped_dependencies else []
+        if scoped_dependencies:
+            dependency_includes, dependency_problems = _dependency_include_paths(
+                project, include_dev=include_dev, statuses=statuses
+            )
             if dependency_problems:
                 _print_error("; ".join(dependency_problems), args.json)
                 return 2
@@ -10547,7 +10564,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 flags.append(include_flag(toolchain, dependency_include))
         for definition in project.defines:
             flags.append(define_flag(toolchain, definition))
-        for definition in _dependency_defines(project, target, include_dev=args.action == "test"):
+        for definition in _dependency_defines(project, target, include_dev=include_dev, statuses=statuses):
             flag = define_flag(toolchain, definition)
             if flag not in flags:
                 flags.append(flag)
@@ -10562,7 +10579,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             bare = _platform_library_name(library, _target_platform(target))
             if bare is not None:
                 link_flags.append(library_flag(toolchain, bare))
-        for dependency_library in _dependency_link_libraries(project, target, include_dev=args.action == "test"):
+        for dependency_library in _dependency_link_libraries(project, target, include_dev=include_dev, statuses=statuses):
             link_flags.append(library_flag(toolchain, dependency_library))
 
     doctest_units = [path for path in sources if uses_doctest(path)]
@@ -10719,7 +10736,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
     else:
         ninja_setting = None
 
-    compile_wall_started = time.time()
+    timing_log = None
     compile_started = time.monotonic()
     if getattr(args, "analyze", False):
         if getattr(args, "check", False) or args.ninja or artifact != "exe":
@@ -10939,6 +10956,10 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             flag = define_flag(toolchain, define)
             if flag not in flags:
                 flags.append(flag)
+        build_tag = project.name if project_override is not None else None
+        if getattr(args, "timing", False) and ninja_setting is not False and not getattr(args, "dry_run", False):
+            timing_log = ninja_build_dir(output.resolve(), build_tag) / ".ninja_log"
+            before_log = _read_ninja_log(timing_log)
         with _activity(progress_message, slow_hint, progress_enabled):
             result = build(
                 sources,
@@ -10959,7 +10980,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                     or bool(project and project.object_cache)
                 ),
                 progress=_compile_progress_printer(progress_enabled) if progress_enabled else None,
-                build_tag=project.name if project_override is not None else None,
+                build_tag=build_tag,
                 generate=project.generate if project else None,
                 unity=_unity_batch_size(args, project),
                 per_file_flags=_per_file_flags(project),
@@ -10967,13 +10988,8 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []
-    if getattr(args, "timing", False) and result.output:
-        timing_steps = _ninja_timing_steps(
-            result.output,
-            sources,
-            artifact,
-            compile_wall_started,
-        )
+    if timing_log is not None and result.output:
+        timing_steps = _ninja_timing_steps(result.output, sources, artifact, timing_log, before_log)
     sbom_path = None
     wants_sbom = (
         getattr(args, "sbom", False)
@@ -11940,14 +11956,9 @@ def _dependency_status(project, include_dev=False):
             else:
                 # single-file dependencies are verified against the payload itself:
                 # the file content is the dependency, the sidecar is only provenance
-                import hashlib as _hashlib
-
                 file_name = dep["url"].split("?")[0].rstrip("/").rsplit("/", 1)[-1]
                 target = _dependency_file_target(destination, dep, file_name)
-                pin_matches = (
-                    target.is_file()
-                    and _hashlib.sha256(target.read_bytes()).hexdigest() == dep["sha256"]
-                )
+                pin_matches = target.is_file() and _sha256_file(target) == dep["sha256"]
             if not pin_matches:
                 entry["status"] = "drifted"
             else:
@@ -11963,7 +11974,16 @@ def _dependency_status(project, include_dev=False):
     return entries
 
 
-def _dependency_include_paths(project, include_dev=False):
+def _dependency_inputs(project, include_dev, statuses):
+    """Pair a target's sync results with the declarations in the same scope."""
+    active = _active_dependencies(project, include_dev)
+    if statuses is None:
+        statuses = _dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)
+    for entry in statuses:
+        yield entry, active[entry["name"]]
+
+
+def _dependency_include_paths(project, include_dev=False, *, statuses=None):
     """Resolve declared dependencies to include directories.
 
     Returns (include_dirs, problems). A dependency that is missing from vendor/
@@ -11972,7 +11992,7 @@ def _dependency_include_paths(project, include_dev=False):
     """
     includes: list = []
     problems: list = []
-    for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
+    for entry, dep in _dependency_inputs(project, include_dev, statuses):
         if entry["status"] == "missing" and entry.get("kind") == "path":
             problems.append(
                 f"dependency {entry['name']!r} is a path dependency but its tree is not there: {entry['path']}"
@@ -11988,7 +12008,6 @@ def _dependency_include_paths(project, include_dev=False):
         else:
             if entry["include_root"]:
                 includes.append(entry["include_root"])
-            dep = _active_dependencies(project, include_dev=True).get(entry["name"]) or _active_dependencies(project).get(entry["name"]) or {}
             for extra in dep.get("extra_includes") or []:
                 extra_root = (Path(entry["path"]) / extra).resolve()
                 if extra_root.is_dir():
@@ -12600,7 +12619,7 @@ def _add(args) -> int:
     return result
 
 
-def _dependency_defines(project, target=None, include_dev=False):
+def _dependency_defines(project, target=None, include_dev=False, *, statuses=None):
     """Preprocessor defines dependencies ask for, filtered to the target platform.
 
     Entries are plain defines (`FOO=1` — applies everywhere) or platform-prefixed
@@ -12610,8 +12629,7 @@ def _dependency_defines(project, target=None, include_dev=False):
     """
     platform_name = _target_platform(target)
     defines = []
-    for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
-        dep = _active_dependencies(project, include_dev)[entry["name"]]
+    for entry, dep in _dependency_inputs(project, include_dev, statuses):
         if entry["status"] != "synced":
             continue
         for define in dep.get("defines", []):
@@ -12641,7 +12659,7 @@ def _platform_library_name(library, platform_name):
     return library
 
 
-def _dependency_link_libraries(project, target=None, include_dev=False):
+def _dependency_link_libraries(project, target=None, include_dev=False, *, statuses=None):
     """System libraries dependencies ask the linker for, filtered to the target platform.
 
     Entries are plain library names (`ws2_32` — applies everywhere) or
@@ -12651,8 +12669,7 @@ def _dependency_link_libraries(project, target=None, include_dev=False):
     """
     platform_name = _target_platform(target)
     libraries = []
-    for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
-        dep = _active_dependencies(project, include_dev)[entry["name"]]
+    for entry, dep in _dependency_inputs(project, include_dev, statuses):
         if entry["status"] != "synced":
             continue
         for link in dep.get("links", []):
@@ -12667,7 +12684,7 @@ def _dependency_link_libraries(project, target=None, include_dev=False):
     return libraries
 
 
-def _dependency_source_paths(project, include_dev=False, target=None):
+def _dependency_source_paths(project, include_dev=False, target=None, *, statuses=None):
     """Compilable sources contributed by declared dependencies.
 
     `sources` entries in a dependency table name files inside the vendored tree
@@ -12676,11 +12693,12 @@ def _dependency_source_paths(project, include_dev=False, target=None):
     """
     paths = []
     problems = []
-    for entry in (_dependency_status(project, include_dev=True) if include_dev else _dependency_status(project)):
-        dep = _active_dependencies(project, include_dev)[entry["name"]]
+    platform_name = _target_platform(target)
+    for entry, dep in _dependency_inputs(project, include_dev, statuses):
+        if not dep.get("sources"):
+            continue
         vendor_root = (project.root / "vendor" / entry["name"]).resolve()
-        platform_name = _target_platform(target)
-        for relative in dep.get("sources", []):
+        for relative in dep["sources"]:
             if ":" in relative:
                 prefix, value = relative.split(":", 1)
                 if prefix != platform_name:

@@ -782,6 +782,14 @@ def _apply_unity(files: Sequence[Path], unity_dir: Path, batch_size: int) -> Lis
     return out
 
 
+def ninja_build_dir(output: Path, build_tag: Optional[str] = None) -> Path:
+    # Multi-target projects share output.parent across targets; object files
+    # keyed by source name would collide when two targets compile one source
+    # with different flags. The build tag scopes the whole ninja directory.
+    ninja_dirname = ".clap-ninja" + (f"-{build_tag}" if build_tag else "")
+    return output.parent / ninja_dirname
+
+
 def _build_with_ninja(
     files: Sequence[Path],
     output: Path,
@@ -816,11 +824,7 @@ def _build_with_ninja(
             output,
             toolchain,
         )
-    # Multi-target projects share output.parent across targets; object files
-    # keyed by source name would collide when two targets compile one source
-    # with different flags. The build tag scopes the whole ninja directory.
-    ninja_dirname = ".clap-ninja" + (f"-{build_tag}" if build_tag else "")
-    build_dir = output.parent / ninja_dirname
+    build_dir = ninja_build_dir(output, build_tag)
     object_dir = build_dir / "obj"
     object_dir.mkdir(parents=True, exist_ok=True)
     overridden = set(per_file_flags or {})
