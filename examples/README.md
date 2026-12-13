@@ -2,6 +2,7 @@
 
 | Example | What it demonstrates |
 | --- | --- |
+| [`horizon/`](horizon/) | A sunrise in 96 terminal frames from one C file. Pass program arguments with `--`, or cross-build a Windows executable |
 | `hello/` | Minimal configured direct executable |
 | `zero-config/` | Conservative autodiscovery without `clap.toml` |
 | `mixed/` | C and C++ sources compiled with the right drivers and linked as C++ |
