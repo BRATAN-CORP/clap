@@ -5,9 +5,109 @@ title: CLAP roadmap
 
 # CLAP roadmap
 
-This roadmap is a working engineering plan, not a promise of dates. Items are ordered by user value and implementation risk. Completed entries stay visible so the next milestone can be understood from the repository itself.
+CLAP should take a developer from one C or C++ file to a tested project without
+requiring a system compiler. For an existing codebase, the goal is a reviewable
+`clap.toml` or a clear route back to its own build system.
+
+## A repeatable first project
+
+This proposed milestone has four checks, not a release date. Start with the
+first broken step a new user can reproduce.
+
+1. **Run from an empty folder.** Follow the [quick start](TUTORIAL.md) on a
+   fresh Windows x64 machine with Python but no compiler, then on Linux. Record
+   the installed version, first download and first compile separately. Run the
+   program again with `--offline`. A prewarmed cache is a different result.
+2. **Add a library.** Follow the [cJSON recipe](LIBRARY_RECIPES.md), then copy
+   the project without its vendor or build directories. Run `clap sync` and
+   check that the new build prints `cjson: {"answer":42}`. In a throwaway copy,
+   change the declared archive checksum. `clap deps` should name the mismatch
+   and the offline build should stop.
+3. **Adopt a project.** Start in the parent folder, run `clap init --adopt`
+   with the project path and follow the printed command without changing
+   directories. For [zlib](REAL_WORLD_BUILDS.md), decompress the result with a
+   different gzip reader. Report any tools or tests that did not build.
+4. **Use the result in a script.** Check [JSON output](COMMANDS.md) for a
+   successful build, a compiler error and a multi-target build. A consumer
+   should parse stdout once and identify the failing target and exit code
+   without scraping progress text.
+
+## Active engineering priorities
+
+### 1. Dependency workflows
+
+Prefer a small reproducible upstream example over more parser features. Check
+the selected source files, generated headers and library consumer together.
+If configuration depends on procedural CMake logic, explain what needs manual
+review or CMake itself. Test `pkg-config` on Windows and macOS with and without
+the required external packages.
+
+### 2. Build performance and cache behavior
+
+Measure [cold, no-op and incremental builds](PERFORMANCE.md) separately, with
+compiler, cache state and repetition count. A no-op build must not report old
+compiler work. After a header changes, verify the executable's new behavior as
+well as the timing. Keep [coverage limits](COVERAGE.md) explicit until the
+pinned toolchain can produce a usable report.
+
+### 3. IDE integration
+
+Verify that [editor tasks](IDE_INTEGRATION.md) run and debug the same target
+as the CLI. Re-running `clap vscode` must preserve the user's edits, including
+in a multi-root workspace.
+
+### 4. Distribution and installation
+
+Keep PyPI the primary path. Check [release artifacts](RELEASE_VERIFICATION.md)
+against their versions and hashes. Distinguish a [packaging draft](PUBLISHING.md)
+from an installation that users can actually get through a package manager.
+
+### 5. Cross-platform validation
+
+Record [native results](PLATFORM_VALIDATION.md) after changes to path handling,
+processes, compiler discovery or caches. Include a directory with spaces and
+non-ASCII characters. A Windows cross-build or Wine smoke test is not a
+[native Windows first run](clean-machine-demo.md). Keep hosted CI lightweight.
+
+### 6. Repository evidence and documentation
+
+Put the first successful build and recovery from a compiler error before
+specialized [demos](DEMOS.md). Link recordings to runnable examples and label
+cuts, cached runs and target platforms. Re-run `scripts/verify_docs_examples.py`
+and `scripts/check_doc_parity.py` when commands change.
+
+### 7. Developer-experience features
+
+Start with a real failure in `init`, `run`, `build` or `test`. A fix should
+include the original command, a regression test and the next step the user
+can take. Add a template only when it teaches a distinct workflow and its
+generated project can be exercised end to end.
+
+## Explicit non-goals
+
+- CLAP is not a new C-like or Python-like programming language.
+- CLAP is not a reimplementation of a C/C++ compiler.
+- CLAP does not vendor or re-sign third-party package-manager artifacts as if they were first-party releases.
+- CLAP does not claim coverage, sanitizer, or platform support that the pinned toolchain cannot provide.
 
 ## Recently completed
+
+- **0.171.0** expanded autotools adoption, including generated configuration
+  headers and conditional source selection. The tmux 3.5a case compiled 150
+  units; resolving `b64_ntop` at link time remained open.
+- **0.170.0** added the `adopted_with` version stamp and a `clap doctor`
+  warning for older generated manifests. The yyjson example built and passed
+  a parse/serialize check.
+- **0.168.0–0.169.0** improved CMake option evaluation, compile definitions
+  and library selection. The nghttp2 1.64.0 check exercised a consumer of the
+  core library, not every optional application.
+
+See the [changelog](https://github.com/BRATAN-CORP/clap/blob/main/CHANGELOG.md)
+for release details. The notes below describe their original test environments
+and versions, not today's support matrix.
+
+<details>
+<summary>Earlier engineering milestones</summary>
 
 - The cmake adoption maturity wave (0.144–0.147): the machinery crossed the last fixed-vocabulary barriers — `foreach` unrolling in all spellings (literal lists, `IN LISTS` variable references, `IN ITEMS`), `$<TARGET_OBJECTS:name>` composition (object libraries extract as static archives keeping their own flags), PUBLIC/INTERFACE compile definitions propagating through link edges with cmake's exact interface semantics, `cmake_parse_arguments` static evaluation (fmt's `add_module_library` fallback extracts exactly), variable-held `configure_file` output paths (`${PROJECT_BINARY_DIR}/${LEVELDB_PORT_CONFIG_DIR}/...`), and probe-driven conditional chains feeding configure substitutions. Multi-target static linking learned the transitive closure — archives do not link, so a tool linking a support library that links a core library needs every archive in post-order. The proof list is now leveldb (database roundtrips put/get), fmt (exact extraction; upstream header hygiene is the compile boundary), libjpeg-turbo (image roundtrip), snappy (full tool chain links), freetype (glyph rasterization), cmocka (test groups green), expat (upstream suite: 3624 checks, 0 failures). libgit2's extraction reaches 252/287 units with all dependency libraries building; its procedural feature-selection modules and object-list composition indirection are documented as the honest frontier. What stays invisible by design: trees scripting beyond the fixed vocabulary.
 - The autotools adoption wave (0.134.0): `clap init --adopt` now reads the tree the way the tree reads itself — `configure.ac` probe vocabulary (`AC_CHECK_HEADERS`/`FUNCS`/`REPLACE_FUNCS`/`SEARCH_LIBS`/`CHECK_LIB` with correct chain semantics), `PKG_CHECK_MODULES` with host-resolution honesty, `AC_USE_SYSTEM_EXTENSIONS` defines, `AC_ARG_ENABLE` feature extraction, the makefile's own source selection (automake `*_SOURCES` with correct `EXTRA_` semantics, plain-make object lists), probe-conditional compat units (`[per-file] if/unless`), pkg-integration unit gates, and parallel probes (tmux's 56-probe configure: 2.53s → 0.67s). Proven where it matters: tmux 3.4 builds from a zero-edit adoption and runs real terminal sessions — the manual tail is down to genuinely ambiguous residue, documented line by line.
@@ -129,66 +229,8 @@ This roadmap is a working engineering plan, not a promise of dates. Items are or
 
 - The adoption wave: platform-specific source selection (`[project.platform.windows] sources`/`exclude_sources`, chosen by target not host — proven by cross-building ninja itself and running it under wine), configure-time feature detection (`[[check]]` compile-only probes against the target toolchain, `[[configure]]` template substitution in both cmake and autoconf dialects, content-keyed caching with restat semantics), zero-edit adoption of foreign trees (template detection, check derivation from vendor-prefixed macro names, conditional-main analysis so library trees adopt as libraries), and per-target pch/unity opt-outs — every step validated against real upstreams: zlib 1.3.1 byte-identical gzip roundtrips, redis 7.2.4 server+cli answering RESP, ninja 1.12.1 cross-compiled and executed (0.133).
 
-## Active engineering priorities
-
-### 1. Dependency workflows
-
-Goal: make non-trivial C/C++ projects reproducible without turning CLAP into another package manager.
-
-- Validate more real pkg-config dependency shapes on Windows/macOS without implying that vcpkg or system package installation is automatic.
-- Path and git dependencies, interface metadata, foreign-tree adoption, the lockfile, and the entire autotools extraction wave all landed (0.130–0.134); the proof list is zlib, lz4, redis, lua, ninja and tmux. The frontier is the cmake half of the world: `cmake_parse` already reads the fixed vocabulary for dependency adoption, and native adoption of cmake trees landed (0.135): `add_executable`/`add_library` translate per-target into `[[targets]]` with `target_link_libraries` edges — proven on cJSON, three targets built and executed with no system cmake in the loop. Subdirectory recursion and cross-file link edges landed within the same wave — the canonical lib/+src/ layout translates end to end. The probe-driven frontier fell in the next wave: probe-driven configuration — the ConfigureChecks idiom — now extracts into build-time probes, the conditional evaluator speaks cache-form options, literal string comparisons, fresh-configure DEFINED, test_big_endian and CMAKE_SYSTEM_PROCESSOR, and iterative evaluation resolves assignment-fed chains. expat 2.6.4 adopts and builds with its probe-generated config header (xmlwf validates XML correctly). check_c_source_compiles with verbatim units and check_type_size (compile-only width answers through the array-bound trick) both landed in 0.141+; what remains honestly invisible is probe-iteration in the questions themselves — curl's RECV_TYPE_ARG family iterates type candidates inside probe logic — and trees whose configure logic is genuinely procedural. Earlier waves (0.135–0.138) landed conditional branch evaluation for the host, `file(GLOB)` expansion, directory-scope inheritance, user-defined function inlining (googletest's `cxx_library` was the canonical macro wall) and the small-vocabulary tail all landed. The native proof list is now cmark, cJSON, hiredis, tinyxml2, libuv, zstd, yaml-cpp, googletest, mbedtls and pugixml. What stays honest passthrough: trees that script beyond the fixed vocabulary — fmt's `cmake_parse_arguments` composition fell in 0.146 and curl's probing largely reads since 0.150 (socket probes answer correctly; the type-iteration family is the named remainder). libgit2's object composition resolves but its procedural feature selection is the same class. The deeper honest question stands: where does extraction stop paying, and when is a vendored pregenerated config.h the right answer.
-- Validate more real pkg-config dependency shapes on Windows/macOS without implying that vcpkg or system package installation is automatic.
-
-### 2. Build performance and cache behavior
-
-Goal: reduce repeated compile cost beyond Ninja's per-project incremental behavior and make regressions visible.
-
-- Unity builds, precompiled headers and LTO landed with target-level opt-outs (0.131–0.132); redis 7.2.4 cold-builds in about two seconds. The remaining frontier is honest measurement infrastructure — zig cc is a caching compiler, so naive wall-clock comparisons lie, and benchmark methodology needs the cache-aware rigor the pch measurements established.
-- Coverage already ships for GCC/Clang toolchains (line/branch reports, Cobertura XML, enforceable thresholds); the honest gap is the **zig toolchain**, which ships no profiling runtime — neither gcov-style `--coverage` nor clang source-based coverage links under zig cc. Closing it means vendoring compiler-rt's profile runtime or implementing sancov callbacks plus debug-info line mapping, both large enough that the project should name the cost rather than silently leave zero-setup users without coverage.
-- Keep per-edge timing semantics conservative: cache hits and no-op edges must not be presented as fresh compiler work.
-
-### 3. IDE integration
-
-Goal: make editor setup close to zero while remaining honest about what is generated.
-
-- Continue measuring real VS Code extension usability in ordinary editing sessions beyond the validated command/task/cancellation/status/multi-root/terminal basics.
-- Keep `clap vscode` merge behavior conservative and covered by regression tests.
-
-### 4. Distribution and installation
-
-Goal: meet users in the package managers they already use.
-
-- Keep PyPI as the primary install path.
-- npm, Homebrew, Chocolatey, AUR, and Nix drafts now have validation evidence, Scoop is published, Chocolatey is submitted for moderation, the Snap package is built/validated and the winget portable artifact plus manifest draft exist; both are attached to/drafted against the 0.44.0 release. Store submissions remain maintainer-credential-gated.
-- Publish externally only when the required accounts and credentials exist; drafts must never be represented as published packages.
-
-### 5. Cross-platform validation
-
-Goal: keep Windows and macOS behavior real instead of assumed.
-
-- Use existing Windows/macOS validation sessions for user-visible platform changes.
-- Keep hosted GitHub CI lightweight and run expensive platform validation locally or on maintainers' machines where possible.
-- Re-run cross-platform validation after changes that affect process spawning, path handling, toolchain discovery, coverage, or object caching.
-
-### 6. Repository evidence and documentation
-
-Goal: make the project easy to evaluate without marketing claims.
-
-- Keep the demo pipeline (`scripts/record_demo.py`, `scripts/montage_demo.py`) reproducible as workflows evolve; re-record segments when UX changes.
-- Keep README, README.ru, examples, schemas, shell completions, and changelog synchronized with real behavior.
-- Add troubleshooting entries only after reproducing the underlying problem.
-
-### 7. Developer-experience features
-
-Goal: grow the core workflows that make CLAP feel like a complete toolchain rather than a bootstrapper.
-
 - Snap artifact attachment in the release workflow was evaluated and deferred: managed LXD snap builds are too slow and fragile for the tag-triggered release path; the validated local build flow in `packaging/snap/` remains the supported way to produce the artifact.
 - Browser-module testing landed: `clap test` in a freestanding project compiles `test_*.c` files into a test variant of the module and runs every exported `int test_*()` in headless chromium, gating on a locally present browser rather than bundling one — the install stays zero-setup. Tests speak through `env.print(ptr, len)` and their output rides every report format.
 - The wasm-game scaffold is now a real small game rather than a tech demo: sprites decoded in C from bit-packed data with the scaffold's own tests covering the decode, a bit-packed font rendering the final score in the framebuffer itself, entropy through the contract so food stops being deterministic, gamepad and swipe input riding the same key contract, attract mode that plays itself until a human grabs the machine, and pause. Generated CI deploys the game to GitHub Pages on every push to main and `clap run --host lan` makes phone playtesting one flag away.
 
-## Explicit non-goals
-
-- CLAP is not a new C-like or Python-like programming language.
-- CLAP is not a reimplementation of a C/C++ compiler.
-- CLAP does not vendor or re-sign third-party package-manager artifacts as if they were first-party releases.
-- CLAP does not claim coverage, sanitizer, or platform support that the pinned toolchain cannot provide.
+</details>
