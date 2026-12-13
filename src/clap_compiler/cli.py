@@ -1539,7 +1539,7 @@ def _parser() -> argparse.ArgumentParser:
     install_cmd.add_argument("paths", nargs="*", type=Path, help="project directory (default: current) or direct source files")
     install_cmd.add_argument("--prefix", type=Path, default=None, help="installation prefix (default: ~/.local); the binary lands in <prefix>/bin")
     install_cmd.add_argument("--profile", help="build profile; default is a host release build")
-    install_cmd.add_argument("--only", default=None, help="install only this executable target of a multi-target project")
+    install_cmd.add_argument("--only", default=None, help="install only this executable or library target")
     install_cmd.add_argument("--json", action="store_true", help="machine-readable output")
     dist = sub.add_parser(
         "dist",
@@ -8854,8 +8854,46 @@ def _update(args) -> int:
 
 
 
+def _package_build(argv, use_json):
+    # The outer command owns stdout in JSON mode. Keep build diagnostics
+    # available on stderr instead of mixing progress with the result.
+    if use_json:
+        with redirect_stdout(sys.stderr):
+            return main(argv)
+    return main(argv)
+
+
+def _packaged_target(candidate, profile):
+    """Read the materialized build path; retain the public target name."""
+    target = BUILD_PROFILES.get(profile, {}).get("target") or candidate.target
+    suffix = _artifact_suffix(candidate.artifact, target)
+    source = candidate.output
+    if suffix and not source.name.lower().endswith(suffix):
+        source = Path(str(source) + suffix)
+    name = candidate.name
+    if candidate.artifact in {"static", "shared"} and not name.startswith("lib"):
+        name = "lib" + name
+    if suffix and not name.lower().endswith(suffix):
+        name += suffix
+    return source, name
+
+
 def _install(args) -> int:
-    """Build in release mode and copy the binary into <prefix>/bin, with a PATH hint."""
+    try:
+        with contextlib.ExitStack() as stack:
+            return _install_artifacts(args, stack)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    except OSError as exc:
+        _print_error(f"could not install: {exc}", args.json)
+        return 1
+
+
+def _install_artifacts(args, stack) -> int:
+    if args.profile is not None and args.profile not in BUILD_PROFILES:
+        _print_error(f"unknown build profile: {args.profile}", args.json)
+        return 2
     files = [p for p in (args.paths or []) if p.is_file()]
     directory = next((p for p in (args.paths or []) if p.is_dir()), Path("."))
     if args.paths and not files and not any(p.is_dir() for p in args.paths):
@@ -8868,40 +8906,28 @@ def _install(args) -> int:
             args.json,
         )
         return 2
-    multi_exe_names = []
     if project is not None and project.targets:
-        from .project import materialize_targets
-
         materialized = materialize_targets(project)
-        multi_exe_names = [
-            candidate.name
-            for candidate in materialized
-            if candidate.artifact == "exe"
+        selected = [
+            candidate for candidate in materialized
+            if candidate.artifact in {"exe", "static", "shared"}
         ]
-        multi_lib_names = [
-            candidate.name
-            for candidate in materialized
-            if candidate.artifact in {"static", "shared"}
-        ]
-        only = getattr(args, "only", None)
-        if only is not None:
+        if args.only is not None:
             all_names = [candidate.name for candidate in materialized]
-            if only not in all_names:
+            if args.only not in all_names:
                 _print_error(
-                    f"no target named '{only}' — declared targets: {', '.join(all_names)}",
+                    f"no target named '{args.only}' — declared targets: {', '.join(all_names)}",
                     args.json,
                 )
                 return 2
-            installable = set(multi_exe_names) | set(multi_lib_names)
-            if only not in installable:
+            selected = [candidate for candidate in selected if candidate.name == args.only]
+            if not selected:
                 _print_error(
-                    f"target '{only}' is not an installable artifact — nothing to install from it",
+                    f"target '{args.only}' is not an installable artifact — nothing to install from it",
                     args.json,
                 )
                 return 2
-            multi_exe_names = [only] if only in multi_exe_names else []
-            multi_lib_names = [only] if only in multi_lib_names else []
-        if not multi_exe_names and not multi_lib_names:
+        if not selected:
             _print_error(
                 "this project has no installable targets — executables and libraries install, object/asm artifacts do not",
                 args.json,
@@ -8916,39 +8942,40 @@ def _install(args) -> int:
     name = project.name if project is not None else files[0].stem
     prefix = (args.prefix or (Path.home() / ".local")).expanduser().resolve()
     bin_dir = prefix / "bin"
-    target_is_windows = _windows_for_target(args.profile)
-    suffix = ".exe" if target_is_windows else ""
+    binaries = []
     lib_entries = []
     if project is not None and project.targets:
-        # multi-target projects already know where their artifacts live:
-        # build the tree and copy every installable target out of bin/.
         argv = ["build", str(directory), "--release"]
         if args.profile:
             argv.extend(["--profile", args.profile])
-        if getattr(args, "only", None):
+        if args.only:
             argv.extend(["--only", args.only])
-        rc = main(argv)
-        candidates = []
-        for exe_name in multi_exe_names:
-            artifact = project.root / "bin" / f"{exe_name}{suffix}"
-            if artifact.is_file():
-                candidates.append((artifact, f"{exe_name}{suffix}"))
-        kinds = {c.name: c.artifact for c in materialize_targets(project)}
-        for lib_name in multi_lib_names:
-            kind = kinds[lib_name]
-            stem = lib_name if lib_name.startswith("lib") else "lib" + lib_name
-            lib_suffix = _artifact_suffix(kind, args.profile)
-            artifact = project.root / "bin" / f"{stem}{lib_suffix}"
-            if artifact.is_file():
-                lib_entries.append((artifact, f"{stem}{lib_suffix}", kind, lib_name))
-        if rc != 0 or (not candidates and not lib_entries):
+        if _package_build(argv, args.json) != 0:
             _print_error("build failed — nothing installed", args.json)
             return 1
-        binaries = candidates
-        cleanup = None
+        # Resolve every requested output before copying anything. A stale
+        # bin/<target> from an older configuration is never a fallback.
+        planned = set()
+        for candidate in selected:
+            source, filename = _packaged_target(candidate, args.profile)
+            directory_name = "bin" if candidate.artifact == "exe" or filename.lower().endswith(".dll") else "lib"
+            destination = prefix / directory_name / filename
+            if destination in planned:
+                _print_error(f"multiple targets install to {destination} — nothing installed", args.json)
+                return 1
+            planned.add(destination)
+            if not source.is_file():
+                _print_error(f"missing output for {candidate.name}: {source} — nothing installed", args.json)
+                return 1
+            if candidate.artifact == "exe":
+                binaries.append((source, filename))
+            else:
+                lib_entries.append((source, filename, candidate.artifact, candidate.name))
     else:
-        staging = bin_dir / ".clap-staging"
-        staging.mkdir(parents=True, exist_ok=True)
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        staging = Path(stack.enter_context(
+            tempfile.TemporaryDirectory(prefix=".clap-staging-", dir=bin_dir)
+        ))
         output_base = staging / name
         argv = ["build"]
         argv.extend(str(f) for f in files)
@@ -8957,34 +8984,20 @@ def _install(args) -> int:
         argv.extend(["--release", "--output", str(output_base)])
         if args.profile:
             argv.extend(["--profile", args.profile])
-        rc = main(argv)
-        # the artifact is the staged file whose name starts with the output
-        # base name — never produced[0]: compile_commands fragments and pdbs
-        # share the staging directory and the first alphabetically is a lottery.
-        produced = []
-        if staging.exists():
-            for candidate in sorted(p for p in staging.iterdir() if p.is_file()):
-                if candidate.name == name or candidate.name.startswith(name + "."):
-                    if candidate.suffix.lower() in {".json", ".pdb", ".ilk", ".lib", ".exp"}:
-                        continue
-                    produced.append(candidate)
-        if rc != 0 or not produced:
-            shutil.rmtree(staging, ignore_errors=True)
+        rc = _package_build(argv, args.json)
+        single_kind = project.artifact if project is not None else "exe"
+        target = BUILD_PROFILES.get(args.profile, {}).get("target") or (project.target if project else None)
+        suffix = _artifact_suffix(single_kind, target)
+        binary = output_base if output_base.is_file() else Path(str(output_base) + suffix)
+        if rc != 0 or not binary.is_file():
             _print_error("build failed — nothing installed", args.json)
             return 1
-        binary = produced[0]
-        binary_name = binary.name
-        if target_is_windows and not binary_name.lower().endswith(".exe"):
-            binary_name += ".exe"
-        single_kind = project.artifact if project is not None else "exe"
-        if project is not None and single_kind in {"static", "shared"}:
+        if single_kind in {"static", "shared"}:
             stem = name if name.startswith("lib") else "lib" + name
-            lib_suffix = _artifact_suffix(single_kind, args.profile)
-            lib_entries.append((binary, f"{stem}{lib_suffix}", single_kind, name))
-            binaries = []
+            lib_entries.append((binary, stem + suffix, single_kind, name))
         else:
-            binaries = [(binary, binary_name)]
-        cleanup = staging
+            filename = name if name.lower().endswith(suffix) else name + suffix
+            binaries.append((binary, filename))
     bin_dir.mkdir(parents=True, exist_ok=True)
     lib_dir = prefix / "lib"
     destinations = []
@@ -9001,7 +9014,7 @@ def _install(args) -> int:
         for source_lib, lib_name_out, kind, target_name in lib_entries:
             # a shared library's runtime artifact belongs next to executables
             # on windows; everywhere else the whole artifact lives in lib/.
-            if kind == "shared" and target_is_windows and lib_name_out.lower().endswith(".dll"):
+            if kind == "shared" and lib_name_out.lower().endswith(".dll"):
                 destination = bin_dir / lib_name_out
             else:
                 destination = lib_dir / lib_name_out
@@ -9040,21 +9053,12 @@ def _install(args) -> int:
                 f"Name: {target_name}\n"
                 f"Description: {target_name} library, installed by clap\n"
                 f"Version: {version}\n"
-                f"Libs: -L${{libdir}} -l{link_stem}\n"
-                f"Cflags: -I${{includedir}}\n"
+                f'Libs: -L"${{libdir}}" -l{link_stem}\n'
+                'Cflags: -I"${includedir}"\n',
+                encoding="utf-8",
             )
             pkgconfig_paths.append(pc_path)
             destinations.append(pc_path)
-    if cleanup is not None:
-        for source_binary, _ in binaries:
-            try:
-                source_binary.unlink()
-            except OSError:
-                pass
-        try:
-            cleanup.rmdir()
-        except OSError:
-            shutil.rmtree(cleanup, ignore_errors=True)
     path_entries = os.environ.get("PATH", "").split(os.pathsep)
     on_path = any(Path(entry).resolve() == bin_dir for entry in path_entries if entry)
     if args.json:
@@ -9078,11 +9082,29 @@ def _install(args) -> int:
 
 
 def _dist(args) -> int:
-    """Build the project for a release matrix and pack per-target archives with checksums."""
+    try:
+        with contextlib.ExitStack() as stack:
+            return _dist_artifacts(args, stack)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
+    except (OSError, UnicodeError) as exc:
+        _print_error(f"could not pack archives: {exc}", args.json)
+        return 1
+
+
+def _dist_artifacts(args, stack) -> int:
+    """Build the release matrix and pack one archive per profile."""
+    import filecmp
     import hashlib
     import tarfile
     import zipfile
 
+    profiles = list(dict.fromkeys(args.profile or ["linux-x86_64-musl", "linux-arm64-musl", "windows-x86_64"]))
+    for profile in profiles:
+        if profile not in BUILD_PROFILES:
+            _print_error(f"unknown build profile: {profile}", args.json)
+            return 2
     files = [p for p in (args.paths or []) if p.is_file()]
     directory = next((p for p in (args.paths or []) if p.is_dir()), Path("."))
     if args.paths and not files and not any(p.is_dir() for p in args.paths):
@@ -9108,8 +9130,10 @@ def _dist(args) -> int:
         outdir.mkdir(parents=True, exist_ok=True)
         if not args.json:
             print("=== dist: web (browser wasm) ===")
-        rc = main(["build", str(root), "--release"])
-        artifact_file = root / f"{name}.wasm"
+        rc = _package_build(["build", str(root), "--release"], args.json)
+        artifact_file = _default_output(project.sources, None, project, "exe", project.target)
+        if not artifact_file.name.lower().endswith(".wasm"):
+            artifact_file = Path(str(artifact_file) + ".wasm")
         index_file = root / "index.html"
         if rc != 0 or not artifact_file.is_file():
             _print_error("build failed — fix the build before packing", args.json)
@@ -9126,17 +9150,20 @@ def _dist(args) -> int:
             candidate = root / extra
             if candidate.is_file():
                 extras.append(candidate)
-        import zipfile as _zipfile
-        with _zipfile.ZipFile(archive_path, "w", _zipfile.ZIP_DEFLATED) as zf:
+        if not artifact_file.is_relative_to(root):
+            _print_error("web module output must be inside the project to preserve its URL", args.json)
+            return 2
+        with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.write(index_file, "index.html")
-            zf.write(artifact_file, artifact_file.name)
+            zf.write(artifact_file, artifact_file.relative_to(root).as_posix())
             for extra in extras:
                 zf.write(extra, extra.name)
-        import hashlib as _hashlib
-        digest = _hashlib.sha256(archive_path.read_bytes()).hexdigest()
+        digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
         checksums = outdir / "checksums.txt"
-        with open(checksums, "a", encoding="utf-8") as fh:
-            fh.write(f"{digest}  {archive_path.name}\n")
+        lines = checksums.read_text(encoding="utf-8").splitlines() if checksums.exists() else []
+        lines = [line for line in lines if line.partition("  ")[2] != archive_path.name]
+        lines.append(f"{digest}  {archive_path.name}")
+        checksums.write_text("\n".join(lines) + "\n", encoding="utf-8")
         if args.json:
             print(json.dumps({
                 "success": True,
@@ -9148,7 +9175,7 @@ def _dist(args) -> int:
             print(f"checksums: {checksums}")
         return 0
 
-    if project is not None and project.artifact != "exe":
+    if project is not None and not project.targets and project.artifact != "exe":
         _print_error(
             f"clap dist packages executables; this project's artifact is '{project.artifact}'",
             args.json,
@@ -9158,13 +9185,11 @@ def _dist(args) -> int:
     name = project.name if project is not None else files[0].stem
     version = project.version if project is not None else "0.1.0"
     root = project.root if project is not None else directory.resolve()
-    profiles = args.profile or ["linux-x86_64-musl", "linux-arm64-musl", "windows-x86_64"]
     outdir = (args.outdir or (root / "dist")).resolve()
-    staging = outdir / ".staging"
-    if staging.exists():
-        shutil.rmtree(staging)
-    staging.mkdir(parents=True, exist_ok=True)
     outdir.mkdir(parents=True, exist_ok=True)
+    staging = Path(stack.enter_context(
+        tempfile.TemporaryDirectory(prefix=".clap-dist-", dir=outdir)
+    ))
 
     extras = []
     for extra in ("LICENSE", "LICENSE.md", "LICENSE.txt", "README.md"):
@@ -9176,15 +9201,9 @@ def _dist(args) -> int:
     failures = []
     multi_exe_targets = []
     if project is not None and project.targets:
-        try:
-            multi_exe_targets = [
-                candidate.name
-                for candidate in materialize_targets(project)
-                if candidate.artifact == "exe"
-            ]
-        except ProjectError as exc:
-            _print_error(str(exc), args.json)
-            return 2
+        multi_exe_targets = [
+            candidate for candidate in materialize_targets(project) if candidate.artifact == "exe"
+        ]
         if not multi_exe_targets:
             _print_error(
                 "clap dist packages executables; no [[targets]] entry builds one",
@@ -9196,66 +9215,51 @@ def _dist(args) -> int:
         target_dir.mkdir(parents=True, exist_ok=True)
         if not args.json:
             print(f"=== dist: {profile} ===")
-        produced = []
-        if multi_exe_targets:
-            # every executable target joins the one per-platform archive —
-            # the release of a multi-target project is the whole toolbox, not
-            # a lottery of which binary overwrote the others last.
-            rc = 0
-            for exe_name in multi_exe_targets:
-                argv = ["build", str(directory), "--profile", profile, "--release", "--only", exe_name]
-                rc = main(argv)
-                if rc != 0:
-                    break
-                suffix = ".exe" if "windows" in profile else ""
-                artifact_path = (project.root / "bin" / f"{exe_name}{suffix}")
-                if not artifact_path.is_file():
-                    artifact_path = (project.root / "bin" / exe_name)
-                if artifact_path.is_file():
-                    shutil.copy2(artifact_path, target_dir / artifact_path.name)
-                    produced.append(target_dir / artifact_path.name)
-                    # shared dependencies copy beside the binary at build
-                    # time because they must travel with it — a release
-                    # archive without them is a binary that cannot start.
-                    for shared_lib in artifact_path.parent.glob("*.dll"):
-                        shutil.copy2(shared_lib, target_dir / shared_lib.name)
-                        produced.append(target_dir / shared_lib.name)
-                    for shared_lib in artifact_path.parent.glob("*.so"):
-                        shutil.copy2(shared_lib, target_dir / shared_lib.name)
-                        produced.append(target_dir / shared_lib.name)
-                else:
+        # Keep the canonical archive name separate from the actual output
+        # path. Never try an older bin/<name> if this build used an override.
+        produced = {}
+        for candidate in multi_exe_targets or [None]:
+            target = BUILD_PROFILES[profile].get("target")
+            if candidate:
+                target = target or candidate.target
+                argv = ["build", str(directory), "--profile", profile, "--release", "--only", candidate.name]
+                binary, filename = _packaged_target(candidate, profile)
+            else:
+                target = target or (project.target if project else None)
+                binary = target_dir / name
+                suffix = _artifact_suffix("exe", target)
+                filename = name if name.lower().endswith(suffix) else name + suffix
+                argv = ["build", *(str(f) for f in files)] if files else ["build", str(directory)]
+                argv.extend(["--profile", profile, "--release", "--output", str(binary)])
+            rc = _package_build(argv, args.json)
+            if rc != 0:
+                break
+            if not candidate and not binary.is_file():
+                binary = target_dir / filename
+            if not binary.is_file() or filename in produced:
+                rc = 1
+                break
+            produced[filename] = binary
+            # Two executables can share a runtime. Copy it once, never pull
+            # in another platform's sidecars, and do not silently replace it.
+            if candidate and not candidate.link and not candidate.dependencies:
+                continue
+            for shared in binary.parent.glob("*" + _artifact_suffix("shared", target)):
+                if not shared.is_file():
+                    continue
+                previous = produced.setdefault(shared.name, shared)
+                if previous != shared and not filecmp.cmp(previous, shared, shallow=False):
                     rc = 1
                     break
-        else:
-            output_base = target_dir / name
-            argv = ["build"]
-            argv.extend(str(f) for f in files)
-            if not files:
-                argv.append(str(directory))
-            argv.extend(["--profile", profile, "--release", "--output", str(output_base)])
-            rc = main(argv)
-            produced = sorted(
-                p for p in target_dir.iterdir() if p.is_file() and not p.name.endswith((".pdb", ".ilk"))
-            )
+            if rc != 0:
+                break
         if rc != 0 or not produced:
             failures.append(profile)
             continue
         payload = staging / f"payload-{profile}"
-        if payload.exists():
-            shutil.rmtree(payload)
         payload.mkdir()
-        for binary in produced:
-            binary_name = binary.name
-            if (
-                "windows" in profile
-                and not binary_name.lower().endswith(".exe")
-                # shared libraries travel with their own names — a dll named
-                # core.dll.exe is a library the loader will never find
-                and not binary_name.lower().endswith((".dll", ".so", ".dylib"))
-            ):
-                binary_name += ".exe"
-            shutil.copy2(binary, payload / binary_name)
-            binary.unlink()
+        for filename, binary in produced.items():
+            shutil.copy2(binary, payload / filename)
         for extra in extras:
             shutil.copy2(extra, payload / extra.name)
         archive_base = f"{name}-{version}-{profile}"
@@ -9272,7 +9276,6 @@ def _dist(args) -> int:
         shutil.rmtree(payload, ignore_errors=True)
         digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
         built.append({"profile": profile, "archive": str(archive_path), "sha256": digest})
-    shutil.rmtree(staging, ignore_errors=True)
 
     if built:
         checksum_lines = [f"{item['sha256']}  {Path(item['archive']).name}" for item in built]
