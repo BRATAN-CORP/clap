@@ -84,8 +84,8 @@ def main() -> int:
     root = Path(__file__).parents[1]
     en = root / "docs" / "REGISTRY.md"
     ru = root / "docs" / "ru" / "REGISTRY.md"
-    en.write_text(render("en"))
-    ru.write_text(render("ru"))
+    en.write_text(render("en"), encoding="utf-8", newline="\n")
+    ru.write_text(render("ru"), encoding="utf-8", newline="\n")
     print(f"generated {en} and {ru}")
     return 0
 
