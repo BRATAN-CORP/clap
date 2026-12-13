@@ -9356,6 +9356,35 @@ def _execute_test_process(command, executable, cwd, env, capture, timeout):
 
 
 
+def _profiled_project(project, profile):
+    """Keep the original output directory and suffix for each matrix member."""
+    path = project.output
+    return replace(project, output=path.with_name(f"{path.stem}-{profile}{path.suffix}"))
+
+
+def _check_target_outputs(targets, args, selected):
+    # The manifest parser can reject identical stems, but only the build
+    # knows whether e.g. tool and tool.exe resolve to the same file.
+    seen = {}
+    profile = BUILD_PROFILES.get(args.profile or "", {})
+    for candidate in targets:
+        if args.output and candidate.name == selected:
+            output = args.output.resolve()
+        else:
+            output = candidate.output
+            target = args.target or profile.get("target") or candidate.target
+            suffix = _artifact_suffix(candidate.artifact, target)
+            directory = candidate.artifact in {"object", "asm", "preprocess"} and len(candidate.sources) > 1
+            if suffix and not directory and not output.name.lower().endswith(suffix):
+                output = Path(str(output) + suffix)
+        if output in seen:
+            raise ProjectError(
+                f"targets {seen[output]!r} and {candidate.name!r} share output {output} — "
+                "choose distinct output paths"
+            )
+        seen[output] = candidate.name
+
+
 def _merge_target_compilation_databases(materialized, project) -> None:
     """clangd reads one compile_commands.json at the project root; multi-target
     builds write per-target databases because each target is its own
@@ -9733,6 +9762,16 @@ def _interface_surface(dep_project, dep_root):
     return includes, list(dep_project.interface_defines), list(dep_project.interface_link)
 
 
+def _requested_build_mode(args):
+    """An explicit optimization flag overrides the current build profile."""
+    if args.release:
+        return "release"
+    if args.debug:
+        return "debug"
+    profile = BUILD_PROFILES.get(getattr(args, "profile", None) or "", {})
+    return next((mode for mode in ("release", "debug") if profile.get(mode)), None)
+
+
 def _resolve_path_dependencies(project, args, target, dependencies=None):
     """build a project's path dependencies in place and flatten their
     archives/includes into the consuming build.
@@ -9777,12 +9816,20 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
     link_libraries = []
     chain = os.environ.get("CLAP_DEP_CHAIN", "")
     chain_items = [item for item in chain.split(os.pathsep) if item]
+    mode = _requested_build_mode(args)
+    configuration = (target, mode)
     for name, entry in entries:
         dep_root = Path(entry["resolved_path"])
-        target_key = target or "native"
-        cache_key = (str(dep_root), target_key)
-        if cache_key in _path_dep_cache:
-            cached_includes, cached_archives, cached_defines, cached_links = _path_dep_cache[cache_key]
+        # Cached results contain transitive archive paths too. Rebuilding
+        # any library in place for another profile can invalidate every
+        # consumer. Detach the entire old memo, including recursive writers.
+        if configuration not in _path_dep_cache:
+            _path_dep_cache.clear()
+            _path_dep_cache[configuration] = {}
+        memo = _path_dep_cache[configuration]
+        cache_key = (str(dep_root), entry.get("target"))
+        if cache_key in memo:
+            cached_includes, cached_archives, cached_defines, cached_links = memo[cache_key]
             include_dirs.extend(cached_includes)
             archives.extend(cached_archives)
             defines.extend(cached_defines)
@@ -9848,7 +9895,7 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
                 names = ", ".join(c.name for c in lib_candidates)
                 return [], [], [], [], (
                     f"dependency '{name}' has several library targets ({names}) — "
-                    f"pick one: target = "<name>" in the dependency entry"
+                    'pick one: target = "<name>" in the dependency entry'
                 )
             lib_target_project = chosen
             only_args = ["--only", chosen.name]
@@ -9870,7 +9917,7 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
             dep_includes.extend(transitive_includes)
             dep_defines.extend(transitive_defines)
             dep_links.extend(transitive_links)
-            _path_dep_cache[cache_key] = (dep_includes, list(transitive_archives), dep_defines, dep_links)
+            memo[cache_key] = (dep_includes, list(transitive_archives), dep_defines, dep_links)
             include_dirs.extend(dep_includes)
             archives.extend(transitive_archives)
             defines.extend(dep_defines)
@@ -9886,13 +9933,10 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
         # fallback.
         if target:
             argv.extend(["--target", target])
-        elif getattr(args, "profile", None):
-            for profile_name in args.profile:
-                argv.extend(["--profile", profile_name])
-        if getattr(args, "release", False):
-            argv.append("--release")
-        if getattr(args, "debug", False):
-            argv.append("--debug")
+        # Forward the resolved mode, not a profile name: a nested --profile
+        # would rename the archive and the consumer would link the wrong path.
+        if mode:
+            argv.append(f"--{mode}")
         if getattr(args, "offline", False):
             argv.append("--offline")
         argv.extend(only_args)
@@ -9949,7 +9993,7 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
         dep_defines.extend(transitive_defines)
         dep_links.extend(transitive_links)
         dep_archives.extend(transitive_archives)
-        _path_dep_cache[cache_key] = (dep_includes, dep_archives, dep_defines, dep_links)
+        memo[cache_key] = (dep_includes, dep_archives, dep_defines, dep_links)
         include_dirs.extend(dep_includes)
         archives.extend(dep_archives)
         defines.extend(dep_defines)
@@ -9968,6 +10012,13 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                     args.json,
                 )
                 return 2
+            if getattr(args, "output", None):
+                _print_error(
+                    "--output names one file; omit it when building multiple --profile selections",
+                    args.json,
+                )
+                return 2
+            args.profile_matrix = True
             if getattr(args, "target", None):
                 _print_error(
                     "--target cannot be combined with multiple --profile selections",
@@ -10006,6 +10057,10 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
         _print_error(str(exc), args.json)
         return 2
 
+    matrix = getattr(args, "profile_matrix", False)
+    if matrix and project_override is None and project and project.output:
+        project = _profiled_project(project, args.profile)
+
     # Passing directories means "build this project tree" — positional expansion
     # must not silently drop dependency sources, or `clap run .` fails to link
     # while bare `clap run` works. Passing explicit files keeps exact control.
@@ -10036,6 +10091,10 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
     ):
         try:
             materialized = order_targets(materialize_targets(project))
+            if matrix:
+                # Rename before constructing the sibling map so link inputs
+                # point at this profile's libraries, not at a previous build.
+                materialized = [_profiled_project(item, args.profile) for item in materialized]
         except ProjectError as exc:
             _print_error(str(exc), args.json)
             return 2
@@ -10110,6 +10169,15 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                     args.json,
                 )
                 return 2
+        selected = run_target.name if run_target is not None else only
+        if args.output and len(materialized) > 1 and not selected:
+            _print_error("--output names one product; select a target with --only", args.json)
+            return 2
+        try:
+            _check_target_outputs(materialized, args, selected)
+        except ProjectError as exc:
+            _print_error(str(exc), args.json)
+            return 2
         if len(materialized) > 1 or run_target is not None:
             failures = []
             # one configuration per tree, cmake semantics exactly: probe
@@ -10123,6 +10191,8 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 if run_target is not None and target_project.name == run_target.name:
                     continue  # the run target is built by the run recursion itself
                 sub_args = argparse.Namespace(**vars(args))
+                if target_project.name != selected:
+                    sub_args.output = None
                 if run_target is not None:
                     # dependency targets are build-only even when the action is
                     # run — a library has no main() to execute.
@@ -10446,8 +10516,9 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
     warnings_as_errors = args.warnings_as_errors or bool(
         project and project.warnings_as_errors
     )
-    release_requested = args.release or bool(profile.get("release"))
-    debug_requested = args.debug or bool(profile.get("debug"))
+    mode = _requested_build_mode(args)
+    release_requested = mode == "release"
+    debug_requested = mode == "debug"
     release_enabled = release_requested or bool(
         project and project.release and not debug_requested
     )
