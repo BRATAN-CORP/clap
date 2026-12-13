@@ -9800,6 +9800,73 @@ def test_init_adopt_skills_build_vendor_noise(tmp_path):
     assert "generated" not in text
 
 
+@pytest.mark.parametrize(("layout", "expected"), [
+    ("plain", ["build"]),
+    ("native", ["build", "cmake"]),
+    ("passthrough", ["cmake"]),
+    ("nested", ["cmake"]),
+])
+def test_adopt_hints_run_from_parent(tmp_path, monkeypatch, capfd, layout, expected):
+    import shlex
+
+    require_any_compiler()
+    monkeypatch.chdir(tmp_path)
+    project = Path("my sources")
+    project.mkdir()
+    cmake_dir = project / "build" / "cmake" if layout == "nested" else project
+    if layout != "plain":
+        pytest.importorskip("cmake")
+        pytest.importorskip("ninja")
+        cmake_dir.mkdir(parents=True, exist_ok=True)
+        (cmake_dir / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.20)\nproject(probe C)\n"
+            "add_executable(probe main.c)\n"
+        )
+    (cmake_dir / "main.c").write_text("int main(void){return 0;}\n")
+    if layout in {"passthrough", "nested"}:
+        # Without enough votes to translate natively, only CMake is valid.
+        for n in range(5):
+            (project / f"extra{n}.c").write_text(f"int f{n}(void){{return 0;}}\n")
+
+    assert main(["init", "--adopt", str(project)]) == 0
+    lines = capfd.readouterr().out.splitlines()
+    commands = [shlex.split(line.split(": clap ", 1)[1]) for line in lines if ": clap " in line]
+    assert commands == [[cmd, str(cmake_dir if cmd == "cmake" else project)] for cmd in expected]
+    for command in commands:
+        assert main([*command, "--system", "--offline"]) == 0
+    if "cmake" in expected:
+        assert (cmake_dir / "build" / "CMakeCache.txt").is_file()
+    assert not (tmp_path / "build").exists()
+
+
+def test_adopt_missing_sources_suggests_the_requested_directory(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "empty project"]) == 2
+    assert "clap init 'empty project'" in capsys.readouterr().err
+    assert not (tmp_path / "clap.toml").exists()
+
+
+def test_adopt_hints_do_not_guess_between_separate_cmake_trees(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    for name in ("left", "right"):
+        project = Path(name)
+        project.mkdir()
+        (project / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\nproject(probe C)\n")
+    assert main(["init", "--adopt", "."]) == 0
+    output = capsys.readouterr().out
+    assert "Choose a directory containing CMakeLists.txt" in output
+    assert ": clap cmake " not in output
+
+
+def test_explicit_cmake_requires_a_cmakelists_even_with_a_manifest(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "."]) == 0
+    capsys.readouterr()
+    assert main(["cmake", ".", "--json", "--offline"]) == 2
+    result = json.loads(capsys.readouterr().out)
+    assert "missing CMakeLists.txt" in result["error"]
+
+
 def test_init_adopt_cmake_project_uses_cmake_flow(tmp_path):
     (tmp_path / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\nproject(x C)\n")
     src = tmp_path / "src"
