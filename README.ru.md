@@ -21,8 +21,8 @@
 
 ```bash
 pip install clap-compiler
-clap init hello && cd hello
-clap run      # первый запуск скачивает тулчейн; дальше — мгновенно
+clap init hello
+clap run hello
 ```
 
 Или вовсе без проекта — аркада сама подъезжает к браузеру, ноль файлов в твоём каталоге, «Коробейники» прилагаются:
