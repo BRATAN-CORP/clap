@@ -4769,6 +4769,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
     project_name = directory.name or "hello-clap"
+
+    def _display_path(path: Path) -> str:
+        # users think in paths relative to where they stand — absolute paths
+        # wrap across terminal lines and drown the information in noise
+        try:
+            relative = os.path.relpath(path, Path.cwd())
+        except ValueError:
+            return str(path)  # different drive on windows
+        return str(path) if relative.startswith(".." + os.sep) or relative == ".." else relative
+
+    shown = _display_path(directory)
+    powershell = sys.platform == "win32"
+    argument = _init_path_argument(shown, powershell=powershell)
+    shell_label = " (PowerShell)" if powershell else ""
     if adopt:
         toml_path = directory / "clap.toml"
         if toml_path.exists():
@@ -5302,13 +5316,25 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if any(Path(path).stem == Path(unit).stem for target in cmake_targets for unit in target["sources"])
             )
             confident = bool(cmake_targets) and (not non_main_units or voted >= max(1, len(non_main_units) // 2))
+            # A CMake entry point can live under build/cmake. Do not guess
+            # when several independent trees have no common CMakeLists.txt.
+            cmake_dir = directory
+            if cmake_files and not (directory / "CMakeLists.txt").is_file():
+                cmake_dir = Path(os.path.commonpath([cf.parent for cf in cmake_files]))
+            cmake_hint = None
+            if (cmake_dir / "CMakeLists.txt").is_file():
+                cmake_arg = _init_path_argument(_display_path(cmake_dir), powershell=powershell)
+                cmake_hint = f"clap cmake {cmake_arg}"
             if not confident:
                 toml_path.write_text(
                     f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nwarnings = true\n',
                     encoding="utf-8",
                 )
                 print(f"Created {toml_path} for the existing CMake project (CMakeLists.txt drives the build)")
-                print("Next: clap cmake .")
+                if cmake_hint:
+                    print(f"Next{shell_label}: {cmake_hint}")
+                else:
+                    print("Choose a directory containing CMakeLists.txt for clap cmake.")
                 return 0
             chunks = []
             for target in cmake_targets[:64]:
@@ -5937,13 +5963,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             )
             print(
                 f"Created {toml_path} translating {len(cmake_targets)} cmake target(s) natively "
-                f"({voted} of {len(non_main_units)} units voted) — review, then: clap build ."
+                f"({voted} of {len(non_main_units)} units voted) — review, then{shell_label}: clap build {argument}"
             )
-            print("the cmake passthrough remains available: clap cmake .")
+            if cmake_hint:
+                print(f"CMake passthrough{shell_label}: {cmake_hint}")
             return 0
         if not discovered:
             print(
-                "No C/C++ sources found to adopt — run plain `clap init` for a fresh scaffold.",
+                f"No C/C++ sources found to adopt. For a fresh scaffold{shell_label}: clap init {argument}",
                 file=sys.stderr,
             )
             return 2
@@ -6654,7 +6681,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 "See the multi-target section of the configuration docs.",
                 file=sys.stderr,
             )
-        print("Review the list, then: clap build .")
+        print(f"Review the list, then{shell_label}: clap build {argument}")
         return 0
 
     def cmake_target(name):
@@ -6967,18 +6994,6 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
             )
 
-    def _display_path(path: Path) -> str:
-        # users think in paths relative to where they stand — absolute paths
-        # wrap across terminal lines and drown the information in noise
-        try:
-            relative = os.path.relpath(path, Path.cwd())
-        except ValueError:
-            return str(path)  # different drive on windows
-        return str(path) if relative.startswith(".." + os.sep) or relative == ".." else relative
-
-    shown = _display_path(directory)
-    powershell = sys.platform == "win32"
-    argument = _init_path_argument(shown, powershell=powershell)
     paths = {name: directory / name for name in files}
     existing = [str(path) for path in paths.values() if path.exists()]
     if existing:
@@ -7069,7 +7084,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         commands.append(f"clap run{suffix} --only server")
     else:
         commands.append(f"clap run{suffix}")
-    label = "next (PowerShell): " if powershell else "next: "
+    label = f"next{shell_label}: "
     print(label + ("\n" + " " * len(label)).join(commands))
     stray = sorted({p.name for p in preexisting if p.name not in files})
     if stray:
@@ -7254,14 +7269,16 @@ def _write_junit_xml(
         ],
     )
 
-def _cmake_project_path(path: Path) -> Optional[Path]:
+def _cmake_project_path(path: Path, *, explicit: bool = False) -> Optional[Path]:
     candidate = path.resolve()
     if candidate.is_file():
         candidate = candidate.parent
     if not (candidate / "CMakeLists.txt").is_file():
         return None
-    if (candidate / "clap.toml").is_file():
-        # explicit beats derived: a tree carrying both manifests is a clap
+    if not explicit and (candidate / "clap.toml").is_file():
+        # Implicit build/run/test prefer the reviewed manifest; an explicit
+        # clap cmake still selects CMake even after clap init --adopt.
+        # A tree carrying both manifests is a clap
         # project that happens to ship a CMakeLists for other consumers — the
         # foreign-adoption workflow writes exactly such trees into libraries
         # like hiredis, and driving them through cmake ignores the reviewed
@@ -7278,7 +7295,7 @@ def _cmake_input(args) -> Optional[Path]:
             return None
         return _cmake_project_path(args.directory)
     if args.action == "cmake":
-        return _cmake_project_path(args.directory)
+        return _cmake_project_path(args.directory, explicit=True)
     if args.action not in {"build", "run"} or len(args.files) != 1:
         return None
     return _cmake_project_path(args.files[0])
@@ -7307,11 +7324,9 @@ def _junit_destination(path: Path) -> Path:
     return destination.resolve()
 
 
-def _cmake(args, program_args=None) -> int:
+def _cmake(args, source: Optional[Path], program_args=None) -> int:
     total_started = time.monotonic()
     timing = {}
-    source = args.directory if args.action in {"cmake", "test"} else args.files[0]
-    source = _cmake_project_path(source)
     if not source:
         _print_error("Not a CMake project: missing CMakeLists.txt", args.json)
         return 2
@@ -13529,8 +13544,8 @@ def _main(argv=None) -> int:
     if args.action == "test":
         args.directory = args.paths[0] if args.paths else Path(".")
     cmake_source = _cmake_input(args)
-    if cmake_source:
-        return _cmake(args, program_args)
+    if cmake_source or args.action == "cmake":
+        return _cmake(args, cmake_source, program_args)
     if args.action == "test":
         args.paths = _expand_direct_test_paths(args.paths)
         missing_test_paths = [str(path) for path in args.paths if not path.is_file() and not path.is_dir()]
