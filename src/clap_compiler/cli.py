@@ -4660,6 +4660,19 @@ WASM_CENTIPEDE_README = '# wasm-centipede — the machine where the enemy is a d
 
 RAYLIB_TEMPLATE_README = "# raylib game project\n\nA windowed game scaffolded on the curated raylib pin — the full library (windowing,\ndrawing, audio, input) compiles from source as part of your project. Everything is wired\nalready: the pin carries the right defines per platform and links the system libraries\nitself.\n\n```bash\nclap sync    # fetch the pinned raylib source once (~40 MB — it is the whole library)\nclap run     # build all eight raylib modules plus your game, open the window\n```\n\nCross-compile a Windows .exe from this machine with zero extra setup:\n\n```bash\nclap build --profile windows-x86_64\n```\n\nHonest platform notes: Linux builds need the X11/GL dev packages plus the extension\nheaders (libx11-dev libxi-dev libxcursor-dev libxrandr-dev libxinerama-dev libgl-dev\nlibasound2-dev on Debian/Ubuntu) — windowing libraries are the system's own. macOS is\nnot covered by the pin: its frameworks are Apple SDK territory the downloaded toolchain\ncannot carry.\n\nWhere to go from here: sprites with DrawTexture, sound with LoadSound/PlaySound, gamepad\ninput with GetGamepadAxisMovement — raylib cheatsheet at raylib.com/cheatsheet.\n"
 
+def _init_path_argument(path: str, *, powershell: bool) -> str:
+    """Quote a project directory for the shell that will read the hint."""
+    if path.startswith("-"):
+        path = (".\\" if powershell else "./") + path
+    if not powershell:
+        return shlex.quote(path)
+    if re.fullmatch(r"[A-Za-z0-9_./:\\-]+", path):
+        return path
+    # PowerShell also recognizes typographic apostrophes as delimiters.
+    escaped = re.sub(r"['\u2018-\u201b]", lambda quote: quote.group() * 2, path)
+    return "'" + escaped + "'"
+
+
 def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False) -> int:
     from .template_data import (GAME_TEMPLATE_MAIN_C, IMGUI_TEMPLATE_MAIN_CPP, OPENGL_TEMPLATE_MAIN_C, RAYLIB_TEMPLATE_MAIN_C)
     directory = directory.resolve()
@@ -6926,14 +6939,28 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 "        env:\n"
                 "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n"
             )
+
+    def _display_path(path: Path) -> str:
+        # users think in paths relative to where they stand — absolute paths
+        # wrap across terminal lines and drown the information in noise
+        try:
+            relative = os.path.relpath(path, Path.cwd())
+        except ValueError:
+            return str(path)  # different drive on windows
+        return str(path) if relative.startswith(".." + os.sep) or relative == ".." else relative
+
+    shown = _display_path(directory)
+    powershell = sys.platform == "win32"
+    argument = _init_path_argument(shown, powershell=powershell)
     paths = {name: directory / name for name in files}
     existing = [str(path) for path in paths.values() if path.exists()]
     if existing:
         hint = ""
-        if "clap.toml" not in existing and any(
+        if not (directory / "clap.toml").exists() and any(
             name.endswith((".c", ".cpp", ".cc", ".cxx")) for name in existing
         ):
-            hint = "\nThis looks like an existing codebase — `clap init --adopt .` writes only clap.toml around your sources."
+            shell = " in PowerShell" if powershell else ""
+            hint = f"\nThis looks like an existing codebase. Run `clap init --adopt {argument}`{shell} to write only clap.toml around your sources."
         print("Refusing to overwrite: " + ", ".join(existing) + hint, file=sys.stderr)
         return 1
     gitignore_path = directory / ".gitignore"
@@ -6973,40 +7000,31 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         paths[name].parent.mkdir(parents=True, exist_ok=True)
         paths[name].write_text(content, encoding="utf-8")
 
-    def _display_path(path: Path) -> str:
-        # users think in paths relative to where they stand — absolute paths
-        # wrap across terminal lines and drown the information in noise
-        try:
-            relative = os.path.relpath(path, Path.cwd())
-        except ValueError:
-            return str(path)  # different drive on windows
-        return str(path) if relative.startswith(".." + os.sep) or relative == ".." else relative
-
     print("Created " + ", ".join(_display_path(paths[name]) for name in files))
-    # the first-run hint: naming the command is the difference between a user
-    # who is playing their game in thirty seconds and one reading the readme
-    # to find out what a scaffold is for. test templates test, everything else runs
-    try:
-        target_rel = os.path.relpath(directory, Path.cwd())
-    except ValueError:
-        target_rel = str(directory)
-    next_command = "clap test" if template in {"test", "doctest", "greatest"} else "clap run"
-    if template == "multi":
-        # two executables share the scaffold — bare run cannot guess between them
-        next_command = "clap build && clap run --only server"
-    if target_rel in (".", ""):
-        print(f"next: {next_command}")
+    # Give commands that work from the caller's directory. Separate lines
+    # work in Windows PowerShell 5.1 as well as shells supporting &&.
+    # CMake detection for build/run needs an explicit directory, even here.
+    suffix = "" if shown == "." and template not in {"cmake", "cmake-library"} else f" {argument}"
+    commands = []
+    if template in {"doctest", "greatest", "game", "raylib-game", "imgui-app", "opengl-app"}:
+        commands.append(f"clap sync{suffix}")
+    if template in {"test", "doctest", "greatest"}:
+        commands.append(f"clap test{suffix}")
+    elif template in {"library", "cmake-library"}:
+        commands.append(f"clap build{suffix}")
+    elif template == "multi":
+        # The server also builds the shared dependency. Bare run is ambiguous.
+        commands.append(f"clap run{suffix} --only server")
     else:
-        # outside the working directory the relative path is a dot-dot maze —
-        # the absolute one is shorter and always correct
-        shown = target_rel if not target_rel.startswith("..") else str(directory)
-        print(f"next: cd {shown} && {next_command}")
+        commands.append(f"clap run{suffix}")
+    label = "next (PowerShell): " if powershell else "next: "
+    print(label + ("\n" + " " * len(label)).join(commands))
     stray = sorted({p.name for p in preexisting if p.name not in files})
     if stray:
         print(
             "note: this directory already had sources not covered by the scaffold ("
             + ", ".join(stray[:4]) + ("…" if len(stray) > 4 else "")
-            + ") — if you meant to build existing code rather than start a sample, re-run with `clap init --adopt`: it writes only clap.toml around your sources",
+            + "). To adopt sources in a directory without a clap.toml, use `clap init --adopt` instead of scaffolding.",
             file=sys.stderr,
         )
     return 0
@@ -13258,7 +13276,7 @@ def _main(argv=None) -> int:
     if not argv:
         _parser().print_help()
         print()
-        print("New here? Try:  clap init hello && cd hello && clap run")
+        print("New here? Try:\n  clap init hello\n  clap run hello")
         return 0
     program_args = []
     if argv and argv[0] in {"run", "test"} and "--" in argv:

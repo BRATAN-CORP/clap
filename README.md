@@ -21,8 +21,8 @@ And when the project grows past one file, it grows with you instead of forcing a
 
 ```bash
 pip install clap-compiler
-clap init hello && cd hello
-clap run      # first run fetches the pinned toolchain; everything after is instant
+clap init hello
+clap run hello
 ```
 
 Or skip the project entirely — the arcade rolls itself up to your browser, zero files in your directory, korobeiniki included:

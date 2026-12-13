@@ -394,6 +394,26 @@ def test_init_in_directory_with_sources_suggests_adopt(tmp_path, capsys, monkeyp
     assert "--adopt" in err
 
 
+def test_init_adoption_hint_targets_the_requested_directory(tmp_path, monkeypatch, capsys):
+    import shlex
+
+    monkeypatch.chdir(tmp_path)
+    project = tmp_path / "my sources"
+    project.mkdir()
+    (project / "main.c").write_text("int main(void) { return 0; }\\n", encoding="utf-8")
+    assert main(["init", project.name]) == 1
+    hint = capsys.readouterr().err.split("`")[1]
+    assert shlex.split(hint) == ["clap", "init", "--adopt", project.name]
+
+
+def test_init_existing_project_does_not_suggest_impossible_adoption(tmp_path, capsys):
+    assert main(["init", str(tmp_path)]) == 0
+    assert main(["init", str(tmp_path)]) == 1
+    error = capsys.readouterr().err
+    assert "Refusing to overwrite" in error
+    assert "--adopt" not in error
+
+
 def test_init_creates_project_named_after_directory(tmp_path, capsys):
     target = tmp_path / "sample-app"
     assert main(["init", str(target)]) == 0
@@ -2208,31 +2228,72 @@ def test_wasm_game_template_seeds_entropy_through_the_contract(tmp_path, monkeyp
 
 
 
-def test_init_prints_the_next_command_aimed_at_the_template(tmp_path, monkeypatch, capsys):
-    """The scaffold is a means, not the end: the output must name the command
-    that produces the magic moment — run for apps and games, test for test
-    templates — with a cd prefix when the target is not the working directory."""
-    import clap_compiler.cli as cli
+def _init_hint(output):
+    label = "next (PowerShell): " if sys.platform == "win32" else "next: "
+    return output.split(label, 1)[1]
 
+
+@pytest.mark.parametrize(("name", "argument"), [
+    ("demo", "demo"),
+    ("my project", "'my project'"),
+    ("A&B", "'A&B'"),
+    ("$demo", "'$demo'"),
+    ("O'Brien", "'O''Brien'"),
+    ("O’Brien", "'O’’Brien'"),
+    ("-demo", ".\\-demo"),
+    (r"C:\Work\demo's files", r"'C:\Work\demo''s files'"),
+])
+def test_init_path_argument_is_a_powershell_literal(name, argument):
+    assert cli._init_path_argument(name, powershell=True) == argument
+
+
+@pytest.mark.parametrize(("template", "commands"), [
+    ("wasm-game", ["clap run demo"]),
+    ("test", ["clap test demo"]),
+    ("library", ["clap build demo"]),
+    ("cmake-library", ["clap build demo"]),
+    ("multi", ["clap run demo --only server"]),
+    ("doctest", ["clap sync demo", "clap test demo"]),
+    ("greatest", ["clap sync demo", "clap test demo"]),
+    ("game", ["clap sync demo", "clap run demo"]),
+    ("raylib-game", ["clap sync demo", "clap run demo"]),
+    ("imgui-app", ["clap sync demo", "clap run demo"]),
+    ("opengl-app", ["clap sync demo", "clap run demo"]),
+])
+def test_init_prints_the_next_command_aimed_at_the_template(tmp_path, monkeypatch, capsys, template, commands):
     monkeypatch.chdir(tmp_path)
-    rc = cli.main(["init", "arcade", "--template", "wasm-game"])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "next: cd arcade && clap run" in out
+    assert main(["init", "demo", "--template", template]) == 0
+    hint = _init_hint(capsys.readouterr().out)
+    assert [line.strip() for line in hint.splitlines()] == commands
 
-    rc = cli.main(["init", "tdd", "--template", "doctest"])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "next: cd tdd && clap test" in out
 
-    inside = tmp_path / "inside"
-    inside.mkdir()
-    monkeypatch.chdir(inside)
-    rc = cli.main(["init", "."])
-    assert rc == 0
-    out = capsys.readouterr().out
-    assert "next: clap run" in out
-    assert "cd ." not in out
+@pytest.mark.parametrize(("template", "command"), [
+    ("c", "clap run"),
+    ("cmake", "clap run ."),
+    ("cmake-library", "clap build ."),
+])
+def test_init_hint_in_current_directory(tmp_path, monkeypatch, capsys, template, command):
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", ".", "--template", template]) == 0
+    assert _init_hint(capsys.readouterr().out).strip() == command
+
+
+@pytest.mark.parametrize("template", ["c", "library", "multi", "test"])
+def test_init_hint_works_from_parent_with_spaces(tmp_path, monkeypatch, capfd, template):
+    import shlex
+
+    require_any_compiler()
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "my project", "--template", template]) == 0
+    hint = _init_hint(capfd.readouterr().out).strip()
+    argv = shlex.split(hint)
+    assert argv[0] == "clap" and "my project" in argv
+    assert main([*argv[1:], "--system", "--offline"]) == 0
+    output = capfd.readouterr().out
+    if template == "multi":
+        assert "server: hello from the core library" in output
+
+
 def test_wasm_game_template_reads_wasd_as_well_as_arrows():
     from clap_compiler.cli import WASM_TEMPLATE_GAME_C
     assert "key_state(65)" in WASM_TEMPLATE_GAME_C
@@ -3166,6 +3227,8 @@ def test_bare_invocation_prints_help_and_exits_zero(capsys):
     captured = capsys.readouterr()
     assert "usage: clap" in captured.out
     assert "clap init hello" in captured.out
+    assert "clap run hello" in captured.out
+    assert "&&" not in captured.out
 
 
 def test_python_module_entrypoint_reports_version():
