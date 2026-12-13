@@ -107,25 +107,33 @@ html { scroll-behavior: smooth; }
 /* ============ landing: escape the prose measure ============ */
 .lx-landing .VPContent .content-container,
 .lx-landing .VPContent .content { max-width: none !important; padding: 0 !important; }
-.lx-landing .vp-doc > div > * { margin: 0; }
+.lx-landing .VPDoc { padding: 0 !important; }
+.lx-landing .VPDoc .container { max-width: none !important; }
+.lx-landing .VPContent .content { width: 100%; }
+.lx-landing .vp-doc > div > * { margin: 0 auto; }
 
 .lx-landing {
-  --edge: min(1120px, calc(100vw - 48px));
+  --edge: min(1120px, calc(100vw - 40px));
+  --tz-faint: #8998a7;
   background:
     radial-gradient(1100px 480px at 50% -180px, rgba(63, 185, 80, 0.055), transparent 70%),
     var(--tz-bg);
 }
 
 /* ---------- hero ---------- */
-.tz-hero { width: var(--edge); margin: 0 auto; padding: 84px 0 56px; }
+.tz-hero {
+  width: var(--edge); padding: clamp(40px, 8vh, 86px) 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: clamp(32px, 5vw, 64px); align-items: center;
+}
 .tz-hero-eyebrow {
   font-family: var(--tz-mono); font-size: 13px; color: var(--tz-faint);
-  letter-spacing: 0.02em; margin-bottom: 18px;
+  display: flex; justify-content: space-between; gap: 8px; margin-bottom: 20px; flex-wrap: wrap;
 }
 .tz-hero-eyebrow .u { color: var(--tz-green); }
 .lx-landing .tz-hero h1 {
   font-family: var(--tz-mono); font-weight: 600;
-  font-size: clamp(30px, 4.6vw, 54px);
+  font-size: clamp(28px, 3.5vw, 42px);
   line-height: 1.08; letter-spacing: -0.03em;
   color: var(--tz-ink); margin: 0 0 16px;
 }
@@ -133,12 +141,45 @@ html { scroll-behavior: smooth; }
 @keyframes tz-blink { 50% { opacity: 0; } }
 .lx-landing .tz-hero-sub {
   font-size: clamp(15px, 1.6vw, 18px); line-height: 1.55;
-  color: var(--tz-dim); max-width: 640px; margin: 0 0 34px;
+  color: var(--tz-dim); max-width: 640px; margin: 0 0 24px;
 }
 .tz-hero-sub b { color: var(--tz-ink); font-weight: 500; }
 
+/* Copyable commands stay separate from the simulated shell. */
+.tz-start-modes {
+  display: flex; flex-wrap: wrap; gap: 16px;
+  font: 500 13px/1.5 var(--tz-mono); color: var(--tz-dim);
+}
+.tz-start-modes button { border-bottom: 2px solid transparent; padding: 10px 0; }
+.tz-start-modes button[aria-pressed=true] {
+  color: var(--tz-green-bright); border-bottom-color: currentColor;
+}
+.tz-start button:focus-visible, .tz-arcade-switch button:focus-visible,
+.tz-shell-body:focus-visible {
+  outline: 2px solid var(--tz-green-bright); outline-offset: -2px;
+}
+.lx-landing .tz-start pre {
+  margin: 0; padding: 14px 16px; background: var(--tz-panel);
+  border: 1px solid var(--tz-line); border-radius: 0 6px 6px 6px;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.tz-start pre code {
+  font: 500 14px/1.7 var(--tz-mono); color: var(--tz-ink);
+  padding: 0; background: transparent;
+}
+.tz-start-note, .tz-start-status {
+  font-size: 14px; line-height: 1.45; color: var(--tz-dim); margin-top: 8px;
+}
+.tz-start-note a { display: block; }
+.tz-start-status { min-height: 1.45em; color: var(--tz-green-bright); }
+.tz-start .tz-hero-actions { margin-top: 20px; }
+.tz-start .tz-btn { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
+.tz-start .tz-btn-primary { border: 1px solid transparent; }
+.tz-start .tz-btn-primary svg { flex: none; }
+
 /* the shell: the product's own UI, live */
 .tz-shell {
+  position: relative; min-width: 0;
   border: 1px solid var(--tz-line);
   border-radius: 8px;
   background: #0d1116;
@@ -151,7 +192,7 @@ html { scroll-behavior: smooth; }
   background: var(--tz-panel);
   border-bottom: 1px solid var(--tz-line-soft);
 }
-.tz-shell-bar i { width: 11px; height: 11px; border-radius: 50%; background: #2b343e; display: block; }
+.tz-shell-bar i { flex: none; width: 11px; height: 11px; border-radius: 50%; background: #2b343e; display: block; }
 .tz-shell-bar i:nth-child(1) { background: #f85149; opacity: 0.75; }
 .tz-shell-bar i:nth-child(2) { background: #d29922; opacity: 0.75; }
 .tz-shell-bar i:nth-child(3) { background: #3fb950; opacity: 0.75; }
@@ -179,8 +220,7 @@ html { scroll-behavior: smooth; }
 .tz-shell-body {
   position: relative;
   padding: 18px 18px 14px;
-  min-height: 380px;
-  max-height: 480px;
+  height: 408px;
   display: flex; flex-direction: column;
   font-family: var(--tz-mono); font-size: 13.5px; line-height: 1.62;
   cursor: text;
@@ -206,6 +246,7 @@ html { scroll-behavior: smooth; }
   font-family: var(--tz-mono); font-size: 13.5px;
   padding-top: 6px; color: var(--tz-ink);
   border-top: 1px dashed transparent;
+  overflow-wrap: anywhere; max-height: 6em; overflow-y: auto;
 }
 .tz-shell-echo .sh-p { color: var(--tz-green-bright); font-weight: 500; }
 .tz-shell-echo .sh-in-caret {
@@ -242,25 +283,7 @@ html { scroll-behavior: smooth; }
 }
 .tz-btn-ghost:hover { border-color: var(--tz-green); color: var(--tz-green-bright) !important; }
 .tz-hero-lang { font-family: var(--tz-mono); font-size: 13px; }
-.tz-hero-lang a { color: var(--tz-faint) !important; text-decoration: none; }
-.tz-hero-lang a:hover { color: var(--tz-green-bright) !important; }
 
-/* ---------- type moment ---------- */
-.tz-moment {
-  width: var(--edge); margin: 0 auto;
-  padding: clamp(90px, 14vh, 150px) 0;
-}
-.lx-landing .tz-moment-lines {
-  font-family: var(--tz-mono); font-weight: 600;
-  font-size: clamp(28px, 5.4vw, 62px);
-  line-height: 1.14; letter-spacing: -0.03em;
-  color: var(--tz-ink); margin: 0;
-}
-.tz-moment-lines .no { color: var(--tz-green-bright); }
-.lx-landing .tz-moment-copy {
-  font-size: clamp(15px, 1.5vw, 17px); line-height: 1.6;
-  color: var(--tz-dim); max-width: 620px; margin-top: 30px;
-}
 
 /* ---------- sections ---------- */
 .tz-section {
@@ -283,7 +306,7 @@ html { scroll-behavior: smooth; }
   font-size: clamp(15px, 1.5vw, 17px); line-height: 1.6;
   color: var(--tz-dim); max-width: 640px; margin: 0 0 30px;
 }
-.tz-split { display: grid; grid-template-columns: 1fr 1.2fr; gap: clamp(28px, 4vw, 64px); align-items: center; }
+.tz-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: clamp(28px, 4vw, 64px); align-items: center; }
 .tz-link {
   font-family: var(--tz-mono); font-size: 14px; color: var(--tz-green-bright) !important;
   text-decoration: none !important;
@@ -317,16 +340,6 @@ html { scroll-behavior: smooth; }
 .tz-frag-body .blue { color: var(--tz-blue); }
 .tz-frag-body b { color: var(--tz-green-bright); font-weight: 500; }
 
-/* stats row */
-.tz-stats { display: flex; gap: clamp(24px, 4vw, 56px); flex-wrap: wrap; margin-top: 34px; }
-.tz-stat { min-width: 120px; }
-.tz-stat-n {
-  font-family: var(--tz-mono); font-weight: 600;
-  font-size: clamp(26px, 3vw, 38px); color: var(--tz-green-bright);
-  letter-spacing: -0.02em;
-}
-.tz-stat-l { font-family: var(--tz-mono); font-size: 12.5px; color: var(--tz-faint); margin-top: 4px; line-height: 1.45; }
-
 /* video */
 .tz-video-wrap {
   border: 1px solid var(--tz-line); border-radius: 8px; overflow: hidden;
@@ -337,7 +350,7 @@ html { scroll-behavior: smooth; }
 .tz-video-wrap video { display: block; width: 100%; height: auto; }
 
 /* install channels */
-.tz-channels { display: grid; gap: 0; border: 1px solid var(--tz-line); border-radius: 8px; overflow: hidden; background: #0d1116; }
+.tz-channels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--tz-line); border-radius: 8px; overflow: hidden; background: #0d1116; }
 .tz-channel {
   display: flex; align-items: baseline; gap: 18px;
   padding: 13px 18px;
@@ -352,6 +365,7 @@ html { scroll-behavior: smooth; }
   min-width: 96px; flex-shrink: 0; text-transform: lowercase;
 }
 .tz-channel code {
+  overflow-wrap: anywhere; min-width: 0;
   font-family: var(--tz-mono); font-size: 13.5px; color: var(--tz-green-bright);
   background: none; padding: 0;
 }
@@ -380,11 +394,17 @@ html { scroll-behavior: smooth; }
 /* ---------- widths ---------- */
 @media (max-width: 860px) {
   .tz-split { grid-template-columns: 1fr; }
-  .tz-hero { padding-top: 56px; }
+  .tz-hero { grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 36px; }
+  .lx-landing .tz-hero h1 { font-size: clamp(23px, 7.4vw, 42px); }
   .tz-shell-body { min-height: 320px; font-size: 12.5px; }
 }
 @media (max-width: 480px) {
-  .tz-shell-body { min-height: 300px; max-height: 420px; padding: 14px 12px 10px; font-size: 11.5px; }
+  .tz-hero-eyebrow { font-size: 12px; margin-bottom: 16px; }
+  .tz-start-modes { gap: 12px; font-size: 12px; }
+  .tz-hero .tz-btn { font-size: 13px; padding: 9px 12px; }
+  .tz-hero-actions { gap: 10px; }
+  .tz-start pre code { font-size: 12.5px; }
+  .tz-shell-body { height: 330px; padding: 14px 12px 10px; font-size: 12px; }
   .tz-channel { flex-direction: column; gap: 4px; }
   .tz-channel-name { min-width: 0; }
 }
@@ -399,14 +419,17 @@ html { scroll-behavior: smooth; }
 /* arcade cabinet switcher */
 .tz-arcade-switch {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 6px;
   justify-content: center;
 }
 .tz-arcade-switch button {
   font-family: ui-monospace, monospace;
   font-size: 12.5px;
-  padding: 4px 16px;
-  border-radius: 999px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 6px;
   border: 1px solid #1f4428;
   background: transparent;
   color: var(--vp-c-text-2);
@@ -422,6 +445,7 @@ html { scroll-behavior: smooth; }
 
 /* playable snake embed */
 .tz-snake-wrap {
+  min-width: 0; padding: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -437,7 +461,8 @@ html { scroll-behavior: smooth; }
 .tz-snake-frame {
   width: 100%;
   max-width: 480px;
-  aspect-ratio: 480 / 520;
+  aspect-ratio: 4 / 5;
+  min-height: 440px;
   border: 1px solid #1f4428;
   border-radius: 10px;
   background: #0b0f0c;
@@ -450,9 +475,11 @@ html { scroll-behavior: smooth; }
   background: #000;
   justify-content: center;
   padding: 2vh 0;
+  overflow-y: auto;
 }
 .tz-snake-wrap:fullscreen .tz-snake-frame {
-  max-width: min(94vw, 72vh);
+  min-height: 0;
+  max-width: min(94vw, 64vh);
   width: min(94vw, 72vh);
   flex: 0 1 auto;
 }

@@ -1,4 +1,5 @@
 import DefaultTheme from 'vitepress/theme'
+import { onContentUpdated } from 'vitepress'
 import './custom.css'
 
 function resolveVideoSrc(src) {
@@ -26,7 +27,6 @@ function setupShells() {
     shell.dataset.shellStarted = '1'
     const scriptEl = shell.querySelector('[data-shell-data]')
     const outEl = shell.querySelector('[data-shell-out]')
-    const inputEl = shell.querySelector('[data-shell-input]')
     const echoEl = shell.querySelector('[data-shell-echo]')
     if (!scriptEl || !outEl || !echoEl) return
     let data
@@ -118,7 +118,7 @@ function setupShells() {
       mobileInput.setAttribute('autocomplete', 'off')
       mobileInput.setAttribute('autocorrect', 'off')
       mobileInput.setAttribute('spellcheck', 'false')
-      mobileInput.setAttribute('aria-label', 'terminal input')
+      mobileInput.setAttribute('aria-label', bodyEl.getAttribute('aria-label') || 'terminal input')
       shell.appendChild(mobileInput)
       mobileInput.addEventListener('input', () => {
         takeControl()
@@ -265,21 +265,26 @@ function setupLazyVideos() {
 
 // ---------- playable arcade embed: snake or pong, loaded only when visible ----------
 function setupSnakeEmbed() {
-  const frames = document.querySelectorAll('iframe[data-snake-src]')
+  const frames = document.querySelectorAll('iframe[data-snake-src]:not([data-arcade-ready])')
   if (!frames.length) return
+  frames.forEach((frame) => { frame.dataset.arcadeReady = '1' })
   const load = (frame) => {
     const src = frame.dataset.snakeSrc
     if (frame.src && frame.src.endsWith(src)) return
     frame.src = resolveVideoSrc(src)
   }
-  // the cabinet switcher: snake or pong — same import contract, two genres
   document.querySelectorAll('[data-arcade-pick]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.classList.contains('tz-arcade-active')))
     btn.addEventListener('click', () => {
       const wrap = btn.closest('.tz-snake-wrap')
       if (!wrap) return
       const frame = wrap.querySelector('iframe[data-snake-src]')
-      wrap.querySelectorAll('[data-arcade-pick]').forEach((b) => b.classList.toggle('tz-arcade-active', b === btn))
+      wrap.querySelectorAll('[data-arcade-pick]').forEach((b) => {
+        b.classList.toggle('tz-arcade-active', b === btn)
+        b.setAttribute('aria-pressed', String(b === btn))
+      })
       frame.dataset.snakeSrc = btn.dataset.arcadePick
+      frame.title = btn.textContent.trim() + ' · WebAssembly'
       // assigning src directly navigates the frame; removing the attribute
       // first and re-setting it in the same task is a no-op in chromium —
       // the cabinet went blank. the cabinet plays one machine at a time
@@ -336,14 +341,13 @@ function setupReveals() {
 
 export default {
   extends: DefaultTheme,
-  enhanceApp({ router }) {
-    if (typeof window === 'undefined') return
-    const kick = () => setTimeout(() => { setupLazyVideos(); setupShells(); setupReveals(); setupSnakeEmbed() }, 50)
-    if (router.onAfterRouteChanged) {
-      router.onAfterRouteChanged(kick)
-    }
-    if (typeof window !== 'undefined') {
-      window.addEventListener('load', kick)
-    }
+  setup() {
+    // Includes client-side navigation back from the tutorial or another locale.
+    onContentUpdated(() => {
+      setupLazyVideos()
+      setupShells()
+      setupReveals()
+      setupSnakeEmbed()
+    })
   },
 }
