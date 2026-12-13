@@ -9,42 +9,49 @@ title: CLAP — компилятор C/C++, который устанавлив�
 description: Компилируйте C и C++ на чистой машине, имея только pip. Без Visual Studio, без MinGW, без Xcode.
 ---
 
+<script setup>
+import QuickStart from '../.vitepress/theme/QuickStart.vue'
+</script>
+
 <div class="tz-hero">
-<p class="tz-hero-eyebrow"><span class="u">~</span>/bratan-corp/clap — открытый код, MIT</p>
-<h1>Компилятор C/C++,<br/>который ставится сам.<span class="cursor">▌</span></h1>
-<p class="tz-hero-sub">Один pip-пакет скачивает приватный, проверенный по контрольной сумме тулчейн и собирает им ваш код — <b>ровно тот же компилятор</b> на вашей машине, у коллеги и в CI.</p>
+<div class="tz-hero-intro">
+<div class="tz-hero-eyebrow"><span><span class="u">~/</span>bratan-corp/clap · MIT</span><a href="../" hreflang="en">English</a></div>
+<h1>Запустите C и C++<br/>на чистом ПК.<span class="cursor" aria-hidden="true">▌</span></h1>
+<p class="tz-hero-sub">При первой сборке CLAP скачает Clang в составе Zig, проверит SHA-256 и сохранит компилятор в кэше. Настраивать Visual Studio, MinGW или Xcode не нужно.</p>
+<QuickStart />
+</div>
 <div class="tz-shell" data-shell>
-<div class="tz-shell-bar"><i></i><i></i><i></i><span>guest@clap — этот шелл живой, печатайте в него</span></div>
-<div class="tz-shell-body">
+<div class="tz-shell-bar"><i></i><i></i><i></i><span>Демо · Linux · CLAP 0.171.0</span></div>
+<div class="tz-shell-body" role="group" aria-label="Симулятор терминала">
 <div class="tz-shell-out" data-shell-out></div>
 <div class="tz-shell-echo" data-shell-echo hidden><span class="sh-p">$</span> <span data-shell-typed></span><span class="sh-in-caret"></span></div>
 </div>
-<div class="tz-shell-hintline">наберите <b>help</b> — ответы взяты из настоящих прогонов настоящего инструмента</div>
+<div class="tz-shell-hintline">Введите <b>help</b>. Симулятор покажет примеры вывода.</div>
 <pre data-shell-data hidden>
 {
- "hint": "—— шелл ваш. наберите 'help' ——",
+ "hint": "Введите 'help', чтобы увидеть другие команды.",
  "unknown": "команда не найдена",
  "autoplay": [
   {
    "cmd": "pip install clap-compiler"
   },
   {
-   "out": "Successfully installed clap-compiler-0.131.0",
+   "out": "Successfully installed clap-compiler-0.171.0",
    "cls": "green",
    "pause": 500
   },
   {
-   "cmd": "clap init hello && cd hello"
+   "cmd": "clap init hello"
   },
   {
-   "out": "Created hello/main.c, hello/clap.toml",
+   "out": "Created hello/main.c, hello/clap.toml, hello/.gitignore",
    "cls": "dim"
   },
   {
-   "cmd": "clap run"
+   "cmd": "clap run hello"
   },
   {
-   "out": "Fetching the pinned toolchain — once, sha256-verified",
+   "out": "Checking and building 1 source file(s) with zig...",
    "cls": "dim"
   },
   {
@@ -53,14 +60,17 @@ description: Компилируйте C и C++ на чистой машине, �
    "pause": 500
   },
   {
+   "cmd": "cd hello"
+  },
+  {
    "cmd": "clap add cjson"
   },
   {
-   "out": "pinned cjson in clap.toml (sha256 b7a8e4…) — vendored",
+   "out": "pinned cjson in clap.toml (sha256 3aa806844a03…) — vendored",
    "cls": "dim"
   },
   {
-   "out": "use it in your code: #include &lt;cjson/cJSON.h&gt;",
+   "out": "use it in your code: #include &lt;cJSON.h&gt;",
    "cls": "dim",
    "pause": 420
   },
@@ -87,35 +97,47 @@ description: Компилируйте C и C++ на чистой машине, �
  ],
  "answers": {
   "help": {
-   "out": "команды, которые стоит попробовать:\n  pip install clap-compiler     вся установка, одна строка\n  clap play tetris             аркада за секунды, ноль файлов в твоём каталоге\n  clap init hello && cd hello   скаффолд проекта\n  clap run                      тулчейн скачивается сам, программа работает\n  clap add cjson                пин + вендор библиотеки, хэши проверены\n  clap search json              просмотр кураторского реестра\n  clap build --profile windows-x86_64   кросс-компиляция, ноль настройки\n  file hello-windows-x86_64.exe         доказательство настоящего PE-бинаря\n  clap test                     настоящие ассерты из коробки\n  clap dist                     релизные архивы для трёх платформ\n  clap doctor                   окружение, честно\n  clap build bug.c --analyze    глубокий статический анализ, ноль настройки\n  clap run --watch              пересборка и перезапуск при каждом сохранении\n  clap init snake --template wasm-game    браузерная игра на чистом C\n  ls                            осмотреться\n  clear                         очистить скроллбэк",
+   "out": "команды, которые стоит попробовать:\n  pip install clap-compiler     вся установка, одна строка\n  clap play tetris             аркада за секунды, ноль файлов в твоём каталоге\n  clap init hello               скаффолд проекта\n  clap run hello                тулчейн скачивается сам, программа работает\n  clap add cjson                пин + вендор библиотеки, хэши проверены\n  clap search json              просмотр кураторского реестра\n  clap build --profile windows-x86_64   кросс-компиляция, ноль настройки\n  file hello-windows-x86_64.exe         доказательство настоящего PE-бинаря\n  clap test                     настоящие ассерты из коробки\n  clap dist                     релизные архивы для трёх платформ\n  clap doctor                   окружение, честно\n  clap build bug.c --analyze    глубокий статический анализ, ноль настройки\n  clap run --watch              пересборка и перезапуск при каждом сохранении\n  clap init snake --template wasm-game    браузерная игра на чистом C\n  ls                            осмотреться\n  clear                         очистить скроллбэк",
    "cls": ""
   },
   "pip install clap-compiler": {
-   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.131.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.131.0",
+   "out": "Collecting clap-compiler\n  Downloading clap_compiler-0.171.0-py3-none-any.whl\nInstalling collected packages: clap-compiler\nSuccessfully installed clap-compiler-0.171.0",
    "cls": "green"
   },
   "clap play tetris": {
    "out": "Checking and building 1 source file(s) with zig...\n  [1/2] compiling game.c\n  [2/2] linking tetris.wasm\nServing tetris/ at http://localhost:8000/index.html — Ctrl+C to stop\n(the game logic is all in tetris.wasm; the page only blits pixels and reports keys)\n\n— а браузер уже играет «Коробейники». ноль файлов в твоём каталоге —",
    "cls": "green"
   },
+  "clap --version": {
+   "out": "clap 0.171.0",
+   "cls": ""
+  },
   "clap init hello && cd hello": {
-   "out": "Created hello/main.c, hello/clap.toml",
+   "out": "Created hello/main.c, hello/clap.toml, hello/.gitignore",
    "cls": "dim"
   },
   "clap init hello": {
-   "out": "Created hello/main.c, hello/clap.toml",
+   "out": "Created hello/main.c, hello/clap.toml, hello/.gitignore",
    "cls": "dim"
   },
   "clap run --watch": {
    "out": "Watching for changes (2 files). Press Ctrl+C to stop.\nChecking and building 1 source file(s) with zig...\n[1/1] compiling main.c\nHello from CLAP!\nChange detected; restarting...\n[1/1] compiling main.c\nHello from CLAP v2!",
    "cls": "green"
   },
+  "cd hello": {
+   "out": "",
+   "cls": ""
+  },
+  "clap run hello": {
+   "out": "Checking and building 1 source file(s) with zig...\nHello from CLAP",
+   "cls": "green"
+  },
   "clap run": {
-   "out": "Fetching the pinned toolchain — once, sha256-verified\nHello from CLAP",
+   "out": "Checking and building 1 source file(s) with zig...\nHello from CLAP",
    "cls": "green"
   },
   "clap add cjson": {
-   "out": "pinned cjson in clap.toml (sha256 b7a8e4…) — vendored\nuse it in your code: #include &lt;cjson/cJSON.h&gt;",
+   "out": "pinned cjson in clap.toml (sha256 3aa806844a03…) — vendored\nuse it in your code: #include &lt;cJSON.h&gt;",
    "cls": "dim"
   },
   "clap search json": {
@@ -182,29 +204,14 @@ description: Компилируйте C и C++ на чистой машине, �
 }
 </pre>
 </div>
-<div class="tz-hero-actions">
-<a class="tz-btn tz-btn-primary" href="TUTORIAL.html">Начать туториал</a>
-<a class="tz-btn tz-btn-ghost" href="DEMOS.html">Смотреть доказательства</a>
-<span class="tz-hero-lang"><a href="../">English version →</a></span>
 </div>
-</div>
-
-<section class="tz-moment">
-<p class="tz-moment-lines" data-rise><span class="no">Без</span> Visual Studio.<br/><span class="no">Без</span> MinGW.<br/><span class="no">Без</span> Xcode.</p>
-<p class="tz-moment-copy" data-rise>Первый час C на чистой машине — это день инсталляторов, не имеющих отношения к программированию. CLAP стирает этот день — ничего общесистемного, ничего настраивать, ничего удалять.</p>
-</section>
 
 <section class="tz-section tz-split">
 <div data-rise>
 <p class="tz-section-tag">реестр</p>
-<h2>Восемьдесят четыре библиотеки, по одной команде на каждую</h2>
-<p class="tz-lead">sqlite, cJSON, quickjs, raylib, sokol, fmt — восемьдесят пять кураторских пина встроено в инструмент, хэши проверены по настоящим загрузкам. <code>clap add</code> скачивает одну, проверяет байты ещё раз и подключает к сборке. Никаких флагов учить.</p>
-<p><a class="tz-link" href="REGISTRY.html">Смотреть реестр →</a></p>
-<div class="tz-stats">
-<div class="tz-stat"><div class="tz-stat-n">85</div><div class="tz-stat-l">кураторских пинов<br/>в реестре</div></div>
-<div class="tz-stat"><div class="tz-stat-n">84/84</div><div class="tz-stat-l">контрактов проходят<br/>исполнением</div></div>
-<div class="tz-stat"><div class="tz-stat-n">82/82</div><div class="tz-stat-l">кросс-компилируются<br/>в Windows</div></div>
-</div>
+<h2>Подключите библиотеку по имени</h2>
+<p class="tz-lead">В реестре восемьдесят пять библиотек. В папке проекта выполните <code>clap add cjson</code> и подключите <code>&lt;cJSON.h&gt;</code>. CLAP проверит скачанные файлы и добавит исходники в сборку.</p>
+<p><a class="tz-link" href="REGISTRY.html">Открыть реестр →</a></p>
 </div>
 <div class="tz-frag" data-rise>
 <div class="tz-frag-bar"><span class="p">$</span> clap search json</div>
@@ -227,7 +234,7 @@ serialization:
 <p class="tz-lead">Кросс-компиляция — флаг, а не проект. Чужие бинарники исполняются на месте — qemu-user для других архитектур, wasmtime для WebAssembly, wine для smoke-теста Windows.</p>
 </div>
 <div class="tz-frag" data-rise>
-<div class="tz-frag-bar"><span class="p">$</span> file hello-* — что хост реально произвёл</div>
+<div class="tz-frag-bar"><span class="p">$</span> file hello*</div>
 <pre class="tz-frag-body">hello-windows-x86_64.exe: <span class="blue">PE32+ executable</span> (console) x86-64, for MS Windows
 hello.wasm:               <span class="blue">WebAssembly module</span> — runs in wasmtime
 hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs through qemu, zero dependencies</pre>
@@ -237,8 +244,8 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 <section class="tz-section tz-split">
 <div data-rise>
 <p class="tz-section-tag">браузер — тоже цель</p>
-<h2>Играбельная игра в нескольких килобайтах wasm</h2>
-<p class="tz-lead"><code>clap init snake --template wasm-game</code> скаффолдит полную браузерную игру — ввод, правила и рендеринг целиком на C, скомпилированные в freestanding WebAssembly. Понг едет на том же контракте в непрерывной физике фиксированной точки — подрезка ракеткой, обыгрываемый ИИ, симметричное подключение двух игроков на одной клавиатуре. Брэйкаут достраивает тайловую ветвь — тетрис с битмапами поворотов и семимешковым рандомайзером, инвейдерс с разрушаемыми щитами, астероидс с инерцией на торе в векторных линиях, синт — клавиатура сама инструмент, равномерная темперация как двенадцать целочисленных отношений — саймон, где последовательность тонов и ЕСТЬ игра — лабиринт, где враг не система, а четыре личности в сорок строк — рейсер, третье измерение через одну точковую камеру — и лендер, гравитация и тяга в фиксированной точке, где счёт это буквально несожжённое топливо — и подземелье, где карта не нарисована а генерируется, а туман войны и есть память — и переправа, где мир движется без тебя, а тайминг это чтение системы которой нет дела — тринадцать автоматов, весь код на чистом C. Ни игровой логики на JavaScript, ни движка, ни бандлера. Звук, управление свайпом и геймпадом и хранение рекорда едут на том же контракте импортов — игра решает когда, страница решает как. Сохрани game.c в watch-режиме — и вкладка браузера перезагрузится сама примерно через секунду. <code>clap run</code> собирает, отдаёт и открывает браузер; <code>clap dist</code> пакует zip для загрузки на itch.io.</p>
+<h2>Запустите C в браузере</h2>
+<p class="tz-lead">Выберите пример на этой странице. Чтобы открыть «Змейку» у себя, выполните в терминале <code>clap init snake --template wasm-game</code> и <code>clap run snake</code>. Логика игры находится в <code>game.c</code>. CLAP соберёт WebAssembly и откроет страницу в браузере.</p>
 <p><a class="tz-link" href="CROSS_COMPILATION.html">Контракт freestanding →</a></p>
 </div>
 <div class="tz-video-wrap tz-snake-wrap" data-rise>
@@ -251,9 +258,9 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 <section class="tz-section tz-split">
 <div data-rise>
 <p class="tz-section-tag">доказательства</p>
-<h2>Каждое утверждение записано</h2>
-<p class="tz-lead">Фичи выходят с несмонтированными записями терминала, а реестр верифицируется исполнением, а не компиляцией — 84 из 84 контрактов зелёные нативно, 82 из 82 портируемых через wine. Где что-то не работает, документация говорит это прямо.</p>
-<p><a class="tz-link" href="DEMOS.html">Смотреть записи →</a></p>
+<h2>Посмотрите первую сборку</h2>
+<p class="tz-lead">Для первой сборки нужен интернет. На записи видно, как CLAP скачивает компилятор и запускает программу. При следующей сборке компилятор уже в кэше.</p>
+<p><a class="tz-link" href="DEMOS.html">Другие записи терминала →</a></p>
 </div>
 <div class="tz-video-wrap" data-rise>
 <video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-coldstart-poster.jpg" aria-label="Cold start: clap downloads its own toolchain and runs a C program on an empty machine" data-src="/assets/demo-coldstart.mp4"></video>
@@ -267,9 +274,9 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 </div>
 <div class="tz-channels" data-rise>
 <div class="tz-channel"><span class="tz-channel-name">pip</span><code>pip install clap-compiler</code></div>
-<div class="tz-channel"><span class="tz-channel-name">uv / pipx</span><code>uv tool install clap-compiler</code></div>
+<div class="tz-channel"><span class="tz-channel-name">uv</span><code>uv tool install clap-compiler</code></div>
 <div class="tz-channel"><span class="tz-channel-name">portable zip</span><a href="https://github.com/BRATAN-CORP/clap/releases">clap-portable.zip</a><span class="dim"> — Python не нужен</span></div>
-<div class="tz-channel"><span class="tz-channel-name">scoop</span><code>scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap</code></div>
+<div class="tz-channel"><span class="tz-channel-name">scoop</span><code>scoop bucket add clap https://github.com/BRATAN-CORP/scoop-clap<br/>scoop install clap/clap-compiler</code></div>
 <div class="tz-channel"><span class="tz-channel-name">vs code</span><a href="https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler">CLAP Compiler extension</a></div>
 </div>
 <div class="tz-hero-actions" data-rise>
@@ -278,5 +285,5 @@ hello-linux-arm64-musl:   <span class="blue">static ELF aarch64</span> — runs 
 </section>
 
 <footer class="tz-footer">
-<p class="sig">CLAP — открытый код под MIT — <a href="https://github.com/BRATAN-CORP/clap">github.com/BRATAN-CORP/clap</a>. Честные границы живут в <a href="../PLATFORM_VALIDATION.html">валидации платформ</a>; каждая запись на странице доказательств несмонтированная. Шелл выше — симуляция, накормленная настоящим выводом, — настоящий в одном pip install от вас.</p>
+<p class="sig">MIT · <a href="https://github.com/BRATAN-CORP/clap">github.com/BRATAN-CORP/clap</a> · <a href="../PLATFORM_VALIDATION.html">Проверка платформ (EN)</a></p>
 </footer>
