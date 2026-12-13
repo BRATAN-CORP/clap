@@ -20,6 +20,7 @@ import tarfile
 import threading
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import re
@@ -4146,35 +4147,41 @@ def test_platform_dependency_overrides_reject_invalid_tables(tmp_path):
         load_project(tmp_path)
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="platform override simulation on windows under triage", strict=True)
-def test_platform_dependency_overrides_feed_direct_build(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    ("platform", "section"), [("linux", "linux"), ("win32", "windows"), ("darwin", "macos")]
+)
+def test_platform_dependency_overrides_feed_direct_build(tmp_path, monkeypatch, capsys, platform, section):
     require_compilers("gcc")
-    include = tmp_path / "linux-include"
+    include = tmp_path / "host-include"
     include.mkdir()
     (include / "value.h").write_text("#define VALUE 7\n", encoding="utf-8")
     (tmp_path / "main.c").write_text(
         '#include "value.h"\n'
-        '#ifndef LINUX_DEFINE\n#error missing linux define\n#endif\n'
-        '#ifdef WINDOWS_DEFINE\n#error windows override leaked\n#endif\n'
+        '#ifndef HOST_DEFINE\n#error missing host define\n#endif\n'
+        '#ifdef OTHER_DEFINE\n#error wrong platform override leaked\n#endif\n'
+        '#if HOST_PKG != 1\n#error missing package flag\n#endif\n'
         'int main(void){return VALUE == 7 ? 0 : 1;}\n',
         encoding="utf-8",
     )
+    other = "windows" if section != "windows" else "linux"
     (tmp_path / "clap.toml").write_text(
         '[project]\n'
         'sources = ["main.c"]\n'
-        '[project.platform.linux]\n'
-        'includes = ["linux-include"]\n'
-        'defines = ["LINUX_DEFINE"]\n'
-        'packages = ["linuxpkg"]\n'
-        '[project.platform.windows]\n'
-        'defines = ["WINDOWS_DEFINE"]\n',
+        f'[project.platform.{section}]\n'
+        'includes = ["host-include"]\n'
+        'defines = ["HOST_DEFINE"]\n'
+        'packages = ["hostpkg"]\n'
+        f'[project.platform.{other}]\n'
+        'defines = ["OTHER_DEFINE"]\n',
         encoding="utf-8",
     )
-    monkeypatch.setattr(sys, "platform", "linux")
+    # Only the project selector should see a simulated platform. Changing
+    # sys.platform process-wide disables PATHEXT lookup of gcc.exe on Windows.
+    monkeypatch.setattr("clap_compiler.project.sys", SimpleNamespace(platform=platform))
     monkeypatch.setattr(
         cli,
         "_pkg_config_flags",
-        lambda packages: (["-DLINUX_PKG=1"], []) if packages == ["linuxpkg"] else ([], []),
+        lambda packages: (["-DHOST_PKG=1"], []) if packages == ["hostpkg"] else ([], []),
     )
     monkeypatch.chdir(tmp_path)
     assert main(["build", "--offline", "--system", "--compiler", "gcc", "--check", "--json"]) == 0
@@ -4192,7 +4199,7 @@ def test_lock_includes_host_platform_packages(tmp_path, monkeypatch, capsys):
         'packages = ["linuxpkg"]\n',
         encoding="utf-8",
     )
-    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr("clap_compiler.project.sys", SimpleNamespace(platform="linux"))
     responses = {
         ("basepkg", "--modversion"): "1.0\n",
         ("basepkg", "--cflags"): "\n",
