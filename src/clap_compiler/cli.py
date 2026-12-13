@@ -4167,7 +4167,7 @@ def _vscode_tasks(project=None):
                     "problemMatcher": "$gcc",
                 }
             )
-            if target.get("artifact", "exe") == "exe":
+            if target.get("artifact", project.artifact) == "exe":
                 tasks.append(
                     {
                         "label": f"CLAP: Run {name}",
@@ -4250,8 +4250,8 @@ def _merge_vscode_extensions(existing):
     return data
 
 
-def _merge_vscode_launch(existing, project=None):
-    generated = _vscode_launch_configurations(project)
+def _merge_vscode_launch(existing, project=None, root=None):
+    generated = _vscode_launch_configurations(project, root)
     if not generated["configurations"]:
         return existing or {}
     if not existing:
@@ -4259,10 +4259,23 @@ def _merge_vscode_launch(existing, project=None):
     configs = existing.get("configurations")
     if not isinstance(configs, list):
         raise ValueError("cannot safely merge launch.json with non-list configurations")
-    labels = {
-        entry.get("name") for entry in generated["configurations"]
-    }
-    merged = [entry for entry in configs if entry.get("name") not in labels]
+    # Refresh the executable and debugger wiring, not the user's arguments,
+    # environment, working directory or adapter-specific options.
+    managed = {"name", "type", "request", "program", "preLaunchTask", "MIMode", "miDebuggerPath"}
+    by_name = {entry["name"]: entry for entry in generated["configurations"]}
+    updated = set()
+    merged = []
+    for entry in configs:
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+            raise ValueError("cannot safely merge launch.json with an invalid configuration")
+        replacement = by_name.get(entry["name"])
+        if replacement is None:
+            merged.append(entry)
+        elif entry["name"] in updated:
+            raise ValueError(f"cannot safely merge duplicate launch.json entries for {entry['name']}")
+        else:
+            updated.add(entry["name"])
+            replacement.update({k: v for k, v in entry.items() if k not in managed})
     merged.extend(generated["configurations"])
     existing = dict(existing)
     existing["configurations"] = merged
@@ -4270,38 +4283,35 @@ def _merge_vscode_launch(existing, project=None):
     return existing
 
 
-def _vscode_launch_configurations(project=None):
-    """Best-effort debugger launch entries for the project's real artifacts.
-
-    gdb/lldb are used when present on PATH; on Windows the MSVC cppvsdbg engine
-    needs no external debugger because it ships with the C/C++ extension. the
-    program paths are the ones the build actually writes: bin/<target> for
-    multi-target projects (one configuration per executable, libraries skip),
-    the configured output or project name otherwise — never a guessed "main".
-    """
-    suffix = ".exe" if os.name == "nt" else ""
+def _vscode_launch_configurations(project=None, root=None):
+    """Point each native debugger at the same output as its build task."""
+    root = project.root if project else (root or Path.cwd())
     programs = []
-    if project is not None and getattr(project, "targets", None):
-        for target in project.targets:
-            if target.get("artifact", "exe") != "exe":
-                continue
-            stem = target["name"] + suffix
-            programs.append((target["name"], "${workspaceFolder}/bin/" + stem))
-    if not programs:
-        if project is not None and project.output:
-            try:
-                rel = Path(project.output).resolve().relative_to(project.root.resolve())
-                programs.append((project.name, "${workspaceFolder}/" + rel.as_posix() + ("" if str(project.output).endswith(suffix) or not suffix else suffix)))
-            except (ValueError, OSError):
-                programs.append((project.name, "${workspaceFolder}/" + project.name + suffix))
-        elif project is not None:
-            programs.append((project.name, "${workspaceFolder}/" + project.name + suffix))
-        else:
-            programs.append(("main", "${workspaceFolder}/main" + suffix))
+    candidates = materialize_targets(project) if project else [None]
+    for candidate in candidates:
+        target = candidate.target if candidate else None
+        if candidate and (candidate.artifact != "exe" or not _target_matches_host(target)):
+            continue
+        sources = candidate.sources if candidate else _discover_source_files(root)
+        if not sources:
+            continue
+        output = _default_output(sources, None, candidate, "exe", target, base=root)
+        suffix = _artifact_suffix("exe", target)
+        if suffix and not output.name.lower().endswith(suffix):
+            output = Path(str(output) + suffix)
+        try:
+            relative = Path(os.path.relpath(output, root)).as_posix()
+            program = "${workspaceFolder}/" + relative
+        except ValueError:  # an explicit output on another Windows drive
+            program = str(output)
+        name = candidate.name if candidate else sources[0].stem
+        task = f"CLAP: Build {name}" if project and project.targets else "CLAP: Build"
+        programs.append((name, program, task))
+
     configurations = []
     def _entries(engine, extra, label):
         out = []
-        for target_name, program_path in programs:
+        for target_name, program_path, task in programs:
             name = f"CLAP: Debug {target_name} ({label})" if len(programs) > 1 else f"CLAP: Debug ({label})"
             entry = {
                 "name": name,
@@ -4312,7 +4322,7 @@ def _vscode_launch_configurations(project=None):
                 "stopAtEntry": False,
                 "cwd": "${workspaceFolder}",
                 "environment": [],
-                "preLaunchTask": "CLAP: Build",
+                "preLaunchTask": task,
             }
             entry.update(extra)
             out.append(entry)
@@ -4345,16 +4355,11 @@ def _vscode(directory: Path, use_json: bool) -> int:
         "extensions": vscode_dir / "extensions.json",
         "settings": vscode_dir / "settings.json",
     }
-    project = None
-    if (root / "clap.toml").is_file():
-        try:
-            project = load_project(root)
-        except SystemExit:
-            project = None
     try:
+        project = load_project(root) if (root / "clap.toml").is_file() else None
         documents = {
             "tasks": _merge_vscode_tasks(_read_json_object(paths["tasks"]), project),
-            "launch": _merge_vscode_launch(_read_json_object(paths["launch"]), project),
+            "launch": _merge_vscode_launch(_read_json_object(paths["launch"]), project, root),
             "cpp_properties": _merge_cpp_properties(
                 _read_json_object(paths["cpp_properties"])
             ),
@@ -4369,6 +4374,9 @@ def _vscode(directory: Path, use_json: bool) -> int:
                 # of writing an empty launch.json
                 continue
             _write_json_object(paths[name], data)
+    except ProjectError as exc:
+        _print_error(str(exc), use_json)
+        return 2
     except (OSError, ValueError) as exc:
         _print_error(f"Could not write VS Code configuration: {exc}", use_json)
         return 1
