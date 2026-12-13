@@ -7568,7 +7568,59 @@ def test_vcpkg_root_must_be_valid(tmp_path, monkeypatch, capsys):
     assert "vcpkg root does not exist" in result["error"]
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="timing steps empty on windows under triage", strict=True)
+def test_timing_reads_the_selected_target_log(tmp_path, monkeypatch, capsys):
+    require_compilers("gcc")
+    project = tmp_path / "workspace"
+    shutil.copytree(
+        _REPO_ROOT / "examples" / "multitarget", project,
+        ignore=shutil.ignore_patterns("bin", ".clap-ninja*"),
+    )
+    monkeypatch.chdir(project)
+    argv = ["build", "--only", "core", "--offline", "--system", "--timing", "--json"]
+    assert main(argv) == 0
+    steps = json.loads(capsys.readouterr().out)["timing_steps"]
+    assert [step["kind"] for step in steps] == ["compile", "archive"]
+    assert steps[0]["source"].endswith("protocol.c")
+    assert main(argv) == 0
+    assert json.loads(capsys.readouterr().out)["timing_steps"] == []
+
+
+@pytest.mark.parametrize("change", ["append", "compact", "noop"])
+def test_timing_uses_current_log_rows_not_filesystem_timestamps(tmp_path, monkeypatch, capsys, change):
+    require_any_compiler()
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "main.c"
+    source.write_text("int main(void){return 0;}\n")
+    log = tmp_path / ".clap-ninja" / ".ninja_log"
+    log.parent.mkdir()
+    header = b"# ninja log v7\n"
+    stale = b"0\t99\t3000000000000000000\tobj/0-stale.o\tdeadbeef\n"
+    before = header + stale * 2
+    log.write_bytes(before)
+
+    def fake_build(files, output, toolchain, *args, **kwargs):
+        # A Windows-style timestamp and path, plus an absolute object path as
+        # emitted when Ninja runs from a short working directory.
+        if change != "noop":
+            prefix = before if change == "append" else header + stale
+            rows = (
+                f"0\t5\t133845332000000000\t{log.parent}/obj\\0-main.obj\tcafe\n"
+                f"5\t8\t133845332000000001\t../{output.name}\tbeef\n"
+            )
+            log.write_bytes(prefix + rows.encode("utf-8"))
+        return BuildResult(True, output=output, toolchain=toolchain)
+
+    monkeypatch.setattr(cli, "build", fake_build)
+    assert main(["build", "main.c", "--offline", "--system", "--timing", "--json"]) == 0
+    steps = json.loads(capsys.readouterr().out)["timing_steps"]
+    if change == "noop":
+        assert steps == []
+    else:
+        assert [step["kind"] for step in steps] == ["compile", "link"]
+        assert [step["duration_ms"] for step in steps] == [5, 3]
+        assert Path(steps[0]["source"]) == source.resolve()
+
+
 def test_timing_is_reported_in_json_and_human_output(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
@@ -7607,7 +7659,6 @@ def test_timing_is_reported_in_json_and_human_output(tmp_path, monkeypatch, caps
     assert ", total " in captured.err
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="timing steps on windows under triage", strict=True)
 def test_object_artifact_timing_step_is_compile_not_link(tmp_path, monkeypatch, capsys):
     require_compilers("gcc")
     (tmp_path / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
@@ -9221,6 +9272,77 @@ def test_sync_replaces_drifted_pin(tmp_path, monkeypatch):
 
     assert main(["sync"]) == 0
     assert (stale / "x.h").read_bytes() == payload
+
+
+@pytest.mark.parametrize(("action", "source"), [("build", False), ("test", False), ("run", True)])
+def test_dependency_verification_is_once_per_build_not_once_per_process(
+    tmp_path, monkeypatch, capsys, action, source
+):
+    """Sources, includes, defines and links must agree on one vendor check."""
+    require_any_compiler()
+    table = "dev-dependencies" if action == "test" else "dependencies"
+    file_name = "value.c" if source else "value.h"
+    # For one variant the changed bytes fall in a partial final hash block.
+    prefix = b"/* padding */\n" * 10000 if source else b""
+    payload = prefix + b"int value(void) { return PIN_VALUE; }\n"
+    digest = hashlib.sha256(payload).hexdigest()
+    sources = 'sources = ["value.c"]\n' if source else ""
+    _write_dep_project(
+        tmp_path,
+        f'[{table}.value]\nurl = "https://example.com/{file_name}"\n'
+        f'sha256 = "{digest}"\ndefines = ["PIN_VALUE=42"]\n{sources}',
+    )
+    declaration = "int value(void);" if source else "#include <value.h>"
+    (tmp_path / "main.c").write_text(declaration + "\nint main(void) { return value() != 42; }\n")
+    vendor = tmp_path / "vendor" / "value" / file_name
+    vendor.parent.mkdir(parents=True)
+    vendor.write_bytes(payload)
+    monkeypatch.chdir(tmp_path)
+
+    checks = []
+    original = cli._dependency_status
+
+    def counted(project, include_dev=False):
+        checks.append(include_dev)
+        return original(project, include_dev)
+
+    monkeypatch.setattr(cli, "_dependency_status", counted)
+    argv = [action, "--system", "--offline"]
+    assert main(argv) == 0
+    assert checks == [action == "test"]
+    capsys.readouterr()
+
+    # A same-size edit must be caught even when the caller reuses the process.
+    vendor.write_bytes(payload.replace(b"PIN_VALUE", b"OTHER_PIN"))
+    assert main(argv) == 2
+    assert "does not match the pin" in capsys.readouterr().err
+    assert checks == [action == "test"] * 2
+
+
+def test_build_refreshes_dependency_inputs_after_adoption(tmp_path, monkeypatch):
+    """The source pass precedes creation of a bare path dependency's clap.toml."""
+    require_any_compiler()
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    (upstream / "double.c").write_text("int twice(int x) { return x * 2; }\n")
+    app = tmp_path / "app"
+    app.mkdir()
+    payload = b"int value(void) { return 21; }\n"
+    _write_dep_project(
+        app,
+        '[dependencies]\nupstream = { path = "../upstream" }\n'
+        '[dependencies.value]\nurl = "https://example.com/value.c"\n'
+        f'sha256 = "{hashlib.sha256(payload).hexdigest()}"\nsources = ["value.c"]\n',
+    )
+    vendor = app / "vendor" / "value"
+    vendor.mkdir(parents=True)
+    (vendor / "value.c").write_bytes(payload)
+    (app / "main.c").write_text(
+        "int value(void);\nint twice(int);\nint main(void) { return twice(value()) != 42; }\n"
+    )
+    monkeypatch.chdir(app)
+    assert main(["run", "--system", "--offline"]) == 0
+    assert (upstream / "clap.toml").is_file()
 
 
 def test_dependency_include_paths_reports_missing_and_drift(tmp_path):
