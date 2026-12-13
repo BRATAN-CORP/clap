@@ -1,9 +1,8 @@
 # Real-world builds
 
-CLAP is a thin frontend over a real compiler toolchain, so it compiles real
-C/C++ codebases without project-specific porting. Every example below was run
-end to end on a clean checkout — no build system files, no configuration, no
-system compiler.
+These notes record specific builds, not a guarantee for every checkout.
+A working library does not mean all of its tools or tests built. Check the
+version, target list and any remaining steps before reusing a recipe.
 
 ## googletest, mbedtls, zstd — the macro wall falls
 
@@ -593,38 +592,33 @@ the honest remainder: the benchmark target's test-file composition
 (2 units of 211) duplicates `main` against the test runner shape —
 the library targets themselves are exact.
 
-## zlib — zero-edit, binaries interoperate with the world
+## zlib 1.3.1 — gzip compatibility
 
-zlib is the canonical compression library and it builds with no review
-edits at all: six targets translate, zero compile errors, both archives
-plus the example and minigzip binaries. The validation that matters is
-interoperation — minigzip's output reads back through python's gzip
-module, and a consumer linking `libzlibstatic.a` roundtrips
-compress/uncompress byte-exact:
+Run this from the parent of the unpacked `zlib/` tree:
 
-```
-$ clap init --adopt zlib && clap build zlib
-Created zlib/clap.toml translating 6 cmake target(s) natively (13 of 13 units voted)
-Built 6 target(s)
-$ ./bin/minigzip < payload.txt > payload.gz
-$ python3 -c "import gzip; print(gzip.open('payload.gz','rb').read())"
-hello zlib world hello zlib world
+```bash
+clap init --adopt zlib && clap build zlib
 ```
 
-## tinyxml2 — the library's own test binary answers zero
+CLAP 0.171.0 on Linux translated four targets from zlib 1.3.1: `zlib`,
+`zlibstatic`, `example` and `minigzip`. With a local `payload.txt`, verify the
+result using Python's independent gzip reader:
 
-tinyxml2 builds zero-edit: the static archive plus `xmltest`, the
-project's own test binary, which passes its full suite (exit 0) when
-run as built. a linked consumer roundtrips parse/serialize with correct
-attribute typing:
+```bash
+zlib/bin/minigzip < payload.txt > payload.gz
+python3 -c "import gzip, pathlib; assert gzip.decompress(pathlib.Path('payload.gz').read_bytes()) == pathlib.Path('payload.txt').read_bytes()"
+```
 
+## tinyxml2 11.0.0 — parse, print and read back
+
+```bash
+clap init --adopt tinyxml2 && clap build tinyxml2
 ```
-$ clap init --adopt tinyxml2 && clap build tinyxml2
-Created tinyxml2/clap.toml translating 2 cmake target(s) natively
-Built 2 target(s)
-$ ./bin/xmltest ; echo $?
-0
-```
+
+For this release, CLAP 0.171.0 on Linux built `bin/libtinyxml2.a`, not
+`xmltest`. A separate C++ consumer linked against that archive parsed an XML
+document, read an integer attribute, printed the document and parsed the same
+value back.
 
 ## json-c — probe-renamed configuration end to end
 

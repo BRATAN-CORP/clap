@@ -5,7 +5,9 @@ title: Сборки реального мира
 
 # Сборки реального мира
 
-CLAP — тонкий фронтенд поверх настоящего компиляторного тулчейна, поэтому он компилирует настоящие C/C++ кодобазы без проектно-специфичного портирования. Каждый пример ниже был выполнен end-to-end на чистом checkout — без файлов систем сборки, без конфигурации, без системного компилятора.
+Здесь собраны результаты для конкретных версий и настроек. Успешная сборка
+библиотеки не всегда означает, что собрались вспомогательные утилиты и тесты.
+Перед запуском проверьте версию проекта, список целей и дополнительные шаги.
 
 ## googletest, mbedtls, zstd — макро-стена падает
 
@@ -388,6 +390,77 @@ $ cmp payload.txt back.txt && echo byte-identical
 byte-identical
 ```
 
+## Проверка библиотек после сборки
+
+Здесь команда запускается из родительского каталога исходников. Например,
+для первой проверки нужен каталог `zopfli/`. Дальше важен не только код
+возврата компилятора: архив должен открываться сторонним инструментом,
+а библиотека должна работать в отдельной программе.
+
+### zopfli
+
+```bash
+clap init --adopt zopfli && clap build zopfli
+```
+
+Собрались четыре цели, в том числе обе утилиты. Модуль `gzip` из Python
+прочитал файл, который создала утилита `zopfli --gzip`.
+
+### pugixml
+
+```bash
+clap init --adopt pugixml && clap build pugixml
+```
+
+Программа с `libpugixml-static.a` разобрала XML и прочитала атрибуты
+с нужными типами. Вторая цель, для тестирования с libFuzzer, требует
+внешний заголовок `fuzzer/FuzzedDataProvider.h`. Это частичная сборка.
+
+### libuv
+
+```bash
+clap init --adopt libuv && clap build libuv
+```
+
+Статическая и динамическая библиотеки собрались. В программе с `libuv_a.a`
+сработал таймер в основном цикле событий. Цель для измерения производительности
+не собралась: в её список исходников попали два определения `main`.
+
+### zlib 1.3.1
+
+```bash
+clap init --adopt zlib && clap build zlib
+```
+
+В CLAP 0.171.0 на Linux сборка из архива zlib 1.3.1 дала четыре цели:
+`zlib`, `zlibstatic`, `example` и `minigzip`. Проверка на файле `payload.txt`:
+
+```bash
+zlib/bin/minigzip < payload.txt > payload.gz
+python3 -c "import gzip, pathlib; assert gzip.decompress(pathlib.Path('payload.gz').read_bytes()) == pathlib.Path('payload.txt').read_bytes()"
+```
+
+### tinyxml2 11.0.0
+
+```bash
+clap init --adopt tinyxml2 && clap build tinyxml2
+```
+
+В этой версии на Linux CLAP 0.171.0 собрал `bin/libtinyxml2.a`, но не
+`xmltest`. Отдельная программа на C++ разобрала XML, прочитала целочисленный
+атрибут, записала документ и снова прочитала то же значение.
+
+### json-c
+
+```bash
+clap init --adopt json-c && clap build json-c
+```
+
+В заголовке конфигурации проверка `HAVE_INTTYPES_H` получает другое имя,
+`JSON_C_HAVE_INTTYPES_H`. CLAP перенёс это условие в конфигурацию проекта.
+Собрались три цели, а программа с `libjson-c.a` прочитала и записала объект
+с массивом и строкой.
+
 ## utf8proc — однотаргетная форма библиотеки end to end
 
 utf8proc 2.9.0 адаптируется со всеми проголосовавшими юнитами, библиотека
@@ -473,6 +546,85 @@ intrinsic-пробы snappy это C++ единицы трансляции — c
 исчезал. исходники проб теперь сканируются в сыром тексте. libsnappy.a
 собирается с корректной детекцией интринсиков и сжатие round-trip'ит
 байт-в-байт.
+
+## Сборка конкретных версий
+
+Каждый блок запускайте отдельно из пустого каталога. Между `clap init`
+и `clap build` можно проверить, какие цели попали в `clap.toml`.
+
+### Catch2 v3.7.1
+
+```bash
+git clone --depth 1 --branch v3.7.1 https://github.com/catchorg/Catch2.git
+cd Catch2
+clap init --adopt .
+clap build .
+```
+
+Собрались `libCatch2.a` и `libCatch2WithMain.a`. В программе с ними прошли
+три проверки в двух тестах. Служебная утилита `coverage-helper.cpp` использует
+функцию Windows `_popen`, поэтому на Linux собирается не весь проект.
+
+### FlatBuffers v24.3.25
+
+```bash
+git clone --depth 1 --branch v24.3.25 https://github.com/google/flatbuffers.git
+cd flatbuffers
+clap init --adopt .
+clap build .
+```
+
+Компилятор схем `flatc` и библиотека `libflatbuffers.a` собрались. Отдельная
+программа записала и прочитала буфер. Для части тестов надо сначала
+запустить `flatc` на схемах `.fbs` и получить заголовки.
+
+### LZ4 v1.10.0
+
+```bash
+git clone --depth 1 --branch v1.10.0 https://github.com/lz4/lz4.git
+cd lz4
+clap init --adopt .
+clap build .
+```
+
+Без правок в `clap.toml` собрались `lz4cli`, `liblz4_static.a` и
+`liblz4_shared.so`. После сжатия и распаковки данные совпали побайтно.
+
+### cJSON v1.7.18
+
+```bash
+git clone --depth 1 --branch v1.7.18 https://github.com/DaveGamble/cJSON.git
+cd cJSON
+clap init --adopt .
+clap build .
+```
+
+Получились `libcjson.a`, `cJSON_test` и `fuzz_main`. Программа с этой библиотекой
+извлекла массив из `{"a":[1,2,3]}` и записала копию в `{"copy":[1,2,3]}`.
+
+### hiredis v1.2.0
+
+```bash
+git clone --depth 1 --branch v1.2.0 https://github.com/redis/hiredis.git
+cd hiredis
+clap init --adopt .
+clap build .
+```
+
+Собрались `libhiredis.a` и `hiredis-test`. Отдельная программа создала
+`redisContext` и `redisReader`. Сервер Redis для этой проверки не нужен.
+
+### libcbor v0.11.0
+
+```bash
+git clone --depth 1 --branch v0.11.0 https://github.com/PJK/libcbor.git
+cd libcbor
+clap init --adopt .
+clap build .
+```
+
+CLAP создал заголовок экспорта и собрал `libcbor.a`. Программа записала
+число 42 как `uint32`, а затем прочитала то же значение через `cbor_load`.
 
 ## brotli — zero-edit, cli и библиотека ходят туда-обратно
 
