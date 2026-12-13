@@ -142,6 +142,14 @@ Repeat `--profile` to matrix-build several targets in a single invocation — ea
 clap build main.c --profile windows-x86_64 --profile macos-arm64 --profile linux-arm64
 ```
 
+With `--json`, CLAP writes one object even when it builds several artifacts.
+Repeated `--profile` flags produce a `profiles` array in request order. Building
+multiple `[[targets]]` produces a `targets` array in dependency order, nested
+inside each profile when both apply. Each entry has `name`, `exit_code` and
+the usual build report in `result`. For `clap run`, prerequisite builds appear
+under `dependencies` and the program result stays in `run` (`null` if a prerequisite
+failed). Single builds keep their original report.
+
 ## `clap play` — the instant arcade
 
 `clap play` is the zero-files demo: no scaffolding, no project directory, nothing written where you stand. Bare `clap play` opens the arcade hall — one page, every cabinet, each compiling on demand the first time you open its door. `clap play <machine>` goes straight to one machine: it materializes inside the clap cache, compiles once, and the browser opens on it:
