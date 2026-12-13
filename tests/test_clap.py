@@ -13270,11 +13270,11 @@ def test_vscode_launch_configurations_follow_real_artifacts(tmp_path, monkeypatc
         )
     assert main(["vscode"]) == 0
     launch = json.loads((tmp_path / ".vscode" / "launch.json").read_text())
-    programs = sorted(c["program"] for c in launch["configurations"])
-    assert "${workspaceFolder}/bin/server" in programs
-    assert "${workspaceFolder}/bin/client" in programs
-    assert not any("core" in c["program"] for c in launch["configurations"])
-    assert all(c.get("preLaunchTask") == "CLAP: Build" for c in launch["configurations"])
+    suffix = ".exe" if os.name == "nt" else ""
+    assert {c["program"]: c["preLaunchTask"] for c in launch["configurations"]} == {
+        "${workspaceFolder}/bin/server" + suffix: "CLAP: Build server",
+        "${workspaceFolder}/bin/client" + suffix: "CLAP: Build client",
+    }
 
 
 def test_feature_flags_gate_units_and_ride_the_compile_line(tmp_path, monkeypatch):
