@@ -13163,9 +13163,11 @@ class _ClapArgumentParser(argparse.ArgumentParser):
     recursively from every subparser action.
     """
 
-    def parse_args(self, args=None, namespace=None):
-        self._clap_invoked_argv = args if args is not None else sys.argv[1:]
-        return super().parse_args(args, namespace)
+    def parse_known_args(self, args=None, namespace=None):
+        # argparse enters subcommands through parse_known_args, not parse_args.
+        # Invalid values can fail there before --json has even been parsed.
+        self._clap_invoked_argv = list(sys.argv[1:] if args is None else args)
+        return super().parse_known_args(self._clap_invoked_argv, namespace)
 
     def error(self, message):
         if "unrecognized arguments:" in message:
@@ -13184,6 +13186,11 @@ class _ClapArgumentParser(argparse.ArgumentParser):
                     suggestions.append(f"did you mean {close[0]}? (instead of {token})")
             if suggestions:
                 message = message + "\n" + "\n".join(suggestions)
+        argv = getattr(self, "_clap_invoked_argv", ())
+        options = argv[:argv.index("--")] if "--" in argv else argv
+        if "--json" in options:
+            _print_error(message, True)
+            self.exit(2)
         super().error(message)
 
     def _scoped_option_strings(self):
