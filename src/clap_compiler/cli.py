@@ -1854,26 +1854,36 @@ def _pkg_config_output(package: str, option: str) -> str:
         completed = subprocess.run(
             [executable, option, package],
             capture_output=True,
-            text=True, encoding="utf-8", errors="replace",
             check=False,
         )
     except OSError as exc:
         raise ValueError(f"pkg-config could not be executed: {exc}") from exc
     if completed.returncode != 0:
-        detail = completed.stderr.strip()
+        detail = completed.stderr.decode("utf-8", errors="replace").strip()
         raise ValueError(
             f"pkg-config package not found or invalid: {package}"
             + (f" ({detail})" if detail else "")
         )
-    return completed.stdout
+    # pkgconf can escape the individual bytes of a UTF-8 path. Preserve
+    # those bytes until shlex removes the intervening backslashes.
+    errors = "surrogateescape" if option in {"--cflags", "--libs"} else "replace"
+    return completed.stdout.decode("utf-8", errors=errors)
+
+
+def _pkg_config_words(package, option):
+    words = shlex.split(_pkg_config_output(package, option))
+    return [
+        word.encode("utf-8", errors="surrogateescape").decode("utf-8", errors="replace")
+        for word in words
+    ]
 
 
 def _pkg_config_flags(packages):
     compile_flags = []
     linker_flags = []
     for package in packages:
-        compile_flags.extend(shlex.split(_pkg_config_output(package, "--cflags")))
-        linker_flags.extend(shlex.split(_pkg_config_output(package, "--libs")))
+        compile_flags.extend(_pkg_config_words(package, "--cflags"))
+        linker_flags.extend(_pkg_config_words(package, "--libs"))
     return compile_flags, linker_flags
 
 
@@ -1884,9 +1894,13 @@ def _package_lock_path(project) -> Optional[Path]:
 def _read_package_lock(lock_path: Path):
     try:
         data = json.loads(lock_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"invalid dependency lock {lock_path}: {exc}") from exc
-    if data.get("schema_version") != 1 or not isinstance(data.get("packages"), dict):
+    if (
+        not isinstance(data, dict)
+        or data.get("schema_version") != 1
+        or not isinstance(data.get("packages"), dict)
+    ):
         raise ValueError(f"invalid dependency lock {lock_path}: unsupported schema")
     for package, entry in data["packages"].items():
         if (
@@ -1949,8 +1963,8 @@ def _write_package_lock(project, packages) -> tuple:
     for package in sorted(dict.fromkeys(packages)):
         entries[package] = {
             "version": _pkg_config_output(package, "--modversion").strip(),
-            "cflags": shlex.split(_pkg_config_output(package, "--cflags")),
-            "libs": shlex.split(_pkg_config_output(package, "--libs")),
+            "cflags": _pkg_config_words(package, "--cflags"),
+            "libs": _pkg_config_words(package, "--libs"),
         }
     data = {
         "schema_version": 1,
@@ -3713,8 +3727,8 @@ def _dependency_report(directory: Path, args) -> dict:
             elif lock_data and not locked:
                 entry["status"] = "unlocked"
             else:
-                live_cflags = shlex.split(_pkg_config_output(package, "--cflags"))
-                live_libs = shlex.split(_pkg_config_output(package, "--libs"))
+                live_cflags = _pkg_config_words(package, "--cflags")
+                live_libs = _pkg_config_words(package, "--libs")
                 entry["cflags"] = live_cflags
                 entry["libs"] = live_libs
                 entry["status"] = "ok"
