@@ -9957,6 +9957,43 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
     return include_dirs, archives, defines, link_libraries, None
 
 
+def _build_child(args, program_args, **kwargs):
+    """Keep recursive builds from printing consecutive JSON documents."""
+    if not args.json:
+        return _build_or_run(args, program_args, **kwargs), None
+
+    captured = io.StringIO()
+    with redirect_stdout(captured):
+        status = _build_or_run(args, program_args, **kwargs)
+    try:
+        report = json.loads(captured.getvalue())
+    except json.JSONDecodeError:
+        report = None
+    if not isinstance(report, dict):
+        return status or 1, {
+            "success": False,
+            "error": "child build did not return a JSON object",
+            "stdout": captured.getvalue(),
+        }
+    return status, report
+
+
+def _finish_build_group(key, reports, failures, use_json):
+    prefix = "matrix build" if key == "profiles" else "multi-target build"
+    if failures:
+        error = f"{prefix} failed for: " + ", ".join(failures)
+    if use_json:
+        payload = {"success": not failures, key: reports}
+        if failures:
+            payload["error"] = error
+        if key == "dependencies":
+            payload["run"] = None  # a failed prerequisite prevented execution
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+    elif failures:
+        print(error, file=sys.stderr)
+    return 1 if failures else 0
+
+
 def _build_or_run(args, program_args, project_override=None, siblings=None, configure_memo=None) -> int:
     profiles = getattr(args, "profile", None)
     if isinstance(profiles, list):
@@ -9975,22 +10012,18 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 )
                 return 2
             failures = []
+            reports = []
             for name in profiles:
                 sub_args = argparse.Namespace(**vars(args))
                 sub_args.profile = name
                 if not args.json:
                     print(f"=== profile {name} ===")
-                result = _build_or_run(sub_args, program_args)
+                result, report = _build_child(sub_args, program_args)
+                if args.json:
+                    reports.append({"name": name, "exit_code": result, "result": report})
                 if result != 0:
                     failures.append(name)
-            if failures:
-                if not args.json:
-                    print(
-                        "matrix build failed for: " + ", ".join(failures),
-                        file=sys.stderr,
-                    )
-                return 1
-            return 0
+            return _finish_build_group("profiles", reports, failures, args.json)
         args.profile = profiles[0] if profiles else None
 
     total_started = time.monotonic()
@@ -10112,6 +10145,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 return 2
         if len(materialized) > 1 or run_target is not None:
             failures = []
+            reports = []
             # one configuration per tree, cmake semantics exactly: probe
             # answers and configure outputs compute on the first target and
             # every sibling reuses them — per-target rewrites race the units
@@ -10129,19 +10163,29 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                     sub_args.action = "build"
                 if not args.json:
                     print(f"=== target {target_project.name} ===")
-                result = _build_or_run(sub_args, program_args, project_override=target_project, siblings=by_name, configure_memo=configure_memo)
+                result, report = _build_child(
+                    sub_args, program_args, project_override=target_project,
+                    siblings=by_name, configure_memo=configure_memo,
+                )
+                if args.json:
+                    reports.append({"name": target_project.name, "exit_code": result, "result": report})
                 if result != 0:
                     failures.append(target_project.name)
-            if failures:
-                if not args.json:
-                    print(
-                        "multi-target build failed for: " + ", ".join(failures),
-                        file=sys.stderr,
-                    )
-                return 1
-            if run_target is None:
-                _merge_target_compilation_databases(materialized, project)
-                return 0
+            if failures or run_target is None:
+                if not failures:
+                    _merge_target_compilation_databases(materialized, project)
+                key = "dependencies" if run_target is not None else "targets"
+                return _finish_build_group(key, reports, failures, args.json)
+            if reports:
+                # A run still exposes the executable, diagnostics and program
+                # output at the top level, just as a single-file run does.
+                status, report = _build_child(
+                    args, program_args, project_override=run_target,
+                    siblings=by_name, configure_memo=configure_memo,
+                )
+                report["dependencies"] = reports
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+                return status
         return _build_or_run(args, program_args, project_override=run_target or materialized[0], siblings=by_name, configure_memo=configure_memo)
 
     project_base_sources_snapshot = list(project.sources) if project else None
