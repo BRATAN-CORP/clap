@@ -100,6 +100,12 @@ TARGET_ALLOWED_KEYS = {
 }
 
 
+def _source_glob(root: Path, pattern: str) -> List[Path]:
+    """Only the source expression is a pattern; the checkout path is literal."""
+    paths = (root / match for match in glob.iglob(pattern, root_dir=root, recursive=True))
+    return sorted(path.resolve() for path in paths if path.is_file())
+
+
 def materialize_targets(project: Project) -> List[Project]:
     """Expand a project's [[targets]] array into one Project per target.
 
@@ -120,12 +126,7 @@ def materialize_targets(project: Project) -> List[Project]:
             expanded = []
             for source in _string_list(values, key):
                 if glob.has_magic(source):
-                    pattern = source if os.path.isabs(source) else str(root / source)
-                    matches = sorted(
-                        Path(match).resolve()
-                        for match in glob.glob(pattern, recursive=True)
-                        if Path(match).is_file()
-                    )
+                    matches = _source_glob(root, source)
                     if require_match and not matches:
                         raise ProjectError(
                             f"{project.config_path}: targets.{target_name}.{key} pattern matched no files: {source}"
@@ -517,12 +518,7 @@ def load_project(start: Path) -> Optional[Project]:
         expanded = []
         for source in _string_list(values, key):
             if glob.has_magic(source):
-                pattern = source if os.path.isabs(source) else str(root / source)
-                matches = sorted(
-                    Path(match).resolve()
-                    for match in glob.glob(pattern, recursive=True)
-                    if Path(match).is_file()
-                )
+                matches = _source_glob(root, source)
                 if require_match and not matches:
                     raise ProjectError(
                         f"{config_path}: {key} pattern matched no files: {source}"

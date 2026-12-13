@@ -53,7 +53,7 @@ from .processes import (
     terminate_process_tree,
     windows_executable_image,
 )
-from .project import ProjectError, _target_platform, apply_platform_overrides, load_project, materialize_targets, order_targets
+from .project import ProjectError, _source_glob, _target_platform, apply_platform_overrides, load_project, materialize_targets, order_targets
 from .sbom import (
     SbomError,
     _load_cmake_targets,
@@ -2019,6 +2019,17 @@ def _resolve_vcpkg(args, project, target=None, require_installed=False):
     }
 
 
+def _positional_glob(path: Path):
+    """Treat existing paths as literals, including the directory before a glob."""
+    raw = str(path)
+    if not glob.has_magic(raw) or path.exists():
+        return None
+    for parent in path.parents:
+        if parent.is_dir():
+            return str(Path(glob.escape(str(parent))) / path.relative_to(parent))
+    return raw
+
+
 def _expand_source_arguments(values):
     """Expand glob patterns and directories in positional source arguments.
 
@@ -2029,16 +2040,16 @@ def _expand_source_arguments(values):
     noise_dirs = {"build", "vendor", ".git", "node_modules", "__pycache__"}
     expanded = []
     for value in values or []:
-        raw = str(value)
-        if any(character in raw for character in "*?["):
+        path = Path(value)
+        pattern = _positional_glob(path)
+        if pattern is not None:
             matches = sorted(
                 Path(match)
-                for match in glob.glob(raw, recursive=True)
+                for match in glob.iglob(pattern, recursive=True)
                 if _is_source_file(Path(match))
             )
-            expanded.extend(matches if matches else [Path(value)])
+            expanded.extend(matches if matches else [path])
             continue
-        path = Path(value)
         if path.is_dir():
             found = sorted(
                 item
@@ -7758,17 +7769,17 @@ def _run_direct_test_subprocess(args, program_args, source: Path, target, suppor
 def _expand_direct_test_paths(paths):
     expanded = []
     for value in paths:
-        raw = str(value)
-        if any(character in raw for character in "*?["):
+        path = Path(value)
+        pattern = _positional_glob(path)
+        if pattern is not None:
             matches = sorted(
                 Path(match)
-                for match in glob.glob(raw, recursive=True)
+                for match in glob.iglob(pattern, recursive=True)
                 if Path(match).is_file()
             )
             if matches:
                 expanded.extend(matches)
                 continue
-        path = Path(value)
         conventional_test_dir = path.is_dir() and path.name.lower() in {"test", "tests"}
         has_project_config = (path / "clap.toml").is_file() or (path / "CMakeLists.txt").is_file()
         if conventional_test_dir and not has_project_config:
@@ -10010,10 +10021,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
     # must not silently drop dependency sources, or `clap run .` fails to link
     # while bare `clap run` works. Passing explicit files keeps exact control.
     positional_files = getattr(args, "files", None) or []
-    files_are_all_directories = bool(positional_files) and all(
-        Path(value).is_dir() and not any(character in str(value) for character in "*?[")
-        for value in positional_files
-    )
+    files_are_all_directories = bool(positional_files) and all(Path(value).is_dir() for value in positional_files)
     if positional_files and args.action in {"build", "run"}:
         if files_are_all_directories and project is not None and (project.sources or project.targets):
             # A configured project already says what its sources are — expanding
@@ -12691,11 +12699,7 @@ def _dependency_source_paths(project, include_dev=False, target=None):
                 # contract — do not double-report here
                 continue
             if glob.has_magic(relative):
-                matches = sorted(
-                    Path(path).resolve()
-                    for path in glob.glob(str(vendor_root / relative), recursive=True)
-                    if Path(path).is_file()
-                )
+                matches = _source_glob(vendor_root, relative)
                 # containment: a glob like ../*.c must not escape the vendored tree
                 matches = [
                     candidate for candidate in matches
