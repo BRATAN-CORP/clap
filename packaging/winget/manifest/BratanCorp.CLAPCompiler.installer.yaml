@@ -10,7 +10,7 @@ NestedInstallerFiles:
     PortableCommandAlias: clap
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/BRATAN-CORP/clap/releases/download/v0.50.0/clap-portable.zip
+    InstallerUrl: https://github.com/BRATAN-CORP/clap/releases/download/v0.171.0/clap-portable.zip
     InstallerSha256: 322505515365A4978B6C51FA1294D5F6AA60233AFA98BDB19CEAF1A08B236414
 ManifestType: installer
 ManifestVersion: 1.9.0

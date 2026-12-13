@@ -120,10 +120,6 @@ def update(version, artifacts):
         )
         release_doc.write_text(release_doc_text, encoding="utf-8")
 
-    clap_tests = ROOT / "tests/test_clap.py"
-    if clap_tests.exists() and 'test_release_verification_docs_include_current_hashes' in clap_tests.read_text(encoding="utf-8"):
-        replace_regex(clap_tests, r'assert "[0-9a-f]{64}" in text\n    assert "[0-9a-f]{64}" in text', f'assert "{wheel_sha}" in text\n    assert "{sdist_sha}" in text')
-
     return {
         "version": version,
         "sdist_sha256": sdist_sha,

@@ -344,17 +344,6 @@ def test_publishing_guide_distinguishes_credentials_and_validated_drafts():
     assert "awaiting moderation" in text
 
 
-def test_clean_machine_demo_is_present_and_pinned():
-    root = Path(__file__).parents[1]
-    script = (root / "scripts" / "clean-machine-demo.ps1").read_text(encoding="utf-8")
-    doc = (root / "docs" / "clean-machine-demo.md").read_text(encoding="utf-8")
-    assert "[string]$Version = '0.44.0'" in script
-    assert "clap-compiler==$Version" in script
-    assert "CLAP_CACHE" in script and "Remove-Item" in script
-    assert "0.43.0" in doc
-    assert "not a substitute for an independent fresh-VM report" in doc
-
-
 def test_release_notes_extracts_exact_version_section():
     import importlib.util
 
@@ -8281,15 +8270,6 @@ def test_init_library_template_builds_static_archive(tmp_path, monkeypatch, caps
     assert output.is_file()
     assert output.suffix in {".a", ".lib"}
 
-
-
-def test_release_verification_docs_include_current_hashes():
-    text = (Path(__file__).parent.parent / "docs" / "RELEASE_VERIFICATION.md").read_text(
-        encoding="utf-8"
-    )
-    assert "df2838c4854c8536f2d8f9033d1eab42e6dcd9e0ed4f0dfb5ac7442c3b25aea0" in text
-    assert "5eb42379a33f1b1ea2f979ae1850fb5cf586c1bae2f0a862c801bf3061ae6b02" in text
-    assert "gh attestation verify" in text
 
 
 def test_examples_tests_readme_documents_parallel_glob_usage():

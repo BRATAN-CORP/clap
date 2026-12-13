@@ -102,6 +102,88 @@ def test_npm_and_chocolatey_packages_are_honest_and_pinned():
     assert "clap_compiler" in launcher_source
 
 
+def test_winget_zip_matches_its_manifest_version():
+    manifests = PACKAGING / "winget" / "manifest"
+    text = (manifests / "BratanCorp.CLAPCompiler.installer.yaml").read_text(encoding="utf-8")
+    version = re.search(r"^PackageVersion: (\S+)$", text, re.M).group(1)
+    assert f"InstallerUrl: https://github.com/BRATAN-CORP/clap/releases/download/v{version}/clap-portable.zip" in text
+    assert re.search(r"^\s+InstallerSha256: [0-9A-F]{64}$", text, re.M)
+    for path in manifests.glob("*.yaml"):
+        assert f"PackageVersion: {version}" in path.read_text(encoding="utf-8").splitlines()
+
+
+def test_windows_demo_and_verification_guide_track_the_published_artifacts():
+    demo = (ROOT / "scripts" / "clean-machine-demo.ps1").read_text(encoding="utf-8")
+    guide = (ROOT / "docs" / "clean-machine-demo.md").read_text(encoding="utf-8")
+    assert f"[string]$Version = '{PUBLISHED_VERSION}'" in demo
+    assert f"installs CLAP\n{PUBLISHED_VERSION} from PyPI" in guide
+    assert "clap-compiler==$Version" in demo
+    assert "CLAP_CACHE" in demo and "Remove-Item" in demo
+    assert "0.43.0" in guide
+    assert "not a substitute for an independent fresh-VM report" in guide
+
+    text = (ROOT / "docs" / "RELEASE_VERIFICATION.md").read_text(encoding="utf-8")
+    assert f"{WHEEL_SHA256}  clap_compiler-{PUBLISHED_VERSION}-py3-none-any.whl" in text
+    assert f"{SDIST_SHA256}  clap_compiler-{PUBLISHED_VERSION}.tar.gz" in text
+    assert "gh attestation verify" in text
+
+
+def test_full_release_pin_update_covers_docs_and_portable_zip(tmp_path, monkeypatch):
+    import shutil
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import update_packaging_pins as pins
+
+    shutil.copytree(PACKAGING, tmp_path / "packaging")
+    for name in (
+        "scripts/clean-machine-demo.ps1", "docs/clean-machine-demo.md",
+        "docs/RELEASE_VERIFICATION.md", "tests/test_packaging_manifests.py",
+    ):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / name, tmp_path / name)
+    monkeypatch.setattr(pins.update_packaging, "ROOT", tmp_path)
+    artifacts = {
+        "sdist": {
+            "digests": {"sha256": "a" * 64},
+            "url": "https://files.pythonhosted.org/packages/aa/clap_compiler-9.9.9.tar.gz",
+        },
+        "wheel": {
+            "digests": {"sha256": "b" * 64},
+            "url": "https://files.pythonhosted.org/packages/bb/clap_compiler-9.9.9-py3-none-any.whl",
+        },
+    }
+    pins.update("9.9.9", artifacts, "c" * 64)
+    manifest = (tmp_path / "packaging/winget/manifest/BratanCorp.CLAPCompiler.installer.yaml").read_text()
+    assert "PackageVersion: 9.9.9" in manifest
+    assert "/v9.9.9/clap-portable.zip" in manifest
+    assert "InstallerSha256: " + "C" * 64 in manifest
+    assert "[string]$Version = '9.9.9'" in (tmp_path / "scripts/clean-machine-demo.ps1").read_text()
+    assert "9.9.9 from PyPI" in (tmp_path / "docs/clean-machine-demo.md").read_text()
+    verify = (tmp_path / "docs/RELEASE_VERIFICATION.md").read_text(encoding="utf-8")
+    assert "a" * 64 + "  clap_compiler-9.9.9.tar.gz" in verify
+    assert "b" * 64 + "  clap_compiler-9.9.9-py3-none-any.whl" in verify
+    assert "published 9.9.9 source archive" in (tmp_path / "packaging/README.md").read_text(encoding="utf-8")
+
+
+def test_invalid_portable_metadata_stops_before_pypi_edits(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    import update_packaging_pins as pins
+
+    monkeypatch.setattr(pins.update_packaging, "ROOT", tmp_path)
+    with pytest.raises(ValueError, match="SHA-256"):
+        pins.update("9.9.9", {}, "bad")
+
+    path = tmp_path / "packaging/winget/manifest/BratanCorp.CLAPCompiler.installer.yaml"
+    path.parent.mkdir(parents=True)
+    incomplete = "PackageVersion: 0.50.0\nInstallerSha256: " + "A" * 64 + "\n"
+    path.write_text(incomplete, encoding="utf-8")
+    with pytest.raises(ValueError, match="InstallerUrl"):
+        pins.update("9.9.9", {}, "c" * 64)
+    assert path.read_text(encoding="utf-8") == incomplete
+
+
 def test_packaging_update_script_covers_every_draft_format():
     script = (ROOT / "scripts" / "update_packaging.py").read_text(encoding="utf-8")
     for path in [
