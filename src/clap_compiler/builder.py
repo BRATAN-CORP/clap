@@ -1015,9 +1015,8 @@ def _build_with_ninja(
                 cache_hit = False
                 object_exists = object_file.is_file()
                 try:
-                    # When the object already exists, only validate: copying the
-                    # identical cached bytes back would refresh the mtime and
-                    # force a pointless relink of otherwise up-to-date outputs.
+                    # Keep no-op mtimes, but restore a matching cache variant
+                    # when the local object belongs to a different build.
                     cache_hit = find_cached_object(
                         cache_root(),
                         key,
@@ -1031,7 +1030,7 @@ def _build_with_ninja(
                             for part in compile_command
                         ),
                         portability_root=source.parent,
-                        validate_only=object_exists,
+                        preserve_matching=object_exists,
                     )
                 except Exception:
                     cache_hit = False

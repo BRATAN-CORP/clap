@@ -209,6 +209,21 @@ def _command_needs_coverage_note(command) -> bool:
     )
 
 
+def _same_contents(local, cached):
+    # A previous build can leave a different variant at this exact path.
+    # Compare in bounded chunks; equal sizes or mtimes alone are insufficient.
+    try:
+        with local.open("rb") as left, cached.open("rb") as right:
+            while True:
+                block = left.read(128 * 1024)
+                if block != right.read(128 * 1024):
+                    return False
+                if not block:
+                    return True
+    except OSError:
+        return False
+
+
 def find_cached_object(
     root: Path,
     key: str,
@@ -218,6 +233,7 @@ def find_cached_object(
     require_coverage_note: bool = False,
     portability_root: Path = None,
     validate_only: bool = False,
+    preserve_matching: bool = False,
 ) -> bool:
     directory = cache_directory(root, key)
     if not directory.is_dir():
@@ -256,6 +272,11 @@ def find_cached_object(
             continue
         if validate_only:
             return True
+        if preserve_matching and _same_contents(object_file, variant / "object"):
+            if not require_coverage_note or _same_contents(
+                _coverage_note_path(object_file), variant / "coverage-note"
+            ):
+                return True
         try:
             shutil.copyfile(variant / "object", object_file)
             if (variant / "depfile").is_file():
