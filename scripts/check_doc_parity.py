@@ -6,8 +6,8 @@ stay identical across languages:
 
 - asset references (`/assets/...` in poster/data-src/src attributes)
 - proof-card counts on the demo pages
-- interactive shell answer keys on the landing pages
-- fenced code-block contents (commands are language-invariant)
+- interactive shell answers and autoplay commands on the landing pages
+- invocations in shell code blocks (commands are language-invariant)
 
 Maintainer-facing documents (PLATFORM_VALIDATION, PUBLISHING, ROADMAP, ...)
 intentionally exist only in English and are not mirrored; everything else in
@@ -17,6 +17,8 @@ docs/*.md that has a docs/ru/ counterpart is checked.
 import json
 import re
 import sys
+from collections import Counter
+from html import unescape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,8 +26,11 @@ DOCS = ROOT / "docs"
 
 ASSET_RE = re.compile(r'(?:poster|data-src|src)="(/assets/[^"]+)"')
 CARD_RE = re.compile(r'class="card proof-card"')
-SHELL_KEY_RE = re.compile(r'^\s{2}"([^"]+)":\s*\{"out"', re.M)
-CODEBLOCK_RE = re.compile(r"```(?:bash|sh|console|text)?\n(.*?)```", re.S)
+SHELL_DATA_RE = re.compile(r"<pre\b(?=[^>]*\bdata-shell-data\b)[^>]*>(.*?)</pre>", re.S)
+CODEBLOCK_RE = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.M | re.S)
+SHELL_LANGUAGES = {"", "bash", "sh", "shell", "console", "text", "zsh", "fish", "powershell", "ps1", "cmd"}
+COMMAND_LINE_RE = re.compile(r"^\s*(?:\$\s+)?(clap\s+.+|pip\s+install\s+.+|curl\s+-.+)$")
+TRAILING_COMMENT_RE = re.compile(r"\s{2,}#.*$")
 
 
 def asset_refs(text: str) -> list[str]:
@@ -36,61 +41,66 @@ def card_count(text: str) -> int:
     return len(CARD_RE.findall(text))
 
 
-def shell_keys(text: str) -> list[str]:
-    return sorted(SHELL_KEY_RE.findall(text))
-
-
-SHELL_DATA_RE = re.compile(r"<pre data-shell-data hidden>\n?(.*?)</pre>", re.S)
-
-
-def shell_json_error(text: str) -> str | None:
-    """The hero shell's script is data in the page: a JSON document inside a
-    hidden pre. JSON.parse failing there kills the landing centerpiece
-    silently — the shell renders empty and the catch swallows the error.
-    A raw newline inside a string literal is the classic cause."""
+def shell_contract(text: str) -> tuple[list[str], list[str]]:
+    """Match the browser's JSON.parse(pre.textContent), not the JSON formatting."""
     match = SHELL_DATA_RE.search(text)
     if not match:
-        return None
+        if re.search(r"\sdata-shell(?=[\s=>])", text):
+            raise ValueError("missing data-shell-data")
+        return [], []
     try:
-        json.loads(match.group(1))
-        return None
+        data = json.loads(unescape(match.group(1)))
     except json.JSONDecodeError as exc:
-        return f"invalid JSON ({exc.msg} at line {exc.lineno})"
-
-
-COMMAND_LINE_RE = re.compile(r"^\s*(?:\$\s+)?(clap\s+[^\n]+|pip\s+install\s+[^\n]+|curl\s+[^\n]+)$", re.M)
-TRAILING_COMMENT_RE = re.compile(r"\s{2,}#.*$")
-
-
-CLAP_SUBCOMMANDS = (
-    "add", "build", "clean", "cmake", "deps", "doctor", "init",
-    "inspect", "run", "sync", "test", "update", "vendor", "delete",
-)
-CLAP_INVOCATION_RE = re.compile(
-    r"^clap\s+(?:" + "|".join(CLAP_SUBCOMMANDS) + r"|-)(?:\s|$)"
-)
+        raise ValueError(f"invalid JSON ({exc.msg} at line {exc.lineno})") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("answers"), dict) or not data["answers"]:
+        raise ValueError("expected a non-empty answers object")
+    answers = data["answers"]
+    for key, answer in answers.items():
+        if not isinstance(answer, dict) or not isinstance(answer.get("out"), str):
+            raise ValueError(f"answer {key!r} has no text output")
+    autoplay = data.get("autoplay", [])
+    if not isinstance(autoplay, list):
+        raise ValueError("expected an autoplay array")
+    commands = []
+    for index, step in enumerate(autoplay):
+        if not isinstance(step, dict):
+            raise ValueError(f"invalid autoplay step {index}")
+        if isinstance(step.get("out"), str) and step["out"]:
+            continue
+        command = step.get("cmd")
+        if not isinstance(command, str) or not command:
+            raise ValueError(f"autoplay step {index} has no command or output")
+        if command != "clear" and " ".join(command.split()) not in answers:
+            raise ValueError(f"autoplay command {command!r} has no answer")
+        commands.append(command)
+    return sorted(answers), commands
 
 
 def command_lines(text: str) -> list[str]:
-    """Invocation lines inside fenced code blocks must be byte-identical across
-    languages — a translated or drifted command is a broken user experience,
-    unlike translated prose or comments. Lines are compared without their
-    trailing comments, and placeholder tails after `--` are exempt. prose
-    sentences happen to start with the same words ("clap evaluates ...",
-    "curl 8.x is the deepest ...") — a clap line only counts as an invocation
-    when its second token is a real subcommand or a flag."""
+    """Consume whole fences before filtering by language. Skipping an opening C
+    fence otherwise lets its closing fence swallow the next shell example."""
     lines = []
-    for block in CODEBLOCK_RE.findall(text):
+    for language, block in CODEBLOCK_RE.findall(text):
+        if language.strip().lower() not in SHELL_LANGUAGES:
+            continue
         for line in block.splitlines():
-            match = re.match(r"^\s*(?:\$\s+)?(clap\s+.+|pip\s+install\s+.+|curl\s+.+)$", line)
+            match = COMMAND_LINE_RE.match(line)
             if match:
-                command = TRAILING_COMMENT_RE.sub("", match.group(1)).rstrip()
-                if command.startswith("clap ") and not CLAP_INVOCATION_RE.match(command):
-                    continue
-                if command.startswith("curl ") and not re.match(r"^curl\s+-", command):
-                    continue
-                lines.append(command)
+                lines.append(TRAILING_COMMENT_RE.sub("", match.group(1)).rstrip())
     return sorted(lines)
+
+
+def difference(en: list[str], ru: list[str]) -> str:
+    """Preserve repeated examples when explaining a mismatch."""
+    detail = []
+    for label, delta in (
+        ("missing in ru", Counter(en) - Counter(ru)),
+        ("extra in ru", Counter(ru) - Counter(en)),
+    ):
+        if delta:
+            items = [f"{cmd} ({delta[cmd]}x)" if delta[cmd] > 1 else cmd for cmd in sorted(delta)[:4]]
+            detail.append(f"{label}: " + " | ".join(items))
+    return "; ".join(detail)
 
 
 EMBED_RE = re.compile(r'(?:data-arcade-pick|data-snake-src)="(/[^"]+)"')
@@ -136,32 +146,20 @@ def main() -> int:
 
         en_assets, ru_assets = asset_refs(en), asset_refs(ru)
         if en_assets != ru_assets:
-            only_en = sorted(set(en_assets) - set(ru_assets))
-            only_ru = sorted(set(ru_assets) - set(en_assets))
-            detail = []
-            if only_en:
-                detail.append("missing in ru: " + ", ".join(only_en))
-            if only_ru:
-                detail.append("extra in ru: " + ", ".join(only_ru))
-            problems.append(f"{pair}: asset references differ ({'; '.join(detail)})")
+            problems.append(f"{pair}: asset references differ ({difference(en_assets, ru_assets)})")
 
-        en_keys, ru_keys = shell_keys(en), shell_keys(ru)
-        if en_keys or ru_keys:
-            if en_keys != ru_keys:
-                only_en = sorted(set(en_keys) - set(ru_keys))
-                only_ru = sorted(set(ru_keys) - set(en_keys))
-                detail = []
-                if only_en:
-                    detail.append("missing in ru: " + ", ".join(only_en))
-                if only_ru:
-                    detail.append("extra in ru: " + ", ".join(only_ru))
-                problems.append(f"{pair}: shell answer keys differ ({'; '.join(detail)})")
-
-
+        shells = []
         for label, text in (("en", en), ("ru", ru)):
-            err = shell_json_error(text)
-            if err:
-                problems.append(f"{pair} ({label}): hero shell data is {err}")
+            try:
+                shells.append(shell_contract(text))
+            except ValueError as exc:
+                problems.append(f"{pair} ({label}): hero shell data: {exc}")
+        if len(shells) == 2:
+            (en_keys, en_play), (ru_keys, ru_play) = shells
+            if en_keys != ru_keys:
+                problems.append(f"{pair}: shell answer keys differ ({difference(en_keys, ru_keys)})")
+            if en_play != ru_play:
+                problems.append(f"{pair}: shell autoplay commands differ (en {en_play}, ru {ru_play})")
 
         en_cards, ru_cards = card_count(en), card_count(ru)
         if en_cards != ru_cards:
@@ -169,14 +167,7 @@ def main() -> int:
 
         en_cmds, ru_cmds = command_lines(en), command_lines(ru)
         if en_cmds != ru_cmds:
-            only_en = sorted(set(en_cmds) - set(ru_cmds))
-            only_ru = sorted(set(ru_cmds) - set(en_cmds))
-            detail = []
-            if only_en:
-                detail.append("missing in ru: " + " | ".join(only_en[:4]))
-            if only_ru:
-                detail.append("extra in ru: " + " | ".join(only_ru[:4]))
-            problems.append(f"{pair}: command lines differ ({'; '.join(detail)})")
+            problems.append(f"{pair}: command lines differ ({difference(en_cmds, ru_cmds)})")
 
     print(f"checked {mirrored} mirrored page pairs")
     if problems:
