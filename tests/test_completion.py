@@ -1,3 +1,4 @@
+import io
 import shlex
 import shutil
 import subprocess
@@ -63,27 +64,36 @@ def test_completion_cli_prints_selected_shell(capsys):
     assert "--object-cache" in output
 
 
+@pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
+def test_redirected_posix_completions_are_utf8_with_lf(shell, monkeypatch):
+    buffer = io.BytesIO()
+    stream = io.TextIOWrapper(buffer, encoding="cp1252", newline="\r\n")
+    monkeypatch.setattr(sys, "stdout", stream)
+    assert main(["completion", shell]) == 0
+    stream.flush()
+    script = buffer.getvalue().decode("utf-8")
+    assert script.endswith("\n")
+    assert "\r" not in script
+    assert "--object-cache" in script or "-l object-cache" in script
+
+
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash is unavailable")
-@pytest.mark.xfail(sys.platform == "win32", reason="bash completion runtime probe needs git-bash path translation on windows", strict=True)
 def test_generated_bash_completion_runtime_behavior(tmp_path):
     script = tmp_path / "clap.bash"
-    script.write_text(generate_completion("bash", _parser()), encoding="utf-8")
-    # git-bash on windows cannot parse a native path — backslashes are escape
-    # characters in shell words; the posix spelling reaches the same file
-    script_arg = str(script)
-    if sys.platform == "win32":
-        script_arg = script_arg.replace("\\", "/")
-    subprocess.run(["bash", "-n", script_arg], check=True)
+    script.write_text(generate_completion("bash", _parser()), encoding="utf-8", newline="\n")
+    # Keep native Windows drive letters and backslashes out of the Bash script.
+    subprocess.run(["bash", "-n", script.name], cwd=tmp_path, check=True)
 
     def complete(words, cword):
         array = "(" + " ".join(shlex.quote(word) for word in words) + ")"
         command = (
-            f"source {shlex.quote(str(script))}; "
+            f"source ./{script.name}; "
             f"COMP_WORDS={array}; COMP_CWORD={cword}; _clap_complete; "
             'printf "%s\\n" "${COMPREPLY[@]}"'
         )
         completed = subprocess.run(
             ["bash", "-c", command],
+            cwd=tmp_path,
             check=True,
             capture_output=True,
             text=True,
@@ -108,7 +118,7 @@ def test_generated_bash_completion_runtime_behavior(tmp_path):
 @pytest.mark.skipif(shutil.which("fish") is None, reason="fish is unavailable")
 def test_generated_fish_completion_runtime_behavior(tmp_path):
     script = tmp_path / "clap.fish"
-    script.write_text(generate_completion("fish", _parser()), encoding="utf-8")
+    script.write_text(generate_completion("fish", _parser()), encoding="utf-8", newline="\n")
     subprocess.run(["fish", "-n", str(script)], check=True)
 
     def complete(words):
@@ -139,5 +149,5 @@ def test_generated_fish_completion_runtime_behavior(tmp_path):
 @pytest.mark.skipif(shutil.which("zsh") is None, reason="zsh is unavailable")
 def test_generated_zsh_completion_is_valid_zsh_syntax(tmp_path):
     script = tmp_path / "_clap"
-    script.write_text(generate_completion("zsh", _parser()), encoding="utf-8")
+    script.write_text(generate_completion("zsh", _parser()), encoding="utf-8", newline="\n")
     subprocess.run(["zsh", "-n", str(script)], check=True)

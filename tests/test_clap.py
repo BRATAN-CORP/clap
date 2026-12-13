@@ -1642,15 +1642,14 @@ def test_dev_dependencies_parse_and_overlap_rejected(tmp_path):
         assert "both [dependencies] and [dev-dependencies]" in str(exc)
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="windows dev-dependency visibility under triage", strict=True)
 def test_dev_dependencies_invisible_to_production_visible_to_tests(tmp_path):
     """The scope contract end to end: production builds must not see dev-dep
     headers (a production source including one fails to compile), while test
     builds compile and pass with them."""
     import subprocess
 
-    header_payload = "#define FAKEHEADER_PRESENT 1\n"
-    sha = hashlib.sha256(header_payload.encode()).hexdigest()
+    header_payload = b"#define FAKEHEADER_PRESENT 1\n"
+    sha = hashlib.sha256(header_payload).hexdigest()
     (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
     (tmp_path / "clap.toml").write_text(
         '[project]\nname = "x"\nsources = ["main.c"]\n\n'
@@ -1658,7 +1657,7 @@ def test_dev_dependencies_invisible_to_production_visible_to_tests(tmp_path):
     )
     vendor = tmp_path / "vendor" / "fakeheader"
     vendor.mkdir(parents=True)
-    (vendor / "fakeheader.h").write_text(header_payload)
+    (vendor / "fakeheader.h").write_bytes(header_payload)
     provenance = {
         "url": "https://example.com/fakeheader.h",
         "sha256": sha,
@@ -2683,7 +2682,6 @@ def test_vscode_fallback_registry_covers_every_curated_pin():
     assert not missing, f"fallback registry missing pins: {sorted(missing)}"
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="positional directory build on windows under triage", strict=True)
 def test_build_positional_directory_uses_its_own_project_not_cwd(tmp_path, monkeypatch, capsys, isolated_cache):
     """clap build <dir> from inside a foreign project must compile the positional
     directory's own project: its dependencies, includes and output root."""
@@ -2696,9 +2694,9 @@ def test_build_positional_directory_uses_its_own_project_not_cwd(tmp_path, monke
     vendored = target / "vendor" / "dep"
     vendored.mkdir(parents=True)
     (vendored / "dep.h").write_text("int dep_answer(void);\n")
-    dep_c = "int dep_answer(void) { return 42; }\n"
-    (vendored / "dep.c").write_text(dep_c)
-    payload = hashlib.sha256(dep_c.encode()).hexdigest()
+    dep_c = b"int dep_answer(void) { return 42; }\n"
+    (vendored / "dep.c").write_bytes(dep_c)
+    payload = hashlib.sha256(dep_c).hexdigest()
     (target / "main.c").write_text(
         "#include <dep.h>\nint main(void) { return dep_answer() == 42 ? 0 : 1; }\n"
     )
@@ -2717,7 +2715,7 @@ def test_build_positional_directory_uses_its_own_project_not_cwd(tmp_path, monke
     captured = capsys.readouterr()
     output = captured.out + captured.err
     assert code == 0, output[-400:]
-    assert "target" in str(output) or True
+    assert (target / exe_name("target")).is_file()
     # the positional project built its own two translation units, not the foreign one
     assert "2 source" in output
     assert not (foreign / ".clap-ninja").exists()
@@ -6946,18 +6944,18 @@ def test_cmake_object_cache_rejects_generator_and_launcher_overrides(
 
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="object-cache prune deferral on windows under triage", strict=True)
 def test_direct_object_cache_defers_wrapper_pruning_and_prunes_once(tmp_path, monkeypatch):
     import clap_compiler.builder as builder_mod
 
     source = tmp_path / "main.c"
     source.write_text("int main(void){return 0;}\n", encoding="utf-8")
+    output = tmp_path / exe_name("main")
     captured = {}
 
     def fake_run(command, cwd, environment=None, dry_run=False):
         captured["environment"] = environment
         # a successful ninja run produces the artifact — the fake must too
-        (tmp_path / exe_name("main")).touch()
+        output.touch()
         return subprocess.CompletedProcess(command, 0, "", "")
 
     pruned = []
@@ -6965,7 +6963,7 @@ def test_direct_object_cache_defers_wrapper_pruning_and_prunes_once(tmp_path, mo
     monkeypatch.setattr(builder_mod, "prune_cache", lambda root: pruned.append(root))
     toolchain = Toolchain("gcc", "gcc", version="gcc 1", source="system")
     result = builder_mod.build(
-        [source], tmp_path / "main", toolchain, use_ninja=True, object_cache=True
+        [source], output, toolchain, use_ninja=True, object_cache=True
     )
     assert result.success
     assert captured["environment"]["CLAP_OBJECT_CACHE_DEFER_PRUNE"] == "1"
@@ -10603,13 +10601,12 @@ def test_site_pin_count_matches_registry():
     assert not stale, f"docs/index.md still says {stale}"
 
 
-@pytest.mark.xfail(sys.platform == "win32", reason="registry catalog generation differs on windows under triage", strict=True)
 def test_registry_catalog_pages_match_generated():
     import scripts.generate_registry_doc as gen  # noqa: PLC0415
 
     root = Path(__file__).parents[1]
-    assert (root / "docs" / "REGISTRY.md").read_text() == gen.render("en")
-    assert (root / "docs" / "ru" / "REGISTRY.md").read_text() == gen.render("ru")
+    assert (root / "docs" / "REGISTRY.md").read_text(encoding="utf-8") == gen.render("en")
+    assert (root / "docs" / "ru" / "REGISTRY.md").read_text(encoding="utf-8") == gen.render("ru")
 
 
 def test_diagnostics_colorize_renders_terminal_colors():

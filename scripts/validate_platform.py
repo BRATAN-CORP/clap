@@ -7,7 +7,7 @@ and Linux validation runs can be compared without relying on shell scripts.
 """
 
 import argparse
-import importlib
+import importlib.util
 import json
 import os
 import platform
@@ -83,24 +83,45 @@ def record(results, name, status, **details):
 
 
 def command_step(
-    results, name, project, arguments, timeout, expect_success=True, extra_env=None
+    results, name, project, arguments, timeout, extra_env=None, *,
+    expected_stdout=None, require_private=False,
 ):
     result = run_cli(project, arguments, timeout, extra_env)
-    payload = result["json"]
-    ok = result["exit_code"] == 0 and (
-        not expect_success or not payload or payload.get("success") is True
-    )
+    payload = result["json"] if isinstance(result["json"], dict) else {}
+    error = None
+    if result["exit_code"] != 0:
+        error = payload.get("error") or result["stderr"].strip() or f"CLI exit code: {result['exit_code']}"
+    elif not payload:
+        error = "Expected one non-empty JSON object on stdout."
+    elif arguments[0] == "doctor":
+        # doctor reports its version and environment, not a success field.
+        if not payload.get("clap"):
+            error = "Expected doctor JSON to include the CLAP version."
+    elif payload.get("success") is not True:
+        error = payload.get("error") or "Expected success: true in CLI JSON."
+
+    if not error and require_private:
+        compiler = payload.get("toolchain")
+        if not isinstance(compiler, dict) or compiler.get("source") != "private":
+            error = "Cold-cache run did not use the private toolchain."
+    if not error and expected_stdout is not None:
+        run = payload.get("run")
+        if not isinstance(run, dict) or run.get("exit_code") != 0:
+            error = "Expected a successful program run in CLI JSON."
+        elif not isinstance(run.get("stdout"), str) or run["stdout"].strip() != expected_stdout:
+            error = f"Expected program output {expected_stdout!r}."
+
     record(
         results,
         name,
-        "passed" if ok else "failed",
+        "failed" if error else "passed",
         exit_code=result["exit_code"],
         elapsed_seconds=result["elapsed_seconds"],
-        error=(payload or {}).get("error") if payload else result["stderr"].strip(),
+        error=error,
         details={
-            "output": (payload or {}).get("output") if payload else None,
-            "toolchain": (payload or {}).get("toolchain") if payload else None,
-            "timing": (payload or {}).get("timing") if payload else None,
+            "output": payload.get("output"),
+            "toolchain": payload.get("toolchain"),
+            "timing": payload.get("timing"),
         },
     )
     return result
@@ -227,9 +248,14 @@ def validate(args):
     results = []
     with tempfile.TemporaryDirectory(prefix="clap-platform-validation-") as temporary:
         work = Path(temporary)
-        validation_env = (
-            {"CLAP_CACHE": str(work / "clap-cache")} if args.cold_cache else None
-        )
+        validation_env = None
+        if args.cold_cache:
+            # Isolate the compiler's own caches as well as CLAP's download.
+            validation_env = {
+                "CLAP_CACHE": str(work / "clap-cache"),
+                "ZIG_GLOBAL_CACHE_DIR": str(work / "zig-global"),
+                "ZIG_LOCAL_CACHE_DIR": str(work / "zig-local"),
+            }
         version = run_cli(work, ["--version"], args.timeout, validation_env)
         record(
             results,
@@ -253,6 +279,8 @@ def validate(args):
             ["run", "main.c", "util.c", *offline, "--json"],
             args.timeout,
             extra_env=validation_env,
+            expected_stdout="42",
+            require_private=args.cold_cache,
         )
         command_step(
             results,
@@ -277,11 +305,10 @@ def validate(args):
             work,
             ["doctor", "--json"],
             args.timeout,
-            expect_success=False,
             extra_env=validation_env,
         )
-        doctor_payload = doctor["json"] or {}
-        if doctor["exit_code"] == 0 and doctor_payload:
+        if results[-1]["status"] == "passed":
+            doctor_payload = doctor["json"]
             results[-1]["details"] = {
                 "selected_toolchain": doctor_payload.get("selected_toolchain"),
                 "cmake": bool(doctor_payload.get("cmake")),
@@ -321,6 +348,7 @@ def validate(args):
                 ],
                 args.timeout,
                 extra_env=validation_env,
+                expected_stdout="42",
             )
             xml_exists = (coverage_project / "coverage" / "coverage.xml").is_file()
             if results[-1]["status"] == "passed" and not xml_exists:
@@ -358,6 +386,7 @@ def validate(args):
                     ],
                     args.timeout,
                     extra_env=validation_env,
+                    expected_stdout="42",
                 )
             except OSError as exc:
                 status = "skipped" if os.name == "nt" else "failed"
@@ -418,7 +447,7 @@ def main(argv=None):
     parser.add_argument(
         "--cold-cache",
         action="store_true",
-        help="use an isolated empty CLAP cache to measure first-run bootstrap behavior",
+        help="use isolated empty CLAP and Zig caches and require a private-toolchain run",
     )
     parser.add_argument(
         "--deep-path",

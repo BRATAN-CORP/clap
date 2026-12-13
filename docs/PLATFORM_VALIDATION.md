@@ -14,8 +14,19 @@ python -m pip install -e .
 python scripts/validate_platform.py --cold-cache --deep-path --timeout 300 --output report.json
 ```
 
-`--cold-cache` uses an isolated empty CLAP cache, so the first direct run includes the pinned toolchain download and cold compiler-runtime cache population. `--deep-path` creates a project path longer than 270 characters. On Windows, creating that path requires operating-system long-path support; if the OS cannot create it, the harness records an environment skip rather than blaming CLAP. When the path can be created, CLAP is invoked from a short working directory with deep source/output paths, matching the documented supported Windows workflow.
+`--cold-cache` gives the run separate empty CLAP, Zig global and Zig local
+caches. The first direct build must use CLAP's private toolchain. A fallback to
+a system compiler does not count as a successful first download. To check a
+machine that's already set up, use `--offline` instead of `--cold-cache`.
 
+The harness checks that each JSON command emits a single result object. The
+direct-run, deep-path and coverage examples must also run the built program
+and print `42`. An exit code alone is not enough.
+
+`--deep-path` creates a project path longer than 270 characters. If Windows
+cannot create the path, the report marks the scenario as skipped. Otherwise,
+the command runs from a short working directory with deep source and output
+paths.
 
 ## First full-suite validation on native Windows: 485/486 green, zero product defects (2026-12-07)
 
