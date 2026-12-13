@@ -1,0 +1,57 @@
+.proof-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font: 500 14px/1.6 var(--tz-mono);
+}
+
+.proof-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 24px 16px;
+  margin: 20px 0;
+}
+
+.proof-card { min-width: 0; }
+
+.proof-card,
+.proof-links ~ h2 {
+  scroll-margin-top: 120px;
+}
+
+.proof-title ~ p code {
+  white-space: nowrap;
+}
+
+.proof-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.proof-title span {
+  font: 13px var(--tz-mono);
+  color: var(--tz-dim);
+}
+
+.proof-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--tz-panel);
+  border: 1px solid var(--tz-line);
+  border-radius: 8px;
+}
+
+.proof-video:focus-visible {
+  outline: 2px solid var(--tz-green-bright);
+  outline-offset: 3px;
+}
+
+.vp-doc .proof-card p {
+  margin: 10px 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
