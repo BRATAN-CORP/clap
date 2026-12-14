@@ -6,6 +6,7 @@ import hashlib
 import contextlib
 import io
 import json
+import math
 import os
 import platform
 import re
@@ -890,7 +891,7 @@ def _parser() -> argparse.ArgumentParser:
         if action == "run":
             command.add_argument(
                 "--timeout",
-                type=float,
+                type=_timeout_value,
                 default=None,
                 metavar="SECONDS",
                 help="kill the program if it runs longer than this (default: no limit; 0 disables explicitly)",
@@ -1257,10 +1258,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     test.add_argument(
         "--timeout",
-        type=float,
+        type=_timeout_value,
         default=None,
         metavar="SECONDS",
-        help="kill a test binary that runs longer than this (default 300; 0 disables; env CLAP_TEST_TIMEOUT overrides)",
+        help="per-test limit in seconds (direct default 300, CTest keeps its own default; "
+        "0 disables the CLAP limit; overrides CLAP_TEST_TIMEOUT)",
     )
     test.add_argument(
         "-k",
@@ -1845,6 +1847,17 @@ def _plain_flags(values):
         else:
             flags.extend(shlex.split(value))
     return flags
+
+
+def _timeout_value(value):
+    message = f"expected a finite number of seconds, got {value!r}"
+    try:
+        seconds = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(message) from exc
+    if not math.isfinite(seconds):
+        raise argparse.ArgumentTypeError(message)
+    return seconds
 
 
 def _positive_int(value):
@@ -7479,6 +7492,14 @@ def _cmake(args, program_args=None) -> int:
             )
             return 2
     ctest_args = list(getattr(args, "ctest_arg", None) or [])
+    if args.action == "test" and not any(
+        item == "--timeout" or item.startswith("--timeout=") for item in ctest_args
+    ):
+        # An explicit limit is a CTest default. Do not impose the direct
+        # test runner's 300s default on projects with their own test policy.
+        timeout = _execution_timeout_seconds(args, test_default=None)
+        if timeout:
+            ctest_args.extend(["--timeout", str(timeout)])
     if getattr(args, "fail_fast", False):
         ctest_args.append("--stop-on-failure")
     junit_destination = None
@@ -7609,48 +7630,48 @@ def _cmake(args, program_args=None) -> int:
             result.success = False
             result.error = f"Could not select CMake executable: {exc}"
         else:
-            if args.json:
-                run_started = time.monotonic()
-                try:
-                    completed = subprocess.run(
-                        [*(cmake_run_prefix or []), str(executable), *(program_args or [])],
-                        capture_output=True,
-                        text=True, encoding="utf-8", errors="replace",
-                        check=False,
+            command = [*(cmake_run_prefix or []), str(executable), *(program_args or [])]
+            timeout = _execution_timeout_seconds(args)
+            run_started = time.monotonic()
+            try:
+                if timeout:
+                    code, stdout, stderr, timed_out = _execute_test_process(
+                        command, None, Path.cwd(), None, capture=args.json, timeout=timeout
                     )
-                    run_result = {
-                        "exit_code": completed.returncode,
-                        "stdout": completed.stdout,
-                        "stderr": completed.stderr,
-                        "time": round(time.monotonic() - run_started, 6),
-                    }
-                    result.success = completed.returncode == 0
-                except OSError as exc:
-                    result.success = False
-                    result.error = f"Could not execute {executable}: {exc}"
-            else:
-                run_started = time.monotonic()
-                try:
+                else:
+                    # Preserve normal terminal and signal handling for interactive runs.
                     completed = subprocess.run(
-                        [*(cmake_run_prefix or []), str(executable), *(program_args or [])], check=False
+                        command, capture_output=args.json, text=True, encoding="utf-8",
+                        errors="replace", check=False,
                     )
-                    timing["run"] = round(time.monotonic() - run_started, 6)
-                    timing["total"] = round(time.monotonic() - total_started, 6)
-                    if coverage_report:
-                        result.success = completed.returncode == 0
-                        run_result = {
-                            "exit_code": completed.returncode,
-                            "stdout": "",
-                            "stderr": "",
-                            "time": timing["run"],
-                        }
-                    else:
-                        if getattr(args, "timing", False):
-                            _print_timing(timing)
-                        return completed.returncode
-                except OSError as exc:
-                    print(f"Could not execute {executable}: {exc}", file=sys.stderr)
+                    code, stdout, stderr = completed.returncode, completed.stdout, completed.stderr
+                    timed_out = False
+            except OSError as exc:
+                result.success = False
+                result.error = f"Could not execute {executable}: {exc}"
+                if not args.json:
+                    print(result.error, file=sys.stderr)
                     return 1
+            else:
+                timing["run"] = round(time.monotonic() - run_started, 6)
+                result.success = code == 0 and not timed_out
+                if timed_out:
+                    result.error = f"program exceeded --timeout {timeout:g} seconds"
+                if not args.json and not coverage_report:
+                    if timed_out:
+                        print(result.error, file=sys.stderr)
+                    if getattr(args, "timing", False):
+                        timing["total"] = round(time.monotonic() - total_started, 6)
+                        _print_timing(timing)
+                    return 124 if timed_out else code
+                run_result = {
+                    "exit_code": code,
+                    "stdout": stdout or "",
+                    "stderr": stderr or "",
+                    "time": timing["run"],
+                }
+                if timed_out:
+                    run_result["timed_out"] = True
     if run_result and run_result.get("time") is not None:
         timing["run"] = run_result["time"]
     timing["total"] = round(time.monotonic() - total_started, 6)
@@ -9478,10 +9499,10 @@ def _dist_artifacts(args, stack) -> int:
 
 
 
-def _execution_timeout_seconds(args) -> Optional[float]:
+def _execution_timeout_seconds(args, *, test_default: Optional[float] = 300.0) -> Optional[float]:
     """Resolve the wall-clock limit for executing a built artifact.
 
-    test defaults to 300 seconds — an infinite-loop test must fail loudly
+    Direct test execution defaults to 300 seconds — an infinite-loop test must fail loudly
     instead of hanging a CI job forever. run defaults to no limit because
     interactive programs (REPLs, TUIs, windowed apps) legitimately run
     until the user quits. Either can be overridden per-invocation with
@@ -9493,11 +9514,11 @@ def _execution_timeout_seconds(args) -> Optional[float]:
         environment_value = os.environ.get("CLAP_TEST_TIMEOUT", "").strip()
         if environment_value:
             try:
-                value = float(environment_value)
-            except ValueError:
+                value = _timeout_value(environment_value)
+            except argparse.ArgumentTypeError:
                 value = None
     if value is None:
-        value = 300.0 if getattr(args, "action", None) == "test" else 0.0
+        value = test_default if getattr(args, "action", None) == "test" else None
     return value if value and value > 0 else None
 
 
@@ -9541,6 +9562,11 @@ def _execute_test_process(command, executable, cwd, env, capture, timeout):
         else:
             stdout, stderr = None, None
         return None, stdout or "", stderr or "", True
+    except BaseException:
+        # The managed child is in a separate process group; an interrupt
+        # delivered to CLAP will not necessarily reach it.
+        terminate_process_tree(process)
+        raise
 
 
 

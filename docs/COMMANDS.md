@@ -393,6 +393,13 @@ clap test . -j 8 --ctest-arg=-R --ctest-arg=mytest
 clap clean        # remove CLAP build directories
 ```
 
+For CMake projects, `clap run . --timeout 5` limits the program to five
+seconds, not the configure or build steps. `clap test . --timeout 5` sets
+CTest's default per test. It takes precedence over `CLAP_TEST_TIMEOUT`.
+A timeout passed directly through `--ctest-arg` or set on an individual
+CTest test takes precedence over CLAP's default. Without a limit, or with
+`--timeout 0`, CLAP leaves CTest's own settings in place.
+
 The CMake path uses the same compiler selection logic as direct compilation. If a build directory was configured with another compiler or generator, CLAP resets CMake’s cache instead of silently reusing the wrong toolchain. `--release` and `--debug` map to the normal CMake `Release` and `Debug` build types; an exact `--cmake-arg -DCMAKE_BUILD_TYPE=...` can still override them when a project needs another configuration. `cmake` and `ninja` come from pinned Python package dependencies, so CLAP does not download a random “latest” archive in the background.
 
 ## Project configuration
