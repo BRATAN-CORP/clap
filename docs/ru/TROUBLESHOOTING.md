@@ -59,7 +59,7 @@ clap run main.c --system --coverage-report coverage
 clap run main.c --system --sanitize address
 ```
 
-Отчёты coverage GCC требуют `gcov`; отчёты coverage Clang требуют `llvm-cov` в `PATH`. Отчёты включают файлы `.gcov` плюс текстовые, JSON и Cobertura-style XML сводки по строкам и ветвям. Примеры потребления в CI живут в [COVERAGE.md](../COVERAGE.md). Отчёты coverage для CMake `test`/`run` используют файлы `.gcno`/`.gcda` рекурсивно из дерева сборки CMake и игнорируют файлы проб компилятора; вызовам CMake `build`/`cmake` по-прежнему нужен последующий test или run прежде чем данные отчёта существуют.
+Для отчёта о покрытии с GCC нужен `gcov`, с Clang нужен `llvm-cov`. Проверьте, что инструмент доступен в `PATH`. CLAP создаёт файлы `.gcov` и сводки по строкам и ветвям в текстовом формате, JSON и Cobertura XML. См. [примеры настройки покрытия в CI](COVERAGE.md). В проектах CMake команды `test` и `run` ищут файлы `.gcno` и `.gcda` по всему каталогу сборки, исключая служебные проверки компилятора. После `build` или `cmake` запустите тесты или программу: одна сборка не даёт данных о выполнении кода.
 
 ## Объектный кэш не попадает
 

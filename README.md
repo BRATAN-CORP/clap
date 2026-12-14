@@ -62,14 +62,16 @@ Fair question — if gcc is already installed, one file genuinely is that simple
 
 ## Documentation
 
-- **[Tutorial](docs/TUTORIAL.md)** — your first ten minutes, zero to tested project
-- **[Command reference](docs/COMMANDS.md)** — every command, flag, template, and profile
-- **[Documentation index](docs/README.md)** — all guides in one place
-- **[Honest comparison](docs/COMPARISON.md)** — why not gcc / CMake / Meson / xmake, straight answers
-- **[Examples](examples/)** — runnable projects from hello-world to SQLite-as-a-dependency
-- **[Project site](https://bratan-corp.github.io/clap/)** — demo videos, measured benchmarks, honest FAQ ([русская версия](https://bratan-corp.github.io/clap/ru/))
-- Guides: [library recipes](docs/LIBRARY_RECIPES.md) · [IDE integration](docs/IDE_INTEGRATION.md) · [troubleshooting](docs/TROUBLESHOOTING.md) · [platform validation](docs/PLATFORM_VALIDATION.md)
+- **[Tutorial](https://bratan-corp.github.io/clap/TUTORIAL.html)**: build your first program and add tests.
+- **[Command reference](https://bratan-corp.github.io/clap/COMMANDS.html)**: commands, flags, templates and profiles.
+- **[Documentation index](https://bratan-corp.github.io/clap/README.html)**: all guides and verification reports.
+- **[Comparison](https://bratan-corp.github.io/clap/COMPARISON.html)**: when to use CLAP, GCC, CMake, Meson or xmake.
+- **[Examples](https://github.com/BRATAN-CORP/clap/tree/main/examples)**: runnable projects from Hello World to a JSON command-line tool.
+- **[Project site](https://bratan-corp.github.io/clap/)** · [Video gallery](https://bratan-corp.github.io/clap/DEMOS.html) · [Benchmarks](https://bratan-corp.github.io/clap/PERFORMANCE.html) · [Русская версия](https://bratan-corp.github.io/clap/ru/)
+- **Guides:** [library recipes](https://bratan-corp.github.io/clap/LIBRARY_RECIPES.html) · [IDE integration](https://bratan-corp.github.io/clap/IDE_INTEGRATION.html) · [troubleshooting](https://bratan-corp.github.io/clap/TROUBLESHOOTING.html)
 
 ## Status
 
-Tested in CI on Windows, Linux, and macOS (400+ tests), plus native validation on real machines. MIT licensed. Contributions welcome — see [development](docs/COMMANDS.md#development) in the reference.
+CI runs the unit suite on Linux. A separate smoke test installs a pinned CLAP release through the setup action and runs a C program on Windows, Linux and macOS. See [platform validation](https://bratan-corp.github.io/clap/PLATFORM_VALIDATION.html) for native results.
+
+MIT licensed. To contribute, see [Development](https://bratan-corp.github.io/clap/COMMANDS.html#development).
