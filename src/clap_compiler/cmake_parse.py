@@ -3879,6 +3879,13 @@ def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list
             token = token.strip()
             if not token or token.upper() in ("PUBLIC", "PRIVATE", "INTERFACE", "SYSTEM", "BEFORE", "AFTER"):
                 continue
+            # libevent writes set(LIB_OUTER_INCLUDES NONE) as a sentinel for
+            # "no outer includes" inside its add-event-library macro, and
+            # cmake's own <VAR>-NOTFOUND spelling means the same void — an
+            # include directory literally named either is extraction noise
+            # that lands as -I<tree>/NONE on every consumer compile line.
+            if token.upper() == "NONE" or token.upper().endswith("-NOTFOUND"):
+                continue
             for expanded in expand_inc(token):
                 normalized = normalize(expanded)
                 if normalized and normalized not in out:
