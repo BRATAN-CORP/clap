@@ -165,7 +165,7 @@ def materialize_targets(project: Project) -> List[Project]:
             excluded = None
         if excluded is not None:
             sources = [source for source in sources if source not in excluded]
-        if not sources:
+        if not sources and not target_table.get("link"):
             raise ProjectError(
                 f"{project.config_path}: targets.{target_name} has no sources — "
                 "list them or inherit project.sources by omitting the key"

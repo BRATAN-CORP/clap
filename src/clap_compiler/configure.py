@@ -472,7 +472,7 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
             # .in-only trees (the autotools half of the world) adoptable.
             var = stripped.split(None, 1)[1].strip()
             value = resolve_value(values.get(var))
-            if value is not None and value.lower() in truthy or (value is not None and value not in {"0", "false", "no", "off", ""}):
+            if value is not None and value.lower() not in {"0", "false", "no", "off", ""}:
                 output_lines.append(f"#define {var} 1" if value.lower() in truthy else f"#define {var} {value}")
             else:
                 output_lines.append(f"/* #undef {var} */")
@@ -482,7 +482,11 @@ def substitute_template(template: str, values: Dict[str, str]) -> str:
             parts = rest.split(None, 1)
             var = parts[0] if parts else ""
             cm_value = resolve_value(values.get(var)) if var in values else None
-            if cm_value is not None and cm_value.lower() in truthy or (cm_value is not None and cm_value not in {"0", "false", "no", "off", ""}):
+            # cmake false spellings are case-insensitive — FALSE is exactly as
+            # false as false. the precedence-shaped reading of this condition
+            # once defined WORDS_BIGENDIAN on a little-endian host because
+            # "FALSE" failed the case-sensitive exclusion.
+            if cm_value is not None and cm_value.lower() not in {"0", "false", "no", "off", ""}:
                 if len(parts) > 1 and parts[1]:
                     # cmake's exact semantics: the text after the variable is
                     # the template's own — `#cmakedefine X "@X@"` emits the

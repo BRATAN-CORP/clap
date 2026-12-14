@@ -800,7 +800,10 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
         return parts[0].lower() if parts else ""
 
     def _record_set(stripped: str):
-        if ")" not in stripped:
+        if ")" not in stripped or "(" not in stripped:
+            # multiline commands split across lines reach here as fragments —
+            # a continuation line carrying only the closing paren is not a
+            # set command whatever the head scan believed.
             return
         body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
         tokens = body.split(None, 1)
@@ -1446,6 +1449,22 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             continue
         if match.group(1) is not None:
             var_name = match.group(1)
+            if _re.search(r"(?:^|\s)PARENT_SCOPE\s*$", match.group(2).strip()):
+                # a parent-scope write never creates the variable in the scope
+                # this capture reads. emulation presets carry the exported
+                # truth for the contract shapes that need it (parse_makefile_am)
+                # and counting the write here replays function-local scratch
+                # indirection into the resolver — contamination, not truth.
+                continue
+            if preset_vars is not None and var_name in preset_vars:
+                # emulation presets are the resolved truth of executing the
+                # very computation this assignment belongs to — the emulated
+                # contract (parse_makefile_am reads the real Makefile.am
+                # through the probe-side emulation) already IS the final
+                # value. the inlined body's re-derivation is strictly weaker
+                # (foreach-loop appends over file(READ) data are opaque to
+                # capture) and must not overwrite it.
+                continue
             items = []
             # cmake quoting is element semantics: "a b" is ONE element even
             # though it contains a space — PACKAGE_STRING expands through
@@ -1505,6 +1524,8 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             variables[var_name] = items
         elif match.group(3) is not None:
             lname = match.group(3)
+            if preset_vars is not None and lname in preset_vars:
+                continue
             for token in _re.split(r"\s+", match.group(4).strip()):
                 token = token.strip().strip('"').strip("'")
                 if token == "${" + lname + "}":
@@ -1798,7 +1819,8 @@ def _positional_assignment_events(text: str) -> dict:
         if cmd == "set":
             parts = body.split(None, 1)
             if len(parts) == 2:
-                events.setdefault(parts[0].strip('"'), []).append((pos, "set", parts[1]))
+                if not _re.search(r"(?:^|\s)PARENT_SCOPE\s*$", parts[1].strip()):
+                    events.setdefault(parts[0].strip('"'), []).append((pos, "set", parts[1]))
         elif cmd == "list":
             parts = body.split(None, 2)
             if len(parts) >= 3 and parts[0].upper() == "APPEND":
@@ -1891,7 +1913,12 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     for seed_key, seed_value in (preset_vars or {}).items():
         if seed_key not in eval_preset:
             eval_preset[seed_key] = seed_value
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=False))
+    # paren-balance joining is cmake lexer truth — a command IS its balanced
+    # parens — and walking unjoined fragments corrupts the chain tracking of
+    # every region after the first multiline command (pcre2's library targets
+    # vanished through exactly this). unparseable multiline conditions still
+    # evaluate unknown and over-include, which is the honest direction.
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True))
     stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:
@@ -2511,6 +2538,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     ref = object_match.group(1)
                     if ref in by_name and ref != resolved_name and ref not in target.setdefault("link", []):
                         target["link"].append(ref)
+                        target.setdefault("object_refs", []).append(ref)
 
     # duplicate edges carry no information — libevent's sample binaries
     # spell target_link_libraries once per dependency variable and the
@@ -2549,7 +2577,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         if not changed:
             break
 
-    return [target for target in targets if target["sources"]]
+    return [target for target in targets if target["sources"] or target.get("object_refs")]
 
 def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
     """configure_file() extraction — the template-substitution half of
@@ -2639,7 +2667,7 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
         src, out = tokens[0], tokens[1]
         # the input is in-tree by definition — source-dir prefixes strip,
         # anything still variable stays invisible.
-        for prefix in ("${CMAKE_CURRENT_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/", "${PROJECT_SOURCE_DIR}/"):
+        for prefix in ("${CMAKE_CURRENT_SOURCE_DIR}/", "${CMAKE_CURRENT_LIST_DIR}/", "${CMAKE_SOURCE_DIR}/", "${PROJECT_SOURCE_DIR}/"):
             if src.startswith(prefix):
                 src = src[len(prefix):]
                 break
@@ -2830,7 +2858,7 @@ def scan_cmake_assigned_names(text: str) -> set:
     # or if(NOT USE_WIN32_LDAP) stays forever unknown and the unconditional
     # filter drops the entire ldap chain with it.
     if _sys.platform.startswith("linux"):
-        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "SOLARIS": False}
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "CMAKE_C_BYTE_ORDER": "LITTLE_ENDIAN","MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "SOLARIS": False}
     elif _sys.platform == "darwin":
         scan_host = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "SOLARIS": False}
     elif _sys.platform.startswith("win"):
@@ -2985,7 +3013,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # and a scan of the raw text invents it. strip regions decidable from
     # host constants alone before scanning; undecidable regions stay.
     if _sys.platform.startswith("linux"):
-        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
+        scan_host = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "CMAKE_C_BYTE_ORDER": "LITTLE_ENDIAN","MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
     elif _sys.platform == "darwin":
         scan_host = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "WINDOWS_STORE": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False}
     elif _sys.platform.startswith("win"):
@@ -3129,7 +3157,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # conditional would sweep both branches into every target — win32 and
     # unix sources compiled together build nothing anywhere.
     if _sys.platform.startswith("linux"):
-        host_constants = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "CMAKE_USE_WIN32_THREADS_INIT": False, "CMAKE_USE_PTHREADS_INIT": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
+        host_constants = {"WIN32": False, "UNIX": True, "APPLE": False, "MSVC": False, "LINUX": True, "CMAKE_C_BYTE_ORDER": "LITTLE_ENDIAN","CMAKE_USE_WIN32_THREADS_INIT": False, "CMAKE_USE_PTHREADS_INIT": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
     elif _sys.platform == "darwin":
         host_constants = {"WIN32": False, "UNIX": True, "APPLE": True, "MSVC": False, "LINUX": False, "CMAKE_USE_WIN32_THREADS_INIT": False, "CMAKE_USE_PTHREADS_INIT": True, "MINGW": False, "CYGWIN": False, "MSYS": False, "ANDROID": False, "FREEBSD": False, "NETBSD": False, "OPENBSD": False, "DRAGONFLY": False, "SUNOS": False, "SOLARIS": False, "AIX": False, "HPUX": False, "QNX": False, "HAIKU": False, "AMIGA": False, "BSD": False, "BEOS": False, "OS2": False, "VMS": False, "CMAKE_C_COMPILER_TARGET": False}
     elif _sys.platform.startswith("win"):
@@ -3918,6 +3946,70 @@ def parse_cmake_dir_defines(text: str) -> list:
             if tok.strip():
                 add(tok)
     return defines
+
+def emulate_parse_makefile_am(text: str, base_dir) -> dict:
+    """the parse_makefile_am contract: libwebp's cmake reads its source lists
+    out of the automake files at configure time — single source of truth in
+    Makefile.am, cmake regex-extracting the *_SOURCES assignments. the
+    function is a fixed cmake-level contract (file(READ) + string(REGEX
+    MATCHALL) over static text), so the honest extraction emulates exactly
+    the regexes the function body declares — including their limitations,
+    because upstream fidelity is the point. returns {VAR: [paths]}.
+    """
+    import re as _re
+    from pathlib import Path as _Path
+    if base_dir is None:
+        return {}
+    # simple scalar assignments feed the folder argument's ${VAR} expansion —
+    # the idiom spells folders as ${WEBP_SRC_DIR}/dec where the prefix is a
+    # set() one line up. first-wins and shallow recursion match the flat
+    # usage; anything conditional stays invisible honestly.
+    simple_sets = {}
+    for sm in _re.finditer(r'(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+([^)\n]+)\)', text):
+        simple_sets.setdefault(sm.group(1), sm.group(2).strip().strip('"'))
+
+    def _expand_full(value):
+        for _ in range(4):
+            new_value = _re.sub(r"\$\{([A-Za-z0-9_]+)\}", lambda m: str(base_dir) if m.group(1) in ("CMAKE_CURRENT_SOURCE_DIR", "CMAKE_CURRENT_LIST_DIR", "PROJECT_SOURCE_DIR", "CMAKE_SOURCE_DIR") else simple_sets.get(m.group(1), m.group(0)), value)
+            if new_value == value:
+                break
+            value = new_value
+        return value
+
+    results = {}
+    for call in _re.finditer(r'(?im)^\s*parse_makefile_am\s*\(\s*([^\s)]+)\s+"?([A-Za-z0-9_]+)"?\s+"?([^")\n]*)"?\s*\)', text):
+        folder_raw, var, src_regex = call.group(1), call.group(2), call.group(3)
+        folder = _expand_full(folder_raw)
+        makefile = _Path(folder) / "Makefile.am"
+        if not makefile.is_file():
+            continue
+        try:
+            am_text = makefile.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        pattern = src_regex + r"_SOURCES[ ]*\+?=[ ]+[0-9a-z\._ ]*"
+        sources = []
+        for line_match in _re.finditer(pattern, am_text):
+            segment = line_match.group(0)
+            offset = segment.index("=") + 1
+            for token in _re.findall(r"[0-9a-z\._]+", segment[offset:]):
+                sources.append(str(_Path(folder) / token))
+        if sources:
+            rebased = []
+            for source in sources:
+                try:
+                    rebased.append(str(_Path(source).relative_to(_Path(str(base_dir)).resolve())))
+                except ValueError:
+                    rebased.append(source)
+            # repeated calls accumulate — the function body seeds SRCS from
+            # the variable's current value before appending, and libwebp
+            # composes WEBP_DSP_ENC_SRCS out of two passes ("ENC" selecting
+            # the encode family, "dsp_[^ ]*" the common dsp units).
+            results.setdefault(var, []).extend(
+                source for source in rebased if source not in results.get(var, [])
+            )
+    return results
+
 
 def parse_makefile_inc(text: str) -> dict:
     """the Makefile.inc variable vocabulary — the curl/libssh2 shape where

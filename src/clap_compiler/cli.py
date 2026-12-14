@@ -5243,6 +5243,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for key, value in parse_makefile_inc(makefile_inc.read_text(encoding="utf-8", errors="ignore")).items():
                             preset.setdefault(key, value)
                         file_vars[cmake_file] = dict(preset)
+                    # the parse_makefile_am contract: libwebp's cmake reads
+                    # its source lists out of the automake files at configure
+                    # time. the emulation is upstream-faithful by construction
+                    # — same regexes, same limitations.
+                    try:
+                        from .cmake_parse import emulate_parse_makefile_am
+                        for key, value in emulate_parse_makefile_am(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_file.parent).items():
+                            preset.setdefault(key, value)
+                            file_vars[cmake_file] = dict(preset)
+                    except OSError:
+                        pass
                     # the inheritance capture reads conditionally-evaluated
                     # text exactly like the target scan does — otherwise dead
                     # branches accumulate into inherited list variables (curl's
@@ -5353,7 +5364,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             rel = None
                         if rel and (directory / rel).is_file():
                             rooted.append(rel)
-                    if rooted:
+                    if rooted or target.get("object_refs"):
+                        # pure object-composition targets root no literal
+                        # unit — libwebp's webp is add_library(webp genex...)
+                        # whose only nominal source is a configure-time stub
+                        # cmake itself generates. the object edges are the
+                        # substance; an empty source list is honest.
                         target["sources"] = rooted
                         cmake_targets.append(target)
             # dedupe static/shared variant pairs — cmake ships both spellings
@@ -10740,6 +10756,74 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
     return include_dirs, archives, defines, link_libraries, None
 
 
+def _merge_object_composition(target_project, materialized_by_name, toolchain):
+    """cmake object-library composition: a static target with no sources of
+    its own whose link edges are sibling static targets is the extraction of
+    add_library(x $<TARGET_OBJECTS:...>) — cmake physically links the object
+    files into the consumer, so the honest archive contains the members of
+    its composition. extraction keeps the edges as links (the compile-flag
+    separation is the part that matters), and the merge here restores the
+    physical composition: one archive a consumer can link exactly the way
+    cmake's aggregate links. recursive because object libraries compose
+    object libraries; diamond-safe because archive members pull once."""
+    import tempfile as _tempfile
+    output = getattr(target_project, "output", None)
+    if output is None:
+        return
+    output = Path(output)
+    if not output.suffix:
+        output = Path(str(output) + ".a")
+    collected = []
+    seen = set()
+
+    def visit(name):
+        if name in seen:
+            return
+        seen.add(name)
+        sibling = materialized_by_name.get(name)
+        if sibling is None or getattr(sibling, "artifact", "exe") != "static":
+            return
+        sib_out = getattr(sibling, "output", None)
+        if sib_out:
+            for candidate in (Path(sib_out), Path(str(sib_out) + ".a"), Path(str(sib_out) + ".lib")):
+                if candidate.is_file():
+                    collected.append(candidate)
+                    break
+        for edge in getattr(sibling, "link", []) or []:
+            visit(edge)
+
+    for edge in getattr(target_project, "link", []) or []:
+        visit(edge)
+    if not collected:
+        return
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with _tempfile.TemporaryDirectory() as tmp:
+        objects = []
+        for archive_index, archive in enumerate(collected):
+            member_dir = Path(tmp) / f"a{archive_index}"
+            member_dir.mkdir()
+            extract = subprocess.run(
+                [str(toolchain.compiler), "ar", "x", str(archive.resolve())],
+                cwd=member_dir, capture_output=True,
+            )
+            if extract.returncode != 0:
+                continue
+            for member in sorted(member_dir.iterdir()):
+                if member.suffix in (".o", ".obj"):
+                    renamed = member_dir / f"{archive_index}-{member.name}"
+                    member.rename(renamed)
+                    objects.append(renamed)
+        if not objects:
+            return
+        batch = 200
+        for start in range(0, len(objects), batch):
+            chunk = objects[start:start + batch]
+            subprocess.run(
+                [str(toolchain.compiler), "ar", "rcs", str(output), *[str(obj) for obj in chunk]],
+                capture_output=True, check=True,
+            )
+
+
 def _build_child(args, program_args, **kwargs):
     """Keep recursive builds from printing consecutive JSON documents."""
     if not args.json:
@@ -10972,6 +11056,24 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                     sub_args, program_args, project_override=target_project,
                     siblings=by_name, configure_memo=configure_memo,
                 )
+                if (
+                    result == 0
+                    and not target_project.sources
+                    and getattr(target_project, "artifact", "exe") == "static"
+                    and getattr(target_project, "link", None)
+                ):
+                    # object-composition extraction: the target's substance is
+                    # its sibling archives. merge them physically so consumers
+                    # link exactly what cmake's aggregate would have given.
+                    try:
+                        from .toolchains import cached_zig as _cached_zig
+                        zig_path = _cached_zig()
+                        if zig_path:
+                            class _MergeToolchain:
+                                compiler = zig_path
+                            _merge_object_composition(target_project, by_name, _MergeToolchain)
+                    except Exception:
+                        pass
                 if args.json:
                     reports.append({"name": target_project.name, "exit_code": result, "result": report})
                 if result != 0:
@@ -11052,6 +11154,18 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                             file=sys.stderr,
                         )
                 return _run_multiple_direct_tests(args, program_args, discovered_tests)
+    if not sources and project is not None and project.artifact == "static" and getattr(project, "link", None):
+        # object-composition target: the extraction of cmake's
+        # add_library(x $<TARGET_OBJECTS:...>) shape — no translation units
+        # of its own, the substance arrives when the group merge assembles
+        # the archive out of the composition members. a successful no-op
+        # here is exactly cmake's own ordering: object libraries build first,
+        # the aggregate "builds" trivially once they exist.
+        if args.json:
+            print(json.dumps({"success": True, "composition": True}, ensure_ascii=False, indent=2))
+        elif not args.json:
+            print(f"Composition target {project.name} — members assemble from linked archives")
+        return 0
     if not sources:
         hint = ""
         if args.action == "test" and project_start is not None:

@@ -20,7 +20,7 @@ $ ./tests
 [  PASSED  ] 2 tests.
 ```
 
-Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the tree whose cmake lives entirely at `build/cmake` — the CLI compresses and decompresses byte-identical), **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (all four test binaries — uv_run_tests, uv_run_tests_a, uv_run_benchmarks_a — link and launch, the runner enumerating its full TAP plan of 440 tests), **brotli 1.1** (the CLI compresses and decompresses byte-identical and the library archives roundtrip byte-exact through the encode/decode API), **jansson 2.14** (20 targets, zero compile errors, the library roundtrips pack/serialize/parse correctly), **miniz 3.0.2** (zero-edit, compress/uncompress byte-exact), **libyaml 0.2.5** (the parser roundtrips a document with correct scalar events), **xz 5.6.3** (liblzma roundtrips compression byte-exact and the xzdec CLI decodes a real xz stream produced by python-lzma), **utf8proc** (zero-edit, NFC normalization roundtrips), **nano 9.3** (the binary answers its version — shell-variable-indirect defines and default-on feature semantics), **xxhash 0.8.3** (xxhsum matches the reference implementation byte-exact), **libjpeg-turbo** (zero compile errors across all multi-precision variants via adopted-tree dialect leniency; the remaining link boundary is the NASM assembly simd objects — clap ships no assembler path).
+Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the tree whose cmake lives entirely at `build/cmake` — the CLI compresses and decompresses byte-identical), **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (all four test binaries — uv_run_tests, uv_run_tests_a, uv_run_benchmarks_a — link and launch, the runner enumerating its full TAP plan of 440 tests), **brotli 1.1** (the CLI compresses and decompresses byte-identical and the library archives roundtrip byte-exact through the encode/decode API), **jansson 2.14** (20 targets, zero compile errors, the library roundtrips pack/serialize/parse correctly), **miniz 3.0.2** (zero-edit, compress/uncompress byte-exact), **libyaml 0.2.5** (the parser roundtrips a document with correct scalar events), **xz 5.6.3** (liblzma roundtrips compression byte-exact and the xzdec CLI decodes a real xz stream produced by python-lzma), **utf8proc** (zero-edit, NFC normalization roundtrips), **nano 9.3** (the binary answers its version — shell-variable-indirect defines and default-on feature semantics), **xxhash 0.8.3** (xxhsum matches the reference implementation byte-exact), **libjpeg-turbo** (zero compile errors across all multi-precision variants via adopted-tree dialect leniency; the remaining link boundary is the NASM assembly simd objects — clap ships no assembler path), **libwebp** (the hardest composition shape yet: source lists parsed out of automake `Makefile.am` files at configure time, pure `$<TARGET_OBJECTS:>` aggregate composition — a consumer encodes a lossless RIFF stream and decodes it byte-exact).
 
 ## hiredis and cJSON — cmake trees without cmake
 
@@ -551,10 +551,15 @@ the width define lands on the variant targets, the forwarder resolves
 through either separator spelling, and the version truth comes straight
 out of configure.ac's static `m4_define` lines — the same lines the
 upstream cmake file regex-loops at configure time. `clap init --adopt`
-builds the whole tree with zero errors: libpcre2-8, the posix wrapper,
-pcre2grep and pcre2test. The frontends link the host's readline and
-bzip2 through the find_package stem table, and `pcre2grep 'h(.*)o'`
-answers capture groups correctly against real input.
+builds the libraries with zero compile errors: libpcre2-8 and the posix
+wrapper archive cleanly, and a consumer compiles and matches with correct
+capture groups. The honest remainder is a conviction-consistency gap in
+the test frontends: upstream's zero-edit default builds only the 8-bit
+width, and the target extraction reads that exactly — but the configure
+side still convicts the width options differently, so `SUPPORT_PCRE2_16/32`
+land in config.h while the 16/32-bit libraries correctly stay absent and
+pcre2test's link references them. The consistency gap between the two
+evaluation paths is the named frontier.
 
 ## nano — autotools + gnulib
 
