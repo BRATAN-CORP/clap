@@ -3979,6 +3979,17 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
             emit("type_size", payload, var, headers=current_includes or None)
             if current_include_dirs and probes and probes[-1].get("var") == var:
                 probes[-1]["include_dirs"] = list(current_include_dirs)
+    # check_linker_flag is the link-time twin of the compile probes: cmake
+    # documents the exact fixed-vocabulary form check_linker_flag(<lang>
+    # <flag> <var>) and the question is whether the linker accepts the flag
+    # at all — zstd's noexecstack gate is the canonical usage. the probe
+    # carries the flag as its subject and the executor links a trivial
+    # translation unit with it.
+    for match in _re.finditer(r'(?im)^\s*check_linker_flag\s*\(\s*(?:C|CXX|CUDA|OBJC|OBJCXX|Fortran)?\s*("[^"]*"|[^\s)]+)\s+([A-Za-z0-9_]+)', stripped):
+        flag = match.group(1).strip('"')
+        if flag and "$" not in flag:
+            emit("linker_flag", flag, match.group(2))
+
     # probe translation units scan the RAW text: the comment-stripped copy
     # destroys preprocessor lines inside the snippets — snappy's intrinsics
     # probes lose #include <tmmintrin.h> to the # stripping, and a probe
