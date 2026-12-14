@@ -5082,6 +5082,30 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         inherited_vars.setdefault(m4_match.group(1).upper(), [m4_match.group(2)])
                 except OSError:
                     pass
+            # find_file/find_library/find_path are host probes with static
+            # answers: the file either exists in the system search space or
+            # it does not, and IF(VAR) downstream reads exactly that truth.
+            # seeding the host answer keeps fetch.h-class optionals honest —
+            # absent on linux means the guard stays false and the code it
+            # protects never compiles, matching cmake's own conclusion.
+            import os as _os_probe
+            for cmake_file in cmake_files[:6]:
+                try:
+                    probe_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for ff in re.finditer(r"(?im)^\s*find_file\s*\(\s*([A-Za-z0-9_]+)\s+(?:NAMES?\s+)?([A-Za-z0-9_./+-]+)", probe_text):
+                    var_name, file_name = ff.group(1), ff.group(2)
+                    hit = any(_os_probe.path.exists(_os_probe.path.join(d, file_name)) for d in ("/usr/include", "/usr/local/include"))
+                    inherited_vars[var_name] = ["1"] if hit else []
+                for fl in re.finditer(r"(?im)^\s*find_library\s*\(\s*([A-Za-z0-9_]+)\s+(?:NAMES?\s+)?([A-Za-z0-9_./+-]+)", probe_text):
+                    var_name, lib_name = fl.group(1), fl.group(2)
+                    hit = any(
+                        _os_probe.path.exists(_os_probe.path.join(d, "lib" + lib_name + suffix))
+                        for d in ("/usr/lib/x86_64-linux-gnu", "/usr/lib", "/usr/local/lib", "/lib/x86_64-linux-gnu")
+                        for suffix in (".so", ".a")
+                    )
+                    inherited_vars[var_name] = ["1"] if hit else []
             # a found package seeds its conventional library variables with
             # the system stem — target_link_libraries(png ${ZLIB_LIBRARY})
             # is the canonical idiom, and the real FindZLIB module assigns
