@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### cmake probes — check_linker_flag extraction and execution
+
+`check_linker_flag` is fixed-vocabulary cmake: the question is whether the linker accepts the flag at all, answered by linking a trivial translation unit with it — zstd's noexecstack asm gate is the canonical usage. The probe is pass-through honest exactly like cmake's own check: gnu ld tolerates unknown `-z` keywords with a warning, and both answer true there. Direct statement-level calls extract as a new `linker_flag` probe kind.
+
+### adoption breadth — fuzzing/reference-projects skip; msgpack-c and libtommath validated
+
+Fuzzing harnesses and vendor reference-projects are never product units: inih's `fuzzing/inihfuzz.c` carries its own main and mongoose's `reference-projects/` are stm32 example firmware — both corrupted the adoption when globbed in, and both directory names now join the skip vocabulary alongside `fuzz/` and `examples/`. Two more trees validated end-to-end in the breadth sweep: **msgpack-c** (pack/unpack roundtrip correct) and **libtommath** (bignum arithmetic correct across limb boundaries).
+
 ## 0.175.0
 
 ### c-ares probe chain lands — 39 → 3 compile errors
