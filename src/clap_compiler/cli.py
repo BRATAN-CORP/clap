@@ -8663,7 +8663,11 @@ def _github_resolve_ref(owner, repo, ref):
 def _update(args) -> int:
     """Report/refresh curated dependency pins that drifted behind the registry."""
     directory = args.directory.resolve()
-    project = load_project(directory)
+    try:
+        project = load_project(directory)
+    except ProjectError as exc:
+        _print_error(str(exc), args.json)
+        return 2
     if project is None:
         _print_error("no clap.toml found — run inside a project", args.json)
         return 2
@@ -8704,7 +8708,10 @@ def _update(args) -> int:
             if lock_path.is_file():
                 try:
                     lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
-                    locked = (lock_data.get("dependencies") or {}).get(name, {}).get("resolved_sha")
+                    records = lock_data.get("dependencies") if isinstance(lock_data, dict) else None
+                    record = records.get(name) if isinstance(records, dict) else None
+                    if isinstance(record, dict) and isinstance(record.get("resolved_sha"), str):
+                        locked = record["resolved_sha"]
                 except (OSError, ValueError):
                     locked = None
             probe = None
@@ -8813,11 +8820,33 @@ def _update(args) -> int:
         return 0
     failures = []
     applied = []
+    errors = []
+
+    def apply_step(command, *values):
+        # The outer update owns stdout. Keep nested sync/add failures in its
+        # report rather than printing a second JSON document.
+        if not args.json:
+            return command(*values)
+        sink = io.StringIO()
+        with contextlib.redirect_stdout(sink):
+            rc = command(*values)
+        if rc:
+            try:
+                result = json.loads(sink.getvalue())
+            except ValueError:
+                return rc
+            if not isinstance(result, dict):
+                return rc
+            if result.get("error"):
+                errors.append(result["error"])
+            errors.extend(f["error"] for f in result.get("failures", []) if f.get("error"))
+        return rc
+
     git_items = [item for item in updates if item.get("kind") == "git"]
     if git_items:
         # applying a git update is re-materializing the pin — the exact sync
         # machinery, no second implementation.
-        sync_rc = _sync(args)
+        sync_rc = apply_step(_sync, args)
         if sync_rc == 0:
             applied.extend(item["name"] for item in git_items)
         else:
@@ -8834,23 +8863,24 @@ def _update(args) -> int:
         if item["name"] in dev_names:
             add_args.append("--dev")
         if args.json:
-            sink = io.StringIO()
-            with contextlib.redirect_stdout(sink):
-                rc = main(add_args)
-        else:
-            rc = main(add_args)
+            add_args.append("--json")
+        rc = apply_step(main, add_args)
         if rc != 0:
             failures.append(item["name"])
         else:
             applied.append(item["name"])
+    error = "failed to update: " + ", ".join(failures)
     if args.json:
         report["applied"] = not failures
         report["results"] = {"updated": applied, "failed": failures}
+        if failures:
+            report.update(success=False, error=error)
+            if errors:
+                report["results"]["errors"] = errors
         print(json.dumps(report, indent=2))
-    if failures:
-        _print_error("failed to update: " + ", ".join(failures), args.json)
-        return 1
-    return 0
+    elif failures:
+        _print_error(error, False)
+    return 1 if failures else 0
 
 
 
@@ -11858,8 +11888,6 @@ def _vendor_is_archive_url(url: str) -> bool:
 
 def _vendor_download(url: str, sha256: str):
     """Download and hash-verify; returns payload bytes or raises ValueError."""
-    import hashlib
-
     import urllib.request
 
     try:
@@ -11868,6 +11896,10 @@ def _vendor_download(url: str, sha256: str):
             data = response.read()
     except (OSError, ValueError) as exc:
         raise ValueError(f"download failed: {exc}") from exc
+    return _verify_vendor_payload(data, sha256)
+
+
+def _verify_vendor_payload(data: bytes, sha256: str) -> bytes:
     digest = hashlib.sha256(data).hexdigest()
     if digest != sha256.lower():
         raise ValueError(
@@ -12521,19 +12553,22 @@ def _add(args) -> int:
             else ""
         )
         print(f"pinned {name} in {config_path} (sha256 {sha256[:12]}…){companion_note}")
+    # The first response already supplied the pin. Reuse those exact bytes
+    # only for this add, not for companions or another version of the pin.
+    prefetched = {(name, url, sha256): data}
     if args.json:
         # agents need the hint as much as humans do: capture the sync document,
         # augment it with the include hint, and emit exactly one json document
         captured = io.StringIO()
         with contextlib.redirect_stdout(captured):
-            result = _sync(args)
+            result = _sync(args, prefetched=prefetched)
         try:
             document = json.loads(captured.getvalue())
         except json.JSONDecodeError:
             print(captured.getvalue(), end="")
             return result
     else:
-        result = _sync(args)
+        result = _sync(args, prefetched=prefetched)
     if result == 0:
         try:
             refreshed = load_project(directory)
@@ -12780,7 +12815,7 @@ def _record_git_dependency_lock(project, git_results):
         pass
 
 
-def _sync(args) -> int:
+def _sync(args, *, prefetched=None) -> int:
     import hashlib
 
     directory = args.directory.resolve()
@@ -12892,7 +12927,11 @@ def _sync(args) -> int:
                 results.append({"name": name, "status": "repaired", "path": str(destination), "changed": True})
                 continue
         try:
-            data = _vendor_download(url, sha256)
+            key = (name, url, sha256)
+            if prefetched is not None and key in prefetched:
+                data = _verify_vendor_payload(prefetched[key], sha256)
+            else:
+                data = _vendor_download(url, sha256)
         except ValueError as exc:
             failures.append({"name": name, "error": str(exc)})
             continue
