@@ -16670,3 +16670,46 @@ def test_cmake_sequential_facts_else_arm_of_false_if():
     facts = cmake_sequential_facts(chain)
     assert "WIN_THING" not in facts
     assert facts.get("NOT_WIN_THING") == "1"
+
+
+def test_firstmatch_probe_loop_candidate_assembly():
+    # the derive-a-value idiom — foreach(V ${LIST}) probe if(PROBE) set(T ${V})
+    # break() — is how cmake trees select compiler-feature spellings, and the
+    # candidate list assembles through INSERT-prepend semantics with
+    # quote-aware tokenization: "inline __attribute__((always_inline))" is one
+    # candidate, parens and spaces and all.
+    import re
+    text = (
+        'set(INLINE_OPTIONS "__inline__;inline")\n'
+        'list(INSERT INLINE_OPTIONS 0 "inline __attribute__((always_inline))")\n'
+        'list(INSERT INLINE_OPTIONS 0 "__inline__ __attribute__((always_inline))")\n'
+    )
+    list_var = "INLINE_OPTIONS"
+
+    def _fm_tokens(text_fragment):
+        tokens = []
+        for piece in re.finditer(r'"([^"]*)"|(\S+)', text_fragment):
+            token = piece.group(1) if piece.group(1) is not None else piece.group(2)
+            for sub in token.split(";"):
+                if sub and not sub.startswith("$"):
+                    tokens.append(sub)
+        return tokens
+
+    initial = []
+    inserts = []
+    init_match = re.search(r'(?im)^\s*set\s*\(\s*' + re.escape(list_var) + r'\s+([^\n]*)', text)
+    if init_match:
+        initial = [t for t in _fm_tokens(init_match.group(1)) if t != ")"]
+    for mut in re.finditer(r'(?im)^\s*list\s*\(\s*(INSERT|APPEND)\s+' + re.escape(list_var) + r'\s+([^\n]*)', text):
+        tokens = [t for t in _fm_tokens(mut.group(2)) if t not in ("0", ")")]
+        if mut.group(1) == "INSERT":
+            inserts = tokens + inserts
+    candidates = inserts + initial
+    # INSERT 0 prepends, so the last insertion lands first — exactly cmake's
+    # list semantics, and libjpeg-turbo's INLINE derivation order.
+    assert candidates == [
+        "__inline__ __attribute__((always_inline))",
+        "inline __attribute__((always_inline))",
+        "__inline__",
+        "inline",
+    ]

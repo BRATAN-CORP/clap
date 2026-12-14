@@ -5007,6 +5007,94 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             cmake_probes = reprobes
             except Exception:
                 probe_facts = {}
+            # derive-a-value probe loops are fixed cmake vocabulary in
+            # everything but name: foreach(V ${LIST}) around a source-compiles
+            # probe, then if(PROBE) set(TARGET ${V}) break() — the first
+            # candidate whose probe compiles wins, which is exactly cmake's
+            # own semantics. libjpeg-turbo derives INLINE/HIDDEN this way and
+            # the entire tree's jconfigint.h emission hinges on the answer.
+            # static extraction cannot model break(), but the probes execute
+            # against the host toolchain already — so probe each candidate in
+            # list order and bind the first passing one.
+            firstmatch_bindings = {}
+            try:
+                if zig_path:
+                    for cmake_file in cmake_files[:8]:
+                        try:
+                            fm_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                        except OSError:
+                            continue
+                        for fm in re.finditer(
+                            r'(?ims)foreach\s*\(\s*([A-Za-z0-9_]+)\s+\$\{([A-Za-z0-9_]+)\}\s*\)(.*?)endforeach',
+                            fm_text,
+                        ):
+                            loop_var, list_var, loop_body = fm.group(1), fm.group(2), fm.group(3)
+                            probe_match = re.search(
+                                r'check_(?:c|cxx)_source_compiles\s*\(\s*"((?:[^"\\]|\\.)*)"\s+([A-Za-z0-9_]+)',
+                                loop_body,
+                            )
+                            set_match = re.search(
+                                r'if\s*\(\s*([A-Za-z0-9_]+)\s*\)\s*set\s*\(\s*([A-Za-z0-9_]+)\s+\$\{' + re.escape(loop_var) + r'\}\s*\)\s*break\s*\(',
+                                loop_body,
+                            )
+                            if not probe_match or not set_match or set_match.group(1) != probe_match.group(2):
+                                continue
+                            target_var = set_match.group(2)
+                            if target_var in firstmatch_bindings:
+                                continue
+                            code_template = probe_match.group(1).replace('\\n', '\n').replace('\\"', '"')
+                            # candidate list assembly in mutation order: the
+                            # initial set() list, list(INSERT ... 0) entries
+                            # prepending, list(APPEND) entries appending —
+                            # exactly cmake's list semantics read statically.
+                            # quote-aware tokenization is load-bearing here:
+                            # the candidates are strings with spaces and
+                            # parens — "inline __attribute__((always_inline))"
+                            # truncates to nonsense under a paren-bound regex
+                            # or a whitespace split. the semicolon is cmake's
+                            # own list separator inside quoted scalars.
+                            def _fm_tokens(text_fragment):
+                                tokens = []
+                                for piece in re.finditer(r'"([^"]*)"|(\S+)', text_fragment):
+                                    token = piece.group(1) if piece.group(1) is not None else piece.group(2)
+                                    for sub in token.split(";"):
+                                        if sub and not sub.startswith("$"):
+                                            tokens.append(sub)
+                                return tokens
+
+                            initial = []
+                            inserts = []
+                            appends = []
+                            init_match = re.search(r'(?im)^\s*set\s*\(\s*' + re.escape(list_var) + r'\s+([^\n]*)', fm_text)
+                            if init_match:
+                                initial = [t for t in _fm_tokens(init_match.group(1)) if t != ")"]
+                            for mut in re.finditer(r'(?im)^\s*list\s*\(\s*(INSERT|APPEND)\s+' + re.escape(list_var) + r'\s+([^\n]*)', fm_text):
+                                tokens = [t for t in _fm_tokens(mut.group(2)) if t not in ("0", ")")]
+                                if mut.group(1) == "INSERT":
+                                    # INSERT <list> 0 <items> — each insertion
+                                    # lands ahead of the previous one.
+                                    inserts = tokens + inserts
+                                else:
+                                    appends.extend(tokens)
+                            candidates = inserts + initial + appends
+                            if not candidates:
+                                continue
+                            fm_probes = []
+                            for cand_index, candidate in enumerate(candidates):
+                                instantiated = code_template.replace("${" + loop_var + "}", candidate)
+                                fm_probes.append({
+                                    "kind": "source",
+                                    "subject": instantiated,
+                                    "var": f"__CLAP_FIRSTMATCH_{target_var}_{cand_index}",
+                                })
+                            fm_answers = run_checks(fm_probes, compiler_command, [], cache_path)
+                            for cand_index, candidate in enumerate(candidates):
+                                if fm_answers.get(f"__CLAP_FIRSTMATCH_{target_var}_{cand_index}") == "1":
+                                    firstmatch_bindings[target_var] = candidate
+                                    break
+            except Exception:
+                firstmatch_bindings = {}
+
             # find_package(X) answers are configure-time host truth — the
             # find module searches the system filesystem procedurally, and
             # the static host probe is the same filesystem truth. unlike
@@ -5088,6 +5176,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # seeding the host answer keeps fetch.h-class optionals honest —
             # absent on linux means the guard stays false and the code it
             # protects never compiles, matching cmake's own conclusion.
+            for fm_var, fm_value in firstmatch_bindings.items():
+                inherited_vars.setdefault(fm_var, [fm_value])
             import os as _os_probe
             for cmake_file in cmake_files[:6]:
                 try:
@@ -5496,7 +5586,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             # substitution for it is the empty string exactly
                             # (c-ares's RECVFROM_QUAL_ARG5), not an unknown.
                             configure_vars.setdefault(key, "")
-                        elif len(values) == 1 and re.match(r'^[A-Za-z0-9_.+ */-]+$', values[0].replace(chr(34), "")) and not re.match(r"^[^A-Za-z0-9]*$|^0x$", values[0]):
+                        elif len(values) == 1 and re.match(r'^[A-Za-z0-9_.+ */()-]+$', values[0].replace(chr(34), "")) and not re.match(r"^[^A-Za-z0-9]*$|^0x$", values[0]):
                             # degenerate fossils — "0x" is what a math(EXPR)/HexVersion
                             # chain leaves when the computation itself is invisible, and
                             # a valueless punctuation string substitutes wrong silently.
