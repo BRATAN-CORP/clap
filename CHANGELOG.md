@@ -61,6 +61,10 @@
 - `clap init --adopt` prefers probe gates over feature gates for `default=check` autoconf features — affinity compiles exactly when its probe passes, matching upstream's default behavior
 - `clap init --adopt` resolves conditional gates by exact path before stem, so same-stem platform variants (`linux/Platform.c` next to `pcp/Platform.c`) no longer inherit each other's gates
 - community showcase: Signal Bloom demoscene production (blessblissmari, [issue #1393](https://github.com/BRATAN-CORP/clap/issues/1393)) — preview video and poster on the demos page, rendered with the project's own capture build
+- cmake extraction reads `set_target_properties(... COMPILE_DEFINITIONS ...)` — pcre2's per-width contract (`PCRE2_CODE_UNIT_WIDTH=8`) lands on the width-variant targets exactly as upstream spells it
+- cmake extraction resolves the bare-name forwarder through both suffix spellings — libevent's `event_openssl_static` underscore shape and pcre2's `pcre2-8-static` hyphen shape are the same cmake pattern, and consumers linking the bare name now resolve to the static variant in both
+- cmake adoption seeds the configure.ac `m4_define` version vocabulary — trees that read their versions out of configure.ac at configure time (pcre2's file(STRINGS) regex loop) get the static truth directly: `PCRE2_MAJOR`/`PCRE2_MINOR` substitute into pcre2.h and the pkg-config templates
+- validated: **pcre2 compiles its 8-bit library and posix wrapper end-to-end** — width defines correct, inter-target links resolve, generated pcre2.h substitutes (remaining: readline/bzip2 find_library chain for the grep/test frontends)
 - validated: **htop 3.3.0 builds end-to-end through `clap init --adopt` with zero compile errors** — the binary reports the correct version and copyright string
 
 ## 0.173.0

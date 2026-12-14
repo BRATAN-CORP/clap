@@ -5067,6 +5067,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     inherited_vars.setdefault("PROJECT_BINARY_DIR", ["."])
                     inherited_vars.setdefault("CMAKE_BINARY_DIR", ["."])
                     break
+            # the configure.ac version vocabulary: cmake trees that also
+            # ship autotools read their version truth out of configure.ac's
+            # m4_define lines at configure time (pcre2's file(STRINGS)
+            # regex loop is the canonical shape) — but the m4_define lines
+            # are static text, so the honest extraction reads them directly
+            # instead of simulating the loop. uppercase seeding matches the
+            # cmake loop's own string(TOUPPER) spelling.
+            configure_ac_path = directory / "configure.ac"
+            if configure_ac_path.is_file():
+                try:
+                    ac_text_probe = configure_ac_path.read_text(encoding="utf-8", errors="ignore")
+                    for m4_match in re.finditer(r"(?m)^\s*m4_define\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*\[([^\]]*)\]", ac_text_probe):
+                        inherited_vars.setdefault(m4_match.group(1).upper(), [m4_match.group(2)])
+                except OSError:
+                    pass
             # a found package seeds its conventional library variables with
             # the system stem — target_link_libraries(png ${ZLIB_LIBRARY})
             # is the canonical idiom, and the real FindZLIB module assigns
@@ -5263,9 +5278,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # invisible (an interface target is no artifact), the
                     # honest rewrite is the static variant: adoption's static
                     # archives are what a consumer links in the static build.
-                    static_variant = edge + "_static"
-                    if static_variant in emitted_names:
-                        rewritten.append(static_variant)
+                    for static_suffix in ("_static", "-static"):
+                        static_variant = edge + static_suffix
+                        if static_variant in emitted_names:
+                            rewritten.append(static_variant)
+                            break
                 target["link"] = rewritten
             main_probe = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
             non_main_units = []

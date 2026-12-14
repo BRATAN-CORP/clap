@@ -1651,8 +1651,15 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # the honest rewrite is the static variant, which is what a
                 # consumer links in adoption's static build either way.
                 literal_tok = tok.strip().strip('"')
-                if literal_tok + "_static" in by_name or (external_names and literal_tok + "_static" in external_names):
-                    link_name = literal_tok + "_static"
+                # the suffix spelling is the project's own: libevent writes
+                # event_openssl_static with an underscore, pcre2 writes
+                # pcre2-8-static with a hyphen — both are the same forwarder
+                # shape and cmake does not care which separator a name uses.
+                for static_suffix in ("_static", "-static"):
+                    candidate = literal_tok + static_suffix
+                    if candidate in by_name or (external_names and candidate in external_names):
+                        link_name = candidate
+                        break
             if link_name and link_name != target_name and link_name not in target["link"]:
                 target["link"].append(link_name)
             elif link_name is None:
@@ -1784,6 +1791,36 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 candidate = tok[2:]
                 if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", candidate) and candidate not in defines:
                     defines.append(candidate)
+    # set_target_properties(t PROPERTIES COMPILE_DEFINITIONS X ...) — the
+    # older spelling of the same surface: pcre2 carries its width contract
+    # exactly this way, PCRE2_CODE_UNIT_WIDTH=8 per width-variant target.
+    # PROPERTIES arrive as key/value pairs, so the scan walks pairs and only
+    # the definition keys yield.
+    stp_pattern = _re.compile(
+        r"set_target_properties\s*\((.*?)\)", _re.S | _re.I
+    )
+    for match in stp_pattern.finditer(stripped):
+        tokens = [tok.strip().strip('"') for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+        if not tokens:
+            continue
+        literal_name = tokens[0]
+        target_name = resolve_name(literal_name)
+        if target_name is None and external_names and literal_name in external_names and literal_name in by_name:
+            target_name = literal_name
+        if target_name is None:
+            continue
+        pair_text = tokens[1:]
+        for index, piece in enumerate(pair_text):
+            if piece.upper() in ("COMPILE_DEFINITIONS", "COMPILE_FLAGS") and index + 1 < len(pair_text):
+                entries = []
+                for value_piece in _re.split(r"[;\s]+", pair_text[index + 1]):
+                    value_piece = value_piece.strip().strip('"')
+                    if value_piece.startswith("-D"):
+                        value_piece = value_piece[2:]
+                    if value_piece and "$" not in value_piece and "<" not in value_piece:
+                        entries.append(value_piece)
+                if entries:
+                    prop_defs.setdefault(target_name, []).extend(entries)
     for target_name, entries in prop_defs.items():
         target = by_name[target_name]
         defines = target.setdefault("defines", [])

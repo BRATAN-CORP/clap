@@ -16524,3 +16524,26 @@ fi
     probes = [c for c in result["checks"] if c["var"] == "HAVE_AFFINITY"]
     assert probes and probes[0]["subject"] == "sched_setaffinity"
     assert probes[0]["kind"] == "function"
+
+
+def test_cmake_forwarder_resolves_hyphen_static_suffix():
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = """
+add_library(pcre2-8-static STATIC a.c)
+add_executable(pcre2test t.c)
+target_link_libraries(pcre2test pcre2-8)
+"""
+    targets = parse_cmake_targets(text)
+    test_target = [t for t in targets if t["name"] == "pcre2test"]
+    assert test_target and test_target[0]["link"] == ["pcre2-8-static"]
+
+
+def test_cmake_set_target_properties_compile_definitions():
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = """
+add_library(pcre2-8-static STATIC a.c)
+set_target_properties(pcre2-8-static PROPERTIES COMPILE_DEFINITIONS PCRE2_CODE_UNIT_WIDTH=8)
+"""
+    targets = parse_cmake_targets(text)
+    assert targets and "PCRE2_CODE_UNIT_WIDTH=8" in targets[0].get("defines", [])
+
