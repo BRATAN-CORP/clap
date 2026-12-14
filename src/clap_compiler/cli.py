@@ -2477,6 +2477,27 @@ def _discover_browser_test_files(root: Path, project_sources):
     return found
 
 
+def _browser_test_cases(passed, failed, harness_errors, logs):
+    """Use one set of verdicts for the JSON and JUnit reports."""
+
+    def case(name, verdict, success):
+        log = logs.get(name)
+        entry = {
+            "name": name,
+            "success": success,
+            "stdout": verdict + ("\n" + log if log else ""),
+        }
+        if not success:
+            entry["error"] = verdict
+        return entry
+
+    cases = [case(name, f"PASS {name}", True) for name in passed]
+    cases.extend(case(line.rsplit(" ", 1)[-1], line, False) for line in failed)
+    if harness_errors:
+        cases.append(case("browser_harness", "; ".join(harness_errors), False))
+    return cases
+
+
 def _run_browser_tests(args, project, result, test_sources, module_path):
     """Compile a browser-module test variant, drive it in headless chromium,
     collect the verdicts the harness POSTs back.
@@ -7100,6 +7121,16 @@ def _clean(args) -> int:
     return 0
 
 
+def _junit_text(value):
+    # XML 1.0 cannot represent these characters even as numeric references.
+    # Escape only at the XML boundary; JSON and terminal logs stay intact.
+    return re.sub(
+        r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]",
+        lambda match: f"\\u{ord(match[0]):04x}",
+        str(value),
+    )
+
+
 def _write_junit_xml_cases(destination: Path, cases) -> Path:
     import xml.etree.ElementTree as ET
 
@@ -7116,14 +7147,14 @@ def _write_junit_xml_cases(destination: Path, cases) -> Path:
         },
     )
     for case in cases:
-        attributes = {"classname": "clap", "name": str(case.get("name") or "test")}
+        attributes = {"classname": "clap", "name": _junit_text(case.get("name") or "test")}
         if case.get("time") is not None:
             attributes["time"] = f"{float(case['time']):.6f}"
         testcase = ET.SubElement(suite, "testcase", attributes)
-        stdout = case.get("stdout") or ""
-        stderr = case.get("stderr") or ""
+        stdout = _junit_text(case.get("stdout") or "")
+        stderr = _junit_text(case.get("stderr") or "")
         if not case.get("success"):
-            message = case.get("error") or case.get("message")
+            message = _junit_text(case.get("error") or case.get("message") or "")
             failure = ET.SubElement(
                 testcase,
                 "failure",
@@ -11150,7 +11181,9 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                     failed = sorted(ln for ln in test_lines if ln.startswith("FAIL"))
                     harness_errors = [ln for ln in test_lines if ln.startswith("HARNESS_ERROR") or ln.startswith("NO_TESTS")]
                     stdout_text = "\n".join(test_lines)
-                    result.success = test_success and not harness_errors
+                    if not (passed or failed or harness_errors):
+                        harness_errors.append("NO_TESTS")
+                    result.success = test_success and not failed and not harness_errors
                     if not result.success:
                         result.error = "; ".join(failed + harness_errors) or "browser tests failed"
                     run_result = {
@@ -11164,27 +11197,16 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                             "browser": browser,
                         },
                     }
+                    cases = _browser_test_cases(passed, failed, harness_errors, test_logs)
+                    junit_path = None
                     if getattr(args, "junit_xml", None):
-                        cases = [
-                            {"name": name, "success": True,
-                             "stdout": f"PASS {name}" + ("\n" + test_logs[name] if name in test_logs else "")}
-                            for name in passed
-                        ] + [
-                            {
-                                "name": ln.rsplit(" ", 1)[-1],
-                                "success": False,
-                                "error": ln,
-                                "stdout": ln + ("\n" + test_logs.get(ln.rsplit(" ", 1)[-1], "") if ln.rsplit(" ", 1)[-1] in test_logs else ""),
-                            }
-                            for ln in failed
-                        ]
-                        if harness_errors:
-                            cases.append({
-                                "name": "browser_harness",
-                                "success": False,
-                                "error": "; ".join(harness_errors),
-                            })
-                        _write_junit_xml_cases(Path(args.junit_xml), cases)
+                        try:
+                            junit_path = str(_write_junit_xml_cases(args.junit_xml, cases))
+                        except OSError as exc:
+                            result.success = False
+                            result.error = f"JUnit XML generation failed: {exc}"
+                            if not args.json:
+                                print(result.error, file=sys.stderr)
                     if not args.json and not getattr(args, "junit_xml", None):
                         for ln in test_lines:
                             print(ln)
@@ -11193,32 +11215,19 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                             if log:
                                 for log_line in log.rstrip().splitlines():
                                     print(f"  {log_line}")
-                        total = len(passed) + len(failed)
-                        print(f"{len(passed)}/{total} browser tests passed")
-                    # handled completely here — skip the native run machinery
+                        print(f"{len(passed)}/{len(cases)} browser tests passed")
+                    # Browser tests are complete; skip native execution.
                     if args.json:
-                        # same per-test case shape as native test runs — agents
-                        # consume one contract regardless of the target kind
-                        def _case_stdout(verdict, name):
-                            log = test_logs.get(name)
-                            return verdict + ("\n" + log if log else "")
-
-                        case_list = [
-                            {"name": name, "success": True, "stdout": _case_stdout(f"PASS {name}", name)}
-                            for name in passed
-                        ] + [
-                            {"name": ln.rsplit(" ", 1)[-1], "success": False, "error": ln,
-                             "stdout": _case_stdout(ln, ln.rsplit(" ", 1)[-1])}
-                            for ln in failed
-                        ]
                         print(json.dumps({
                             "action": "test",
                             "success": result.success,
-                            "total": len(case_list),
+                            "total": len(cases),
                             "passed": len(passed),
-                            "failed": len(failed),
-                            "tests": case_list,
+                            "failed": len(cases) - len(passed),
+                            "tests": cases,
                             "browser_tests": run_result["browser_tests"],
+                            "junit_xml": junit_path,
+                            "error": result.error,
                         }))
                     return 0 if result.success else 1
     if cannot_run and not freestanding_browser:
