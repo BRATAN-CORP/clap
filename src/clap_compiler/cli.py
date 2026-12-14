@@ -6208,6 +6208,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 ac_result = parse_configure_ac(ac_text)
                 ac_packages = ac_result.get("packages", [])
                 ac_features = list(ac_result.get("features", []))
+                # A template names the result, not the library or headers
+                # needed to obtain it. Prefer an explicit link check over a
+                # guessed function of the same name, still writing it once.
+                linked_vars = {
+                    probe["var"] for probe in ac_result["checks"][:256] if probe.get("link")
+                }
+                derived_checks = [
+                    item for item in derived_checks
+                    if item[0] != "function" or item[2] not in linked_vars
+                ]
                 template_var_names = {var for _, _, var in derived_checks}
                 for probe in ac_result["checks"]:
                     if probe["var"] in template_var_names:
@@ -6277,13 +6287,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # probes deep before the header and function families start, and
             # a probe dropped past a low cutoff strands its gate dangling.
             for probe in autoconf_checks[:256]:
-                define_line = "\ndefine = true" if not configure_entries else ""
-                link_line = ""
-                if probe.get("link"):
-                    link_line = "\nlink = [" + ", ".join(f'"{lib}"' for lib in probe["link"]) + "]"
-                    if probe.get("search"):
-                        link_line += "\nsearch = true"
-                chunks.append(f'[[check]]\n{probe["kind"]} = "{probe["subject"]}"\nvar = "{probe["var"]}"{define_line}{link_line}\n')
+                lines = ["[[check]]", f'{probe["kind"]} = "{probe["subject"]}"', f'var = "{probe["var"]}"']
+                if not configure_entries:
+                    lines.append("define = true")
+                for key in ("headers", "link"):
+                    if probe.get(key):
+                        names = ", ".join(_toml_basic_string(name) for name in probe[key])
+                        lines.append(f"{key} = [{names}]")
+                if probe.get("search"):
+                    lines.append("search = true")
+                chunks.append("\n".join(lines) + "\n")
             for pkg in ac_packages[:8]:
                 # every module configure.ac names earns a probe — even the
                 # ones the host cannot resolve right now, because the probe
@@ -10358,10 +10371,9 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             failures = []
             reports = []
             # one configuration per tree, cmake semantics exactly: probe
-            # answers and configure outputs compute on the first target and
-            # every sibling reuses them — per-target rewrites race the units
-            # (curl_config.h regenerated three times a build, compiles drawing
-            # whichever generation their scheduling met).
+            # answers and outputs are shared while their inputs agree.
+            # Remember only the most recent variant so switching back
+            # restores the shared header for that target.
             if configure_memo is None:
                 configure_memo = {}
             for target_project in materialized:
@@ -11042,14 +11054,23 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # nothing, and template substitution writes config headers with restat
             # semantics — unchanged output does not re-stamp, so downstream compile
             # edges keyed on mtime correctly stay asleep.
+            from .builder import normalize_search_path_flags
             from .configure import run_checks, run_configure
             probe_cpp = False
             compiler_command = _base_command(toolchain, probe_cpp, target)
             object_dir_for_cache = (project.root / ".clap-ninja") if project.root else Path(".clap-ninja")
+            # Search the same directories as the final link, but never
+            # import its libraries: that would bias the probe itself.
+            library_flags = [
+                flag for flag in normalize_search_path_flags(link_flags, Path.cwd())
+                if flag.startswith("-L") and len(flag) > 2
+            ]
             probe_meta: dict = {}
             memo_key = str(project.root.resolve()) if project.root else "."
-            if configure_memo is not None and memo_key in configure_memo:
-                check_values = configure_memo[memo_key]
+            signature = (tuple(compiler_command), tuple(flags), tuple(library_flags))
+            cached = configure_memo.get(memo_key) if configure_memo is not None else None
+            if cached and cached[0] == signature:
+                _, check_values, probe_meta = cached
                 configure_already_written = True
             else:
                 check_values = run_checks(
@@ -11059,23 +11080,20 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                     object_dir_for_cache / "configure-cache.json",
                     target=target,
                     probe_meta=probe_meta,
+                    library_flags=library_flags,
                 ) if project.checks else {}
                 if configure_memo is not None:
-                    configure_memo[memo_key] = check_values
+                    configure_memo[memo_key] = signature, check_values, probe_meta
                 configure_already_written = False
-            # probes that answer through libraries write the link contract
-            # themselves: AC_CHECK_LIB succeeding means the library belongs on
-            # the final link, and a search probe carries exactly the chain
-            # length that answered — no more, because overlinking a candidate
-            # the platform never needed is how portability bugs start.
+            # Every sibling needs the same link decision, not just the
+            # boolean answer. A search selects one library, or none for libc.
             for check in project.checks:
                 link_libs = check.get("link") or []
                 if not link_libs or str(check_values.get(check["var"], "0")) not in {"1", "true", "yes", "on"}:
                     continue
-                meta = probe_meta.get(check["var"], {})
-                chain = meta.get("chain")
                 if check.get("search"):
-                    needed = link_libs[:chain] if chain is not None else []
+                    index = probe_meta.get(check["var"], {}).get("chain") or 0
+                    needed = [link_libs[index - 1]] if 0 < index <= len(link_libs) else []
                 else:
                     needed = link_libs
                 for lib in needed:
