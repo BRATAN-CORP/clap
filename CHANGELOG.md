@@ -49,6 +49,19 @@
   table creation, insert, SELECT returning the correct row through the full
   parser/planner/vdbe stack.
 
+## Unreleased
+
+### Added
+
+- `clap init --adopt` extracts value-carrying `AC_DEFINE` literals whose values are quoted strings (htop's `COPYRIGHT` shape) into the configure substitution family, with the autoheader template emitting the matching `#undef` vocabulary
+- `clap init --adopt` resolves the autoconf directory family (`sysconfdir`, `datadir`, `localstatedir` and the rest) in makefile `-D` define tokens to their fixed defaults, with correct shell-quote processing — `-DSYSCONFDIR="\"$(sysconfdir)\""` yields the string literal the compiler sees
+- `clap init --adopt` reads `AC_CHECK_HEADER` actions carrying `AC_DEFINE` as probe renames — htop's `sys/sysmacros.h` probe answers `MAJOR_IN_SYSMACROS` exactly as the source reads it
+- `clap init --adopt` pairs `AC_RUN_IFELSE` runtime probes with their success-branch defines as compile-and-link function probes — htop's `sched_setaffinity` probe answers `HAVE_AFFINITY` truthfully per host
+- `clap init --adopt` understands negated automake conditionals (`if !HTOP_PCP`) with correct polarity through `else` branches — default-build units stay ungated while the inverted branch carries the feature gate
+- `clap init --adopt` prefers probe gates over feature gates for `default=check` autoconf features — affinity compiles exactly when its probe passes, matching upstream's default behavior
+- `clap init --adopt` resolves conditional gates by exact path before stem, so same-stem platform variants (`linux/Platform.c` next to `pcp/Platform.c`) no longer inherit each other's gates
+- validated: **htop 3.3.0 builds end-to-end through `clap init --adopt` with zero compile errors** — the binary reports the correct version and copyright string
+
 ## 0.173.0
 
 ### Added

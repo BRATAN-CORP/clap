@@ -516,11 +516,25 @@ so clap writes them into `.clap-templates/config.h.in` and configures
 against it. The result is what a configure run produces — probe answers
 against the target, not guesses.
 
-The remainder is the m4 macro layer: htop's ncurses detection lives in
-`m4_define`d helper macros (`HTOP_CHECK_LIB`/`HTOP_CHECK_SCRIPT` nested
-fallback chains) whose expansion is m4 semantics — a procedural class
-clap honestly does not interpret yet. Units that only need config.h
-compile; the curses-dependent remainder waits on macro expansion.
+The m4 macro layer reads now: htop's ncurses detection lives in
+`m4_define`d helper macros (`HTOP_CHECK_LIB` nested fallback chains)
+which clap expands with eager m4 semantics, so the ncursesw probes reach
+the link line. `clap init --adopt` on the htop 3.3.0 tree compiles every
+unit of the default linux build with **zero errors** and links the real
+binary: `./htop --version` reports `htop 3.3.0` with the copyright
+string configure substitution carried. The machine-readable details
+behind that result: value-carrying literal defines (`COPYRIGHT`), the
+autoconf directory family (`sysconfdir` and siblings), probe renames in
+`AC_CHECK_HEADER` actions (`MAJOR_IN_SYSMACROS`), `AC_RUN_IFELSE` probes
+read as compile-and-link truths (`HAVE_AFFINITY`), negated automake
+conditionals with correct polarity (`if !HTOP_PCP` gates the pcp build
+variant, not the default one), and platform-conditional source routing
+(`linux/Platform.c` joins the linux build while the other platform
+variants drop exactly like upstream's default never compiles them).
+
+The honest remainder: the pcp build variant (`--enable-pcp`) gates
+behind its feature flag and needs the performance-co-pilot headers clap
+does not provide — opt-in, off by default, exactly as upstream.
 
 ## nano — autotools + gnulib
 
