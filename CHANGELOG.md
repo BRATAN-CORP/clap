@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Directory-scoped defines inherit parent-to-child exactly — sibling subtrees never cross-contaminate
+
+- `add_definitions` inside a subdirectory now reaches that subtree's targets and its children only. The accumulation was a single flat list across the whole tree: curl's `lib/` adds `BUILDING_LIBCURL` for the library targets, and the leak carried it into `src/`'s tool units, where it undefines the curlx macro aliases the tool headers need — curl's tool compile errors dropped 16 → 5 on exactly this fix. xz and libevent regression-checked clean.
+
+
+### curl's curl_internal_test probes extract through the CMAKE_FLAGS wrapper
+
+- `try_compile` probes whose selector rides inside `-DCOMPILE_DEFINITIONS:STRING=-DTESTNAME` (curl's entire `CurlTests.c` vocabulary — the nonblocking/socket probe family) never matched the direct-keyword extraction, so the probes never ran and the macro's own if/else set-cascade wrote static inverted literals no build-time probe could correct. 25 additional probes now extract and answer against the host toolchain exactly: `HAVE_FCNTL_O_NONBLOCK` answers true and every `IOCTLSOCKET` variant answers false on linux, which selects the correct `nonblock.c` arm. curl's compile errors dropped 16 → 5 across this wave; the remainder is the escaped-quote capture class (`set(OS "\"Linux\"")` losing its literal quotes) and is honestly open.
+
 ### libwebp validated end-to-end — object-composition archives, Makefile.am source contracts, hygienic function inlining, and case-honest cmakedefine truthiness
 
 - **libwebp validates end-to-end: zero compile errors, `libwebp.a` composes from the object-library members, and a consumer encodes a real lossless RIFF stream and decodes it back byte-exact.** libwebp's build is the hardest cmake composition shape yet adopted: source lists live in automake `Makefile.am` files the cmake script parses at configure time, the final library is pure `$<TARGET_OBJECTS:...>` composition over object libraries, and probe outcomes gate the dialect. Five mechanisms closed:

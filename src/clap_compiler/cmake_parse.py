@@ -3854,7 +3854,20 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
     # define selects the test program. the honest translation is a source
     # probe of the file content with the selector pre-defined.
     import os as _os
-    for match in _re.finditer(r'(?ims)^\s*try_compile\s*\(\s*([A-Za-z0-9_]+)[^)]*?"([^"]+\.c)"[^)]*?COMPILE_DEFINITIONS\s+"?-D([A-Za-z0-9_]+)"?', stripped):
+    try_compile_patterns = [
+        r'(?ims)^\s*try_compile\s*\(\s*([A-Za-z0-9_]+)[^)]*?"([^"]+\.c)"[^)]*?COMPILE_DEFINITIONS\s+"?-D([A-Za-z0-9_]+)"?',
+        # curl's curl_internal_test shape: the selector rides inside a
+        # CMAKE_FLAGS wrapper as -DCOMPILE_DEFINITIONS:STRING=-DTESTNAME —
+        # the direct-keyword spelling above never matches it, and every
+        # CurlTests.c probe (the whole nonblocking/socket vocabulary) went
+        # unextracted, leaving the macro's own if/else set-cascade to write
+        # static inverted literals the build-time probes could not correct.
+        r'(?ims)^\s*try_compile\s*\(\s*([A-Za-z0-9_]+)[^)]*?"([^"]+\.c)"[^)]*?COMPILE_DEFINITIONS:STRING=(?:[^\s";]*;)*-D([A-Za-z0-9_]+)',
+    ]
+    try_compile_matches = []
+    for pattern in try_compile_patterns:
+        try_compile_matches.extend(_re.finditer(pattern, stripped))
+    for match in try_compile_matches:
         var, src_path, selector = match.group(1), match.group(2), match.group(3)
         if "$" in src_path:
             continue

@@ -16869,3 +16869,67 @@ def test_cmakedefine_false_spellings_case_insensitive():
     out = substitute_template(template, {'WORDS_BIGENDIAN': 'FALSE', 'FEATURE_X': '1'})
     assert '/* #undef WORDS_BIGENDIAN */' in out
     assert '#define FEATURE_X' in out
+
+
+def test_cmake_dir_defines_stay_in_their_subtree(tmp_path, monkeypatch):
+    """add_definitions inside a subdirectory reaches that subtree's targets
+    and its children — never the siblings. curl's lib/ adds BUILDING_LIBCURL
+    for the library, and a flat accumulation leaked it into src/'s tool
+    units where it undefines the curlx macro aliases."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x C)\n"
+        "add_subdirectory(lib)\n"
+        "add_subdirectory(src)\n"
+    )
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib" / "CMakeLists.txt").write_text(
+        "add_definitions(-DBUILDING_LIBCURL)\n"
+        "add_library(core core.c)\n"
+    )
+    (tmp_path / "lib" / "core.c").write_text("int core(void){ return 0; }\n")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "CMakeLists.txt").write_text(
+        "add_executable(tool main.c)\n"
+    )
+    (tmp_path / "src" / "main.c").write_text("int main(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    # the library target carries the define; the sibling tool must not
+    tool_section = manifest.split('name = "tool"')[-1]
+    core_section = manifest.split('name = "core"')[-1]
+    assert "BUILDING_LIBCURL" in core_section
+    assert "BUILDING_LIBCURL" not in tool_section.split("[[", 1)[0]
+
+
+def test_cmake_try_compile_cmake_flags_wrapper_extracts():
+    """curl's curl_internal_test carries the probe selector inside a
+    CMAKE_FLAGS wrapper as -DCOMPILE_DEFINITIONS:STRING=-DTESTNAME — the
+    direct-keyword spelling never matches it, and the whole CurlTests.c
+    probe vocabulary (nonblocking, socket options) went unextracted."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    text = (
+        'try_compile(HAVE_IOCTLSOCKET\n'
+        '  /tmp/build\n'
+        '  "CurlTests.c"\n'
+        '  CMAKE_FLAGS\n'
+        '    "-DCOMPILE_DEFINITIONS:STRING=-DHAVE_IOCTLSOCKET  "\n'
+        '    ""\n'
+        '  OUTPUT_VARIABLE CURL_TEST_OUTPUT)\n'
+    )
+    import os
+    if not os.path.exists("CurlTests.c"):
+        open("CurlTests.c", "w").write("int main(void){return 0;}\n")
+        cleanup = True
+    else:
+        cleanup = False
+    try:
+        probes = parse_cmake_checks(text, base_dir=".")
+    finally:
+        if cleanup:
+            os.unlink("CurlTests.c")
+    hits = [p for p in probes if p["var"] == "HAVE_IOCTLSOCKET"]
+    assert hits, "try_compile CMAKE_FLAGS wrapper probe must extract"
+    assert hits[0]["kind"] == "source"
+    assert "#define HAVE_IOCTLSOCKET 1" in hits[0]["subject"]
