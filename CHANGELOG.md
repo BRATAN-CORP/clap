@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Evaluator correctness wave — assignment-shadows-option scoping, false-spelling normalization, EXISTS evaluation
+
+- **cmake scoping truth — assignments shadow options**: a `set()` after `option()` creates the normal variable every later `if()` reads, exactly the way cmake scoping works — the assignment now wins the lookup over the cache entry. xz's `ENABLE_NLS` cascade (option ON, then `set OFF` inside the gettext-missing branch) is the canonical shape this unlocks.
+- **false-spelling normalization for list-wrapped values**: preset probe facts travel as adoption's list-wrapped scalars (`["0"]`), and a bare non-empty list is truthy in python regardless of what the scalar inside it says — the false scalar (`OFF`/`FALSE`/`NO`/`0`/empty/`-NOTFOUND`) now decides, never the container.
+- **`if(EXISTS path)` evaluation**: resolves against the host filesystem the way cmake's own check does, with `${CMAKE_CURRENT_SOURCE_DIR}`-style prefixes stripping to the adoption root — the xz NLS cascade hinges on `po/uk.gmo` being absent.
+- **fact-scan last-wins**: when the unconditional text assigns the same variable twice, the later assignment wins the fact scan — cmake's imperative execution order, previously first-wins.
+- **`intl` in the find_package stem table** — gettext's library probes resolve to the host stem.
+
+
 ### Added
 
 - autotools adoption: makefile-generated headers the git tree never ships

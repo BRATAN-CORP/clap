@@ -643,8 +643,14 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
                 body_text = body_text[:cache_cut.start()]
             tokens = [tok.strip('"') for tok in body_text.split() if tok.strip('"')]
             if tokens:
-                round_facts.setdefault(set_match.group(1), ";".join(tokens))
-        round_facts.update(facts)
+                # last assignment wins — cmake executes set() imperatively,
+                # so xz's ENABLE_NLS=ON-then-OFF cascade resolves to OFF.
+                # the previous round's facts lose to the fresh scan for the
+                # same reason: the newer scan sees deeper into the cascade.
+                round_facts[set_match.group(1)] = ";".join(tokens)
+        merged_facts = dict(facts)
+        merged_facts.update(round_facts)
+        round_facts = merged_facts
         re_evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=round_facts, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
         if re_evaluated == evaluated:
             break
@@ -2341,6 +2347,11 @@ def find_package_stem_overrides() -> dict:
         "bzip2": ("bz2", "bzlib.h"),
         "readline": ("readline", "readline/readline.h"),
         "ncurses": ("ncurses", "ncurses.h"),
+        # FindIntl is standard cmake vocabulary: the internationalization
+        # library is intl where it exists separately, and the header
+        # spells libintl.h — glibc folds the functions into libc but the
+        # header presence is the truth the module keys on either way.
+        "intl": ("intl", "libintl.h"),
     }
 
 
@@ -2780,6 +2791,24 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         # a ROLLED foreach is a binding, not a variable: the literal name
         # is never the iterated value, so membership tests against it convict
         # every iteration falsely — xz's encoder loop died exactly here.
+        # EXISTS path — a filesystem truth at configure time. adoption
+        # configures in-tree, so ${CMAKE_CURRENT_SOURCE_DIR} anchors at the
+        # tree root exactly the way the configure output layout already
+        # resolves, and a pre-generated artifact either ships with the
+        # checkout or it does not — xz's po/uk.gmo test is the canonical
+        # shape, and the answer decides the NLS cascade honestly.
+        exists_match = _re.match(r'^EXISTS\s+"?([^"\s]+)"?$', expr)
+        if exists_match:
+            import os as _os_exists
+            probe_path = exists_match.group(1)
+            for prefix_var, anchor in (("${CMAKE_CURRENT_SOURCE_DIR}/", ""), ("${CMAKE_SOURCE_DIR}/", ""), ("${PROJECT_SOURCE_DIR}/", "")):
+                if probe_path.startswith(prefix_var):
+                    probe_path = anchor + probe_path[len(prefix_var):]
+                    break
+            if "$" not in probe_path:
+                value = _os_exists.path.exists(probe_path)
+                return (not value) if negated else value
+            return None
         inlist_match = _re.match(r'^"?(\$\{)?([A-Za-z0-9_+.-]+)\}?"?\s+IN_LIST\s+([A-Za-z0-9_+-]+)$', expr)
         if inlist_match and inlist_match.group(2) in loop_variables:
             return None
@@ -2799,19 +2828,32 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         if var_match:
             name = var_match.group(1)
             value = None
-            if name in options:
+            # assignments shadow options exactly the way cmake scoping works:
+            # a set() after option() creates the normal variable every later
+            # if() reads — xz's ENABLE_NLS cascade (option ON, then set OFF
+            # inside the gettext-missing branch) only resolves when the
+            # assignment wins the lookup over the cache entry.
+            if extra_vars and name in extra_vars:
+                value = extra_vars[name]
+            elif name in options:
                 value = options[name]
             elif name in host_constants:
                 value = host_constants[name]
-            elif extra_vars and name in extra_vars:
-                # fixpoint-fed assignment facts: a set() inside a branch that
-                # already evaluated true is static truth for later conditions
-                # — expat's if(_EXPAT_UNICODE) resolves exactly this way.
-                raw = extra_vars[name]
-                value = raw.upper() not in ("OFF", "FALSE", "NO", "0", "") and not raw.upper().endswith("-NOTFOUND")
-            elif name in empty_cache_vars:
+            if value is not None and not isinstance(value, bool):
+                # the false spellings are cmake's own: OFF/FALSE/NO/0/empty
+                # and anything ending -NOTFOUND. preset values arrive as
+                # adoption's list-wrapped scalars (["0"] is how probe facts
+                # travel), and a bare non-empty list is truthy in python
+                # regardless of what the scalar inside it says — the false
+                # scalar must decide, never the container.
+                raw_value = value
+                if isinstance(raw_value, (list, tuple)):
+                    raw_value = ";".join(str(piece) for piece in raw_value)
+                raw_upper = str(raw_value).strip().strip('"').upper()
+                value = raw_upper not in ("OFF", "FALSE", "NO", "0", "", "N", "IGNORE") and not raw_upper.endswith("-NOTFOUND")
+            if value is None and name in empty_cache_vars:
                 value = False
-            elif (convict_undefined and not name.startswith("HAVE_") and "_HAVE_" not in name
+            if value is None and (convict_undefined and not name.startswith("HAVE_") and "_HAVE_" not in name
                     and not name.endswith("_FOUND") and name not in assigned_names):
                 # cmake truth: an undefined variable in if() is false by
                 # definition, and a name the entire text never assigns is
