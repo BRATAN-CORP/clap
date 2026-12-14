@@ -10538,6 +10538,16 @@ def _derive_include_dirs(directory: Path, sources, header_index):
                 if host and host != ".":
                     needed.add(host)
                 continue
+            # subdir-shaped angled spellings — <rabbitmq-c/amqp.h> — resolve
+            # against the PARENT of the header's subdirectory: the include
+            # root is the directory the spelling itself is relative to, not
+            # the directory holding the file.
+            angled_dir = Path(angled).parent.as_posix()
+            base_hit = header_index.get(Path(angled).name)
+            if base_hit and angled_dir != "." and base_hit.endswith(angled_dir):
+                root_dir = base_hit[: -len(angled_dir)].rstrip("/")
+                if root_dir and root_dir != ".":
+                    needed.add(root_dir)
         for name in include_pattern.findall(text) + [
             angled for angled in angled_pattern.findall(text)
             if (directory / angled).is_file() or header_index.get(Path(angled).name)

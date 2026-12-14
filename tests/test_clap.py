@@ -17316,3 +17316,22 @@ def test_adoption_angled_intree_includes_earn_host_directory(tmp_path):
     )
     manifest = (tmp_path / "clap.toml").read_text()
     assert '"src"' in manifest, manifest
+
+
+def test_adoption_subdir_angled_includes_resolve_against_parent(tmp_path):
+    """<rabbitmq-c/amqp.h> resolves against the PARENT of the header's
+    subdirectory — the include root is the directory the spelling itself is
+    relative to, not the directory holding the file."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "librabbitmq" / "rabbitmq-c").mkdir(parents=True)
+    (tmp_path / "src" / "impl.c").write_text('#include <rabbitmq-c/amqp.h>\nint impl(void) { return 0; }\n')
+    (tmp_path / "librabbitmq" / "rabbitmq-c" / "amqp.h").write_text("int impl(void);\n")
+    import subprocess, sys, os
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
+    subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", str(tmp_path)],
+        capture_output=True, text=True, env=env, cwd=str(tmp_path),
+    )
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '"librabbitmq"' in manifest, manifest
