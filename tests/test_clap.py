@@ -13991,6 +13991,41 @@ def test_autoconf_autoheader_synthesis_when_template_absent(tmp_path, monkeypatc
     assert 'output = "config.h"' in manifest
 
 
+def test_autoconf_m4_define_expands_probe_ladders():
+    """project-local m4_define/AC_DEFUN macros hold real probe ladders —
+    htop's HTOP_CHECK_LIB nested fallback chains are the canonical shape.
+    positional parameters substitute literally and expansion recurses
+    because invocations nest as arguments."""
+    from clap_compiler.configure import parse_configure_ac
+    text = """
+m4_define([HTOP_CHECK_LIB], [
+   AC_CHECK_LIB([$1], [$2], [AC_DEFINE([$3], 1)], [$4])
+])
+m4_define([HTOP_CHECK_SCRIPT], [
+   HTOP_CHECK_LIB([$1], [$2], [$3], [$4])
+])
+HTOP_CHECK_SCRIPT([ncursesw6], [waddwstr], [HAVE_LIBNCURSESW],
+  [HTOP_CHECK_LIB([ncursesw], [addnwstr], [HAVE_LIBNCURSESW])]
+)
+"""
+    result = parse_configure_ac(text)
+    probes = {(c["subject"], tuple(c.get("link") or [])) for c in result["checks"] if c["kind"] == "function"}
+    assert ("waddwstr", ("ncursesw6",)) in probes
+    assert ("addnwstr", ("ncursesw",)) in probes
+
+
+def test_autoconf_m4_define_self_reference_terminates():
+    """a macro body mentioning its own name expands once, never forever."""
+    from clap_compiler.configure import parse_configure_ac
+    text = """
+m4_define([LOOPY], [AC_CHECK_FUNCS([realfunc]) LOOPY(x)])
+LOOPY([ignored])
+"""
+    result = parse_configure_ac(text)
+    subjects = [c["subject"] for c in result["checks"]]
+    assert "realfunc" in subjects
+
+
 def test_autoconf_link_ladder_extracts_function_with_library():
     """the manual AC_LINK_IFELSE ladder — LIBS flipped to -l<lib> before a
     link test whose body calls exactly one function — is how autoconf

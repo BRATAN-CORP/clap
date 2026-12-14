@@ -542,6 +542,138 @@ def run_configure(
     return written
 
 
+def _m4_scan_brackets(text: str, start: int):
+    """read a bracket-quoted m4 argument starting at text[start] == '['.
+    m4 quotes nest, so a regex cannot parse them — the scanner counts depth
+    and returns (content, end_index) with end just past the closing bracket,
+    or None when the bracket never closes."""
+    if start >= len(text) or text[start] != "[":
+        return None
+    depth = 0
+    for index in range(start, len(text)):
+        char = text[index]
+        if char == "[":
+            depth += 1
+        elif char == "]":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1:index], index + 1
+    return None
+
+
+def _expand_m4_macros(text: str) -> str:
+    """inline project-local m4_define/AC_DEFUN macros at their call sites.
+
+    autoconf projects keep their probe ladders in project-local macros —
+    htop's HTOP_CHECK_LIB/HTOP_CHECK_SCRIPT nested fallback chains are the
+    canonical shape — and every probe inside a macro body is invisible to
+    extraction until the invocation is expanded. the semantics here are
+    exactly m4's: positional parameters $1..$9 substitute literally, and
+    expansion is recursive because invocations nest as arguments. user-defined
+    macros only — autoconf's builtins keep their fixed extraction paths, and
+    a macro whose body mentions its own name expands once rather than forever.
+    """
+    definitions = {}
+    pattern = re.compile(r"(?:m4_define|AC_DEFUN|m4_defun|AU_DEFUN)\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,")
+    for match in pattern.finditer(text):
+        name = match.group(1)
+        index = match.end()
+        while index < len(text) and text[index] in " \t\n":
+            index += 1
+        scanned = _m4_scan_brackets(text, index)
+        if scanned is None:
+            continue
+        body = scanned[0]
+        # a macro redefining an autoconf builtin would poison every extraction
+        # below; user macros in real projects never share those names.
+        if name.startswith(("AC_", "AM_")) and name not in ("AC_DEFUN",):
+            continue
+        definitions[name] = body
+    if not definitions:
+        return text
+
+    def expand_once(fragment: str):
+        for name, body in definitions.items():
+            search = 0
+            while True:
+                call = fragment.find(name + "(", search)
+                if call < 0:
+                    break
+                if call > 0 and (fragment[call - 1].isalnum() or fragment[call - 1] == "_"):
+                    search = call + 1
+                    continue
+                args = []
+                index = call + len(name) + 1
+                end_index = -1
+                ok = True
+                while index < len(fragment):
+                    while index < len(fragment) and fragment[index] in " \t\n":
+                        index += 1
+                    if index >= len(fragment):
+                        ok = False
+                        break
+                    if fragment[index] == ")":
+                        end_index = index + 1
+                        break
+                    if fragment[index] == "[":
+                        scanned = _m4_scan_brackets(fragment, index)
+                        if scanned is None:
+                            ok = False
+                            break
+                        args.append(scanned[0])
+                        index = scanned[1]
+                    else:
+                        start = index
+                        depth = 0
+                        while index < len(fragment) and (fragment[index] not in ",)" or depth > 0):
+                            if fragment[index] in "([":
+                                depth += 1
+                            elif fragment[index] in ")]":
+                                depth -= 1
+                            index += 1
+                        args.append(fragment[start:index].strip())
+                    while index < len(fragment) and fragment[index] in " \t\n":
+                        index += 1
+                    if index < len(fragment) and fragment[index] == ",":
+                        index += 1
+                        continue
+                    if index < len(fragment) and fragment[index] == ")":
+                        end_index = index + 1
+                        break
+                    ok = False
+                    break
+                if not ok or end_index < 0:
+                    search = call + 1
+                    continue
+                expanded = body
+                # m4 expands arguments eagerly before substitution: a nested
+                # invocation passed as an argument expands even when the body
+                # never references it (fallback chains pass the next candidate
+                # exactly this way). lazy substitution would discard the
+                # nested probe ladder unexpanded.
+                eager_args = [expand_once(argument) for argument in args]
+                for position, argument in enumerate(eager_args[:9], start=1):
+                    expanded = expanded.replace("$" + str(position), argument)
+                # m4 leaves no residue for missing parameters; substituting the
+                # empty string matches what a configure run expands.
+                for position in range(len(eager_args) + 1, 10):
+                    expanded = expanded.replace("$" + str(position), "")
+                fragment = fragment[:call] + expanded + fragment[end_index:]
+                search = call + len(expanded)
+        return fragment
+
+    # expansion recurses because invocations nest as arguments — htop passes
+    # HTOP_CHECK_LIB inside HTOP_CHECK_SCRIPT's fallback parameter. iterate
+    # to a fixed point with a hard cap so a self-referential macro cannot
+    # loop; real probe ladders settle within three or four passes.
+    for _ in range(8):
+        expanded = expand_once(text)
+        if expanded == text:
+            break
+        text = expanded
+    return text
+
+
 def parse_configure_ac(text: str) -> dict:
     """extract the canonical feature-probe vocabulary from an autoconf
     configure.ac — the macros whose semantics are fixed by autoconf itself
@@ -554,6 +686,7 @@ def parse_configure_ac(text: str) -> dict:
     inside brackets; anything more exotic (such as per-item shell logic)
     is deliberately invisible — partial truth written
     into the manifest is worth more than a clever guess that is wrong."""
+    text = _expand_m4_macros(text)
     def _list_args(macro: str):
         results = []
         # match MACRO([ ... ]) including multiline bodies; the bracketed form

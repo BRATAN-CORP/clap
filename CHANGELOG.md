@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- autotools adoption: project-local m4_define/AC_DEFUN macro expansion —
+  probe ladders live inside project macros (htop's HTOP_CHECK_LIB nested
+  ncurses fallback chains), and every probe inside a macro body is invisible
+  until the invocation expands. positional parameters substitute with m4's
+  eager argument semantics, expansion recurses to a fixed point with a hard
+  cap, and self-referential macros terminate.
+
+
 ## 0.172.0
 
 ### Added
