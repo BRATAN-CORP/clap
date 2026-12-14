@@ -17136,3 +17136,23 @@ def test_linker_flag_probe_answers_linker_truth(tmp_path):
         compiler, [], "lfk2", tmp_path,
     )
     assert bogus == "0"
+
+
+def test_autotools_synthesizes_config_header_even_with_zero_probes(tmp_path):
+    """probe-less autotools trees still include config.h: autoheader emits
+    the template even when configure.ac probes nothing — libuev declares
+    the header, every unit includes it, and zero probes means an empty
+    template, not no template."""
+    (tmp_path / "configure.ac").write_text(
+        "AC_INIT([demo],[1.0])\nAM_INIT_AUTOMAKE\nLT_INIT\nAC_CONFIG_HEADERS([config.h])\nAC_OUTPUT\n"
+    )
+    (tmp_path / "Makefile.am").write_text("lib_LTLIBRARIES = libdemo.la\nlibdemo_la_SOURCES = demo.c\n")
+    (tmp_path / "demo.c").write_text('#include "config.h"\nint demo(void) { return 0; }\n')
+    import subprocess, sys, os
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", str(tmp_path)],
+        capture_output=True, text=True, env=env, cwd=str(tmp_path),
+    )
+    assert (tmp_path / ".clap-templates" / "config.h.in").is_file(), result.stderr[-500:]

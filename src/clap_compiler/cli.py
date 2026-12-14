@@ -6513,7 +6513,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # is not a guess: #undef lines for the probe set are literally what
         # autoheader emits, and clap's configure substitution answers them
         # against the target exactly like a configure run.
-        if ac_result and ac_result.get("config_headers") and autoconf_checks:
+        # probe-less autotools trees are the same shape: autoheader emits
+        # config.h even when configure.ac probes nothing — libuev declares
+        # the header, every unit includes it, and zero probes means an
+        # empty template, not no template. the synthesis is still exactly
+        # what autoheader emits: the guard plus whatever undefs the probe
+        # set carries, empty when the set is empty.
+        if ac_result and ac_result.get("config_headers"):
             for config_header in ac_result["config_headers"]:
                 header_name = Path(config_header).name
                 template_candidates = [
