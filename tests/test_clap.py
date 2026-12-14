@@ -13822,12 +13822,15 @@ def test_cmake_ordered_capture_and_variable_link_edges():
 
 def test_cmake_set_keywords_are_not_values():
     """set(VAR value PARENT_SCOPE) — the scope keyword is not a value and
-    must never leak into the manifest as a system library."""
+    must never leak into the manifest as a system library. at file scope the
+    write itself is a cmake no-op (there is no parent scope), so the variable
+    stays unset — the keyword filtering is what this test convicts either way."""
     from clap_compiler.cmake_parse import parse_cmake_targets
     text = (
         "set(mylibs pthread PARENT_SCOPE)\n"
+        "set(mylibs2 pthread)\n"
         "add_executable(cli cli.c)\n"
-        "target_link_libraries(cli ${mylibs})\n"
+        "target_link_libraries(cli ${mylibs} ${mylibs2})\n"
     )
     targets = parse_cmake_targets(text)
     libs = targets[0].get("libraries", [])
@@ -15830,22 +15833,26 @@ def test_generate_export_header_emits_standard_template(tmp_path, monkeypatch):
     assert "CBOR_EXPORT" in text
     assert "CBOR_STATIC_DEFINE" in text
     assert "visibility" in text
-
-def test_extraction_path_does_not_join_multiline_conditions():
-    """the multi-line join is configure-capture machinery: convicting dead
-    chains is what capture is FOR. target extraction is over-include by
-    design — a joined condition that evaluates drops the very source
-    accumulation the honest static read must keep. libevent regressed to
-    passthrough exactly this way; the extraction path must not join."""
+def test_extraction_path_joins_multiline_commands_consistently():
+    """a cmake command is its balanced parens — the lexer truth. extraction
+    convicts undefined probes false in single-line conditions already;
+    line layout cannot change the semantics of the same condition. walking
+    unjoined fragments corrupts the region nesting of everything after the
+    first multiline command — pcre2's library targets vanished exactly that
+    way, and the passthrough conviction this test once protected was the
+    layout-dependent inconsistency itself."""
     import clap_compiler.cmake_parse as cp
     text = (
         "if(SOME_PROBE OR\n   OTHER_PROBE)\n"
         "  list(APPEND SOURCES gated.c)\n"
         "endif()\n"
+        "set(SOURCES core.c)\n"
         "add_library(core ${SOURCES})\n"
     )
     targets = cp.parse_cmake_targets(text)
     assert targets, "no targets extracted"
+    assert targets[0]["name"] == "core"
+
 
 def test_capture_path_still_joins_multiline_conditions():
     """the same join is load-bearing in the capture path — curl's five-line
@@ -16777,3 +16784,86 @@ def test_unconditional_text_escaped_quote_does_not_open_string():
     text = 'set(X "\\"")\nset(AFTER correct)\n'
     result = cmake_unconditional_text(text)
     assert "set(AFTER correct)" in result
+
+
+def test_capture_parent_scope_set_does_not_assign():
+    # set(X value PARENT_SCOPE) never creates the variable in the scope the
+    # capture reads. the exported truth for contract shapes that need it
+    # (parse_makefile_am) arrives through emulation presets instead, which
+    # are authoritative over capture re-derivation exactly for this reason.
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    text = (
+        'set(LOCAL_SCRATCH a.c)\n'
+        'set(RESULT ${LOCAL_SCRATCH} PARENT_SCOPE)\n'
+        'set(NORMAL visible.c)\n'
+    )
+    captured = capture_cmake_variables(text)
+    assert "RESULT" not in captured
+    assert captured.get("NORMAL") == ["visible.c"]
+
+
+
+def test_emulate_parse_makefile_am(tmp_path):
+    # the libwebp contract: cmake reads source lists out of Makefile.am at
+    # configure time. emulation applies the upstream regexes exactly.
+    from clap_compiler.cmake_parse import emulate_parse_makefile_am
+    src_dir = tmp_path / "src" / "dec"
+    src_dir.mkdir(parents=True)
+    (src_dir / "Makefile.am").write_text(
+        "libdec_la_SOURCES = alpha_dec.c alpha_dec.h io_dec.c\n"
+        "noinst_HEADERS = internal.h\n"
+    )
+    cmake_text = (
+        'set(WEBP_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)\n'
+        'parse_makefile_am(${WEBP_SRC_DIR}/dec "WEBP_DEC_SRCS" "")\n'
+    )
+    result = emulate_parse_makefile_am(cmake_text, tmp_path)
+    assert "WEBP_DEC_SRCS" in result
+    assert "src/dec/alpha_dec.c" in result["WEBP_DEC_SRCS"]
+    assert len(result["WEBP_DEC_SRCS"]) == 3
+
+
+def test_emulate_parse_makefile_am_repeated_calls_accumulate():
+    # libwebp calls parse_makefile_am twice for WEBP_DSP_ENC_SRCS with
+    # different regexes — cmake semantics accumulate into the same variable.
+    from pathlib import Path
+    import tempfile
+    from clap_compiler.cmake_parse import emulate_parse_makefile_am
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        (base / 'dsp').mkdir()
+        (base / 'dsp' / 'Makefile.am').write_text(
+            'ENC_SOURCES = enc.c cost.c\n'
+            'COMMON_SOURCES = common.c\n'
+            'dsp_neon_SOURCES = neon.c\n'
+        )
+        text = (
+            'parse_makefile_am(${CMAKE_CURRENT_SOURCE_DIR}/dsp "ENC_SOURCES" "")\n'
+            'parse_makefile_am(${CMAKE_CURRENT_SOURCE_DIR}/dsp "ENC_SOURCES" "dsp_[^ ]*")\n'
+        )
+        result = emulate_parse_makefile_am(text, base)
+        enc = result.get('ENC_SOURCES', [])
+        assert any('enc.c' in entry for entry in enc)
+        assert any('neon.c' in entry for entry in enc), enc
+
+
+def test_capture_does_not_overwrite_emulation_presets():
+    # the emulation contract executes the procedural computation for real —
+    # capture-time re-derivation of the same variable is strictly weaker and
+    # must not overwrite the preset.
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    text = 'set(WEBP_DEC_SRCS ${SRCS__clap1} PARENT_SCOPE)\nset(OTHER x.c)\n'
+    captured = capture_cmake_variables(text, preset_vars={'WEBP_DEC_SRCS': ['real1.c', 'real2.c']})
+    assert captured.get('WEBP_DEC_SRCS') == ['real1.c', 'real2.c']
+    assert captured.get('OTHER') == ['x.c']
+
+
+def test_cmakedefine_false_spellings_case_insensitive():
+    # cmake's false constants are case-insensitive: FALSE is exactly as false
+    # as false. the case-sensitive exclusion once defined WORDS_BIGENDIAN on
+    # a little-endian host.
+    from clap_compiler.configure import substitute_template
+    template = '#cmakedefine WORDS_BIGENDIAN 1\n#cmakedefine FEATURE_X\n'
+    out = substitute_template(template, {'WORDS_BIGENDIAN': 'FALSE', 'FEATURE_X': '1'})
+    assert '/* #undef WORDS_BIGENDIAN */' in out
+    assert '#define FEATURE_X' in out
