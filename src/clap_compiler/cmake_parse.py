@@ -554,32 +554,72 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
     )
     stripped = def_pattern.sub("", text)
     changed = False
-    for name, (params, body) in functions.items():
-        call_pattern = _re.compile(
-            r"(?im)^\s*" + _re.escape(name) + r"\s*\(([^)]*)\)"
-        )
+    open_pattern = _re.compile(r"(?im)^\s*([A-Za-z0-9_+-]+)\s*\(")
 
-        def expand(match, _params=params, _body=body):
-            nonlocal changed
+    def find_call_close(source, open_end):
+        # the closing paren of a call must respect quotes — expat's
+        # shy-set invocations carry parens INSIDE quoted descriptions
+        # ("...(ON|OFF|AUTO)..."), and a naive scan truncating there
+        # leaves the tail of the original call dangling in the output,
+        # its unbalanced quote corrupting every region depth downstream.
+        depth_level = 1
+        in_string = False
+        pos = open_end
+        while pos < len(source):
+            ch = source[pos]
+            if ch == chr(34) and (pos == 0 or source[pos - 1] != chr(92)):
+                in_string = not in_string
+            elif not in_string:
+                if ch == "(":
+                    depth_level += 1
+                elif ch == ")":
+                    depth_level -= 1
+                    if depth_level == 0:
+                        return pos
+            pos += 1
+        return -1
+
+    def substitute_calls(source, name, params, body):
+        nonlocal changed
+        out = []
+        pos = 0
+        while True:
+            match = open_pattern.search(source, pos)
+            if not match:
+                out.append(source[pos:])
+                break
+            if match.group(1).lower() != name.lower():
+                out.append(source[pos:match.end()])
+                pos = match.end()
+                continue
+            close = find_call_close(source, match.end())
+            if close < 0:
+                out.append(source[pos:])
+                break
+            out.append(source[pos:match.start()])
+            raw_args = source[match.end():close]
             # cmake argument parsing strips exactly one layer of quotes —
             # substituting the raw spelling into a quoted body position
             # would double them ("${default}" → ""char"") and break every
             # downstream scan.
             args = []
-            for piece in _re.finditer(r'"([^"]*)"|(\S+)', match.group(1).strip()):
+            for piece in _re.finditer(r'"([^"]*)"|(\S+)', raw_args.strip()):
                 args.append(piece.group(1) if piece.group(1) is not None else piece.group(2))
-            result = _body
-            for index, param in enumerate(_params):
+            result = body
+            for index, param in enumerate(params):
                 actual = args[index] if index < len(args) else ""
                 result = result.replace("${" + param + "}", actual)
                 result = _re.sub(r"(?<![A-Za-z0-9_+-])" + _re.escape(param) + r"(?![A-Za-z0-9_+-])", lambda _m, _a=actual: _a, result)
-            rest = " ".join(args[len(_params):])
+            rest = " ".join(args[len(params):])
             result = result.replace("${ARGN}", rest)
             result = _re.sub(r"(?<![A-Za-z0-9_+-])ARGN(?![A-Za-z0-9_+-])", lambda _m, _r=rest: _r, result)
             changed = True
-            return "\n" + result + "\n"
+            out.append("\n" + result + "\n")
+            pos = close + 1
+        return "".join(out)
 
-        stripped = call_pattern.sub(expand, stripped)
+    for name, (params, body) in functions.items():
+        stripped = substitute_calls(stripped, name, params, body)
     if changed:
         # nested calls: the inlined body may itself call known functions.
         return inline_cmake_functions(stripped, functions, depth + 1)
@@ -1186,6 +1226,19 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
             dead_facts = dict(facts)
             for var in dead_candidates:
                 dead_facts.setdefault(var, "0")
+            # the dead-fact re-evaluation must go through the SAME sequential
+            # program-order walk the rounds use — re-running the original text
+            # through the flat evaluator here discarded every position-correct
+            # verdict the sequential pass already reached, re-inflating dead
+            # regions into floating content (expat's XML_UNICODE defines
+            # survived exactly this way: the flat read over-includes both
+            # arms of the CHAR_TYPE chain, last-wins ON, and the if(_EXPAT_UNICODE)
+            # gate re-opens).
+            # NOTE: re-running this through the sequential walk instead of the
+            # flat evaluator was tried and regresses accumulation-chain source
+            # extraction (expat's _EXPAT_C_SOURCES base list) — the correct
+            # design needs the sequential substitution to thread unknown-region
+            # accumulation first. documented in the frontier notes.
             evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dead_facts, preserve_unknown=True)
     if preserve_unknown:
         return evaluated if evaluated.endswith("\n") else evaluated + "\n"

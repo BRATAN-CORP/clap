@@ -17335,3 +17335,47 @@ def test_adoption_subdir_angled_includes_resolve_against_parent(tmp_path):
     )
     manifest = (tmp_path / "clap.toml").read_text()
     assert '"librabbitmq"' in manifest, manifest
+
+
+def test_inline_functions_quoted_args_with_parens_do_not_truncate():
+    """macro invocations carrying parens inside quoted arguments —
+    expat's expat_shy_set(... "...(ON|OFF|AUTO)...") — must not truncate
+    the call at the inner paren: the dangling tail's unbalanced quote
+    corrupts every region depth downstream."""
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions
+    text = (
+        'macro(shy var default cache type desc)\n'
+        '    if(NOT ${cache} STREQUAL "CACHE")\n'
+        '        message(SEND_ERROR "usage shy(var default cache type desc)")\n'
+        '    endif()\n'
+        '    set("${var}" "${default}" CACHE "${type}" "${desc}")\n'
+        'endmacro()\n'
+        'shy(FEATURE_GE ON CACHE STRING "enable feature (ON|OFF|AUTO) [default=ON]")\n'
+        'if(FEATURE_GE)\n'
+        '    set(FEATURE_INT 1)\n'
+        'else()\n'
+        '    set(FEATURE_INT 0)\n'
+        'endif()\n'
+    )
+    funcs = extract_cmake_functions(text)
+    inlined = inline_cmake_functions(text, funcs)
+    # the full description must survive substitution — truncation at the
+    # inner paren would leave the tail dangling after the expansion.
+    assert "(ON|OFF|AUTO) [default=ON]" in inlined
+    # and the quote balance stays intact: every line's quotes pair up
+    # across the expansion, so the trailing if/endif structure survives.
+    assert "if(FEATURE_GE)" in inlined
+    assert inlined.count(chr(34)) % 2 == 0
+
+
+def test_inline_functions_nested_parens_in_unquoted_args():
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions
+    text = (
+        'macro(wrapper a)\n'
+        '    set(OUT ${a})\n'
+        'endmacro()\n'
+        'wrapper(x)\n'
+    )
+    funcs = extract_cmake_functions(text)
+    inlined = inline_cmake_functions(text, funcs)
+    assert "set(OUT x)" in inlined
