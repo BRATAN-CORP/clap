@@ -17204,3 +17204,13 @@ def test_adoption_warns_about_empty_submodules(tmp_path):
         capture_output=True, text=True, env=env, cwd=str(tmp_path),
     )
     assert "recurse-submodules" in result.stderr and "htscodecs" in result.stderr
+
+
+def test_cmake_include_dirs_drop_none_and_notfound_sentinels():
+    """libevent writes set(LIB_OUTER_INCLUDES NONE) as a sentinel for "no
+    outer includes", and cmake's <VAR>-NOTFOUND spelling means the same
+    void — an include directory literally named either is extraction noise
+    that lands as -I<tree>/NONE on every consumer compile line."""
+    from clap_compiler.cmake_parse import parse_cmake_include_dirs
+    dirs = parse_cmake_include_dirs("include_directories(NONE src X-NOTFOUND include)\n")
+    assert sorted(dirs) == ["include", "src"]
