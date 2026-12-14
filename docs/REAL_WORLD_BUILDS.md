@@ -190,6 +190,16 @@ $ ./bin/lz4 --version
 The `link` edge resolves to the exact archive the sibling build produced — the same tree cross-compiles to windows with `--profile windows-x86_64` and links `liblz4lib.lib` with no flag surgery.
 
 
+## libsodium — zero-edit, consumer roundtrip
+
+libsodium is the modern crypto baseline — a large flat tree of C units
+with no generated sources in its git checkout. adoption extracts and
+builds it with zero hand edits: the static archive compiles clean, and a
+consumer program linking against it initializes the library and reports
+the correct primitive constants (`crypto_secretbox_keybytes` = 32,
+`crypto_hash_sha256_bytes` = 32).
+
+
 ## zlib 1.3.1 — configure-time feature detection against real cmake templates
 
 The most linked C library in existence, adopted through the configure machinery. zlib's `zconf.h.cmakein` is a real cmake template — `#cmakedefine Z_HAVE_UNISTD_H` gates whether `gzlib.c` may call `lseek`, and getting it wrong is not a warning but a hard error under ISO C99.
