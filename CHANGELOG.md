@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.174.0
 
 ### Directory-scoped defines inherit parent-to-child exactly — sibling subtrees never cross-contaminate
 
