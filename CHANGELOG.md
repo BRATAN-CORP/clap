@@ -60,6 +60,7 @@
 - `clap init --adopt` understands negated automake conditionals (`if !HTOP_PCP`) with correct polarity through `else` branches — default-build units stay ungated while the inverted branch carries the feature gate
 - `clap init --adopt` prefers probe gates over feature gates for `default=check` autoconf features — affinity compiles exactly when its probe passes, matching upstream's default behavior
 - `clap init --adopt` resolves conditional gates by exact path before stem, so same-stem platform variants (`linux/Platform.c` next to `pcp/Platform.c`) no longer inherit each other's gates
+- community showcase: Signal Bloom demoscene production (blessblissmari, [issue #1393](https://github.com/BRATAN-CORP/clap/issues/1393)) — preview video and poster on the demos page, rendered with the project's own capture build
 - validated: **htop 3.3.0 builds end-to-end through `clap init --adopt` with zero compile errors** — the binary reports the correct version and copyright string
 
 ## 0.173.0

@@ -73,6 +73,14 @@ Add a `clap.toml` to an existing source tree with `clap init --adopt`.
 <div class="card proof-card"><video class="proof-video" controls playsinline preload="none" loading="lazy" width="884" height="542" poster="/assets/demo-wasmtest-poster.jpg" aria-label="clap test runs wasm module tests in real headless Chromium." src="/assets/demo-wasmtest.mp4"></video><p>Browser-module testing: <code>clap test</code> compiles test_*.c into a test variant of the module and runs every exported test in real headless Chromium — the same contract the page plays through, zero installed runtimes.</p></div>
 </div>
 
+## Community showcase
+
+Software people build with CLAP, in their own words.
+
+<div class="proof-grid">
+<div class="card proof-card"><video class="proof-video" controls playsinline preload="none" loading="lazy" width="800" height="450" poster="/assets/showcase-signal-bloom-poster.jpg" aria-label="Signal Bloom — a demoscene production built with clap: eight scenes, C64 SID music emulated in real time, cross-built for Windows on Linux." src="/assets/showcase-signal-bloom.mp4"></video><p><strong>Signal Bloom</strong> — a demoscene production by <a href="https://github.com/blessblissmari">blessblissmari</a>: eight scenes, real-time Commodore 64 SID emulation (crsid), sokol rendering, cross-built Win64 on Linux with zero manual toolchain setup. The full source ships in the author's archive; this preview was rendered with the project's own capture build.</p></div>
+</div>
+
 ## Every platform
 
 Building a Windows executable on Linux, running it in Wine and running on Windows are different checks. [Watch the Windows session](#windows).

@@ -73,6 +73,14 @@ description: Первая сборка, запуск в Windows PowerShell, кр
 <div class="card proof-card"><video class="proof-video" controls playsinline preload="none" loading="lazy" width="884" height="542" poster="/assets/demo-wasmtest-poster.jpg" aria-label="clap test прогоняет тесты wasm-модуля в настоящем headless Chromium." src="/assets/demo-wasmtest.mp4"></video><p>Тестирование браузерных модулей: <code>clap test</code> компилирует test_*.c в тестовый вариант модуля и прогоняет каждый экспортированный тест в настоящем headless Chromium — через тот же контракт, что и игра, ноль установленных рантаймов.</p></div>
 </div>
 
+## Витрина сообщества
+
+Софт, который люди собирают с помощью CLAP, — их собственными словами.
+
+<div class="proof-grid">
+<div class="card proof-card"><video class="proof-video" controls playsinline preload="none" loading="lazy" width="800" height="450" poster="/assets/showcase-signal-bloom-poster.jpg" aria-label="Signal Bloom — демосцена, собранная clap: восемь сцен, эмуляция C64 SID в реальном времени, кросс-сборка Windows на Linux." src="/assets/showcase-signal-bloom.mp4"></video><p><strong>Signal Bloom</strong> — демосценовский продакшн от <a href="https://github.com/blessblissmari">blessblissmari</a>: восемь сцен, эмуляция Commodore 64 SID в реальном времени (crsid), рендер на sokol, кросс-сборка Win64 на Linux без ручной настройки тулчейна. Полный исходный код — в архиве автора; превью отрендерено capture-сборкой самого проекта.</p></div>
+</div>
+
 ## Каждая платформа
 
 Сборка файла .exe на Linux, запуск в Wine и запуск в Windows проверяют разные вещи. [Запись из Windows](#windows).
