@@ -11570,10 +11570,17 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # The tree carries upstream's own warning posture — leniency
             # here is fidelity, not laxness, and it never applies to
             # user-authored projects.
+            # implicit function declarations are the same contract breach:
+            # kubazip's zip.c calls ftruncate/unlink/symlink with unistd.h
+            # gated behind a feature macro the upstream build never actually
+            # defines — every gcc build in history implicit-declared them
+            # and linked fine, and clang 16+ hard-errors the unit. the
+            # leniency is upstream-fidelity exactly like the pointer set.
             flags.extend([
                 "-Wno-incompatible-function-pointer-types",
                 "-Wno-incompatible-pointer-types",
                 "-Wno-int-conversion",
+                "-Wno-implicit-function-declaration",
             ])
         if release_enabled:
             flags.extend(["-O2", "-DNDEBUG"])
