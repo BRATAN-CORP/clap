@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### adoption — bare example/bench/demo stems and hyphenated harness spellings join the exclusion
+
+linenoise's `example.c` and libuev's `src/bench.c` are harness mains sitting beside the library sources: their presence in the glob flipped artifact inference to executable and linked the benchmark as the product. Bare stems join the suffix exclusion, and hyphenated spellings normalize before matching — `linenoise-test.c` is the same harness as `linenoise_test.c`. linenoise now adopts as exactly what it is: `artifact = "static"`, `sources = ["linenoise.c"]`, and the build produces `libpt-linenoise.a`.
+
 ## 0.176.0
 
 ### cmake probes — check_linker_flag extraction and execution
