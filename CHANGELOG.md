@@ -10,6 +10,13 @@
 - **fixpoint rounds re-seed with position discipline**: facts the text itself assigns are position-bound and never become position-zero seeds again — enrichment is limited to names the text never assigns, so scan feedback can never re-poison an already-decided gate.
 - regression battery clean end-to-end: xz/jq/htop/jansson/miniz/libucl/pcre2 all at zero compile errors.
 
+### nano 9.3 validated end-to-end — shell-variable-indirect defines and default-on feature semantics
+
+- **nano 9.3 validates end-to-end: zero compile errors, the binary answers its version.** Two autotools mechanisms closed:
+- **shell-variable-indirect define values**: autoconf projects compute flag spellings in shell variables and define through the indirection — nano's `nano_reg_extended` holding `REG_EXTENDED` or `REG_EXTENDED | REG_ENHANCED` depending on the enhanced-regex probe. The assignments are static text; last-wins reads the else-branch bias, which is the minimal-host answer — correct on glibc where `REG_ENHANCED` does not exist.
+- **the enable-feature idiom is autoconf's default-on shape**: `if test "x$enable_x" != xno` gating `AC_DEFINE` means the feature is ON unless the user disabled it, and adoption carries no user args. Features proven default-on this way write `["default"]` in the manifest's `[features]` table — a non-empty value now means default-enabled at build time, riding the compile line as `ENABLE_<NAME>` exactly the way the preprocessor contract expects. Opt-in features stay empty exactly as before; the review edit is one line either direction.
+- **xxhash 0.8.3 validated end-to-end**: zero-edit adoption, zero compile errors, and `xxhsum`'s hash output matches the reference implementation byte-exact.
+
 ### Derive-a-value probe loops execute — libjpeg-turbo's jconfigint.h emits, 159 → 58 errors
 
 - **first-match probe loop extraction**: `foreach(V ${LIST})` around a source-compiles probe with `if(PROBE) set(TARGET ${V}) break()` is fixed cmake vocabulary in everything but name — the first candidate whose probe compiles wins, which is exactly cmake's semantics (libjpeg-turbo derives `INLINE`/`HIDDEN`/`THREAD_LOCAL` exactly this way). Static extraction cannot model `break()`, but adoption's probes already execute against the host toolchain — so each candidate is compile-probed in list order and the first passing one binds. Candidate lists assemble through mutation-order tracking with quote-aware tokenization: `inline __attribute__((always_inline))` is one candidate, parens and spaces and all.

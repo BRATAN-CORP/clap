@@ -16713,3 +16713,40 @@ def test_firstmatch_probe_loop_candidate_assembly():
         "__inline__",
         "inline",
     ]
+
+
+def test_configure_shell_var_indirect_define():
+    # autoconf computes flag spellings in shell variables and defines through
+    # the indirection — nano's nano_reg_extended holds REG_EXTENDED or
+    # REG_EXTENDED | REG_ENHANCED depending on the enhanced-regex probe.
+    # last-wins is the else-branch bias, which is the minimal-host answer.
+    from clap_compiler.configure import parse_configure_ac
+    text = (
+        'if test "$probe" = yes; then\n'
+        '  my_flags="FLAG_A | FLAG_B"\n'
+        'else\n'
+        '  my_flags="FLAG_A"\n'
+        'fi\n'
+        'AC_DEFINE_UNQUOTED(MY_FLAGS, $my_flags, [flags])\n'
+    )
+    result = parse_configure_ac(text)
+    assert result["literal_defines"].get("MY_FLAGS") == "FLAG_A"
+
+
+def test_configure_enable_idiom_defaults_on():
+    # if test "x$enable_x" != xno gating AC_DEFINE is autoconf's default-on
+    # feature shape — adoption carries no user args, so the default is truth.
+    from clap_compiler.configure import parse_configure_ac
+    text = (
+        'AC_ARG_ENABLE(help,\n'
+        'AS_HELP_STRING([--disable-help], [Disable help]))\n'
+        'if test "x$enable_help" != xno; then\n'
+        '\tAC_DEFINE(ENABLE_HELP, 1, [help texts])\n'
+        'fi\n'
+    )
+    result = parse_configure_ac(text)
+    assert result["literal_defines"].get("ENABLE_HELP") == "1"
+    # the = xyes polarity is default-off and must stay invisible
+    text_off = text.replace("!= xno", "= xyes")
+    result_off = parse_configure_ac(text_off)
+    assert "ENABLE_HELP" not in result_off.get("literal_defines", {})

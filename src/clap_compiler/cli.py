@@ -6983,9 +6983,18 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # silent default.
         features_block = ""
         if ac_features:
+            # the != xno idiom is static proof a feature defaults ON — nano's
+            # entire feature surface is this shape, and the opt-in default
+            # would silently drop the very units upstream ships. the proof
+            # travels as ["default"]: opt-in stays empty exactly as before.
+            ac_literal_defines = ac_result.get("literal_defines", {}) if ac_result else {}
             lines = ["[features]"]
             for feature in ac_features[:12]:
-                lines.append(f"{feature} = []")
+                enable_spelling = "ENABLE_" + feature.upper().replace("-", "_")
+                if ac_literal_defines.get(enable_spelling) == "1":
+                    lines.append(f'{feature} = ["default"]')
+                else:
+                    lines.append(f"{feature} = []")
             features_block = "\n" + "\n".join(lines) + "\n"
         # unconditional AC_LIBOBJ units compile ALWAYS — upstream's
         # dist_EXTRA compat glob ships them exactly because configure
@@ -11767,6 +11776,12 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             e.get("feature") for e in project.per_file.values()
         ):
             enabled = set(requested_features)
+            # a feature whose table value is non-empty is default-enabled —
+            # adoption writes ["default"] only when the autoconf != xno idiom
+            # proves the upstream default statically, and the review edit
+            # stays one line either direction.
+            for feature_name in getattr(project, "feature_defaults", {}) or {}:
+                enabled.add(feature_name)
             kept = []
             dropped_features = []
             for src in sources:
@@ -11786,7 +11801,8 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             if dropped_features and not args.json:
                 print(f"features: {len(dropped_features)} unit(s) gated off (enable with --features)")
             sources[:] = kept
-        for feature in requested_features:
+        default_enabled_features = sorted((getattr(project, "feature_defaults", {}) or {}).keys())
+        for feature in set(requested_features) | set(default_enabled_features):
             define = "ENABLE_" + feature.upper().replace("-", "_")
             flag = define_flag(toolchain, define)
             if flag not in flags:
