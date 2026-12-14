@@ -4,6 +4,12 @@
 
 ### Added
 
+- cmake adoption: CMAKE_USE_WIN32_THREADS_INIT/CMAKE_USE_PTHREADS_INIT are
+  host truths — FindThreads module outputs are never assigned in the tree,
+  so static evaluation collapsed xz's threading selection both ways and
+  MYTHREAD_VISTA leaked onto linux builds (GetTickCount64 in compile lines).
+  the outputs are platform constants exactly like WIN32/UNIX.
+
 - autotools adoption: project-local m4_define/AC_DEFUN macro expansion —
   probe ladders live inside project macros (htop's HTOP_CHECK_LIB nested
   ncurses fallback chains), and every probe inside a macro body is invisible
