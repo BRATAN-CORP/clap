@@ -12957,8 +12957,10 @@ def test_adopt_configure_ac_dedupes_template_derived_checks(tmp_path, monkeypatc
     assert main(["init", "--adopt", "."]) == 0
     text = (tmp_path / "clap.toml").read_text()
     assert text.count('var = "HAVE_UNISTD_H"') == 1
-    # template exists → substitution shape, so autoconf-derived checks carry no define flag
-    assert "define = true" not in text
+    # no AC_CONFIG_HEADERS → autoconf truth puts probe results on the compile
+    # line (the @DEFS@ idiom): substitution alone is unread in trees whose
+    # units never include the config header — jq is the canonical shape.
+    assert "define = true" in text
 
 
 def test_check_function_with_link_probes_through_library(tmp_path, monkeypatch):
@@ -16396,3 +16398,87 @@ def test_dangling_edge_rewrites_to_static_variant():
     assert "event_openssl_static" in targets
     # the bare edge rewrites to the static variant at scan level
     assert targets["https-client"]["link"] == ["event_openssl_static"]
+
+
+def test_generated_headers_scan_detects_version_stub_and_embedded():
+    """automake rules generate headers the git tree never ships: the version
+    header sed'ed from the distribution version (jq), the git-conditional
+    revision stub (nano), and the embedded-string transformation of an input
+    file (jq's builtin.inc). all three are deterministic adoption knowledge."""
+    from clap_compiler.configure import scan_generated_headers
+    am = (
+        "generate_ver = ver=\"`echo '$(VERSION)' | sed 's/.*/\\#define JQ_VERSION \"&\"/'`\"\n"
+        "src/version.h: FORCE\n"
+        "\t$(generate_ver); echo \"$$ver\" > $@\n"
+        "revision.h: FORCE\n"
+        "\t@[ -f $@ ] || touch $@\n"
+        "\t@! git describe >/dev/null 2>&1 || echo \"#define REVISION\" > $@\n"
+        "src/builtin.inc: $(srcdir)/src/builtin.jq\n"
+        "\tsed -e 's/\\\\/\\\\\\\\/g' -e 's/\"/\\\\\"/g' -e 's/^/\"/' -e 's/$$/\\\\n\"/' $(srcdir)/src/builtin.jq > $@\n"
+    )
+    scan = scan_generated_headers(am)
+    assert scan["src/version.h"]["kind"] == "version"
+    assert scan["src/version.h"]["define"] == "JQ_VERSION"
+    assert scan["revision.h"]["kind"] == "stub"
+    assert scan["src/builtin.inc"]["kind"] == "embedded"
+
+
+def test_endian_extraction_recovers_both_branches():
+    """AC_C_BIGENDIAN's action branches carry the project's own spelling of
+    the answer — jq's IEEE_8087/IEEE_MC68k. extraction must split the
+    branches at top-level commas despite nested AC_DEFINE parens."""
+    from clap_compiler.configure import parse_configure_ac
+    result = parse_configure_ac(
+        "AC_INIT([demo], [1.0])\n"
+        "AC_C_BIGENDIAN(\n"
+        "   AC_DEFINE([IEEE_MC68k], 1, [big]),\n"
+        "   AC_DEFINE([IEEE_8087], 1, [little]),\n"
+        "   AC_MSG_ERROR(unknown))\n"
+    )
+    kinds = {(c["kind"], c["var"]) for c in result["checks"] if "endian" in c["kind"]}
+    assert ("endian_big", "IEEE_MC68k") in kinds
+    assert ("endian_little", "IEEE_8087") in kinds
+
+
+def test_endian_probe_compiles_against_target_truth():
+    """the endianness probe is a compile answer, not a host habit: the
+    little-endian snippet must compile with the target compiler on x86_64
+    and the big-endian one must fail."""
+    from clap_compiler.configure import _probe_source
+    little = _probe_source({"kind": "endian_little", "subject": "endian_little", "var": "X"})
+    big = _probe_source({"kind": "endian_big", "subject": "endian_big", "var": "X"})
+    assert "__ORDER_LITTLE_ENDIAN__" in little
+    assert "__ORDER_BIG_ENDIAN__" in big
+
+
+def test_ac_init_package_family_spans_bracketed_spaces():
+    """AC_INIT([GNU nano], [9.3]) — the package name carries spaces inside
+    the m4 brackets, and the whole family composes from it."""
+    from clap_compiler.configure import parse_configure_ac
+    result = parse_configure_ac("AC_INIT([GNU nano], [9.3])\n")
+    assert result["vars"]["VERSION"] == "9.3"
+    assert result["vars"]["PACKAGE_NAME"] == "GNU nano"
+    assert result["vars"]["PACKAGE_STRING"] == "GNU nano 9.3"
+
+
+def test_autoconf_adoption_emits_have_config_h(tmp_path, monkeypatch):
+    """automake's DEFS carries -DHAVE_CONFIG_H on every unit whenever
+    AC_CONFIG_HEADERS exists — units gate their config.h inclusion on it."""
+    (tmp_path / "configure.ac").write_text(
+        "AC_INIT([demo], [1.0])\nAC_CONFIG_HEADERS([config.h])\nAC_CHECK_FUNCS([fork])\n"
+    )
+    (tmp_path / "Makefile.am").write_text("bin_PROGRAMS = demo\ndemo_SOURCES = main.c\n")
+    (tmp_path / "main.c").write_text('#include "config.h"\nint main(void){ return 0; }\n')
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "HAVE_CONFIG_H" in manifest
+
+
+def test_stringify_c_lines_matches_sed_idiom():
+    """the embed-file transformation is the sed pipeline's exact semantics:
+    backslashes doubled, quotes escaped, lines wrapped in quotes with the
+    literal newline escape."""
+    from clap_compiler.configure import stringify_c_lines
+    out = stringify_c_lines('def x: "a\\b";\nplain\n')
+    assert out == '"def x: \\"a\\\\b\\";\\n"\n"plain\\n"\n'

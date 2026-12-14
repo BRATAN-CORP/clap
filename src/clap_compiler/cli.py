@@ -6047,6 +6047,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     continue
                 am_text = re.sub(r"#[^\n]*", "", am_text)
                 am_text = re.sub(r"\\\n", " ", am_text)
+                # variable indirection is automake's everyday shape — jq writes
+                # libjq_la_SOURCES = ${LIBJQ_SRC} and defines the list fifty
+                # lines up. resolve one-assignment-deep the same way the plain
+                # makefile branch does, or the vote collapses to the two
+                # literal programs and pruning never engages.
+                am_assignments = {}
+                for assign in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)\s*[:+]?=\s*(.+)$", am_text):
+                    am_assignments[assign.group(1)] = assign.group(2).strip()
+                def _am_resolve(value, depth=0):
+                    if depth > 10:
+                        return value
+                    def _am_sub(m):
+                        return am_assignments.get(m.group(1) or m.group(2), m.group(0))
+                    expanded = re.sub(r"\$\(([A-Za-z0-9_]+)\)|\$\{([A-Za-z0-9_]+)\}", _am_sub, value)
+                    return _am_resolve(expanded, depth + 1) if expanded != value else value
                 am_stems = set()
                 for match in re.finditer(r"(?m)^([A-Za-z0-9_]*_SOURCES)\s*[:+]?=\s*(.+)$", am_text):
                     # automake semantics, not a guess: EXTRA_ variables are
@@ -6056,7 +6071,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # glob is exactly this shape.
                     if "EXTRA" in match.group(1):
                         continue
-                    for token in match.group(2).split():
+                    for token in _am_resolve(match.group(2)).split():
                         if "@" in token:
                             continue
                         if "*" in token:
@@ -6259,11 +6274,161 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     header_guard = "// synthesized by clap adoption: the tree carries no " + header_name + ".in\n"
                     header_guard += "// because autoheader generates it at autoreconf time.\n"
                     header_guard += "// the #undef set is the probe vocabulary configure.ac declares.\n"
+                    # the package family is not probe vocabulary — autoconf
+                    # substitutes it into every config header unconditionally,
+                    # and units printing their version read exactly these.
+                    package_lines = []
+                    for package_var in ("PACKAGE", "PACKAGE_NAME", "PACKAGE_VERSION", "PACKAGE_STRING", "PACKAGE_TARNAME", "VERSION"):
+                        package_lines.append("#define " + package_var + ' "@' + package_var + '@"')
+                    undef_lines = package_lines + undef_lines
                     template_path.write_text(header_guard + "\n".join(undef_lines) + "\n", encoding="utf-8")
                     rel_synth = ".clap-templates/" + header_name + ".in"
                     configure_entries.append((rel_synth, config_header))
                 except OSError:
                     pass
+        # makefile-generated headers the git tree never ships: jq's
+        # src/version.h is a sed of the distribution VERSION, nano's
+        # revision.h is git-conditional with an empty touch fallback. both
+        # are configure outputs in everything but name — synthesis writes
+        # the template the upstream recipe implies and the substitution
+        # engine answers it exactly like the makefile rule would have.
+        if ac_result and not ac_result.get("_generated_scanned"):
+            try:
+                from .configure import scan_generated_headers
+                am_files = list(directory.glob("Makefile.am")) + sorted(directory.glob("*/Makefile.am"))
+                for am_file in am_files[:4]:
+                    try:
+                        am_text = am_file.read_text(encoding="utf-8", errors="ignore")
+                    except OSError:
+                        continue
+                    scan = scan_generated_headers(am_text)
+                    if not scan:
+                        continue
+                    try:
+                        am_rel = am_file.parent.relative_to(directory)
+                    except ValueError:
+                        continue
+                    for target, info in scan.items():
+                        rel_output = target if str(am_rel) == "." else (am_rel / target).as_posix()
+                        if (directory / rel_output).exists():
+                            continue
+                        if any(entry[1] == rel_output for entry in configure_entries):
+                            continue
+                        basename = Path(target).name
+                        # include evidence: at least one adopted unit must
+                        # actually include the header, otherwise the rule
+                        # serves a build adoption never performs.
+                        evidence = False
+                        for rel in sources[:64]:
+                            try:
+                                unit_text = (directory / rel).read_text(encoding="utf-8", errors="ignore")
+                            except OSError:
+                                continue
+                            if '"' + basename + '"' in unit_text or '"' + target + '"' in unit_text:
+                                evidence = True
+                                break
+                        if not evidence:
+                            continue
+                        if info["kind"] == "embedded":
+                            # the transformation is final content, not a
+                            # template — nothing substitutes, so the output
+                            # the makefile would write is written directly.
+                            from .configure import stringify_c_lines
+                            input_rel = re.sub(r"^\$\(srcdir\)/|^\$\{srcdir\}/|^\$\(top_srcdir\)/|^\$\{top_srcdir\}/", "", info["input"])
+                            input_abs = (am_file.parent / input_rel) if not input_rel.startswith("/") else Path(input_rel)
+                            if not input_abs.is_file():
+                                input_abs = directory / input_rel
+                            try:
+                                transformed = stringify_c_lines(input_abs.read_text(encoding="utf-8", errors="ignore"))
+                            except OSError:
+                                continue
+                            try:
+                                out_abs = directory / rel_output
+                                out_abs.parent.mkdir(parents=True, exist_ok=True)
+                                out_abs.write_text(
+                                    "// generated by clap adoption from " + input_rel + " — the makefile's\n"
+                                    "// own sed stringification, performed once at adoption time.\n"
+                                    + transformed, encoding="utf-8")
+                                if "/" in rel_output and "." not in include_dirs:
+                                    include_dirs.insert(0, ".")
+                                    includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
+                            except OSError:
+                                pass
+                            continue
+                        template_dir = directory / ".clap-templates"
+                        try:
+                            template_rel = (Path(".clap-templates") / (rel_output + ".in")).as_posix()
+                            template_abs = directory / template_rel
+                            template_abs.parent.mkdir(parents=True, exist_ok=True)
+                            if info["kind"] == "version":
+                                # the version value itself resolves in upstream's
+                                # own order of preference: the distribution version
+                                # literal when configure.ac carries one, git
+                                # describe otherwise — jq spells its AC_INIT as a
+                                # m4 indirection over scripts/version, whose only
+                                # truthful input is exactly this describe.
+                                version_value = ""
+                                ac_vars_now = ac_result.get("vars", {}) if ac_result else {}
+                                candidate = ac_vars_now.get("VERSION", "")
+                                if candidate and candidate[0].isdigit():
+                                    version_value = candidate
+                                else:
+                                    try:
+                                        import subprocess as _sp
+                                        described = _sp.run(
+                                            ["git", "describe", "--tags", "--always"],
+                                            cwd=str(directory), capture_output=True, text=True, timeout=10,
+                                        )
+                                        if described.returncode == 0:
+                                            raw_version = described.stdout.strip()
+                                            digit_at = next((i for i, ch in enumerate(raw_version) if ch.isdigit()), -1)
+                                            if digit_at >= 0:
+                                                version_value = raw_version[digit_at:]
+                                    except (OSError, ValueError):
+                                        pass
+                                if not version_value:
+                                    continue
+                                body = "// synthesized by clap adoption: the makefile generates this header\n"
+                                body += "// from the distribution version; the git-describe path is the\n"
+                                body += "// upstream primary, this sed fallback is what release tarballs ship.\n"
+                                body += "#define " + info["define"] + " \"" + version_value + "\"\n"
+                            elif info["kind"] == "fallback":
+                                body = "// synthesized by clap adoption: the makefile pipes a probe result\n"
+                                body += "// through sed into this file, and the probe's absent-branch is a\n"
+                                body += "// static echo — the fallback text is the entire honest content.\n"
+                                body += "#define " + info["define"] + " \"" + info["value"] + "\"\n"
+                            else:
+                                body = "// synthesized by clap adoption: the makefile writes this header only\n"
+                                body += "// when git describe succeeds and touches an empty file otherwise —\n"
+                                body += "// every consumer is ifdef-guarded, so empty is the correct content.\n"
+                            template_abs.write_text(body, encoding="utf-8")
+                            configure_entries.append((template_rel, rel_output))
+                            # a unit including "src/version.h" resolves it against
+                            # the project root, and the output does not exist at
+                            # adoption time for _derive_include_dirs to see —
+                            # the configure entry IS the evidence the root belongs
+                            # on the include line.
+                            if "/" in rel_output and "." not in include_dirs:
+                                include_dirs.insert(0, ".")
+                                includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
+                            elif "/" not in rel_output and str(am_rel) != ".":
+                                sub = str(am_rel)
+                                if sub not in include_dirs:
+                                    include_dirs.append(sub)
+                                    includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
+                        except OSError:
+                            continue
+            except ImportError:
+                pass
+        # config.h lives at the project root while the units including it
+        # sit in src/ — quoted or angle, neither resolves without the root
+        # on the include line, and _derive_include_dirs cannot see a file
+        # that only exists after substitution.
+        if configure_entries and any("/" in rel for rel in sources[:64]):
+            root_outputs = any("/" not in entry[1] for entry in configure_entries)
+            if root_outputs and "." not in include_dirs:
+                include_dirs.insert(0, ".")
+                includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
         if configure_entries or autoconf_checks or ac_packages:
             chunks = []
             ac_subst_vars = ac_result.get("vars", {}) if ac_result else {}
@@ -6286,9 +6451,32 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # the cost — tmux's AC_REPLACE_FUNCS family alone is twenty-one
             # probes deep before the header and function families start, and
             # a probe dropped past a low cutoff strands its gate dangling.
+            # the define=true decision is autoconf truth, not template
+            # counting: AC_CONFIG_HEADERS sends probe results into config.h
+            # substitution, its absence sends them onto the compile line via
+            # @DEFS@. jq carries generated version templates yet has no
+            # config_headers at all — the templates existing says nothing
+            # about where IEEE_8087 belongs.
+            # a shipped autoconf-dialect template is the same evidence the
+            # declaration carries: config.h.in only exists to be substituted.
+            # dialect is content, not filename — jq's config-cmake.h.in ends
+            # in .h.in yet speaks #cmakedefine, it is cmake's template wearing
+            # an autoconf-ish name, and no jq unit includes config.h at all:
+            # for jq the compile line is the only delivery that lands.
+            ships_autoconf_template = False
+            for template in (found_templates or [])[:6]:
+                if not template.name.endswith(".in") or template.name.endswith(".cmakein"):
+                    continue
+                try:
+                    if "#undef" in template.read_text(encoding="utf-8", errors="ignore"):
+                        ships_autoconf_template = True
+                        break
+                except OSError:
+                    continue
+            ac_defines_to_compile_line = bool(ac_result) and not ac_result.get("config_headers") and not ships_autoconf_template and not ships_autoconf_template
             for probe in autoconf_checks[:256]:
                 lines = ["[[check]]", f'{probe["kind"]} = "{probe["subject"]}"', f'var = "{probe["var"]}"']
-                if not configure_entries:
+                if ac_defines_to_compile_line or not configure_entries:
                     lines.append("define = true")
                 for key in ("headers", "link"):
                     if probe.get(key):
@@ -6514,6 +6702,28 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # configure picks them), and entry points — the artifact contract
             # is not the makefile selection's business.
             main_stems = {Path(rel).stem for rel in main_carriers}
+            # entry-point immunity is not blanket: upstream's default `make`
+            # never builds the examples and test programs a tree ships, and
+            # their mains carry exactly the same `int main` the real one
+            # does — jq's decNumber/example1.c link-collides with src/main.c.
+            # when the vote carries at least one main of its own, a main the
+            # vote does NOT carry is upstream's own evidence the unit is not
+            # the default build, and the immunity would only protect breakage.
+            # makefile_voted is a set of relative paths, main_stems a set of
+            # stems — the intersection has to speak one language or it is
+            # always empty and the refinement never engages.
+            voted_stems = {Path(rel).stem for rel in makefile_voted}
+            # the platform-conditional entry point is invisible to the
+            # main-carrier scan — jq spells its linux main inside the #else
+            # of a WIN32 shim, so detection never marks it. the stem "main"
+            # is the universal spelling though, and a vote carrying it is the
+            # same evidence: this tree's entry point is spoken for, and the
+            # example programs the vote omits are not it.
+            voted_mains = main_stems & voted_stems
+            if voted_mains:
+                main_stems = voted_mains
+            elif "main" in voted_stems:
+                main_stems = {"main"}
             pruned = [
                 rel for rel in base_sources
                 if rel not in makefile_voted
@@ -6624,6 +6834,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         gnu_defines_list = []
         if ac_wants_gnu_source:
             gnu_defines_list.append("_GNU_SOURCE")
+        # HAVE_CONFIG_H is automake's own compile-line contract: DEFS carries
+        # it on every unit whenever AC_CONFIG_HEADERS exists, and the units
+        # gate their config.h inclusion on exactly it — without the define
+        # the header substitution produced is never read.
+        if ac_result and ac_result.get("config_headers"):
+            gnu_defines_list.append("HAVE_CONFIG_H")
         gnu_defines_list.extend(t for t in am_define_tokens if t not in gnu_defines_list)
         gnu_defines = ""
         if gnu_defines_list:

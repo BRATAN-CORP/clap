@@ -74,6 +74,16 @@ def _probe_source(check: Dict) -> str:
         # link is the only honest answer, since a library can be present
         # and still wrong for the target.
         lines.append("int main(void) { return 0; }")
+    elif check["kind"] in ("endian_big", "endian_little"):
+        # endianness is a target truth, not a host habit — the only honest
+        # probe compiles against the target compiler, exactly where zig's
+        # predefined macros answer it. autoconf's own runtime test reduces
+        # to the same constants on every compiler newer than 2005.
+        order = "__ORDER_BIG_ENDIAN__" if check["kind"] == "endian_big" else "__ORDER_LITTLE_ENDIAN__"
+        lines.append("#if !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != " + order)
+        lines.append("#error wrong endianness")
+        lines.append("#endif")
+        lines.append("int main(void) { return 0; }")
     elif check["kind"] == "symbol":
         for header in headers:
             lines.append(f"#include <{header}>")
@@ -895,10 +905,17 @@ def parse_configure_ac(text: str) -> dict:
     # libsodium's version header is nothing else. computed assignments
     # (anything referencing $ or backticks) stay invisible honestly.
     subst_vars = {}
-    init_match = re.search(r"AC_INIT\(\s*\[?[^,\]\s]+\]?\s*,\s*\[?([0-9][A-Za-z0-9.+-]*)", text)
+    # the package name itself carries spaces inside the m4 brackets —
+    # AC_INIT([GNU nano], ...) — so the match must span them, not stop.
+    init_match = re.search(r"AC_INIT\(\s*\[?([^,\]]+?)\]?\s*,\s*\[?([0-9][A-Za-z0-9.+-]*)\]?", text)
     if init_match:
-        subst_vars["VERSION"] = init_match.group(1)
-        subst_vars["PACKAGE_VERSION"] = init_match.group(1)
+        package_name = init_match.group(1).strip()
+        subst_vars["VERSION"] = init_match.group(2)
+        subst_vars["PACKAGE_VERSION"] = init_match.group(2)
+        subst_vars["PACKAGE"] = package_name.lower().replace(" ", "_")
+        subst_vars["PACKAGE_NAME"] = package_name
+        subst_vars["PACKAGE_STRING"] = package_name + " " + init_match.group(2)
+        subst_vars["PACKAGE_TARNAME"] = package_name.lower().replace(" ", "_")
     subst_exported = set(re.findall(r"AC_SUBST\(\s*\[?([A-Za-z0-9_]+)", text))
     for match in re.finditer(r"(?m)^\s*([A-Z][A-Z0-9_]+)=([A-Za-z0-9][A-Za-z0-9_.+-]*)\s*$", text):
         if match.group(1) in subst_exported:
@@ -910,6 +927,52 @@ def parse_configure_ac(text: str) -> dict:
     # header; empty is the correct default-path answer.
     for exported in subst_exported:
         subst_vars.setdefault(exported, "")
+    # AC_C_BIGENDIAN is fixed vocabulary: the macro probes byte order and
+    # runs the matching action branch, whose AC_DEFINEs are the project's
+    # own spelling of the answer — jq's IEEE_8087/IEEE_MC68k are the canonical
+    # pair. the probe compiles against the target compiler, so a cross build
+    # answers for the target, never for the host that happens to adopt.
+    def _scan_parens(source, start):
+        # start is positioned just inside an already-open paren, so the
+        # outermost close is the one that returns depth to zero.
+        depth = 1
+        for index in range(start, len(source)):
+            if source[index] == "(":
+                depth += 1
+            elif source[index] == ")":
+                depth -= 1
+                if depth == 0:
+                    return source[start:index], index
+        return source[start:], len(source)
+    for endian_match in re.finditer(r"AC_C_BIGENDIAN\s*\(", text):
+        endian_args, _end = _scan_parens(text, endian_match.end())
+        # top-level comma split: branch actions carry their own nested
+        # parens (AC_DEFINE([X], ...)), so depth counting is the split.
+        branches = []
+        depth = 0
+        bracket_depth = 0
+        current = ""
+        for ch in endian_args:
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif ch == "[":
+                bracket_depth += 1
+            elif ch == "]":
+                bracket_depth -= 1
+            if ch == "," and depth == 0 and bracket_depth == 0:
+                branches.append(current)
+                current = ""
+            else:
+                current += ch
+        if current.strip():
+            branches.append(current)
+        for branch_index, kind in ((0, "endian_big"), (1, "endian_little")):
+            if branch_index >= len(branches):
+                continue
+            for define_match in re.finditer(r"AC_DEFINE\(\s*\[?([A-Za-z][A-Za-z0-9_]*)", branches[branch_index]):
+                checks.append({"kind": kind, "subject": kind, "var": define_match.group(1)})
     return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features, "vars": subst_vars, "unconditional_libobjs": unconditional_libobjs}
 
 
@@ -926,3 +989,84 @@ def synthesize_config_template(checks: list) -> str:
     for check in checks:
         lines.append(f"#undef {check['var']}")
     return "\n".join(lines) + "\n"
+def scan_generated_headers(makefile_text: str) -> dict:
+    """automake rules whose targets are generated headers the git tree never
+    ships. two honest shapes exist in the wild: the version header, where the
+    recipe emits `#define X_VERSION` from the distribution VERSION (jq's
+    src/version.h — the git-describe path is the primary, the VERSION sed is
+    the documented fallback), and the revision stub, where the recipe writes
+    only when git succeeds and touches an empty file otherwise (nano's
+    revision.h — ifdef-guarded in every consumer, so empty is literally the
+    correct content). returns {target: {"kind": ..., "define": ...}}."""
+    generated = {}
+    lines = makefile_text.split("\n")
+    # recipe-local variable expansions: jq computes the define inside a
+    # variable (generate_ver = ...) the recipe then invokes, so the recipe
+    # text alone never mentions the define. pull simple `name = value` and
+    # `name := value` definitions into scope for expansion.
+    definitions = {}
+    for line in lines:
+        assign = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*[:?]?=\s*(.+)$", line)
+        if assign and not line.startswith(("\t", "@", " ")):
+            definitions.setdefault(assign.group(1), assign.group(2).strip())
+    for index, line in enumerate(lines):
+        target_match = re.match(r"^([A-Za-z0-9_./-]+\.(?:h|inc))\s*:\s*", line)
+        if not target_match:
+            continue
+        target = target_match.group(1)
+        recipe_lines = []
+        for follower in lines[index + 1: index + 14]:
+            if follower.startswith(("\t", "@")) or (follower.startswith(" ") and follower.strip()):
+                recipe_lines.append(follower)
+            elif not follower.strip():
+                continue
+            else:
+                break
+        recipe = "\n".join(recipe_lines)
+        # expand $(var) references one hop into their definitions
+        def _expand_var(match):
+            return definitions.get(match.group(1), "")
+        expanded = re.sub(r"\$\((?:make\s+)?([A-Za-z_][A-Za-z0-9_]*)\)|\$\{([A-Za-z_][A-Za-z0-9_]*)\}",
+                          lambda m: definitions.get(m.group(1) or m.group(2), ""), recipe)
+        combined = recipe + "\n" + expanded
+        if "git describe" in combined or "git rev-parse" in combined:
+            generated[target] = {"kind": "stub"}
+            continue
+        define_match = re.search(r"#define\\?\s+([A-Z_][A-Z0-9_]*)", combined)
+        if define_match and ("VERSION" in combined or "$(VERSION)" in combined):
+            generated[target] = {"kind": "version", "define": define_match.group(1)}
+            continue
+        # the static-fallback shape: the recipe pipes a probe result through
+        # sed, and the probe's failure branch is a literal echo — jq's
+        # config_opts.inc is `else echo "(unknown)"` dressed as #define
+        # JQ_CONFIG. the fallback text is the entire honest content of the
+        # file whenever the probe (here: a config.status that never exists
+        # in a fresh adoption) is absent.
+        if define_match:
+            echo_match = re.search(r"else\s+echo\s+[\"']([^\"']+)[\"']", combined)
+            if echo_match:
+                generated[target] = {"kind": "fallback", "define": define_match.group(1), "value": echo_match.group(1)}
+        if target not in generated:
+            # the embed-file idiom: sed escapes an input text file into C
+            # string lines — jq's builtin.inc is builtin.jq dressed in quotes.
+            # the transformation is deterministic and probe-free, so the
+            # adoption can perform exactly the make recipe's own escaping.
+            sed_match = re.search(r"sed\s+((?:-e\s+'[^']*'\s*)+)\s*(\S+?)\s*>\s*\$@", combined)
+            if sed_match:
+                expressions = re.findall(r"-e\s+'([^']*)'", sed_match.group(1))
+                if expressions and "s/^/\"/" in expressions:
+
+                    generated[target] = {"kind": "embedded", "input": sed_match.group(2)}
+    return generated
+
+
+def stringify_c_lines(text: str) -> str:
+    """the exact transformation the sed stringification idiom performs:
+    backslashes doubled, quotes escaped, every line wrapped in quotes with
+    a literal newline escape — what embedding a text file as a C string
+    means in every makefile that does it by hand."""
+    out = []
+    for line in text.splitlines():
+        escaped = line.replace("\\", "\\\\").replace('"', '\\"')
+        out.append('"' + escaped + '\\n"')
+    return "\n".join(out) + "\n"

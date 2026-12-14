@@ -190,6 +190,59 @@ $ ./bin/lz4 --version
 The `link` edge resolves to the exact archive the sibling build produced — the same tree cross-compiles to windows with `--profile windows-x86_64` and links `liblz4lib.lib` with no flag surgery.
 
 
+## jq — zero-edit, real JSON processing end-to-end
+
+jq is the autotools stress test people actually reach for: m4-indirected
+versioning, generated headers everywhere, a hand-written dtoa needing an
+endianness define, per-program source lists hidden behind variable
+indirection. adoption reads all of it:
+
+- `src/version.h` and `src/config_opts.inc` are makefile-generated files the
+  git tree never ships — synthesized exactly as the makefile rules specify
+  (the version resolves through `git describe`, which is upstream's own
+  primary path), and `src/builtin.inc` is the sed stringification of
+  `builtin.jq` performed once at adoption time
+- `AC_C_BIGENDIAN` is fixed vocabulary: the probe compiles against the
+  target compiler, so `-DIEEE_8087` lands on the compile line and jv_dtoa.c
+  — David Gay's dtoa, which refuses to compile without exactly one
+  endianness define — builds clean
+- automake `_SOURCES` variable indirection resolves (`libjq_la_SOURCES =
+  ${LIBJQ_SRC}`), and the example programs the default build never compiles
+  drop out instead of link-colliding their mains with the real one
+
+the clap-built binary answers real queries: `echo '{"a":42}' | jq .a`
+prints 42, and `--version` reports `jq-1.7.1` — the describe-derived
+string, not a placeholder.
+
+## nano — one frontier error remaining
+
+nano adopts with the full generated-header chain: `revision.h` synthesized
+empty exactly as the makefile's no-git fallback specifies (every consumer
+is ifdef-guarded), the autoheader template carries the package substitution
+family (`VERSION`, `PACKAGE_STRING` — the names units printf), and
+`-DHAVE_CONFIG_H` rides the compile line the way automake's DEFS always
+intended. one honest error remains: `NANO_REG_EXTENDED` is a value-carrying
+define whose value is a shell variable selected by a compile probe —
+connecting probe outcomes to shell-variable branch selection is the next
+procedural frontier, and it is named here rather than guessed.
+
+
+## sqlite3 amalgamation — zero-edit, database operations verified
+
+sqlite is the most deployed C library in existence, and the amalgamation
+tarball is what its users actually adopt: two files, no build system of
+its own. heuristic adoption compiles both units clean with zero errors —
+and the clap-compiled object itself answers real database operations:
+in-memory database, table creation, insert, `SELECT` returns the correct
+row through the full parser/planner/vdbe stack (`sqlite 3.51.1 select: 42`).
+
+the one review edit the heuristic cannot make: `shell.c` carries the CLI's
+`main` and `sqlite3.c` the library — adoption sees two files and builds
+one archive, while the real project separates them into library plus CLI.
+splitting the target is exactly the class of decision the review step
+exists for.
+
+
 ## libsodium — zero-edit, consumer roundtrip
 
 libsodium is the modern crypto baseline — a large flat tree of C units
