@@ -13991,6 +13991,28 @@ def test_autoconf_autoheader_synthesis_when_template_absent(tmp_path, monkeypatc
     assert 'output = "config.h"' in manifest
 
 
+def test_cmake_threads_init_vars_are_host_truths():
+    """CMAKE_USE_WIN32_THREADS_INIT/CMAKE_USE_PTHREADS_INIT are FindThreads
+    module outputs — never assigned in the tree, so static conviction reads
+    both as false and xz's threading elseif-chain collapsed to nothing or
+    everything. they are platform truths exactly like WIN32/UNIX: adoption
+    is host-local, and on linux pthreads is the answer."""
+    import sys
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    text = """if(CMAKE_USE_WIN32_THREADS_INIT)
+    add_compile_definitions(MYTHREAD_VISTA)
+elseif(CMAKE_USE_PTHREADS_INIT)
+    add_compile_definitions(MYTHREAD_POSIX)
+endif()
+"""
+    evaluated = evaluate_cmake_options(text)
+    if sys.platform.startswith("linux"):
+        assert "MYTHREAD_POSIX" in evaluated
+        assert "MYTHREAD_VISTA" not in evaluated
+    elif sys.platform == "darwin":
+        assert "MYTHREAD_POSIX" in evaluated
+
+
 def test_autoconf_m4_define_expands_probe_ladders():
     """project-local m4_define/AC_DEFUN macros hold real probe ladders —
     htop's HTOP_CHECK_LIB nested fallback chains are the canonical shape.
