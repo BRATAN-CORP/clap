@@ -142,20 +142,20 @@ include-директории — каноническая форма lib/program
 Остаётся вероятная основная точка входа, остальные исключаются с инструкцией
 как поменять.
 
-Дальше тот же цикл: `clap build`, `clap run`, `clap test`. Дословные
-доказательства на SQLite, lua и lz4 — в [REAL_WORLD_BUILDS.md](../REAL_WORLD_BUILDS.md),
-ни один не потребовал ни единой правки.
+Дальше используй привычные команды: `clap build`, `clap run`, `clap test`.
+В [примерах сборки SQLite, Lua и lz4](REAL_WORLD_BUILDS.md) показаны
+команды и вывод для каждого проекта.
 
 ## 6. Куда дальше
 
-- **[COMMANDS.md](../COMMANDS.md)** — полный референс: кросс-компиляция на Windows/macOS/Linux-aarch64 одним флагом `--target`, полностью статические musl-бинарники, санитайзеры, покрытие, CMake-проекты, pkg-config зависимости
+- **[Справочник команд](COMMANDS.md)**: кросс-компиляция, статическая сборка с musl, санитайзеры, покрытие тестами, CMake и pkg-config.
 - **Выпустить релиз, когда готово** — `clap dist` пакует релизные архивы для
   Linux (статический musl, x86+ARM) и Windows с контрольными суммами одной командой;
   `clap install` кладёт бинарник в `~/.local/bin`; проекты, созданные с `clap init --ci`,
   уже выпускают релизы сами при push тега
 - **[GAME_TUTORIAL.md](GAME_TUTORIAL.md)** — ваша первая игра за пятнадцать
   минут: окно на raylib, управление с клавиатуры, Windows .exe для друга
-- **[LIBRARY_RECIPES.md](../LIBRARY_RECIPES.md)** — проверенные copy-paste рецепты популярных библиотек
-- **[TROUBLESHOOTING.md](../TROUBLESHOOTING.md)** — когда что-то пошло не так
+- **[Подключение библиотек](LIBRARY_RECIPES.md)**: готовые команды и примеры кода.
+- **[Решение частых проблем](TROUBLESHOOTING.md)**: что проверить, если сборка или запуск не удались.
 
 Сидишь в редакторе? [Расширение для VS Code](https://marketplace.visualstudio.com/items?itemName=bratan-corp.clap-compiler) выполняет всё это из сайдбара и Test Explorer.

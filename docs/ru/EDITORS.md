@@ -5,7 +5,7 @@ title: Редакторы помимо VS Code
 
 # Редакторы помимо VS Code
 
-Расширение VS Code — полностью интегрированный путь, но каждая сборка CLAP может испускать [compilation database](../COMPILE_COMMANDS.md) — стандартный `compile_commands.json`, который большинство C/C++ редакторного инструментария уже понимает.
+У CLAP есть расширение для VS Code. В других редакторах можно использовать [базу команд компиляции](COMPILE_COMMANDS.md): многие инструменты для C и C++ понимают стандартный файл `compile_commands.json`.
 
 ```bash
 clap build main.c --compile-commands

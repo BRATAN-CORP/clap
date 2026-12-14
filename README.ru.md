@@ -62,13 +62,16 @@ curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
 
 ## Документация
 
-- **[Туториал](docs/TUTORIAL.ru.md)** — первые десять минут: от нуля до протестированного проекта
-- **[Референс команд](docs/COMMANDS.md)** — каждая команда, флаг, шаблон и профиль
-- **[Индекс документации](docs/README.md)** — все гайды в одном месте
-- **[Примеры](examples/)** — запускаемые проекты от hello-world до SQLite-как-зависимости
-- **[Сайт проекта](https://bratan-corp.github.io/clap/ru/)** — демо-видео, измеренные бенчмарки, честный FAQ
-- Гайды: [рецепты библиотек](docs/LIBRARY_RECIPES.md) · [интеграция с IDE](docs/IDE_INTEGRATION.md) · [траблшутинг](docs/TROUBLESHOOTING.md) · [валидация платформ](docs/PLATFORM_VALIDATION.md)
+- **[Первые десять минут](https://bratan-corp.github.io/clap/ru/TUTORIAL.html)**: собери первую программу и добавь тесты.
+- **[Справочник команд](https://bratan-corp.github.io/clap/ru/COMMANDS.html)**: команды, флаги, шаблоны и профили.
+- **[Оглавление документации](https://bratan-corp.github.io/clap/README.html)**: все руководства и отчёты о проверках (на английском).
+- **[Сравнение](https://bratan-corp.github.io/clap/ru/COMPARISON.html)**: когда выбрать CLAP, GCC, CMake, Meson или xmake.
+- **[Примеры](https://github.com/BRATAN-CORP/clap/tree/main/examples)**: от Hello World до консольной утилиты для работы с JSON.
+- **[Сайт проекта](https://bratan-corp.github.io/clap/ru/)** · [Видеогалерея](https://bratan-corp.github.io/clap/ru/DEMOS.html) · [Замеры производительности](https://bratan-corp.github.io/clap/ru/PERFORMANCE.html)
+- **Руководства:** [подключение библиотек](https://bratan-corp.github.io/clap/ru/LIBRARY_RECIPES.html) · [интеграция с IDE](https://bratan-corp.github.io/clap/ru/IDE_INTEGRATION.html) · [решение частых проблем](https://bratan-corp.github.io/clap/ru/TROUBLESHOOTING.html)
 
 ## Статус
 
-Тестируется в CI на Windows, Linux и macOS (400+ тестов) плюс нативная валидация на живых машинах. Лицензия MIT. Контрибуции приветствуются — см. [development](docs/COMMANDS.md#development) в референсе.
+В CI модульные тесты запускаются на Linux. Отдельная проверка устанавливает фиксированную версию CLAP через GitHub Action и запускает программу на C под Windows, Linux и macOS. [Результаты проверок на разных платформах](https://bratan-corp.github.io/clap/PLATFORM_VALIDATION.html) доступны на английском.
+
+Лицензия MIT. Хочешь помочь проекту? Начни с раздела [«Разработка»](https://bratan-corp.github.io/clap/ru/COMMANDS.html#разработка).
