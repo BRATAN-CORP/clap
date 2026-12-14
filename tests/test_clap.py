@@ -16933,3 +16933,17 @@ def test_cmake_try_compile_cmake_flags_wrapper_extracts():
     assert hits, "try_compile CMAKE_FLAGS wrapper probe must extract"
     assert hits[0]["kind"] == "source"
     assert "#define HAVE_IOCTLSOCKET 1" in hits[0]["subject"]
+
+
+def test_cmake_capture_preserves_escaped_literal_quotes():
+    """set(OS "\\"${CMAKE_SYSTEM_NAME}\\"") assigns the value with its quotes
+    included — curl's #cmakedefine OS ${OS} template expects the C string
+    quotes to arrive with the value. stripping them broke curl's version.c
+    and tool_help.c (the last compile-error class after the probe wave)."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    from pathlib import Path
+    out = capture_cmake_variables('set(OS "\\"${CMAKE_SYSTEM_NAME}\\"")\n', base_dir=Path("/tmp"))
+    assert out.get("OS") == ['"Linux"']
+    # plain grouping quotes still consume — cmake element semantics
+    out2 = capture_cmake_variables('set(X "plain value")\n', base_dir=Path("/tmp"))
+    assert out2.get("X") == ["plain value"]

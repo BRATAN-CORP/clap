@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### curl validated — escaped literal quotes survive capture
+
+- `set(OS "\"${CMAKE_SYSTEM_NAME}\"")` assigns its value with the quotes included — curl's `#cmakedefine OS ${OS}` template expects exactly that, and the capture's defensive quote-stripping consumed them as if they were cmake grouping quotes. Escaped literal quotes now survive as value content. curl's compile errors dropped to zero across the library and tool units; a consumer links the 170-object `libcurl` archive and `curl_version()` answers correctly. The honest remainder is the `hugehelp.c` code-generation frontier (perl-driven custom commands), which gates only the CLI tool's manual compression.
+
 ## 0.174.0
 
 ### Directory-scoped defines inherit parent-to-child exactly — sibling subtrees never cross-contaminate

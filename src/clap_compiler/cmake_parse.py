@@ -1498,7 +1498,16 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                 variables[var_name] = [verbatim_scalar]
                 continue
             for token in raw_tokens:
-                token = token.strip().strip('"').strip("'")
+                token = token.strip()
+                # escaped literal quotes are value content, never grouping —
+                # set(OS "\"${SYS}\"") assigns the five characters "Linux"
+                # quotes included, because curl's #cmakedefine OS ${OS}
+                # template expects the C string quotes to arrive with the
+                # value. the unescape above already consumed cmake's grouping
+                # quotes, so a quote surviving at either end is literal.
+                literal_quoted = len(token) >= 2 and token.startswith('"') and token.endswith('"')
+                if not literal_quoted:
+                    token = token.strip('"').strip("'")
                 if token == "${" + var_name + "}":
                     items.extend(variables.get(var_name, []))
                     continue
@@ -1518,7 +1527,9 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                     continue
                 if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
                     continue  # set() keywords, never values
-                if _re.match(r"^[A-Za-z0-9_./+=*? -]+$", token) and token.strip():
+                if literal_quoted:
+                    items.append(token)
+                elif _re.match(r"^[A-Za-z0-9_./+=*? -]+$", token) and token.strip():
                     items.append(token)
             variables[var_name] = items
         elif match.group(3) is not None:
