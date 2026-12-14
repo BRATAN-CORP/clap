@@ -16563,3 +16563,56 @@ target_compile_definitions(ucl PRIVATE ${DEFS})
     present = parse_cmake_targets(text, preset_vars={"HAVE_FETCH_H": ["1"]})
     assert present and "HAVE_FETCH_H=1" in present[0].get("defines", [])
 
+
+
+def test_cmake_condition_assignment_shadows_option():
+    # cmake scoping truth: set() after option() creates the normal variable
+    # every later if() reads — the assignment must win the lookup over the
+    # cache entry. xz's ENABLE_NLS cascade (option ON, then set OFF inside
+    # the gettext-missing branch) is the canonical shape.
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    text = (
+        "if(ENABLE_NLS)\n"
+        "    set(RESULT yes)\n"
+        "endif()\n"
+    )
+    evaluated = evaluate_cmake_options(
+        text,
+        preset={"ENABLE_NLS": ["ON"]},
+        extra_vars={"ENABLE_NLS": "OFF"},
+        preserve_unknown=True,
+    )
+    assert "RESULT yes" not in evaluated
+
+
+def test_cmake_condition_list_wrapped_false_scalar():
+    # preset probe facts travel as list-wrapped scalars — ["0"] must read
+    # false exactly like the bare scalar, never truthy by container.
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    text = (
+        "if(NOT GETTEXT_FOUND)\n"
+        "    set(RESULT yes)\n"
+        "endif()\n"
+    )
+    evaluated = evaluate_cmake_options(
+        text,
+        preset={"GETTEXT_FOUND": ["0"]},
+        preserve_unknown=True,
+    )
+    assert "RESULT yes" in evaluated
+
+
+def test_cmake_condition_exists_evaluation():
+    # if(EXISTS path) resolves against the host filesystem the way cmake's
+    # own check does — the xz NLS cascade hinges on po/uk.gmo being absent.
+    from clap_compiler.cmake_parse import evaluate_cmake_options
+    present = (
+        'if(EXISTS "/etc/passwd")\n'
+        "    set(RESULT yes)\n"
+        "endif()\n"
+    )
+    evaluated = evaluate_cmake_options(present, preserve_unknown=True)
+    assert "RESULT yes" in evaluated
+    absent = present.replace("/etc/passwd", "/nonexistent-clap-probe-path-xyz")
+    evaluated = evaluate_cmake_options(absent, preserve_unknown=True)
+    assert "RESULT yes" not in evaluated
