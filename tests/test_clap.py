@@ -16786,11 +16786,13 @@ def test_unconditional_text_escaped_quote_does_not_open_string():
     assert "set(AFTER correct)" in result
 
 
-def test_capture_parent_scope_set_does_not_assign():
-    # set(X value PARENT_SCOPE) never creates the variable in the scope the
-    # capture reads. the exported truth for contract shapes that need it
-    # (parse_makefile_am) arrives through emulation presets instead, which
-    # are authoritative over capture re-derivation exactly for this reason.
+def test_capture_parent_scope_set_assigns_in_flattened_scope():
+    # after inlining, PARENT_SCOPE is the only way a function body's value
+    # escapes — the capture operates on text where the scope boundary is
+    # already erased, so the write must land (lcms2's modular shape extracts
+    # through exactly this). contract shapes whose re-derivation is weaker
+    # than the emulated truth (parse_makefile_am) are protected by preset
+    # authority in both the capture and the replay layers instead.
     from clap_compiler.cmake_parse import capture_cmake_variables
     text = (
         'set(LOCAL_SCRATCH a.c)\n'
@@ -16798,7 +16800,7 @@ def test_capture_parent_scope_set_does_not_assign():
         'set(NORMAL visible.c)\n'
     )
     captured = capture_cmake_variables(text)
-    assert "RESULT" not in captured
+    assert captured.get("RESULT") == ["a.c"]
     assert captured.get("NORMAL") == ["visible.c"]
 
 
