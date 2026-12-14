@@ -303,8 +303,14 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
             variables[proj_name.group(1) + "_SOURCE_DIR"] = anchor_val
         variables.setdefault("PROJECT_NAME", proj_name.group(1))
     out_lines = []
+    # the value pattern must tolerate close-parens inside quoted strings —
+    # probe-source accumulation spells `int main() {` inside the quotes
+    # (c-ares's CARES_TYPE_EXISTS builds exactly this), and a naked [^)]
+    # stops at the first paren, silently dropping the assignment and
+    # truncating every downstream probe at the includes. the alternation
+    # consumes quoted sections whole before scanning for the terminator.
     assign_re = _re.compile(
-        r"^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)\s*$", _re.I
+        r'^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+((?:"[^"]*"|[^)])*?)\)\s*$', _re.I
     )
     toupper_re = _re.compile(
         r'^\s*string\s*\(\s*TOUPPER\s+"?([^")\s]+)"?\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$', _re.I

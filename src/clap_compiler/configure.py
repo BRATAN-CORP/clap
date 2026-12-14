@@ -125,6 +125,48 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     return digest.hexdigest()[:24]
 
 
+
+_SOURCE_HEADER_CACHE = {}
+_SOURCE_HEADER_LOCK = None
+
+
+def _source_probe_header_compiles(header, compiler_command, compile_flags, probe_dir, key):
+    """compile-test one header line for source-probe tolerant filtering,
+    cached per header: probe chains share the accumulation, so the same
+    header is questioned dozens of times in one build."""
+    global _SOURCE_HEADER_LOCK
+    import threading as _threading
+    if _SOURCE_HEADER_LOCK is None:
+        _SOURCE_HEADER_LOCK = _threading.Lock()
+    cache_key = (header, tuple(compiler_command), tuple(compile_flags))
+    with _SOURCE_HEADER_LOCK:
+        if cache_key in _SOURCE_HEADER_CACHE:
+            return _SOURCE_HEADER_CACHE[cache_key]
+    probe_source = probe_dir / f"hdr-{abs(hash(header)) % 999999}-{_threading.current_thread().ident}.c"
+    probe_object = probe_dir / f"hdr-{abs(hash(header)) % 999999}-{_threading.current_thread().ident}.o"
+    result = False
+    try:
+        probe_source.write_text(f"#include <{header}>\nint main(void) {{ return 0; }}\n", encoding="utf-8")
+        completed = subprocess.run(
+            [*compiler_command, *compile_flags, "-c", str(probe_source), "-o", str(probe_object)],
+            capture_output=True, timeout=30, check=False,
+        )
+        result = completed.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        result = False
+    finally:
+        for artifact in (probe_source, probe_object):
+            try:
+                artifact.unlink()
+            except OSError:
+                pass
+    with _SOURCE_HEADER_LOCK:
+        _SOURCE_HEADER_CACHE[cache_key] = result
+        if len(_SOURCE_HEADER_CACHE) > 4096:
+            _SOURCE_HEADER_CACHE.clear()
+    return result
+
+
 def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     """one probe, end to end: write the source, compile/link, clean up.
 
@@ -242,6 +284,37 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     # header checks can trigger unused-argument failures under -Werror.
     if check.get("library_flags"):
         compile_flags = [*compile_flags, *check["library_flags"]]
+    if check["kind"] == "source" and "#include" in probe:
+        # raw-source probes carry their include accumulation inline — the
+        # superset reading (c-ares's CARES_EXTRAINCLUDE_IFSET chain unions
+        # windows-only headers onto a linux probe) fails the whole compile
+        # on the first missing header, answering every type-exists question
+        # false. the faithful build-time reading is the same tolerant
+        # contract the symbol/type-size probes already carry: exactly the
+        # headers that compile participate. unexpanded variable references
+        # (${...}) are extraction corruption, never compilable, and drop
+        # unconditionally.
+        import re as _re_inc
+        lines = probe.splitlines(keepends=True)
+        include_lines = []
+        for index, probe_line in enumerate(lines):
+            inc_match = _re_inc.match(r"\s*#\s*include\s*[<\"]([^>\"]+)[>\"]", probe_line)
+            if inc_match:
+                include_lines.append((index, inc_match.group(1)))
+        if include_lines:
+            kept_lines = list(lines)
+            dropped = False
+            for index, header in include_lines:
+                if "${" in header:
+                    kept_lines[index] = ""
+                    dropped = True
+                    continue
+                if _source_probe_header_compiles(header, compiler_command, compile_flags, probe_dir, key):
+                    continue
+                kept_lines[index] = ""
+                dropped = True
+            if dropped:
+                probe = "".join(kept_lines)
     probe_source.write_text(probe, encoding="utf-8")
     try:
         if check["kind"] == "package":

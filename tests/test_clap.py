@@ -17069,3 +17069,19 @@ def test_cmake_probe_union_append_scan_survives_restore_epilogue():
             if a not in bucket:
                 bucket.append(a)
     assert unions.get("CMAKE_EXTRA_INCLUDE_FILES") == ["sys/types.h", "sys/socket.h"]
+
+
+def test_sequential_assignment_tolerates_parens_inside_quoted_values():
+    """probe-source accumulation spells `int main() {` inside the quotes —
+    a naked [^)] value pattern stops at the first close-paren, silently
+    dropping the assignment and truncating every downstream probe at the
+    includes (c-ares's CARES_TYPE_EXISTS builds exactly this shape)."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+    text = (
+        'SET(X "hdr1")\n'
+        'SET(X "${X}\n\tint main() { return 0; }\n")\n'
+        'CHECK_C_SOURCE_COMPILES ("${X}" HAVE_TEST)\n'
+    )
+    out = substitute_cmake_sequential(text)
+    probe_line = out.split("CHECK_C_SOURCE_COMPILES")[-1]
+    assert "int main" in probe_line
