@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-### curl validated — escaped literal quotes survive capture
+### curl validated — escaped literal quotes survive capture; libdeflate validated zero-edit
 
-- `set(OS "\"${CMAKE_SYSTEM_NAME}\"")` assigns its value with the quotes included — curl's `#cmakedefine OS ${OS}` template expects exactly that, and the capture's defensive quote-stripping consumed them as if they were cmake grouping quotes. Escaped literal quotes now survive as value content. curl's compile errors dropped to zero across the library and tool units; a consumer links the 170-object `libcurl` archive and `curl_version()` answers correctly. The honest remainder is the `hugehelp.c` code-generation frontier (perl-driven custom commands), which gates only the CLI tool's manual compression.
+- `set(OS "\"${CMAKE_SYSTEM_NAME}\"")` assigns its value with the quotes included — curl's `#cmakedefine OS ${OS}` template expects exactly that, and the capture's defensive quote-stripping consumed them as if they were cmake grouping quotes. Escaped literal quotes now survive as value content. curl's compile errors dropped to zero across the library and tool units; a consumer links the 170-object `libcurl` archive and `curl_version()` answers correctly. The honest remainder is the `hugehelp.c` code-generation frontier (perl-driven custom commands), which gates only the CLI tool's manual compression. libdeflate validates zero-edit alongside: zero compile errors, deflate roundtrip byte-exact — a pure beneficiary of the accumulated probe and dialect waves.
 
 ## 0.174.0
 
