@@ -973,6 +973,39 @@ def parse_configure_ac(text: str) -> dict:
         if not raw_value.startswith('"'):
             continue
         literal_defines[name] = raw_value
+    # shell-variable-indirect define values: autoconf projects compute flag
+    # spellings in shell variables and define through the indirection —
+    # nano's nano_reg_extended holding REG_EXTENDED or REG_EXTENDED |
+    # REG_ENHANCED depending on the enhanced-regex probe is the canonical
+    # shape. the assignments are static text: last-wins in file order is
+    # the else-branch bias, which is the minimal-host answer — exactly the
+    # conservative direction, and correct on glibc where REG_ENHANCED does
+    # not exist. values must be pure literal tokens: anything carrying a
+    # further indirection stays invisible.
+    shell_vars = {}
+    for assign_match in re.finditer(r"(?m)^\s*([a-z_][a-z0-9_]*)=(?:\"([A-Za-z0-9_ |]+)\"|'([A-Za-z0-9_ |]+)'|([A-Za-z0-9_]+))\s*$", text):
+        shell_vars[assign_match.group(1)] = assign_match.group(2) or assign_match.group(3) or assign_match.group(4)
+    # the enable-feature idiom is autoconf's default-on shape: AC_ARG_ENABLE
+    # with no action, then `if test "x$enable_x" != xno` gating the define —
+    # the feature is ON unless the user disabled it, and adoption carries no
+    # user args, so the default is the truth. nano defines nearly its whole
+    # feature surface this way (ENABLE_HELP do_help linking is the casualty
+    # when the idiom stays invisible). the != xno polarity is the load-bearing
+    # half: = xyes is default-off and stays invisible honestly.
+    for feature_match in re.finditer(
+        r'if\s+test\s+"x\$enable_[a-z_]+"\s*!=\s*xno;?\s*then\s*(.*?)\bfi\b', text, re.S
+    ):
+        for feat_define in re.finditer(
+            r"AC_DEFINE(?:_UNQUOTED)?\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,\s*1\s*[,\)]", feature_match.group(1)
+        ):
+            literal_defines.setdefault(feat_define.group(1), "1")
+    for indirect_match in re.finditer(
+        r"AC_DEFINE(?:_UNQUOTED)?\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,\s*\[?\$([a-z_][a-z0-9_]*)\]?\s*[,\)]", text
+    ):
+        name, shell_var = indirect_match.group(1), indirect_match.group(2)
+        resolved = shell_vars.get(shell_var)
+        if resolved and "$" not in resolved and name not in literal_defines:
+            literal_defines[name] = resolved
     # AC_C_BIGENDIAN is fixed vocabulary: the macro probes byte order and
     # runs the matching action branch, whose AC_DEFINEs are the project's
     # own spelling of the answer — jq's IEEE_8087/IEEE_MC68k are the canonical

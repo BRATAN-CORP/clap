@@ -61,6 +61,7 @@ class Project:
     unity: Optional[int] = None
     per_file: Dict[str, Dict] = field(default_factory=dict)
     features: list = field(default_factory=list)
+    feature_defaults: dict = field(default_factory=dict)
 
     interface_includes: List[str] = field(default_factory=list)
     interface_defines: List[str] = field(default_factory=list)
@@ -955,6 +956,7 @@ def load_project(start: Path) -> Optional[Project]:
         unity=_unity(section.get("unity"), config_path, "project.unity"),
         per_file=per_file,
         features=feature_names,
+        feature_defaults={name: value for name, value in features_raw.items() if value},
         pch=_pch(section.get("pch"), config_path, "project.pch"),
         interface_includes=interface_includes,
         interface_defines=interface_defines,
