@@ -10517,6 +10517,11 @@ def _derive_include_dirs(directory: Path, sources, header_index):
     if (directory / "include").is_dir():
         include_dirs.append("include")
     include_pattern = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
+    # angled includes naming in-tree headers are the install-shaped spelling
+    # building in-tree: whereami.c spells <whereami.h> with the header
+    # beside it, and the tree is its own consumer. system headers never
+    # match a tree file, so scanning them is exact rather than noisy.
+    angled_pattern = re.compile(r'^\s*#\s*include\s*<([^>]+)>', re.M)
     needed = set()
     for rel in sources:
         source_path = directory / rel
@@ -10524,7 +10529,19 @@ def _derive_include_dirs(directory: Path, sources, header_index):
             text = source_path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        for name in include_pattern.findall(text):
+        # angled in-tree spellings never resolve source-relative — that is
+        # the whole semantic difference from quoted includes — so they earn
+        # their host directory unconditionally when the tree carries them.
+        for angled in angled_pattern.findall(text):
+            if (source_path.parent / angled).is_file() and not (directory / angled).is_file():
+                host = str((source_path.parent / angled).parent.relative_to(directory).as_posix())
+                if host and host != ".":
+                    needed.add(host)
+                continue
+        for name in include_pattern.findall(text) + [
+            angled for angled in angled_pattern.findall(text)
+            if (directory / angled).is_file() or header_index.get(Path(angled).name)
+        ]:
             base = Path(name).name
             if (source_path.parent / name).is_file():
                 continue

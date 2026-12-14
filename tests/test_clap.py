@@ -17298,3 +17298,21 @@ def test_makefile_empty_assignments_do_not_absorb_the_following_line(tmp_path):
     )
     manifest = (tmp_path / "clap.toml").read_text()
     assert 'libraries = ["z"]' in manifest, manifest
+
+
+def test_adoption_angled_intree_includes_earn_host_directory(tmp_path):
+    """whereami.c spells <whereami.h> with the header beside it — the
+    install-shaped angled spelling building in-tree. angled includes never
+    resolve source-relative, so the host directory joins the include set."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "whereami.c").write_text('#include <whereami.h>\nint wai(void) { return 0; }\n')
+    (tmp_path / "src" / "whereami.h").write_text("int wai(void);\n")
+    import subprocess, sys, os
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
+    subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", str(tmp_path)],
+        capture_output=True, text=True, env=env, cwd=str(tmp_path),
+    )
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '"src"' in manifest, manifest
