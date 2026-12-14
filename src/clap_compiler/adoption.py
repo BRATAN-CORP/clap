@@ -67,7 +67,7 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
             if (
                 normalized_stem.endswith(("_test", "_unittest", "_benchmark", "_bench"))
                 or normalized_stem.startswith("test_")
-                or normalized_stem in ("bench", "example", "demo")
+                or normalized_stem in ("bench", "example", "demo", "test", "tests", "unittest")
             ):
                 continue
             suffix = os.path.splitext(key)[1]
