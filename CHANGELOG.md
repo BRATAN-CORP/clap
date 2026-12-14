@@ -10,6 +10,12 @@
 - **fixpoint rounds re-seed with position discipline**: facts the text itself assigns are position-bound and never become position-zero seeds again — enrichment is limited to names the text never assigns, so scan feedback can never re-poison an already-decided gate.
 - regression battery clean end-to-end: xz/jq/htop/jansson/miniz/libucl/pcre2 all at zero compile errors.
 
+### Derive-a-value probe loops execute — libjpeg-turbo's jconfigint.h emits, 159 → 58 errors
+
+- **first-match probe loop extraction**: `foreach(V ${LIST})` around a source-compiles probe with `if(PROBE) set(TARGET ${V}) break()` is fixed cmake vocabulary in everything but name — the first candidate whose probe compiles wins, which is exactly cmake's semantics (libjpeg-turbo derives `INLINE`/`HIDDEN`/`THREAD_LOCAL` exactly this way). Static extraction cannot model `break()`, but adoption's probes already execute against the host toolchain — so each candidate is compile-probed in list order and the first passing one binds. Candidate lists assemble through mutation-order tracking with quote-aware tokenization: `inline __attribute__((always_inline))` is one candidate, parens and spaces and all.
+- **the configure-value charset admits parens**: INLINE-class values are code fragments — the fossil filter's charset excluded `()` and first-match bindings died at the gate.
+- **libjpeg-turbo 159 → 58 errors**: `jconfigint.h` emits with correct `INLINE`/`HIDDEN`/`THREAD_LOCAL` substitutions — the 146-file not-found class is closed. Documented remainder: the multi-precision compilation model (same sources compiled per `BITS_IN_JSAMPLE` variant) and the archive naming composition.
+
 ### Evaluator correctness wave — assignment-shadows-option scoping, false-spelling normalization, EXISTS evaluation
 
 - **cmake scoping truth — assignments shadow options**: a `set()` after `option()` creates the normal variable every later `if()` reads, exactly the way cmake scoping works — the assignment now wins the lookup over the cache entry. xz's `ENABLE_NLS` cascade (option ON, then `set OFF` inside the gettext-missing branch) is the canonical shape this unlocks.
