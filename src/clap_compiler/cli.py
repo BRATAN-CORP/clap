@@ -7295,6 +7295,37 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # exact moment it promised zero setup. zlib is the canonical shape:
         # fifteen units of library code, mains only under test ifdefs.
         artifact_line = "" if main_carriers else 'artifact = "static"\n'
+        # a static library carrying an unconditional main is always a mistake —
+        # the first consumer link duplicates the entry point. sqlite's shell.c
+        # is the canonical shape: the CLI harness beside the amalgamation, its
+        # main spelled `int SQLITE_CDECL main(` with a calling-convention
+        # decorator the strict pattern never matched, so the entry-point scan
+        # saw no carriers and inferred the library correctly while the harness
+        # stayed in the sources. decorated mains never belong in static
+        # library units regardless of how they are spelled.
+        if not main_carriers:
+            wide_main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+)*main\s*\(")
+            library_main_units = []
+            for source_name in base_sources:
+                try:
+                    unit_text = (directory / source_name).read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                # every spelling is evidence, not just the first: sqlite's
+                # shell.c carries a conditional plain main for one build
+                # flavour and the real decorated entry point later — the
+                # first match answering conditional must not acquit the rest.
+                if any(
+                    _main_is_unconditional(unit_text, wide_match.start())
+                    for wide_match in wide_main_pattern.finditer(unit_text)
+                ):
+                    library_main_units.append(source_name)
+            if library_main_units:
+                base_sources = [name for name in base_sources if name not in set(library_main_units)]
+                print(
+                    "excluded main-bearing units that cannot link inside a static library: "
+                    + ", ".join(library_main_units[:6])
+                )
         # base_sources is the authority after every refinement — platform
         # separation, makefile pruning — so the manifest always follows it,
         # not the pre-split glob the quoted string was first built from.
