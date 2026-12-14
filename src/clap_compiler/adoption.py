@@ -56,6 +56,15 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
                 cmake_modules.append(directory / name)
             if not source_dir:
                 continue
+            stem = os.path.splitext(key)[0]
+            # harness stems are never product units even when they live at
+            # the tree root: snappy_unittest.cc and snappy_benchmark.cc sit
+            # beside the library sources, need gtest/benchmark harnesses the
+            # tree does not vendor, and fail the adoption build for units
+            # nobody ships. the cmake extraction path composes its own
+            # target sources upstream-explicitly and never reads this scan.
+            if stem.endswith(("_test", "_unittest", "_benchmark", "_bench")) or stem.startswith("test_"):
+                continue
             suffix = os.path.splitext(key)[1]
             if suffix in sources:
                 sources[suffix].append(directory / name)
