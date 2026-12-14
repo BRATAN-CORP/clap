@@ -1363,6 +1363,25 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
                     hits.append(hit)
         return hits
 
+    # get_filename_component(X path ABSOLUTE|REALPATH) is static path
+    # normalization, not computation — zstd derives its whole source root
+    # as ${CMAKE_CURRENT_SOURCE_DIR}/../.. this way, and the variable
+    # chain (LIBRARY_DIR, the glob family) is invisible without it.
+    for gfc in _re.finditer(
+        r'(?im)^\s*get_filename_component\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([^")\s]+)"?\s+(ABSOLUTE|REALPATH)\s*\)',
+        stripped,
+    ):
+        gfc_var, gfc_path = gfc.group(1), gfc.group(2)
+        gfc_expanded = expand_embedded(gfc_path) if "$" in gfc_path else gfc_path
+        if gfc_expanded.startswith("$"):
+            continue
+        try:
+            import os as _gfc_os
+            base = gfc_expanded if gfc_expanded.startswith("/") else _gfc_os.path.join(str(base_dir or "."), gfc_expanded)
+            variables[gfc_var] = [_gfc_os.path.normpath(base)]
+        except (OSError, ValueError):
+            pass
+
     for match in assignment_pattern.finditer(stripped):
         if match.group(10) is not None:
             # file(READ path var) — the tree's own version file is static
@@ -3965,6 +3984,14 @@ def parse_cmake_dir_defines(text: str) -> list:
     for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", seq_stripped, _re.S):
         for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
             if tok.strip():
+                add(tok)
+    # add_compile_options carrying -D tokens is the same directory-scoped
+    # define vocabulary in a flags spelling — zstd gates ZSTD_DISABLE_ASM
+    # into the portable build exactly this way, and the flag form is the
+    # only channel that tree uses.
+    for match in _re.finditer(r"(?im)^\s*add_compile_options\s*\((.*?)\)", seq_stripped, _re.S):
+        for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
+            if tok.strip().startswith("-D"):
                 add(tok)
     for match in _re.finditer(
         r"set_property\s*\(\s*DIRECTORY\s+(?:APPEND\s+)?PROPERTY\s+COMPILE_DEFINITIONS\s+([^\)]+)\)",

@@ -16947,3 +16947,50 @@ def test_cmake_capture_preserves_escaped_literal_quotes():
     # plain grouping quotes still consume — cmake element semantics
     out2 = capture_cmake_variables('set(X "plain value")\n', base_dir=Path("/tmp"))
     assert out2.get("X") == ["plain value"]
+
+
+def test_cmake_get_filename_component_absolute_captures():
+    """get_filename_component(X path ABSOLUTE) is static path normalization —
+    zstd derives its source root as ${CMAKE_CURRENT_SOURCE_DIR}/../.. this
+    way, and the whole LIBRARY_DIR/glob chain is invisible without it."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    from pathlib import Path
+    text = 'get_filename_component(ROOTDIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)\n'
+    out = capture_cmake_variables(text, base_dir=Path("/tmp/x/y"))
+    assert out.get("ROOTDIR") == ["/tmp"]
+
+
+def test_asm_uppercase_suffix_is_compilable():
+    """.S is assembler with C preprocessing — zstd's huf_decompress_amd64.S
+    carries the huffman fast loop, and every driver clap wraps compiles it
+    transparently. the lowercase-only suffix set dropped it silently."""
+    from clap_compiler.builder import SOURCE_SUFFIXES, is_asm_file
+    from pathlib import Path
+    assert ".S" in SOURCE_SUFFIXES
+    assert is_asm_file(Path("x.S"))
+
+
+def test_cmake_dir_defines_apply_to_same_file_targets(tmp_path, monkeypatch):
+    """cmake applies directory definitions to targets in the SAME directory
+    exactly like children — zstd's add_compile_options(-DZSTD_DISABLE_ASM)
+    lives in the same file as the library targets, and the inherited-only
+    application never reached them."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x C)\n"
+        "add_compile_options(-DPORTABLE_BUILD)\n"
+        "add_library(core core.c)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 0; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "PORTABLE_BUILD" in manifest
+
+
+def test_cmake_add_compile_options_dash_d_extracts():
+    """add_compile_options carrying -D tokens is directory-scoped define
+    vocabulary in a flags spelling — zstd's portable-ASM gate."""
+    from clap_compiler.cmake_parse import parse_cmake_dir_defines
+    assert "ZSTD_DISABLE_ASM" in parse_cmake_dir_defines("add_compile_options(-DZSTD_DISABLE_ASM)\n")
+    assert "Wall" not in parse_cmake_dir_defines("add_compile_options(-Wall)\n")

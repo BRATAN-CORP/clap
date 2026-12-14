@@ -21,7 +21,7 @@ C_SUFFIXES = {".c"}
 CPP_SUFFIXES = {".cc", ".cpp", ".cxx", ".c++"}
 # .s is pure assembler, .S is assembler with C preprocessing — every
 # driver clap wraps (zig cc, gcc, clang) compiles both transparently.
-ASM_SUFFIXES = {".s"}
+ASM_SUFFIXES = {".s", ".S"}
 SOURCE_SUFFIXES = C_SUFFIXES | CPP_SUFFIXES | ASM_SUFFIXES
 
 
