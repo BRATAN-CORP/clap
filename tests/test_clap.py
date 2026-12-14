@@ -17156,3 +17156,18 @@ def test_autotools_synthesizes_config_header_even_with_zero_probes(tmp_path):
         capture_output=True, text=True, env=env, cwd=str(tmp_path),
     )
     assert (tmp_path / ".clap-templates" / "config.h.in").is_file(), result.stderr[-500:]
+
+
+def test_adoption_skips_harness_stem_units(tmp_path):
+    """harness stems are never product units even at tree root:
+    snappy_unittest.cc-style units need gtest harnesses the tree does not
+    vendor and fail the adoption build for units nobody ships."""
+    from clap_compiler.adoption import scan_adoption_tree
+    (tmp_path / "core.c").write_text("int core(void){return 0;}\n")
+    (tmp_path / "core_unittest.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "core_test.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "core_benchmark.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "test_helper.c").write_text("int helper(void){return 0;}\n")
+    scanned = scan_adoption_tree(tmp_path)
+    names = sorted(p.name for p in scanned.sources)
+    assert names == ["core.c"]
