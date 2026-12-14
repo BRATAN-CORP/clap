@@ -594,18 +594,29 @@ def cmake_unconditional_text(text: str) -> str:
     lines = text.splitlines()
     kept = []
     depth = 0
+    in_quotes = False
     for line in lines:
         stripped = line.strip()
+        # a line opening inside a multiline quoted string is string content,
+        # never a command: probe bodies carry C source whose own if/endif
+        # spellings must not move the region depth (libjpeg-turbo's
+        # check_c_source_compiles fragments swallowed the rest of the file).
+        if in_quotes:
+            for ci, ch in enumerate(line):
+                if ch == chr(34) and (ci == 0 or line[ci - 1] != chr(92)):
+                    in_quotes = not in_quotes
+            continue
         if _re.match(r"(?i)^if\s*\(", stripped):
             depth += 1
-            continue
-        if _re.match(r"(?i)^endif\s*\(", stripped) or _re.match(r"(?i)^endif\s*$", stripped):
+        elif _re.match(r"(?i)^endif\s*\(", stripped) or _re.match(r"(?i)^endif\s*$", stripped):
             depth = max(0, depth - 1)
-            continue
-        if _re.match(r"(?i)^else", stripped) or _re.match(r"(?i)^elseif", stripped):
-            continue
-        if depth == 0:
+        elif _re.match(r"(?i)^else", stripped) or _re.match(r"(?i)^elseif", stripped):
+            pass
+        elif depth == 0:
             kept.append(line)
+        for ci, ch in enumerate(line):
+            if ch == chr(34) and (ci == 0 or line[ci - 1] != chr(92)):
+                in_quotes = not in_quotes
     return "\n".join(kept) + "\n"
 
 

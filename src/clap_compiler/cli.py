@@ -11319,6 +11319,21 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             flags.extend(["-Wall", "-Wextra"])
         if warnings_as_errors:
             flags.append("-Werror")
+        if project is not None and project.adopted_with:
+            # Adopted trees are written against their own toolchain dialect:
+            # the cmake/autotools ecosystem assumes gcc semantics, where
+            # incompatible function-pointer assignments (libjpeg-turbo's
+            # multi-precision simd dispatch) and loose pointer conversions
+            # are warnings. clang 16+ (the bundled zig cc) promotes them to
+            # hard errors by default, which no upstream CI ever agreed to.
+            # The tree carries upstream's own warning posture — leniency
+            # here is fidelity, not laxness, and it never applies to
+            # user-authored projects.
+            flags.extend([
+                "-Wno-incompatible-function-pointer-types",
+                "-Wno-incompatible-pointer-types",
+                "-Wno-int-conversion",
+            ])
         if release_enabled:
             flags.extend(["-O2", "-DNDEBUG"])
         if debug_enabled:
