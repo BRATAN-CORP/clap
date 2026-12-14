@@ -1824,6 +1824,24 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             else:
                 candidates = [tok]
             for candidate in candidates:
+                # embedded ${VAR} inside a define value — xz spells
+                # PACKAGE="${TRANSLATION_DOMAIN}" and LOCALEDIR through a
+                # two-hop chain. the sequential capture owns the straight-line
+                # vocabulary, and expanding embedded references here is the
+                # same honesty expand_embedded gives source paths: resolvable
+                # variables materialize, unresolvable ones poison the token
+                # and absence stays strictly better than literal $ text.
+                if "$" in candidate:
+                    expanded_candidate = candidate
+                    for _hop in range(5):
+                        ref = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", expanded_candidate)
+                        if not ref:
+                            break
+                        ref_values = variables.get(ref.group(1))
+                        if not ref_values or len(ref_values) != 1:
+                            break
+                        expanded_candidate = expanded_candidate[:ref.start()] + ref_values[0] + expanded_candidate[ref.end():]
+                    candidate = expanded_candidate
                 # unresolved variable references anywhere in the define —
                 # VER_FILEVERSION=${_EXPAT_DLL_VERSION} is a value the
                 # extraction cannot see, and passing the literal text

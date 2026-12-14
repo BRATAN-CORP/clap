@@ -13991,6 +13991,25 @@ def test_autoconf_autoheader_synthesis_when_template_absent(tmp_path, monkeypatc
     assert 'output = "config.h"' in manifest
 
 
+def test_cmake_target_defines_expand_embedded_variables(tmp_path):
+    """target_compile_definitions values carry embedded ${VAR} references —
+    xz spells PACKAGE="${TRANSLATION_DOMAIN}" — and the capture owns the
+    straight-line vocabulary. unresolved references stay absent."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    text = """cmake_minimum_required(VERSION 3.16)
+project(demo C)
+set(DOMAIN "xz")
+add_executable(demo main.c)
+target_compile_definitions(demo PRIVATE PACKAGE="${DOMAIN}" TAIL="x${DOMAIN}y" HIDDEN="${NOPE_UNSET}")
+"""
+    targets = parse_cmake_targets(text, base_dir=str(tmp_path))
+    defines = targets[0].get("defines", [])
+    assert 'PACKAGE="xz"' in defines
+    assert 'TAIL="xxzy"' in defines
+    assert not any("NOPE_UNSET" in define for define in defines)
+
+
 def test_cmake_threads_init_vars_are_host_truths():
     """CMAKE_USE_WIN32_THREADS_INIT/CMAKE_USE_PTHREADS_INIT are FindThreads
     module outputs — never assigned in the tree, so static conviction reads

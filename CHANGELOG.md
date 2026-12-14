@@ -4,6 +4,11 @@
 
 ### Added
 
+- cmake adoption: embedded ${VAR} references inside target_compile_definitions
+  values expand through the capture — xz's PACKAGE="${TRANSLATION_DOMAIN}"
+  spelling materializes; unresolvable references stay absent rather than
+  poisoning compile lines with literal $ text.
+
 - cmake adoption: CMAKE_USE_WIN32_THREADS_INIT/CMAKE_USE_PTHREADS_INIT are
   host truths — FindThreads module outputs are never assigned in the tree,
   so static evaluation collapsed xz's threading selection both ways and
