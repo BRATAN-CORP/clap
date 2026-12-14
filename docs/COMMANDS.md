@@ -234,8 +234,11 @@ On Linux hosts with qemu-user installed, foreign-architecture Linux binaries are
 
 ```bash
 clap run main.c --watch
+clap run main.c --watch -- "two words" -w
 clap test --watch
 ```
+
+Arguments after `--` belong to the program. Each restart preserves them, including a literal `-w`. After a change, CLAP scans for new headers and dependencies before rebuilding. Add a C or C++ test file under `tests/` while `clap test --watch` is running and it joins the next run automatically.
 
 The watcher observes every C/C++ source, header, CMake file, and `clap.toml` under the input directories (build output trees excluded) and polls for mtime/size changes — no extra dependencies. While a program is still running, a detected change terminates the whole process tree before the rebuild, matching Ctrl+C interruption semantics. Output files, object caches, and generated Ninja files never trigger restarts. Stop with Ctrl+C. In a browser wasm project the loop closes in the tab itself: each rebuild restarts the dev server with a fresh artifact token, and the page — which polls that token — reloads itself in about a second after you save. The dev server binds localhost only — `clap run --host lan` exposes it to the local network instead and prints the lan url and a scan-to-play qr code — point a phone camera at the terminal and the game is open, no ip typing on a touchscreen keyboard. the encoder is in-tree and zero-dependency, like everything clap ships.
 

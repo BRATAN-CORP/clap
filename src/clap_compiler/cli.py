@@ -11710,15 +11710,55 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
 
 
 _WATCH_SOURCE_EXTENSIONS = {
-    ".c", ".cc", ".cpp", ".cxx",
-    ".h", ".hh", ".hpp", ".hxx",
+    ".c", ".cc", ".cpp", ".cxx", ".c++",
+    ".h", ".hh", ".hpp", ".hxx", ".h++", ".cmake",
 }
-_WATCH_SKIP_DIRS = {".git", ".svn", ".hg", "build", ".clap", "node_modules", "__pycache__"}
+_WATCH_SKIP_DIRS = {
+    ".git", ".svn", ".hg", "build", ".clap", "node_modules", "__pycache__", "CMakeFiles",
+}
+_WATCH_BUILD_PREFIXES = ("build-", "build_", "cmake-build-", ".clap-ninja", ".clap-unity")
 
 
-def _watch_candidates(args) -> set:
-    """Collect the files watch mode observes: every source/header/CMake file
-    under the input directories, excluding build output trees."""
+def _watch_tree(root, visited, excluded, *, dependency=False):
+    # Prune output directories before descent. Names above the selected root
+    # and filenames such as builder.c or build.h are never directory filters.
+    if root in visited:
+        return
+    for directory, children, names in os.walk(root):
+        directory = Path(directory)
+        visited.add(directory)
+        children[:] = [
+            name for name in children
+            if name not in _WATCH_SKIP_DIRS and not name.startswith(_WATCH_BUILD_PREFIXES)
+            and not (dependency and name == "bin")
+            and directory / name not in excluded
+        ]
+        for name in names:
+            if (
+                name in {"CMakeLists.txt", "clap.toml", "clap.lock.json"}
+                or os.path.splitext(name)[1].lower() in _WATCH_SOURCE_EXTENSIONS
+            ):
+                path = directory / name
+                if path.is_file():
+                    yield path
+
+
+def _watch_project(root, watched):
+    try:
+        return load_project(root)
+    except (OSError, ProjectError, SystemExit):
+        # The child reports the error. Keep watching while a save is in
+        # progress so fixing a partial manifest can restart the build.
+        from .project import find_config
+
+        manifest = find_config(root)
+        if manifest is not None:
+            watched.add(manifest)
+        return None
+
+
+def _watch_candidates(args, visited=None) -> set:
+    """Collect source inputs from the selected projects and local dependencies."""
     roots = set()
     seeds = set()
     files = [Path(f) for f in (getattr(args, "files", None) or [])]
@@ -11733,77 +11773,52 @@ def _watch_candidates(args) -> set:
     if not roots:
         directory = Path(getattr(args, "directory", None) or ".")
         roots.add(directory.resolve())
-    watched = set(seeds)
-    for root in sorted(roots):
-        if not root.is_dir():
-            continue
-        for path in root.rglob("*"):
-            if not path.is_file():
-                continue
-            if any(part in _WATCH_SKIP_DIRS or part.startswith("build") for part in path.parts):
-                continue
-            if path.suffix.lower() in _WATCH_SOURCE_EXTENSIONS or path.name in {
-                "CMakeLists.txt",
-                "clap.toml",
-                "clap.lock.json",
-            } or path.suffix == ".cmake":
-                watched.add(path)
-    # generation inputs are build inputs exactly like sources: editing the
-    # generator or its data must rebuild, or watch mode ships stale artifacts.
-    # path/git dependency trees are build inputs the same way — the consumer
-    # links their archives, so editing them must rebuild the consumer too.
-    dependency_roots = []
-    seen_deps = set()
 
-    def collect_dependency_roots(project):
-        for entry in (project.dependencies or {}).values():
-            if not isinstance(entry, dict):
-                continue
-            dep_root = None
+    watched = set()
+    generated = set()
+    dependency_roots = set()
+
+    def collect(project, include_dev=False):
+        watched.add(project.config_path)
+        for entry in project.generate:
+            watched.update(entry["inputs"])
+            generated.add(entry["output"])
+        for entry in project.configure:
+            watched.add((project.root / entry["input"]).resolve())
+            generated.add((project.root / entry["output"]).resolve())
+        for name, entry in _active_dependencies(project, include_dev).items():
             if entry.get("path") and entry.get("resolved_path"):
                 dep_root = Path(entry["resolved_path"])
             elif entry.get("git"):
-                # the cache path suffix is the url digest — the leading name
-                # is unknown here, so resolve by the digest tail.
-                digest = hashlib.sha1(entry["git"].encode("utf-8")).hexdigest()[:12]
-                gitdeps = cache_root() / "gitdeps"
-                if gitdeps.is_dir():
-                    matches = [d for d in gitdeps.iterdir() if d.name.endswith(digest)]
-                    dep_root = matches[0] if matches else None
-            if dep_root is None or not dep_root.is_dir():
+                dep_root = _git_dep_cache_path(name, entry)
+            else:
                 continue
-            key = str(dep_root.resolve())
-            if key in seen_deps:
+            if dep_root in dependency_roots or not dep_root.is_dir():
                 continue
-            seen_deps.add(key)
-            dependency_roots.append(dep_root)
-            try:
-                nested = load_project(dep_root)
-            except SystemExit:
-                nested = None
-            if nested is not None:
-                collect_dependency_roots(nested)
+            dependency_roots.add(dep_root)
+            if (dep_root / "clap.toml").is_file():
+                nested = _watch_project(dep_root, watched)
+                if nested is not None:
+                    collect(nested)
 
+    excluded = set()
+    build_dir = getattr(args, "build_dir", None)
     for root in sorted(roots):
-        try:
-            project = load_project(root)
-        except SystemExit:
-            project = None
+        if build_dir is not None and _cmake_project_path(root):
+            # CMake writes .cmake files during its own configure step.
+            excluded.add((root / build_dir).resolve())
+        project = _watch_project(root, watched)
         if project is not None:
-            for entry in project.generate:
-                for dep in entry.get("inputs", []):
-                    if Path(dep).is_file():
-                        watched.add(Path(dep).resolve())
-            collect_dependency_roots(project)
-    for dep_root in dependency_roots:
-        for path in dep_root.rglob("*"):
-            if not path.is_file():
-                continue
-            if any(part in _WATCH_SKIP_DIRS or part.startswith("build") or part == "bin" for part in path.parts):
-                continue
-            if path.suffix.lower() in _WATCH_SOURCE_EXTENSIONS or path.name == "clap.toml":
-                watched.add(path)
-    return watched
+            # An explicit translation unit still uses its project's headers.
+            roots.add(project.root)
+            collect(project, include_dev=getattr(args, "action", None) == "test")
+    if visited is None:
+        visited = set()
+    for root in sorted(roots):
+        watched.update(_watch_tree(root, visited, excluded))
+    for root in sorted(dependency_roots - roots):
+        watched.update(_watch_tree(root, visited, excluded, dependency=True))
+    return seeds | (watched - generated)
 
 
 def _watch_snapshot(paths):
@@ -11824,26 +11839,79 @@ def _watch_changed(snapshot, paths):
     return None
 
 
-def _watch_mode(args, argv) -> int:
+class _WatchInputs:
+    """Rescan changed directories, but restart only for changed inputs."""
+
+    def __init__(self, args):
+        self.args = args
+        self.refresh()
+        self.snapshot = _watch_snapshot(self.paths)
+
+    def refresh(self):
+        directories = set()
+        try:
+            self.paths = _watch_candidates(self.args, directories)
+        except OSError:
+            self.paths = set()
+            directories.clear()
+        self.directories = _watch_snapshot(directories)
+
+    def changed(self):
+        # Creating a build directory or a log also changes its parent's
+        # timestamp. Use that only to rediscover inputs, never as a trigger.
+        if not self.directories or _watch_snapshot(self.directories) != self.directories:
+            self.refresh()
+        updated = _watch_changed(self.snapshot, self.paths)
+        if updated is None:
+            return False
+        self.snapshot = updated
+        return True
+
+
+def _watch_child_options(argv):
+    """Remove only the watch switches that argparse consumed."""
+    child = []
+    for index, token in enumerate(argv):
+        if token == "--":
+            # Build accepts literal filenames after the option terminator.
+            child.extend(argv[index:])
+            break
+        if token.startswith("--") and "--watch".startswith(token):
+            # argparse accepts unambiguous long-option abbreviations.
+            continue
+        if token.startswith("-w"):
+            # Repeated or grouped short options, e.g. -ww or -wj2.
+            rest = token[1:].lstrip("w")
+            if not rest:
+                continue
+            token = "-" + rest
+        child.append(token)
+    return child
+
+
+def _watch_mode(args, argv, program_args=()) -> int:
     """Restart the plain (non-watch) command whenever a watched file changes.
 
     The child is spawned as a controlled process tree so a rebuild while a
     program is still running terminates the whole tree, matching ordinary
     Ctrl+C interruption semantics.
     """
-    child_argv = [token for token in argv if token not in {"--watch", "-w"}]
+    child_argv = _watch_child_options(argv)
     if child_argv == argv:
-        return _main(argv)
+        _print_error("use --watch as a separate CLAP option", args.json)
+        return 2
     invocation = [sys.executable, "-m", "clap_compiler", *child_argv]
+    # Keep program arguments literal and out of the watcher's status line.
+    if program_args:
+        invocation.extend(["--", *program_args])
     command_line = " ".join(child_argv)
-    try:
-        paths = _watch_candidates(args)
-    except OSError:
-        paths = set()
-    print(f"Watching for changes ({len(paths)} files). Press Ctrl+C to stop.", file=sys.stderr)
     spawn_count = 0
     while True:
-        snapshot = _watch_snapshot(paths)
+        # A saved source can introduce another header, and a saved manifest
+        # can add a dependency. Discover those inputs before the next build.
+        inputs = _WatchInputs(args)
+        if not spawn_count:
+            print(f"Watching for changes ({len(inputs.paths)} files). Press Ctrl+C to stop.", file=sys.stderr)
         child_env = dict(os.environ)
         if spawn_count:
             child_env["CLAP_WATCH_RESTART"] = "1"
@@ -11853,15 +11921,13 @@ def _watch_mode(args, argv) -> int:
         try:
             while child.poll() is None:
                 time.sleep(0.4)
-                updated = _watch_changed(snapshot, paths)
-                if updated is not None:
+                if inputs.changed():
                     print("Change detected; restarting...", file=sys.stderr)
                     terminate_process_tree(child)
                     try:
                         child.wait(timeout=5)
                     except subprocess.TimeoutExpired:
                         pass
-                    snapshot = updated
                     restart = True
                     break
         except KeyboardInterrupt:
@@ -11878,21 +11944,15 @@ def _watch_mode(args, argv) -> int:
             print(f"clap {command_line} exited; watching for changes...", file=sys.stderr)
         while True:
             time.sleep(0.4)
-            updated = _watch_changed(snapshot, paths)
-            if updated is not None:
+            if inputs.changed():
                 print("Change detected; restarting...", file=sys.stderr)
                 time.sleep(0.2)
-                # coalesce bursts of writes (save-all, formatter) into one restart
+                # Coalesce bursts of writes (save-all, formatter) into one restart.
                 while True:
                     time.sleep(0.2)
-                    newer = _watch_changed(snapshot, paths)
-                    snapshot = updated
-                    if newer is None or newer == snapshot:
+                    if not inputs.changed():
                         break
-                    updated = newer
                 break
-            if not paths:
-                paths = _watch_candidates(args)
 
 
 def _vendor_include_root(destination: Path) -> Path:
@@ -13521,7 +13581,7 @@ def _main(argv=None) -> int:
         if isinstance(value, list):
             setattr(args, name, value.copy())
     if getattr(args, "watch", False):
-        return _watch_mode(args, argv)
+        return _watch_mode(args, argv, program_args)
     if args.action == "doctor":
         return _doctor(args.json, args.probe)
     if args.action == "toolchain":
