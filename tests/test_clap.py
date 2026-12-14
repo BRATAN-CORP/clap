@@ -17146,8 +17146,8 @@ def test_autotools_synthesizes_config_header_even_with_zero_probes(tmp_path):
     (tmp_path / "configure.ac").write_text(
         "AC_INIT([demo],[1.0])\nAM_INIT_AUTOMAKE\nLT_INIT\nAC_CONFIG_HEADERS([config.h])\nAC_OUTPUT\n"
     )
-    (tmp_path / "Makefile.am").write_text("lib_LTLIBRARIES = libdemo.la\nlibdemo_la_SOURCES = demo.c\n")
-    (tmp_path / "demo.c").write_text('#include "config.h"\nint demo(void) { return 0; }\n')
+    (tmp_path / "Makefile.am").write_text("lib_LTLIBRARIES = libdemo.la\nlibdemo_la_SOURCES = zeroprobe.c\n")
+    (tmp_path / "zeroprobe.c").write_text('#include "config.h"\nint zeroprobe(void) { return 0; }\n')
     import subprocess, sys, os
     env = dict(os.environ)
     env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
@@ -17244,3 +17244,57 @@ def test_adoption_prefers_amalgamation_over_split_sources(tmp_path):
     scanned = scan_adoption_tree(tree)
     names = [p.name for p in scanned.sources]
     assert names == ["mongoose.c"], names
+
+
+def test_makefile_rule_line_object_votes_and_libs_extraction(tmp_path):
+    """pigz spells its objects on the target dependency line — `pigz: pigz.o
+    yarn.o try.o $(ZOP)` — never inside a variable, and its LIBS assignment
+    carries the system libraries the link consumes. both are the makefile's
+    own selection vocabulary: rule-line objects vote exactly like variable
+    ones, and -l tokens become the manifest's libraries."""
+    (tmp_path / "Makefile").write_text(
+        "LIBS=-lm -lpthread -lz\n"
+        "ZOP=deflate.o\n"
+        "pigz: pigz.o yarn.o try.o $(ZOP)\n"
+        "\t$(CC) -o pigz pigz.o yarn.o try.o $(ZOP) $(LIBS)\n"
+    )
+    for stem in ("pigz", "yarn", "try"):
+        (tmp_path / f"{stem}.c").write_text("int main(void) { return 0; }\n" if stem == "pigz" else f"int {stem}_unit(void) {{ return 0; }}\n")
+    (tmp_path / "deflate.c").write_text("int deflate_unit(void) { return 0; }\n")
+    (tmp_path / "harness.c").write_text("int harness_noise(void) { return 0; }\n")
+    import subprocess, sys, os
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", str(tmp_path)],
+        capture_output=True, text=True, env=env, cwd=str(tmp_path),
+    )
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '"yarn.c"' in manifest, manifest
+    assert '"try.c"' in manifest, manifest
+    assert 'libraries = ["m", "pthread", "z"]' in manifest, manifest
+
+
+def test_makefile_empty_assignments_do_not_absorb_the_following_line(tmp_path):
+    """an empty-valued assignment must not absorb the next line: `LDFLAGS=`
+    followed by `LIBS=-lz` is two assignments, and a newline-eating capture
+    merges them into one corrupted value that loses LIBS entirely."""
+    (tmp_path / "Makefile").write_text(
+        "LDFLAGS=\n"
+        "LIBS=-lz\n"
+        "ZOP=alpha.o beta.o gamma.o\n"
+        "app: $(ZOP)\n"
+        "\t$(CC) -o app $(ZOP) $(LIBS)\n"
+    )
+    (tmp_path / "alpha.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "beta.c").write_text("int beta_unit(void) { return 0; }\n")
+    (tmp_path / "gamma.c").write_text("int gamma_unit(void) { return 0; }\n")
+    import subprocess, sys, os
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
+    subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", str(tmp_path)],
+        capture_output=True, text=True, env=env, cwd=str(tmp_path),
+    )
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'libraries = ["z"]' in manifest, manifest

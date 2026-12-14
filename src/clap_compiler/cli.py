@@ -6327,6 +6327,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # about the unconditional selection, so the table is built
                 # from text with conditional regions stripped out — platform
                 # resolution is the platform mechanism's business now.
+                # the vote itself scans the FULL text though, conditional
+                # regions included: a unit named in any configuration's
+                # _SOURCES is a real build input in that configuration —
+                # htop's pcp/ units live inside if HTOP_PCP, and an
+                # unconditional-only vote convicts them for a configuration
+                # choice, which is never adoption's call. resolution still
+                # uses the unconditional table exclusively, so fallback
+                # corruption stays out exactly as before.
                 unconditional_lines = []
                 skip_depth = 0
                 for am_line in am_text.splitlines():
@@ -6343,17 +6351,32 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         unconditional_lines.append(am_line)
                 am_unconditional = "\n".join(unconditional_lines)
                 am_assignments = {}
-                for assign in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)\s*[:+]?=\s*(.+)$", am_unconditional):
+                for assign in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)[ \t]*[:+]?=[ \t]*(.+)$", am_unconditional):
                     am_assignments[assign.group(1)] = assign.group(2).strip()
+                # union-resolution for membership: a variable assigned once
+                # per platform inside conditional regions — htop's
+                # myhtopplatsources = $(linux_platform_sources) with the
+                # linux_platform_sources assignment itself conditional — is
+                # every one of its alternatives depending on configuration.
+                # the vote asks "is this unit built in ANY configuration",
+                # so resolution unions every assignment in the full file:
+                # over-inclusion is the safe direction exactly where pruning
+                # is destructive.
+                am_union = {}
+                for union_assign in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)[ \t]*[:+]?=[ \t]*(.+)$", am_text):
+                    am_union.setdefault(union_assign.group(1), []).append(union_assign.group(2).strip())
                 def _am_resolve(value, depth=0):
                     if depth > 10:
                         return value
                     def _am_sub(m):
-                        return am_assignments.get(m.group(1) or m.group(2), m.group(0))
+                        key = m.group(1) or m.group(2)
+                        if key in am_union:
+                            return " ".join(am_union[key])
+                        return am_assignments.get(key, m.group(0))
                     expanded = re.sub(r"\$\(([A-Za-z0-9_]+)\)|\$\{([A-Za-z0-9_]+)\}", _am_sub, value)
                     return _am_resolve(expanded, depth + 1) if expanded != value else value
                 am_stems = set()
-                for match in re.finditer(r"(?m)^([A-Za-z0-9_]*_SOURCES)\s*[:+]?=\s*(.+)$", am_unconditional):
+                for match in re.finditer(r"(?m)^([A-Za-z0-9_]*_SOURCES)[ \t]*[:+]?=[ \t]*(.+)$", am_text):
                     # automake semantics, not a guess: EXTRA_ variables are
                     # distribution-only — the tree ships those units for
                     # conditional compilation the makefile never performs by
@@ -6395,7 +6418,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 text = re.sub(r"#[^\n]*", "", text)
                 text = re.sub(r"\\\n", " ", text)
                 assignments = {}
-                for match in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)\s*[:+]?=\s*(.+)$", text):
+                for match in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)[ \t]*[:+]?=[ \t]*(.+)$", text):
                     assignments[match.group(1)] = match.group(2).strip()
                 # resolve $(VAR)/${VAR} indirection, bounded passes
                 def _resolve(value, depth=0):
@@ -6413,9 +6436,58 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             stem = Path(token).stem
                             if re.match(r"^[A-Za-z0-9_+.-]+$", stem):
                                 stems.add(stem)
+                # target dependency lines are make's own selection vocabulary:
+                # pigz writes `pigz: pigz.o yarn.o try.o $(ZOP)` with the
+                # objects spelled on the rule line itself, never inside a
+                # variable — scanning assignments alone misses every literal
+                # one. a prerequisite object is a unit the build compiles by
+                # make semantics exactly, so it votes the same way.
+                for rule in re.finditer(r"(?m)^([A-Za-z0-9_.+-]+)\s*:(?!=)(.*)$", text):
+                    for token in _resolve(rule.group(2)).split():
+                        if token.endswith((".o", ".obj")):
+                            stem = Path(token).stem
+                            if re.match(r"^[A-Za-z0-9_+.-]+$", stem):
+                                stems.add(stem)
                 if len(stems) >= 3:
                     return stems
             return set()
+
+        def _makefile_link_libraries(root):
+            # the makefile's own link vocabulary: LIBS/LDLIBS-style variables
+            # spell exactly what the default link consumes — pigz's
+            # `LIBS=-lm -lpthread -lz` is the canonical shape. these are
+            # system libraries the linker resolves by name, the same
+            # semantics the manifest's libraries list carries, so the
+            # translation is honest rather than a guess.
+            libs = []
+            for candidate in (root / "GNUmakefile", root / "makefile", root / "Makefile", root / "src" / "Makefile"):
+                if not candidate.is_file():
+                    continue
+                try:
+                    text = candidate.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                text = re.sub(r"#[^\n]*", "", text)
+                text = re.sub(r"\\\n", " ", text)
+                assignments = {}
+                for match in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)[ \t]*[:+]?=[ \t]*(.+)$", text):
+                    assignments[match.group(1)] = match.group(2).strip()
+                for var in ("LIBS", "LDLIBS", "LDLIBS", "EXTRA_LIBS"):
+                    raw = assignments.get(var)
+                    if not raw:
+                        continue
+                    for token in raw.split():
+                        if token.startswith("-l") and len(token) > 2:
+                            name = token[2:]
+                            if re.match(r"^[A-Za-z0-9_+.-]+$", name) and name not in libs:
+                                libs.append(name)
+                        elif re.match(r"^lib([A-Za-z0-9_+.-]+)\.(a|so)$", token):
+                            name = re.match(r"^lib([A-Za-z0-9_+.-]+)\.(a|so)$", token).group(1)
+                            if name not in libs:
+                                libs.append(name)
+                if libs:
+                    return libs
+            return libs
 
         makefile_voted = None
         object_stems = _makefile_object_stems(directory)
@@ -6433,6 +6505,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         includes = ""
         if include_dirs:
             includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
+        makefile_libraries = _makefile_link_libraries(directory)
+        libraries_line = ""
+        if makefile_libraries:
+            libraries_line = "libraries = [" + ", ".join(f'"{lib}"' for lib in makefile_libraries) + "]\n"
         # configure templates are part of the tree's build contract — a cmakein
         # or .h.in that never substitutes is a header full of literal @VARS@ the
         # compiler chokes on. detect them and write the [[configure]] entries
@@ -7383,7 +7459,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     + ", ".join(skipped)
                 )
         toml_path.write_text(
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\n{artifact_line}sources = [{quoted}]\n{includes}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{features_block}{conditional_block}',
+            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\n{artifact_line}sources = [{quoted}]\n{includes}{libraries_line}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{features_block}{conditional_block}',
             encoding="utf-8",
         )
         total_units = len(sources) + sum(len(units) for units in platform_units.values())
