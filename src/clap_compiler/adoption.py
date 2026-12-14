@@ -15,7 +15,7 @@ _TEMPLATE_SUFFIXES = (".h.in", ".hpp.in", ".h.cmakein", ".hpp.cmakein", ".in.in"
 _SOURCE_SKIP = {
     "build", "out", ".clap-ninja", "__pycache__", "node_modules",
     "test", "tests", "testing", "example", "examples", "samples", "contrib", "bench", "benchmarks",
-    "ossfuzz", "fuzz", "fuzzing", "doc", "docs", ".github", "cmake", "scripts", "tools", "reference-projects",
+    "ossfuzz", "fuzz", "fuzzing", "doc", "docs", ".github", "cmake", "scripts", "tools", "reference-projects", "demo",
 }
 _CMAKE_SKIP = {"test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts"}
 

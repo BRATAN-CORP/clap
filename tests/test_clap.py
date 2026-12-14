@@ -17173,3 +17173,16 @@ def test_adoption_skips_harness_stem_units(tmp_path):
     scanned = scan_adoption_tree(tmp_path)
     names = sorted(p.name for p in scanned.sources)
     assert names == ["core.c"]
+
+
+def test_adoption_skips_demo_directory(tmp_path):
+    """demo/ is example-class universally: microui's demo/renderer.c needs
+    SDL the tree does not vendor, and the library is src/microui.c alone."""
+    from clap_compiler.adoption import scan_adoption_tree
+    (tmp_path / "demo").mkdir()
+    (tmp_path / "demo" / "renderer.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "core.c").write_text("int core(void){return 0;}\n")
+    scanned = scan_adoption_tree(tmp_path)
+    names = [p.name for p in scanned.sources]
+    assert names == ["core.c"]
