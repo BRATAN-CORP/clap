@@ -17168,6 +17168,8 @@ def test_adoption_skips_harness_stem_units(tmp_path):
     (tmp_path / "core_test.c").write_text("int main(void){return 0;}\n")
     (tmp_path / "core_benchmark.c").write_text("int main(void){return 0;}\n")
     (tmp_path / "test_helper.c").write_text("int helper(void){return 0;}\n")
+    (tmp_path / "example.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "bench.c").write_text("int main(void){return 0;}\n")
     scanned = scan_adoption_tree(tmp_path)
     names = sorted(p.name for p in scanned.sources)
     assert names == ["core.c"]
