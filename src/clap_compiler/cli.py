@@ -4764,6 +4764,33 @@ def _init_path_argument(path: str, *, powershell: bool) -> str:
     return "'" + escaped + "'"
 
 
+
+
+_SPLICED_CACHE = {}
+
+def spliced_cmake_text(cmake_file):
+    """cmake_file.read_text + textual include() splicing — tree-local
+    modules execute inline at the include position exactly as cmake
+    performs them, so every downstream scan reads the same stream cmake
+    would. cached by path+mtime: the adoption pipeline reads each file
+    at a dozen scan sites."""
+    try:
+        key = (str(cmake_file), cmake_file.stat().st_mtime)
+    except OSError:
+        key = (str(cmake_file), 0)
+    cached = _SPLICED_CACHE.get(key)
+    if cached is not None:
+        return cached
+    from .cmake_parse import splice_cmake_includes
+    try:
+        text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        raise
+    spliced = splice_cmake_includes(text, cmake_file.parent)
+    if len(_SPLICED_CACHE) < 4096:
+        _SPLICED_CACHE[key] = spliced
+    return spliced
+
 def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False) -> int:
     from .template_data import (GAME_TEMPLATE_MAIN_C, IMGUI_TEMPLATE_MAIN_CPP, OPENGL_TEMPLATE_MAIN_C, RAYLIB_TEMPLATE_MAIN_C)
     directory = directory.resolve()
@@ -4826,7 +4853,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             merged_options = {}
             for cmake_file in cmake_files:
                 try:
-                    for key, value in parse_cmake_options(cmake_file.read_text(encoding="utf-8", errors="ignore")).items():
+                    for key, value in parse_cmake_options(spliced_cmake_text(cmake_file)).items():
                         merged_options.setdefault(key, value)
                 except OSError:
                     continue
@@ -4838,7 +4865,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             excluded_subdirs = set()
             for cmake_file in cmake_files:
                 try:
-                    raw_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    raw_text = spliced_cmake_text(cmake_file)
                 except OSError:
                     continue
                 evaluated = evaluate_cmake_options(raw_text, preset=merged_options)
@@ -5021,7 +5048,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if zig_path:
                     for cmake_file in cmake_files[:8]:
                         try:
-                            fm_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                            fm_text = spliced_cmake_text(cmake_file)
                         except OSError:
                             continue
                         for fm in re.finditer(
@@ -5104,7 +5131,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             find_facts = {}
             for cmake_file in cmake_files:
                 try:
-                    for package in scan_find_packages(cmake_file.read_text(encoding="utf-8", errors="ignore")):
+                    for package in scan_find_packages(spliced_cmake_text(cmake_file)):
                         found = resolve_find_package_host(package)
                         answer = "1" if found else "0"
                         find_facts[f"{package.upper()}_FOUND"] = answer
@@ -5142,7 +5169,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # re-projecting overrides through ordinary capture order.
             for cmake_file in depth_ordered:
                 try:
-                    proj = re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)", cmake_file.read_text(encoding="utf-8", errors="ignore"))
+                    proj = re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)", spliced_cmake_text(cmake_file))
                 except OSError:
                     proj = None
                 if proj:
@@ -5181,7 +5208,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             import os as _os_probe
             for cmake_file in cmake_files[:6]:
                 try:
-                    probe_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    probe_text = spliced_cmake_text(cmake_file)
                 except OSError:
                     continue
                 for ff in re.finditer(r"(?im)^\s*find_file\s*\(\s*([A-Za-z0-9_]+)\s+(?:NAMES?\s+)?([A-Za-z0-9_./+-]+)", probe_text):
@@ -5204,7 +5231,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             from .cmake_parse import find_package_library_stem as _find_stem
             for cmake_file in depth_ordered:
                 try:
-                    for package in scan_find_packages(cmake_file.read_text(encoding="utf-8", errors="ignore")):
+                    for package in scan_find_packages(spliced_cmake_text(cmake_file)):
                         stem = _find_stem(package)
                         if stem:
                             upper = package.upper()
@@ -5224,7 +5251,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             tree_assigned = set()
             for cmake_file in depth_ordered:
                 try:
-                    tree_assigned.update(_scan_assigned(cmake_file.read_text(encoding="utf-8", errors="ignore")))
+                    tree_assigned.update(_scan_assigned(spliced_cmake_text(cmake_file)))
                 except OSError:
                     continue
             file_vars = {}
@@ -5249,7 +5276,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # — same regexes, same limitations.
                     try:
                         from .cmake_parse import emulate_parse_makefile_am
-                        for key, value in emulate_parse_makefile_am(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_file.parent).items():
+                        for key, value in emulate_parse_makefile_am(spliced_cmake_text(cmake_file), cmake_file.parent).items():
                             preset.setdefault(key, value)
                             file_vars[cmake_file] = dict(preset)
                     except OSError:
@@ -5267,7 +5294,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # constants into every configure entry exactly this way.
                     # same contract as configure capture: convict what the
                     # tree never assigns, then drop what stays unknown.
-                    _inh_uncond = _uncond_inh(_eval_fix_inh(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True))
+                    _inh_uncond = _uncond_inh(_eval_fix_inh(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True))
                     captured = capture_cmake_variables(
                         _inh_uncond,
                         base_dir=cmake_file.parent,
@@ -5308,7 +5335,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for cmake_file in depth_ordered:
                 try:
                     for target in parse_cmake_targets(
-                        inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
+                        inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions),
                         base_dir=cmake_file.parent,
                         preset_vars=file_vars.get(cmake_file),
                         probe_facts=probe_facts,
@@ -5321,7 +5348,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             dir_defines_map = {}
             for cmake_file in depth_ordered:
                 try:
-                    file_text_inlined = inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions)
+                    file_text_inlined = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
                     file_targets = parse_cmake_targets(
                         file_text_inlined,
                         external_names=all_target_names,
@@ -5552,7 +5579,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             configure_pairs = []
             for cmake_file in cmake_files:
                 try:
-                    cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    cmake_text = spliced_cmake_text(cmake_file)
                     parsed = parse_cmake_configure_files(cmake_text, preset_vars=file_vars.get(cmake_file))
                 except OSError:
                     continue
@@ -5667,7 +5694,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for cmake_file in cmake_files:
                 try:
                     parsed = {"files": []}
-                    cmake_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    cmake_text = spliced_cmake_text(cmake_file)
                     parsed = parse_cmake_configure_files(cmake_text, preset_vars=file_vars.get(cmake_file))
                 except OSError:
                     continue
@@ -5738,7 +5765,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # and writing anything but the standard template would be a guess.
             for cmake_file in cmake_files:
                 try:
-                    geh_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    geh_text = spliced_cmake_text(cmake_file)
                 except OSError:
                     continue
                 geh_capture = None
@@ -5836,7 +5863,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             )
             for cmake_file in cmake_files:
                 try:
-                    raw_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    raw_text = spliced_cmake_text(cmake_file)
                 except OSError:
                     continue
                 for copy_match in probe_copy.finditer(raw_text):
@@ -6108,7 +6135,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             declared_includes = []
             for cmake_file in cmake_files:
                 try:
-                    for inc in parse_cmake_include_dirs(inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions), base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file)):
+                    for inc in parse_cmake_include_dirs(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file)):
                         if inc not in declared_includes:
                             declared_includes.append(inc)
                 except OSError:
@@ -10453,7 +10480,7 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         file_vars[cmake_file] = dict(inherited_vars)
         try:
             captured = capture_cmake_variables(
-                inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions),
+                inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions),
                 base_dir=cmake_file.parent,
                 preset_vars=inherited_vars,
             )
@@ -10465,7 +10492,7 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
     lib_stems = set()
     for cmake_file in depth_ordered:
         try:
-            cmake_text = inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions)
+            cmake_text = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
         except OSError:
             continue
         cmake_units = parse_cmake_sources(cmake_text)

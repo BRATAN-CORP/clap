@@ -16994,3 +16994,26 @@ def test_cmake_add_compile_options_dash_d_extracts():
     from clap_compiler.cmake_parse import parse_cmake_dir_defines
     assert "ZSTD_DISABLE_ASM" in parse_cmake_dir_defines("add_compile_options(-DZSTD_DISABLE_ASM)\n")
     assert "Wall" not in parse_cmake_dir_defines("add_compile_options(-Wall)\n")
+
+
+def test_cmake_include_splices_tree_local_modules(tmp_path):
+    """include() is textual inclusion in cmake: a tree-local module's
+    statements execute inline at the include position. zstd's
+    AddZstdCompilationFlags decides the ASM feature family, and an
+    evaluation that never splices the module reads the chain as unknown.
+    builtin modules stay out — they are cmake's own machinery."""
+    from clap_compiler.cmake_parse import splice_cmake_includes
+    (tmp_path / "CMakeModules").mkdir()
+    (tmp_path / "CMakeModules" / "MyFlags.cmake").write_text("set(MY_FEATURE ON)\n")
+    text = "cmake_minimum_required(VERSION 3.10)\ninclude(MyFlags)\ninclude(CheckSymbolExists)\n"
+    spliced = splice_cmake_includes(text, tmp_path)
+    assert "set(MY_FEATURE ON)" in spliced
+    assert "include(CheckSymbolExists)" in spliced  # builtin untouched
+
+
+def test_cmake_include_splice_survives_cycles(tmp_path):
+    from clap_compiler.cmake_parse import splice_cmake_includes
+    (tmp_path / "a.cmake").write_text("include(b)\nset(A 1)\n")
+    (tmp_path / "b.cmake").write_text("include(a)\nset(B 2)\n")
+    spliced = splice_cmake_includes("include(a)\n", tmp_path)
+    assert "set(A 1)" in spliced and "set(B 2)" in spliced

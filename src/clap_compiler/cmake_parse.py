@@ -2876,6 +2876,77 @@ def find_package_library_stems(name: str):
     return stems
 
 
+def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None) -> str:
+    """include() is textual inclusion in cmake: the module's statements
+    execute inline at the include position. tree-local modules carry the
+    variable and option vocabulary the including file dispatches on —
+    zstd's AddZstdCompilationFlags decides the ASM feature family, and an
+    evaluation that never splices the module reads the whole chain as
+    unknown. builtin cmake modules (Check*/Find*/GNUInstallDirs family)
+    are intentionally skipped: they are cmake's own machinery, and the
+    probe extraction reads their invocation forms directly."""
+    import re as _re
+    from pathlib import Path as _Path
+    if depth >= 6:
+        return text
+    if seen is None:
+        seen = set()
+    try:
+        base = _Path(base_dir)
+    except (TypeError, ValueError):
+        return text
+
+    def resolve(name):
+        name = name.strip().strip('"').strip("'")
+        if not name or name.startswith("$") or "${" in name:
+            return None
+        candidates = []
+        if not name.endswith(".cmake"):
+            candidates.append(name + ".cmake")
+        candidates.append(name)
+        for cand in candidates:
+            direct = base / cand
+            if direct.is_file():
+                return direct
+        # tree-local lookup by filename — modules conventionally live in a
+        # cmake/ or CMakeModules/ sibling directory. probe the file's own
+        # directory first, then walk upward: the including file often sits
+        # in a nested subdirectory while the module lives at the root.
+        fname = candidates[0].split("/")[-1]
+        subs = ("", "cmake", "CMake", "cmake/modules", "build/cmake", "CMakeModules", "cmake/Modules", "modules")
+        level = base
+        for _ in range(5):
+            for sub in subs:
+                probe = (level / sub / fname) if sub else (level / fname)
+                if probe.is_file():
+                    return probe
+            if level.parent == level:
+                break
+            level = level.parent
+        return None
+
+    def subst(match):
+        name = match.group(2)
+        upper = name.strip().strip('"').strip("'").upper()
+        if upper.startswith(("CHECK", "FIND", "GNU", "CMAKE", "FETCHCONTENT", "EXTERNALPROJECT", "TESTBIGENDIAN", "CPACK")):
+            return match.group(0)
+        target = resolve(name)
+        if target is None:
+            return match.group(0)
+        key = str(target)
+        if key in seen:
+            return ""
+        seen.add(key)
+        try:
+            module_text = target.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            return match.group(0)
+        spliced = splice_cmake_includes(module_text, target.parent, depth=depth + 1, seen=seen)
+        return "\n" + spliced + "\n"
+
+    return _re.sub(r'(?im)^(\s*)include\s*\(\s*([^)\s]+)[^)]*\)', subst, text)
+
+
 def scan_cmake_assigned_names(text: str) -> set:
     """names any set()/option()/dependent-option in the text assigns.
 
