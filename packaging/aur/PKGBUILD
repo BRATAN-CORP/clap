@@ -2,7 +2,7 @@
 # The hash cannot reference the not-yet-created release containing this exact file without becoming self-referential.
 # Maintainer: Miroslav Lavrov <149431165+miroslavrov@users.noreply.github.com>
 pkgname=clap-compiler
-pkgver=0.173.0
+pkgver=0.174.0
 pkgrel=1
 pkgdesc='Zero-setup C/C++ compiler frontend'
 arch=('any')
@@ -11,7 +11,7 @@ license=('MIT')
 depends=('python>=3.11' 'cmake' 'ninja')
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 source=("https://github.com/BRATAN-CORP/clap/releases/download/v${pkgver}/clap_compiler-${pkgver}.tar.gz")
-sha256sums=('d976c10c1be2dd939a1a83195a6faa276b7bad6eef1bc4f30ef95529b091dd8f')
+sha256sums=('741df3cd37a7a6c3489defd708d54c70bdeb1beb22b4b66e6b7c6cfe6fd77785')
 
 build() {
   cd "clap_compiler-${pkgver}"

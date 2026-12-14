@@ -5368,6 +5368,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for define in own_defines:
                             if define not in bucket:
                                 bucket.append(define)
+                        # cmake applies directory definitions to targets in
+                        # the SAME directory exactly like children — zstd's
+                        # add_compile_options(-DZSTD_DISABLE_ASM) lives in the
+                        # same file as the library targets, and the inherited-
+                        # only application never reached them.
+                        for target in file_targets:
+                            target_defines = target.setdefault("defines", [])
+                            for define in own_defines:
+                                if define not in target_defines:
+                                    target_defines.append(define)
                 except OSError:
                     pass
                 for target in file_targets:
@@ -5377,7 +5387,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         try:
                             rel = candidate.relative_to(directory.resolve()).as_posix()
                         except ValueError:
-                            rel = None
+                            # cmake roots live inside the tree in real projects
+                            # — zstd's whole cmake build sits at build/cmake
+                            # while the sources are ../../lib away. escaping
+                            # the adopt root is the tree's own shape, not an
+                            # error: re-root as the ../ spelling the build
+                            # resolves against the manifest directory exactly.
+                            import os as _os
+                            rel = _os.path.relpath(str(candidate), str(directory.resolve())).replace(_os.sep, "/")
                         if rel and (directory / rel).is_file():
                             rooted.append(rel)
                     if rooted or target.get("object_refs"):

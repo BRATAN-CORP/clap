@@ -6,6 +6,10 @@
 
 - `set(OS "\"${CMAKE_SYSTEM_NAME}\"")` assigns its value with the quotes included — curl's `#cmakedefine OS ${OS}` template expects exactly that, and the capture's defensive quote-stripping consumed them as if they were cmake grouping quotes. Escaped literal quotes now survive as value content. curl's compile errors dropped to zero across the library and tool units; a consumer links the 170-object `libcurl` archive and `curl_version()` answers correctly. The honest remainder is the `hugehelp.c` code-generation frontier (perl-driven custom commands), which gates only the CLI tool's manual compression. libdeflate validates zero-edit alongside: zero compile errors, deflate roundtrip byte-exact — a pure beneficiary of the accumulated probe and dialect waves.
 
+### zstd nested-cmake-root adoption — get_filename_component capture, escaping-path rooting, uppercase .S assembly
+
+- zstd's cmake lives entirely at `build/cmake` and derives its source root procedurally: `get_filename_component(ZSTD_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)`. Three mechanisms closed: the static path normalization now captures (the whole `LIBRARY_DIR`/glob chain materializes), extraction rooting re-roots escaping sources as the `../` spellings the build resolves instead of dropping them, and `.S` uppercase assembler-with-preprocessing joins the compilable suffixes (it was documented in the comment and missing from the set). Result: 4 targets extract, `libzstd_static.a` archives the full 38-unit library. Two further mechanisms closed the tree end-to-end: `add_compile_options` carrying `-D` tokens joins the directory-define extraction, and directory definitions apply to targets in the SAME file exactly like children (they only reached descendants before). **zstd validates end-to-end: zero compile errors, the portable build roundtrips compression byte-exact with correct version** — the honest remainder is the amd64 assembly acceleration behind an include-module option chain.
+
 ## 0.174.0
 
 ### Directory-scoped defines inherit parent-to-child exactly — sibling subtrees never cross-contaminate
