@@ -4819,6 +4819,31 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
 
         inputs = scan_adoption_tree(directory)
         discovered = inputs.sources
+        # submodule absence is a recurring adoption corruption: htslib's
+        # cram units include ../htscodecs/ headers from a submodule that a
+        # shallow or submodule-less clone leaves empty, snappy's test targets
+        # reference third_party/benchmark the same way — and the failure
+        # surfaces as compile errors in units whose sources are fine. the
+        # honest answer is a loud warning at adoption time: the tree is
+        # genuinely unbuildable without the submodule content, and guessing
+        # conviction is worse than telling the user exactly what to clone.
+        gitmodules = directory / ".gitmodules"
+        if gitmodules.is_file():
+            try:
+                import re as _re_sub
+                submodule_paths = _re_sub.findall(r"(?m)^\s*path\s*=\s*(\S+)", gitmodules.read_text(encoding="utf-8", errors="ignore"))
+                empty_submodules = []
+                for sub_path in submodule_paths:
+                    sub_dir = directory / sub_path
+                    if not sub_dir.is_dir() or not any(sub_dir.iterdir()):
+                        empty_submodules.append(sub_path)
+                if empty_submodules:
+                    print(
+                        "warning: empty submodules detected — clone with --recurse-submodules: " + ", ".join(sorted(empty_submodules)),
+                        file=sys.stderr,
+                    )
+            except OSError:
+                pass
         if inputs.cmake_files:
             # two honest ways to adopt a cmake tree. the passthrough delegates
             # to the system cmake — but that needs cmake installed, which is
