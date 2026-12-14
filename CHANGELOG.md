@@ -64,7 +64,8 @@
 - cmake extraction reads `set_target_properties(... COMPILE_DEFINITIONS ...)` — pcre2's per-width contract (`PCRE2_CODE_UNIT_WIDTH=8`) lands on the width-variant targets exactly as upstream spells it
 - cmake extraction resolves the bare-name forwarder through both suffix spellings — libevent's `event_openssl_static` underscore shape and pcre2's `pcre2-8-static` hyphen shape are the same cmake pattern, and consumers linking the bare name now resolve to the static variant in both
 - cmake adoption seeds the configure.ac `m4_define` version vocabulary — trees that read their versions out of configure.ac at configure time (pcre2's file(STRINGS) regex loop) get the static truth directly: `PCRE2_MAJOR`/`PCRE2_MINOR` substitute into pcre2.h and the pkg-config templates
-- validated: **pcre2 compiles its 8-bit library and posix wrapper end-to-end** — width defines correct, inter-target links resolve, generated pcre2.h substitutes (remaining: readline/bzip2 find_library chain for the grep/test frontends)
+- the find_package stem table learns BZip2 (`bz2`/`bzlib.h`), readline, and ncurses — the stems are fixed cmake module vocabulary, and without them the variable seeding answered the wrong host truth
+- validated: **pcre2 10.44 builds end-to-end with zero errors** — both width libraries, the posix wrapper, and the pcre2grep/pcre2test frontends link against host readline/bzip2; pcre2grep matches with capture groups and pcre2test answers interactive match queries, version strings exact
 - validated: **htop 3.3.0 builds end-to-end through `clap init --adopt` with zero compile errors** — the binary reports the correct version and copyright string
 
 ## 0.173.0
