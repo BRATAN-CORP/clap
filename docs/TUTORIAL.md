@@ -5,27 +5,25 @@ title: Your first ten minutes with CLAP
 
 # Your first ten minutes with CLAP
 
-A zero-to-tested-project walkthrough. Every command below is copy-pasteable
-and was run exactly as written before this page was published. No compiler
-installation, no admin rights, no PATH editing — if you have Python (or even
-less on Windows), you are ready.
+Start in an empty folder and keep the same terminal open. You'll create three
+projects side by side: a C program (`hello`), two C tests (`lab`) and a C++
+test (`calc`). The recordings are optional. Press play to follow along.
 
 ## 1. Install
 
+With Python 3.10 or later and pip:
+
 ```bash
 pip install clap-compiler
+clap --version
 ```
 
-Or the one-liner that needs no Python at all on Windows:
+On Windows without Python, download `clap-portable.zip` from
+[Releases](https://github.com/BRATAN-CORP/clap/releases) and extract it.
+The commands below assume `clap` is on your PATH. In PowerShell you can use
+`& 'C:\path to CLAP\clap.exe'` instead of `clap`, replacing the path with yours.
 
-```powershell
-irm https://bratan-corp.github.io/clap/install.ps1 | iex   # Windows PowerShell
-curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
-```
-
-## 2. Your first program (one minute)
-
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-quickstart-poster.jpg" aria-label="Install, init, build, run — the whole first minute in one take" data-src="/assets/demo-quickstart.mp4" style="width:100%;border-radius:8px"></video>
+## 2. Run a C program
 
 ```bash
 clap init hello
@@ -33,62 +31,96 @@ cd hello
 clap run
 ```
 
-The first run downloads the pinned, hash-verified compiler into your user
-cache — about a minute, with honest progress messages instead of silence.
-Everything after that is instant:
+The first build downloads a pinned Zig toolchain and checks its SHA-256
+digest. Allow time for the download. Later builds reuse the cached compiler.
+Look for this line at the end:
 
-```
+```text
 Hello from CLAP
 ```
 
-Look at what was created: `main.c` (or `.cpp`), a small `clap.toml`, and a
-`.gitignore` that already excludes build artifacts and vendored dependencies.
+Open `hello/main.c` in your editor. The project also has `clap.toml` for
+build settings and `.gitignore` for generated files.
 
-## 3. Break it — and read your first error (two minutes)
+::: details Video: First build and run (0:12)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-quickstart-poster.jpg" aria-label="First build and run" src="/assets/demo-quickstart.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-firstfail-poster.jpg" aria-label="The first build failure: the compiler error owns the screen, then fixed, then running" data-src="/assets/demo-firstfail.mp4" style="width:100%;border-radius:8px"></video>
+## 3. Read a compiler error
 
-Open `main.c` and delete a semicolon. Run `clap build`:
+Still in `hello`, remove the semicolon from `puts("Hello from CLAP");` and
+save `main.c`. Then build without running the program:
 
+```bash
+clap build
 ```
-[1/2] compiling main.c
-main.c:4:5: error: expected ';' after expression
+
+Look for `error:` in the output. With the generated file and the default
+compiler, the diagnostic looks like this (path shortened):
+
+```text
+main.c:4:28: error: expected ';' after expression
+    4 |     puts("Hello from CLAP")
+      |                            ^
 ```
 
-The compiler's own diagnostic — with the caret pointing at the line — owns the
-screen. No wall of build-system noise around it. Fix the semicolon, rebuild,
-it passes. (`clap build --verbose` shows the exact compiler commands when you
-actually want them.)
+`4:28` means line 4, column 28. Put the semicolon back after `)`, save,
+and repeat `clap build`. To see the compiler commands, use `clap build --verbose`.
 
-## 4. Watch mode: the edit-run loop disappears (one minute)
+::: details Video: Fix a compiler error (0:23)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-firstfail-poster.jpg" aria-label="Fix a compiler error" src="/assets/demo-firstfail.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-watch-poster.jpg" aria-label="Watch mode rebuilding and restarting on save" data-src="/assets/demo-watch.mp4" style="width:100%;border-radius:8px"></video>
+## 4. Rebuild on save
 
 ```bash
 clap run --watch
 ```
 
-Now edit the greeting in `main.c` and save. CLAP rebuilds incrementally and
-restarts the program — you never type the build command again. Ctrl-C stops it.
+Change the greeting to `Hello again` and save. CLAP runs the program
+again and prints your new greeting. Press **Ctrl+C** to stop watching
+before continuing.
 
-## 5. Your first real test (three minutes)
+::: details Video: Rebuild on save (0:09)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-watch-poster.jpg" aria-label="Rebuild on save" src="/assets/demo-watch.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-doctest-poster.jpg" aria-label="doctest cases discovered and run green" data-src="/assets/demo-doctest.mp4" style="width:100%;border-radius:8px"></video>
+## 5. Run tests
 
-C++ projects get the doctest framework in one word:
+### Two C tests, no framework
+
+Go up one level from `hello`. The test template creates two independent
+programs in `lab/tests/`. You don't need a `clap.toml` for this layout.
 
 ```bash
+cd ..
+clap init lab --template test
+cd lab
+clap test
+```
+
+Look for `PASS test_arithmetic`, `PASS test_boolean` and this summary:
+
+```text
+2 tests: 2 passed, 0 failed
+```
+
+### Write a C++ test with doctest
+
+Go up one level from `lab` and create the third project:
+
+```bash
+cd ..
 clap init calc --template cpp
 cd calc
 clap add doctest --dev
 ```
 
-The `--dev` matters: doctest is a test framework, so it belongs in
-`[dev-dependencies]` — visible to test builds, invisible to production ones.
-Without it the pin lands in production dependencies and compiles into the
-binary you ship. `clap add` downloads the header, verifies it against the
-pinned hash, writes the pin into `clap.toml` and vendors it —
-`#include <doctest.h>` now compiles in tests with zero flags. Write `test_calc.cpp`:
+`clap add` downloads and verifies the header. The `--dev` flag records it in
+`[dev-dependencies.doctest]` in `calc/clap.toml`, so test builds can use it
+without adding a dependency to normal builds.
+
+Create `test_calc.cpp` next to `main.cpp` in `calc`:
 
 ```cpp
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -106,58 +138,53 @@ TEST_CASE("addition works") {
 clap test test_calc.cpp
 ```
 
-```
+```text
 [doctest] assertions: 2 | 2 passed | 0 failed |
 [doctest] Status: SUCCESS!
 ```
 
-For plain-C classroom-style tests (each file a standalone program), there is a
-ready-made layout:
+::: details Video: Run doctest cases (0:14)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-doctest-poster.jpg" aria-label="Run doctest cases" src="/assets/demo-doctest.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
+
+### Check for updates
+
+Stay in `calc`. The version check reads the dependencies in `clap.toml`
+without changing them:
 
 ```bash
-clap init lab --template test
-cd lab
-clap test        # tests/ is discovered automatically — no arguments needed
+clap update
 ```
 
-```
-PASS test_arithmetic in 0.001s
-PASS test_boolean in 0.001s
-2 tests: 2 passed, 0 failed
-```
-
-## 5b. Keeping pins fresh (ten seconds)
-
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-update-poster.jpg" aria-label="clap update refreshing stale pins deliberately" data-src="/assets/demo-update.mp4" style="width:100%;border-radius:8px"></video>
-
-Curated pins move as the registry verifies newer upstream releases. See what
-aged, and refresh in one step:
+A fresh project should report `up to date: doctest`. Only if an update
+is available and you want to apply it, refresh the pin and rerun the test:
 
 ```bash
-clap update           # report only — nothing changes
-clap update --apply   # re-pin the stale ones
+clap update --apply
+clap sync
+clap test test_calc.cpp
 ```
 
-Every pin is re-verified byte-for-byte on the next `clap sync`, so an update
-can never silently change what you build against.
+::: details Video: Update a dependency (0:32)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-update-poster.jpg" aria-label="Update a dependency" src="/assets/demo-update.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
-## 5c. Adopting existing code (two minutes)
+### Optional: start from existing sources
 
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-lz4-adopt-poster.jpg" aria-label="clap init --adopt writing clap.toml around the LZ4 tree" data-src="/assets/demo-lz4-adopt.mp4" style="width:100%;border-radius:8px"></video>
-
-Already have sources? Don't scaffold over them — adopt them:
+Open a separate terminal in the root of an existing C or C++ project that
+doesn't already have `clap.toml`. Ask CLAP to create a manifest:
 
 ```bash
-cd your-project
 clap init --adopt .
 ```
 
-Adoption writes only `clap.toml` around what's there. It recurses the tree
-(skipping tests/examples/bench — not part of the artifact), resolves every
-quoted `#include` against the tree's headers and derives the include
-directories itself — the lib/programs shape that real C projects use just
-works. Several `main()` carriers in one tree (the lua/luac case)? The likely
-primary entry point is kept, the rest excluded with instructions to swap.
+Check the source files and include directories in `clap.toml` before
+building. If several files define `main()`, make sure the selected one is
+the entry point you want.
+
+::: details Video: Adopt the LZ4 sources (0:43)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-lz4-adopt-poster.jpg" aria-label="Adopt the LZ4 sources" src="/assets/demo-lz4-adopt.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
 Then it's the same loop: `clap build`, `clap run`, `clap test`. See
 [REAL_WORLD_BUILDS.md](REAL_WORLD_BUILDS.md) for verbatim proof on SQLite,

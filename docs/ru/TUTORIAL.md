@@ -5,24 +5,26 @@ title: Первые десять минут с CLAP
 
 # Первые десять минут с CLAP
 
-Путь от нуля до протестированного проекта. Каждая команда ниже выполнена в точности как написана перед публикацией этой страницы. Никакой установки компилятора, прав администратора и редактирования PATH — если есть Python (а на Windows и он не обязателен), ты готов.
+Начни в пустой папке и выполняй команды в одном терминале. Рядом появятся
+три проекта: программа на C (`hello`), два теста на C (`lab`) и тест
+на C++ (`calc`). Видеозаписи к шагам можно открыть по желанию.
 
-## 1. Установка
+## 1. Установи CLAP
+
+Если уже есть Python версии 3.10 или новее и pip:
 
 ```bash
 pip install clap-compiler
+clap --version
 ```
 
-Или one-liner, которому на Windows Python не нужен вообще:
+Если на Windows нет Python, скачай `clap-portable.zip`
+[со страницы релизов](https://github.com/BRATAN-CORP/clap/releases) и распакуй
+архив. Дальше предполагается, что команда `clap` доступна в PATH.
+В PowerShell вместо `clap` можно писать `& 'C:\путь к CLAP\clap.exe'`,
+подставив свой путь.
 
-```powershell
-irm https://bratan-corp.github.io/clap/install.ps1 | iex   # Windows PowerShell
-curl -fsSL https://bratan-corp.github.io/clap/install.sh | sh   # Linux/macOS
-```
-
-## 2. Первая программа (одна минута)
-
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-quickstart-poster.jpg" aria-label="Установка, init, сборка, запуск — вся первая минута одним дублем" data-src="/assets/demo-quickstart.mp4" style="width:100%;border-radius:8px"></video>
+## 2. Запусти программу на C
 
 ```bash
 clap init hello
@@ -30,50 +32,97 @@ cd hello
 clap run
 ```
 
-Первый запуск скачивает закреплённый, проверенный по хэшу компилятор в пользовательский кэш — около минуты, с честными сообщениями о прогрессе вместо молчания. Всё остальное — мгновенно:
+При первой сборке CLAP скачает компилятор Zig и проверит контрольную
+сумму SHA-256. Загрузка может занять несколько минут. В следующий раз
+CLAP возьмёт компилятор из кэша. В конце вывода появится строка:
 
-```
+```text
 Hello from CLAP
 ```
 
-Посмотри, что создалось: `main.c` (или `.cpp`), маленький `clap.toml` и `.gitignore`, который уже исключает артефакты сборки и зависимости.
+Открой в редакторе `hello/main.c`. Рядом лежат `clap.toml` с настройками
+сборки и `.gitignore` со списком файлов, которые Git будет игнорировать.
 
-## 3. Сломай — и прочитай первую ошибку (две минуты)
+::: details Видео: Первая сборка и запуск (0:12)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-quickstart-poster.jpg" aria-label="Первая сборка и запуск" src="/assets/demo-quickstart.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-firstfail-poster.jpg" aria-label="Первая ошибка сборки: ошибка владеет экраном, затем исправлено и запущено" data-src="/assets/demo-firstfail.mp4" style="width:100%;border-radius:8px"></video>
+## 3. Разберись в сообщении об ошибке
 
-Открой `main.c` и удали точку с запятой. Выполни `clap build`:
+Оставайся в папке `hello`. Удали точку с запятой в конце строки
+`puts("Hello from CLAP");` и сохрани `main.c`. Запусти сборку:
 
+```bash
+clap build
 ```
-[1/2] compiling main.c
-main.c:4:5: error: expected ';' after expression
+
+Найди в выводе строку с `error:`. Для исходного шаблона и компилятора
+по умолчанию она выглядит так (путь к файлу сокращён):
+
+```text
+main.c:4:28: error: expected ';' after expression
+    4 |     puts("Hello from CLAP")
+      |                            ^
 ```
 
-Собственная диагностика компилятора — с кареткой, указывающей на строку — владеет экраном. Никакой простыни шума сборочной системы вокруг. Верни точку с запятой, пересобери — проходит. (`clap build --verbose` покажет точные команды компилятора, когда они действительно нужны.)
+`4:28` указывает на строку 4, столбец 28. Верни точку с запятой после
+`)`, сохрани файл и повтори `clap build`. Чтобы увидеть команды вызова
+компилятора, выполни `clap build --verbose`.
 
-## 4. Watch-режим: цикл «правка-запуск» исчезает (одна минута)
+::: details Видео: Исправление ошибки сборки (0:23)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-firstfail-poster.jpg" aria-label="Исправление ошибки сборки" src="/assets/demo-firstfail.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-watch-poster.jpg" aria-label="Watch-режим пересобирает и перезапускает при сохранении" data-src="/assets/demo-watch.mp4" style="width:100%;border-radius:8px"></video>
+## 4. Включи пересборку при сохранении
 
 ```bash
 clap run --watch
 ```
 
-Теперь отредактируй приветствие в `main.c` и сохрани. CLAP пересоберёт инкрементально и перезапустит программу — команду сборки ты больше не печатаешь никогда. Ctrl-C останавливает.
+Замени приветствие на `Hello again` и сохрани файл. CLAP снова запустит
+программу, и в терминале появится новое приветствие. Перед следующим
+шагом нажми **Ctrl+C**, чтобы остановить наблюдение.
 
-## 5. Первый настоящий тест (три минуты)
+::: details Видео: Пересборка при сохранении (0:09)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-watch-poster.jpg" aria-label="Пересборка при сохранении" src="/assets/demo-watch.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-doctest-poster.jpg" aria-label="Тесты doctest находятся и зеленеют" data-src="/assets/demo-doctest.mp4" style="width:100%;border-radius:8px"></video>
+## 5. Запусти тесты
 
-C++-проекты получают фреймворк doctest одним словом:
+### Два теста на C без дополнительных библиотек
+
+Перейди из `hello` на уровень выше. Шаблон создаст две самостоятельные
+программы в `lab/tests/`. Для них не нужен `clap.toml`.
 
 ```bash
+cd ..
+clap init lab --template test
+cd lab
+clap test
+```
+
+Найди в выводе строки `PASS test_arithmetic`, `PASS test_boolean` и итог:
+
+```text
+2 tests: 2 passed, 0 failed
+```
+
+### Напиши тест на C++ с doctest
+
+Перейди из `lab` на уровень выше и создай третий проект:
+
+```bash
+cd ..
 clap init calc --template cpp
 cd calc
 clap add doctest --dev
 ```
 
-`--dev` здесь важен: doctest — тестовый фреймворк, а значит его место в `[dev-dependencies]` — он виден тестовым сборкам и невидим продакшн-сборкам. Без флага пин ложится в production-зависимости и компилируется в бинарь, который вы отдаёте пользователям. `clap add` скачивает заголовок, проверяет его по закреплённому хэшу, пишет пин в `clap.toml` и раскладывает по vendor — `#include <doctest.h>` теперь компилируется в тестах с нулём флагов. Напиши `test_calc.cpp`:
+Команда `clap add` скачает и проверит заголовочный файл. С флагом
+`--dev` зависимость попадёт в раздел `[dev-dependencies.doctest]` файла
+`calc/clap.toml`. Она будет доступна при сборке тестов, но не самой программы.
+
+Создай в папке `calc` файл `test_calc.cpp` рядом с `main.cpp`:
 
 ```cpp
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -91,56 +140,53 @@ TEST_CASE("addition works") {
 clap test test_calc.cpp
 ```
 
-```
+```text
 [doctest] assertions: 2 | 2 passed | 0 failed |
 [doctest] Status: SUCCESS!
 ```
 
-Для plain-C тестов в учебном стиле (каждый файл — самостоятельная программа) есть готовый layout:
+::: details Видео: Запуск тестов doctest (0:14)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-doctest-poster.jpg" aria-label="Запуск тестов doctest" src="/assets/demo-doctest.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
+
+### Проверь обновления
+
+Оставайся в `calc`. Следующая команда проверит версии зависимостей
+из `clap.toml`, но не изменит их:
 
 ```bash
-clap init lab --template test
-cd lab
-clap test        # tests/ подхватывается автоматически — аргументы не нужны
+clap update
 ```
 
-```
-PASS test_arithmetic in 0.001s
-PASS test_boolean in 0.001s
-2 tests: 2 passed, 0 failed
-```
-
-## 5b. Свежие пины за десять секунд
-
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-update-poster.jpg" aria-label="clap update обновляет протухшие пины явно" data-src="/assets/demo-update.mp4" style="width:100%;border-radius:8px"></video>
-
-Кураторские пины движутся по мере того, как реестр проверяет новые апстрим-релизы. Посмотри что устарело — и обнови одним шагом:
+В новом проекте ты увидишь `up to date: doctest`. Если появится новая
+версия и ты решишь её установить, обнови зависимости и повтори тест:
 
 ```bash
-clap update           # только отчёт — ничего не меняется
-clap update --apply   # перепиновывает устаревшие
+clap update --apply
+clap sync
+clap test test_calc.cpp
 ```
 
-Каждый пин перепроверяется побайтово при следующем `clap sync`, так что обновление не может молча изменить то, против чего ты собираешь.
+::: details Видео: Обновление зависимости (0:32)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-update-poster.jpg" aria-label="Обновление зависимости" src="/assets/demo-update.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
-## 5c. Принятие существующего кода (две минуты)
+### Если уже есть исходники
 
-<video class="lazy-video" muted loop playsinline preload="metadata" poster="/assets/demo-lz4-adopt-poster.jpg" aria-label="clap init --adopt пишет clap.toml вокруг дерева LZ4" data-src="/assets/demo-lz4-adopt.mp4" style="width:100%;border-radius:8px"></video>
-
-Уже есть исходники? Не надо застраивать поверх них — примите их:
+Открой отдельный терминал в корневой папке проекта на C или C++,
+где ещё нет `clap.toml`. Попроси CLAP создать файл настроек:
 
 ```bash
-cd your-project
 clap init --adopt .
 ```
 
-Принятие пишет только `clap.toml` вокруг того, что уже есть. Оно рекурсивно
-обходит дерево (пропуская tests/examples/bench — они не часть артефакта),
-резолвит каждый quoted `#include` по заголовкам дерева и само выводит
-include-директории — каноническая форма lib/programs реальных C-проектов
-просто работает. Несколько `main()` в одном дереве (случай lua/luac)?
-Остаётся вероятная основная точка входа, остальные исключаются с инструкцией
-как поменять.
+Перед сборкой проверь список исходников и пути к заголовочным файлам
+в `clap.toml`. Если в проекте несколько функций `main()`, убедись, что
+выбран нужный файл.
+
+::: details Видео: Подключение исходников LZ4 (0:43)
+<video controls playsinline preload="none" width="884" height="542" poster="/assets/demo-lz4-adopt-poster.jpg" aria-label="Подключение исходников LZ4" src="/assets/demo-lz4-adopt.mp4" style="width:100%;height:auto;border-radius:8px"></video>
+:::
 
 Дальше используй привычные команды: `clap build`, `clap run`, `clap test`.
 В [примерах сборки SQLite, Lua и lz4](REAL_WORLD_BUILDS.md) показаны
