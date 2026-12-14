@@ -705,9 +705,8 @@ def load_project(start: Path) -> Optional[Project]:
             "define": define_flag_value,
             "link": link_libs,
             "lang": entry.get("lang", "c"),
-            # AC_SEARCH_LIBS ordering: probe the bare link first, chain the
-            # candidate libraries on failure. absent means AC_CHECK_LIB —
-            # through-this-library-only, no bare attempt.
+            # AC_SEARCH_LIBS tries a bare link, then each candidate alone.
+            # Without search, the entire link list is required together.
             "search": bool(entry.get("search", False)),
         })
     vcpkg_root = section.get("vcpkg_root")

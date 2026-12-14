@@ -324,7 +324,18 @@ Adoption extracts both from `check_c_source_compiles` and `check_type_size` in c
 
 ### Probes write the link contract
 
-`AC_CHECK_LIB`/`AC_SEARCH_LIBS` probes that succeed through libraries put those libraries on the final link automatically — the probe answering through `-lutil` while the binary never links it was the automation gap that made tmux's `libraries` a manual edit. Search probes link exactly the chain length that answered: `flock` living in libc means no `-lbsd` ever appears, because overlinking a candidate the platform never needed is how portability bugs start.
+For a function check, CLAP links a test program without running it. By default, all libraries in `link` must work together. Set `search = true` to try the function without extra libraries first, then try each candidate separately in order. Only the first successful candidate is added to the final link. If libc already provides the function, none is added.
+
+With GCC, Clang or Zig, the check also searches directories specified by `library_paths` or `--library-path`.
+
+For example, `AC_SEARCH_LIBS([forkpty], [util bsd])` becomes:
+
+```toml
+[[check]]
+function = "forkpty"
+link = ["util", "bsd"]
+search = true
+```
 
 ### Compile-line defines — the `@DEFS@` shape
 

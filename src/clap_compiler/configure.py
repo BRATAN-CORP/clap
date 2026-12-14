@@ -48,10 +48,6 @@ def _probe_source(check: Dict) -> str:
             # in scope, so taking the address proves both declaration and link.
             for header in headers:
                 lines.append(f"#include <{header}>")
-            lines.append("int main(void) {")
-            lines.append(f"    void *p = (void *)&{check['subject']};")
-            lines.append("    return p != 0;")
-            lines.append("}")
         else:
             # autoconf's own probe shape: the fake declaration is a deliberate
             # lie that compiles everywhere, so the question reduces to whether
@@ -64,9 +60,14 @@ def _probe_source(check: Dict) -> str:
             lines.append('extern "C"')
             lines.append("#endif")
             lines.append(f"char {check['subject']}(void);")
-            lines.append("int main(void) {")
-            lines.append(f"    return (int)(long)&{check['subject']} == 0 ? 0 : 0;")
-            lines.append("}")
+        # Optimizers can fold an address comparison to a constant before
+        # the linker sees the symbol. Force a real reference without calling
+        # a function whose signature (and side effects) may be unknown.
+        ref = "clap_probe_ref" if check["subject"] != "clap_probe_ref" else "clap_probe_ptr"
+        lines.append("int main(void) {")
+        lines.append(f"    void (*volatile {ref})(void) = (void (*)(void))&{check['subject']};")
+        lines.append(f"    return {ref} == 0;")
+        lines.append("}")
     elif check["kind"] == "library":
         # AC_CHECK_LIB's shape: the question is not whether a header exists
         # but whether the linker resolves the library at all — probing the
@@ -91,13 +92,15 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     digest.update(check["kind"].encode())
     digest.update(check["subject"].encode())
     digest.update("\x00".join(check.get("link", [])).encode())
+    if check.get("library_flags"):
+        digest.update(b"\x00libpathv1\x00")
+        digest.update("\x00".join(check["library_flags"]).encode())
     digest.update(b"incdirv1")
     digest.update("\x00".join(check.get("include_dirs", [])).encode())
     digest.update(str(check.get("search", False)).encode())
-    # chain-encoding-v2: probe outcomes for link checks now record how much
-    # of the chain the answer needed — cached bare answers predate the
-    # encoding and must re-probe once rather than guess.
-    digest.update(b"chainv2" if check.get("link") else b"")
+    # Old entries encoded a successful library prefix, not an individual
+    # search candidate. Do not reuse those decisions on the final link.
+    digest.update(b"linkv3" if check.get("link") else b"")
     # header-filter-v2: the tolerant include filter previously probed with
     # -fsyntax-only, which zig cc answers with a cache-rename error — every
     # accumulated header read as uncompilable. cached false negatives from
@@ -225,6 +228,10 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
             except OSError:
                 pass
         return outcome
+    # Library paths apply only to the link. Passing -L to compile-only
+    # header checks can trigger unused-argument failures under -Werror.
+    if check.get("library_flags"):
+        compile_flags = [*compile_flags, *check["library_flags"]]
     probe_source.write_text(probe, encoding="utf-8")
     try:
         if check["kind"] == "package":
@@ -249,12 +256,8 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
                     pass
             return outcome
         if check["kind"] == "function":
-            # AC_SEARCH_LIBS semantics: the bare link answers first — the
-            # candidate libraries chain on failure, never gate the libc
-            # answer. AC_CHECK_LIB (a single link entry) means "through
-            # this library only", which is the same loop with the bare
-            # attempt skipped — autoconf distinguishes the two macros, and
-            # the extraction marks search-derived probes accordingly.
+            # Search checks try libc first. Ordinary link lists are required
+            # together (AC_CHECK_LIB with a single library is the common case).
             bare_first = not check.get("link") or check.get("search")
             command = [
                 *compiler_command,
@@ -290,35 +293,29 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
         )
         outcome = "1" if completed.returncode == 0 else "0"
         if outcome == "1" and check["kind"] == "function" and check.get("link"):
-            # record how much of the chain the answer needed: bare success
-            # means the function lives in libc and NO candidate library
-            # belongs on the final link — that distinction is the whole
-            # point of encoding it.
-            needed = 0 if check.get("search") else len(check.get("link", []))
+            # For a search, zero means no extra library is needed.
+            needed = 0 if check.get("search") else len(check["link"])
             outcome = f"1:{needed}"
-        if outcome == "0" and check["kind"] == "function" and check.get("link"):
-            # AC_SEARCH_LIBS order: the no-library link is tried first —
-            # flock lives in libc itself, and requiring the candidate
-            # library for a symbol libc already ships is a false negative
-            # on every system without libbsd. the candidates then chain
-            # progressively, exactly as configure's loop does.
-            for count in range(1, len(check["link"]) + 1):
-                chained = [
+        if outcome == "0" and check["kind"] == "function" and check.get("search"):
+            # AC_SEARCH_LIBS tries alternatives, not cumulative prefixes.
+            # Report the one-based index so the consumer links only the winner.
+            for index, library in enumerate(check.get("link", []), 1):
+                candidate = [
                     *compiler_command,
                     *compile_flags,
                     str(probe_source),
-                    *[f"-l{lib}" for lib in check["link"][:count]],
+                    f"-l{library}",
                     "-o",
                     str(probe_binary),
                 ]
                 retry = subprocess.run(
-                    chained,
+                    candidate,
                     capture_output=True,
                     timeout=60,
                     check=False,
                 )
                 if retry.returncode == 0:
-                    outcome = f"1:{count}"
+                    outcome = f"1:{index}"
                     break
     except (OSError, subprocess.SubprocessError):
         outcome = "0"
@@ -338,6 +335,7 @@ def run_checks(
     cache_path: Path,
     target: Optional[str] = None,
     probe_meta: Optional[Dict] = None,
+    library_flags: Optional[List[str]] = None,
 ) -> Dict[str, str]:
     """Compile-only probes against the TARGET toolchain, cached by content.
 
@@ -360,8 +358,8 @@ def run_checks(
     cache_path.parent.mkdir(parents=True, exist_ok=True)
 
     def _record(var, raw):
-        # cache entries for link-probes carry the chain length after a
-        # colon; the variable answer itself stays the autoconf truth.
+        # Link metadata follows a colon: required list length or winning
+        # search index (zero for libc). Keep it out of the public value.
         answer = raw.split(":", 1)[0]
         results[var] = answer
         if probe_meta is not None and raw.startswith("1"):
@@ -369,6 +367,8 @@ def run_checks(
 
     pending = []
     for check in checks:
+        if library_flags and check["kind"] in {"function", "library"}:
+            check = dict(check, library_flags=library_flags)
         probe = _probe_source(check)
         key = _cache_key(compiler_command, compile_flags, check, probe)
         if key in cache:
@@ -551,8 +551,8 @@ def parse_configure_ac(text: str) -> dict:
     invocations recovers precisely what a configure run would probe.
 
     the macro arguments are whitespace/backslash/newline separated lists
-    inside brackets; anything more exotic (per-item shell logic, AC_CHECK_LIB
-    link tests, pkg-config) is deliberately invisible — partial truth written
+    inside brackets; anything more exotic (such as per-item shell logic)
+    is deliberately invisible — partial truth written
     into the manifest is worth more than a clever guess that is wrong."""
     def _list_args(macro: str):
         results = []
@@ -575,6 +575,16 @@ def parse_configure_ac(text: str) -> dict:
     def _func_var(func: str) -> str:
         return "HAVE_" + re.sub(r"[^A-Za-z0-9]", "_", func).upper()
 
+    def _link_args(macro):
+        # Accept literal arguments with or without M4 brackets. Validate the
+        # whole list below: a shell expansion is not a partial list of names.
+        arg = r"(?:\s*\[([^\[\]]+)\]\s*|([^\[\](),]+))"
+        pattern = rf"\b{macro}\s*\({arg},{arg}(?=[,)])"
+        for match in re.finditer(pattern, text):
+            first = (match[1] or match[2]).strip()
+            second = (match[3] or match[4]).strip()
+            yield first, re.sub(r"\\[ \t]*\r?\n", " ", second)
+
     checks = []
     seen = set()
     for header in _list_args("AC_CHECK_HEADERS"):
@@ -582,24 +592,19 @@ def parse_configure_ac(text: str) -> dict:
         if var not in seen:
             seen.add(var)
             checks.append({"kind": "include", "subject": header, "var": var})
-    # AC_SEARCH_LIBS(func, libs) — the inverse shape: probe the function
-    # through the space-separated library candidates. the following shell
-    # logic in configure.ac almost always AC_DEFINEs HAVE_<FUNC> on success,
-    # so that is the variable written here; projects with exotic actions
-    # review the manifest, which is what the review step is for.
-    for match in re.finditer(r"AC_SEARCH_LIBS\(\s*([A-Za-z0-9_]+)\s*,\s*([A-Za-z0-9_ +\-]+?)[\s,\)]", text):
-        func = match.group(1)
-        libs = [lib for lib in match.group(2).split() if re.match(r"^[A-Za-z0-9_+-]+$", lib)]
+    for func, candidates in _link_args("AC_SEARCH_LIBS"):
+        libs = candidates.split()
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", func):
+            continue
+        if not libs or not all(re.fullmatch(r"[A-Za-z0-9_+-]+", lib) for lib in libs):
+            continue
         var = _func_var(func)
-        if var not in seen and libs:
+        if var not in seen:
             seen.add(var)
             checks.append({"kind": "function", "subject": func, "var": var, "link": libs, "search": True})
-    # AC_CHECK_LIB(lib, func) — the function only counts when it resolves
-    # through that library: forkpty in libutil is the canonical probe, and a
-    # plain function check would false-negative because -lutil never reaches
-    # the default link. the comma-separated two-arg form is fixed vocabulary.
-    for match in re.finditer(r"AC_CHECK_LIB\(\s*([A-Za-z0-9_+-]+)\s*,\s*([A-Za-z0-9_]+)", text):
-        lib, func = match.group(1), match.group(2)
+    for lib, func in _link_args("AC_CHECK_LIB"):
+        if not re.fullmatch(r"[A-Za-z0-9_+-]+", lib) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", func):
+            continue
         var = _func_var(func)
         if var not in seen:
             seen.add(var)
@@ -631,11 +636,12 @@ def parse_configure_ac(text: str) -> dict:
     # the enclosing region when one exists (HAVE_B64_NTOP), the default
     # otherwise — the define is what the compile lines consume either way.
     for match in re.finditer(
-        r'LIBS="\$OLD_LIBS\s+(-l[A-Za-z0-9_+-]+)"[^;]{0,400}?AC_LINK_IFELSE\(\[?AC_LANG_PROGRAM\(\s*\[[^\]]*\]\s*,\s*\[([^\]]{1,400}?)\]',
+        r'LIBS="\$OLD_LIBS\s+(-l[A-Za-z0-9_+-]+)"[^;]{0,400}?'
+        r'AC_LINK_IFELSE\(\[?AC_LANG_PROGRAM\(\s*\[([^\]]*)\]\s*,\s*\[([^\]]{1,400}?)\]',
         text, re.S,
     ):
-        lib = match.group(1).lstrip("-l")
-        body = match.group(2)
+        lib = match.group(1)[2:]  # remove exactly "-l", not a leading l in the name
+        prologue, body = match.group(2), match.group(3)
         calls = re.findall(r"\b([a-z][a-z0-9_]{2,})\s*\(", body)
         calls = [c for c in calls if c not in ("if", "for", "while", "return", "sizeof", "switch")]
         if len(set(calls)) != 1:
@@ -652,7 +658,18 @@ def parse_configure_ac(text: str) -> dict:
             var = _func_var(func)
         if var not in seen:
             seen.add(var)
-            checks.append({"kind": "function", "subject": func, "var": var, "link": [lib]})
+            entry = {"kind": "function", "subject": func, "var": var, "link": [lib]}
+            # The declaration may rename the symbol (e.g. resolv.h maps
+            # b64_ntop to __b64_ntop). Keep literal angle-bracket includes
+            # in order; never copy arbitrary prologue code into a check.
+            part = r"[A-Za-z0-9_][A-Za-z0-9_.+-]*"
+            headers = re.findall(
+                rf"^[ \t]*#[ \t]*include[ \t]*<({part}(?:/{part})*)>",
+                re.sub(r"/\*.*?\*/", "", prologue, flags=re.S), re.M,
+            )
+            if headers:
+                entry["headers"] = list(dict.fromkeys(headers))
+            checks.append(entry)
     # AC_LIBOBJ(func) inside shell actions is the same compile-the-fallback
     # contract as AC_REPLACE_FUNCS — tmux gates compat/strtonum.c exactly
     # this way through AC_RUN_IFELSE result arms. the probe semantics here
