@@ -814,6 +814,12 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
         cache_cut = _re.search(r"(?:^|\s)CACHE(?:\s|$)", value_text)
         if cache_cut:
             value_text = value_text[:cache_cut.start()]
+        parent_cut = _re.search(r"(?:^|\s)PARENT_SCOPE\s*$", value_text)
+        if parent_cut:
+            # the keyword is scope metadata, never value content —
+            # "0 PARENT_SCOPE" left whole reads truthy through every
+            # false-spelling check and inverted lcms2's endianness define.
+            value_text = value_text[:parent_cut.start()]
         pieces = [tok.strip('"') for tok in value_text.split() if tok.strip('"')]
         if not _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
             return
@@ -1449,13 +1455,6 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
             continue
         if match.group(1) is not None:
             var_name = match.group(1)
-            if _re.search(r"(?:^|\s)PARENT_SCOPE\s*$", match.group(2).strip()):
-                # a parent-scope write never creates the variable in the scope
-                # this capture reads. emulation presets carry the exported
-                # truth for the contract shapes that need it (parse_makefile_am)
-                # and counting the write here replays function-local scratch
-                # indirection into the resolver — contamination, not truth.
-                continue
             if preset_vars is not None and var_name in preset_vars:
                 # emulation presets are the resolved truth of executing the
                 # very computation this assignment belongs to — the emulated
@@ -1819,8 +1818,7 @@ def _positional_assignment_events(text: str) -> dict:
         if cmd == "set":
             parts = body.split(None, 1)
             if len(parts) == 2:
-                if not _re.search(r"(?:^|\s)PARENT_SCOPE\s*$", parts[1].strip()):
-                    events.setdefault(parts[0].strip('"'), []).append((pos, "set", parts[1]))
+                events.setdefault(parts[0].strip('"'), []).append((pos, "set", parts[1]))
         elif cmd == "list":
             parts = body.split(None, 2)
             if len(parts) >= 3 and parts[0].upper() == "APPEND":
@@ -1961,6 +1959,12 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     stripped = _strip_cmake_comments(text)
 
     assignment_events = _positional_assignment_events(stripped)
+    for preset_key in (preset_vars or {}):
+        # presets are the resolved truth of executing the very computation
+        # these mutations belong to — replaying the text's weaker
+        # re-derivation over them reintroduces exactly the contamination the
+        # preset authority exists to exclude (libwebp's shared scratch).
+        assignment_events.pop(preset_key, None)
 
     def resolve(token, depth=0, pos=None):
         if depth > 5:
