@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- autotools adoption: makefile-generated headers the git tree never ships
+  are synthesized — the version header sed'ed from the distribution version
+  (jq's src/version.h, resolved through git describe exactly as upstream's
+  own primary path does), the git-conditional revision stub (nano's
+  revision.h — empty is literally correct when every consumer is
+  ifdef-guarded), the static-echo fallback file (jq's config_opts.inc), and
+  the sed stringification embed (jq's builtin.inc generated from builtin.jq
+  at adoption time). **jq validates end-to-end: zero compile errors, real
+  JSON processing, correct describe-derived version.**
+
+- autotools adoption: AC_C_BIGENDIAN extraction — endianness is a target
+  truth probed by compiling against the target compiler, so cross builds
+  answer for the target. jq's IEEE_8087/IEEE_MC68k pair materializes and
+  jv_dtoa.c (David Gay's dtoa, which refuses to compile without exactly one
+  endianness define) builds clean.
+
+- autotools adoption: -DHAVE_CONFIG_H rides the compile line whenever
+  AC_CONFIG_HEADERS exists — automake's DEFS contract that units gate their
+  config.h inclusion on; the package substitution family (VERSION,
+  PACKAGE_STRING, PACKAGE_NAME) lands in synthesized config headers.
+
+- automake _SOURCES variable indirection resolves one-assignment-deep —
+  jq's libjq_la_SOURCES = ${LIBJQ_SRC} collapses without it, and the vote
+  falling under the stem minimum means pruning never engages.
+
+### Fixed
+
+- adoption: example/test program mains no longer link-collide with the real
+  entry point — when the makefile vote carries an entry of its own, a main
+  the vote omits is upstream's own evidence the unit is not the default
+  build (jq's decNumber/example1.c against src/main.c).
+
+- adoption: configure outputs at the project root put the root on the
+  include line when units live in subdirectories — nano's src/ units
+  include <config.h> through a chain _derive_include_dirs cannot see before
+  substitution exists.
+
+- check validation: mixed-case define names (jq's IEEE_MC68k) are legal —
+  autoconf documents the spelling.
+
+- validation: sqlite3 amalgamation adopts zero-edit and the clap-compiled
+  object itself answers real database operations — in-memory database,
+  table creation, insert, SELECT returning the correct row through the full
+  parser/planner/vdbe stack.
+
 ## 0.173.0
 
 ### Added

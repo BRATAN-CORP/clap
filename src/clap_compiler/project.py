@@ -654,9 +654,9 @@ def load_project(start: Path) -> Optional[Project]:
     seen_check_vars = set()
     import re as _re
     for entry in check_table:
-        kinds = [kind for kind in ("include", "function", "symbol", "library", "package", "source", "type_size") if kind in entry]
+        kinds = [kind for kind in ("include", "function", "symbol", "library", "package", "source", "type_size", "endian_big", "endian_little") if kind in entry]
         if len(kinds) != 1:
-            raise ProjectError(f"{config_path}: every [[check]] entry needs exactly one of include/function/symbol/library/package/source/type_size")
+            raise ProjectError(f"{config_path}: every [[check]] entry needs exactly one of include/function/symbol/library/package/source/type_size/endian_big/endian_little")
         kind = kinds[0]
         subject = entry[kind]
         if not isinstance(subject, str) or not subject.strip():
@@ -674,7 +674,10 @@ def load_project(start: Path) -> Optional[Project]:
         # leading-underscore vars are legal configuration: feature test
         # macros are exactly that shape (_GNU_SOURCE is the canonical one),
         # and libevent's cmake probes them under their own names.
-        if not isinstance(var, str) or not _re.match(r"^_?[A-Z][A-Z0-9_]*$", var):
+        # mixed-case tails are rare but real upstream spelling — jq's
+        # AC_C_BIGENDIAN branch defines IEEE_MC68k, and rejecting the case
+        # would reject the macro autoconf itself documents.
+        if not isinstance(var, str) or not _re.match(r"^_?[A-Z][A-Za-z0-9_]*$", var):
             raise ProjectError(f"{config_path}: check var {var!r} must be an UPPER_SNAKE_CASE define name")
         if var in seen_check_vars:
             raise ProjectError(f"{config_path}: duplicate check var {var!r}")
