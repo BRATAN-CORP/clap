@@ -16482,3 +16482,45 @@ def test_stringify_c_lines_matches_sed_idiom():
     from clap_compiler.configure import stringify_c_lines
     out = stringify_c_lines('def x: "a\\b";\nplain\n')
     assert out == '"def x: \\"a\\\\b\\";\\n"\n"plain\\n"\n'
+
+
+def test_parse_configure_ac_extracts_string_literal_defines():
+    from clap_compiler.configure import parse_configure_ac
+    text = """
+AC_INIT([htop],[3.3.0])
+AC_DEFINE([COPYRIGHT], ["(C) htop dev team."], [copyright string])
+AC_DEFINE([HAVE_LIBNCURSESW], [1], [probe action result])
+AC_DEFINE([ENABLE_FEATURE], [], [empty])
+"""
+    result = parse_configure_ac(text)
+    # string literals are configuration; numeric probe actions and empty
+    # values are not — extracting those would fake probe answers.
+    assert result["literal_defines"] == {"COPYRIGHT": '"(C) htop dev team."'}
+    assert "vars" in result
+
+
+def test_parse_configure_ac_header_action_renames_probe_var():
+    from clap_compiler.configure import parse_configure_ac
+    text = """
+AC_CHECK_HEADER([sys/sysmacros.h], [AC_DEFINE([MAJOR_IN_SYSMACROS], [1], [major lives here])])
+"""
+    result = parse_configure_ac(text)
+    macros = [c for c in result["checks"] if c["subject"] == "sys/sysmacros.h"]
+    assert macros and macros[0]["var"] == "MAJOR_IN_SYSMACROS"
+
+
+def test_parse_configure_ac_run_ifelse_pairs_function_probe():
+    from clap_compiler.configure import parse_configure_ac
+    text = """
+AC_RUN_IFELSE([
+   AC_LANG_PROGRAM([[#include <sched.h>]], [[sched_setaffinity(0, 0, 0);]])],
+  [enable_affinity=yes],
+  [enable_affinity=no])
+if test "x$enable_affinity" = xyes; then
+   AC_DEFINE([HAVE_AFFINITY], [1], [affinity usable])
+fi
+"""
+    result = parse_configure_ac(text)
+    probes = [c for c in result["checks"] if c["var"] == "HAVE_AFFINITY"]
+    assert probes and probes[0]["subject"] == "sched_setaffinity"
+    assert probes[0]["kind"] == "function"

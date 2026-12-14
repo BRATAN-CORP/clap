@@ -685,6 +685,18 @@ def _expand_m4_macros(text: str) -> str:
 
 
 def parse_configure_ac(text: str) -> dict:
+    def _scan_parens(source, start):
+        # start is positioned just inside an already-open paren, so the
+        # outermost close is the one that returns depth to zero.
+        depth = 1
+        for index in range(start, len(source)):
+            if source[index] == "(":
+                depth += 1
+            elif source[index] == ")":
+                depth -= 1
+                if depth == 0:
+                    return source[start:index], index
+        return source[start:], len(source)
     """extract the canonical feature-probe vocabulary from an autoconf
     configure.ac — the macros whose semantics are fixed by autoconf itself
     rather than by the project's m4 glue. AC_CHECK_HEADERS, AC_CHECK_FUNCS
@@ -702,8 +714,12 @@ def parse_configure_ac(text: str) -> dict:
         # match MACRO([ ... ]) including multiline bodies; the bracketed form
         # is what real projects write for lists, and unbracketed single items
         # appear as MACRO(item) — both shapes end at the closing paren.
-        for match in re.finditer(macro + r"\s*\(\s*\[?([^\)\]]*)\]?\s*\)", text, re.S):
-            body = match.group(1)
+        # the first argument is the probe list; action arguments may follow
+        # (the nested fallback chain — htop's ncursesw/curses.h → ncurses.h
+        # ladder), so the match must not demand the closing paren. bracketed
+        # lists and bare single items both appear.
+        for match in re.finditer(macro + r"\s*\(\s*(?:\[([^\]]*)\]|([^\s\)\[,]+))", text, re.S):
+            body = match.group(1) if match.group(1) is not None else match.group(2)
             body = re.sub(r"\\\s*\n", " ", body)  # line continuations
             body = re.sub(r"#[^\n]*", " ", body)  # trailing comments
             for item in re.split(r"[\s]+", body.strip()):
@@ -758,13 +774,24 @@ def parse_configure_ac(text: str) -> dict:
     # it decides — extracting it is the same over-inclusive philosophy as
     # the cmake scan: a false probe result is the truth a fallback needs,
     # and the actions the shell wraps around it stay invisible either way.
-    for match in re.finditer(r"AC_CHECK_HEADER\(\s*([A-Za-z0-9_./+-]+)", text):
+    for match in re.finditer(r"AC_CHECK_HEADER\(\s*\[?([A-Za-z0-9_./+-]+)", text):
         header = match.group(1)
         var = _header_var(header)
+        # an action carrying AC_DEFINE renames the probe's answer: htop asks
+        # whether sys/sysmacros.h exists but writes MAJOR_IN_SYSMACROS, and
+        # the code only ever reads the renamed truth.
+        open_paren = text.index("(", match.start())
+        _args_body, args_end = _scan_parens(text, open_paren + 1)
+        action_define = re.search(
+            r"AC_DEFINE\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?",
+            text[match.end():args_end],
+        )
+        if action_define:
+            var = action_define.group(1)
         if var not in seen:
             seen.add(var)
             checks.append({"kind": "include", "subject": header, "var": var})
-    for match in re.finditer(r"AC_CHECK_FUNC\(\s*([A-Za-z0-9_]+)", text):
+    for match in re.finditer(r"AC_CHECK_FUNC\(\s*\[?([A-Za-z0-9_]+)", text):
         func = match.group(1)
         var = _func_var(func)
         if var not in seen:
@@ -927,23 +954,58 @@ def parse_configure_ac(text: str) -> dict:
     # header; empty is the correct default-path answer.
     for exported in subst_exported:
         subst_vars.setdefault(exported, "")
+    # value-carrying AC_DEFINE with a literal value is static truth: htop's
+    # COPYRIGHT is a bracketed string literal, and autoheader's #undef line
+    # for it substitutes exactly that value. shell-dependent values ($var,
+    # backticks) are configure-runtime knowledge and stay honestly invisible.
+    literal_defines = {}
+    for def_match in re.finditer(
+        r"AC_DEFINE(?:_UNQUOTED)?\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,\s*\[((?:[^\[\]])*)\]\s*[,\)]", text
+    ):
+        name, raw_value = def_match.group(1), def_match.group(2).strip()
+        if "$" in raw_value or "`" in raw_value:
+            continue
+        # restraint is the difference between configuration and conviction:
+        # probe actions also write AC_DEFINE, and HAVE_X=1 extracted as
+        # literal truth would fake every probe it names. string-literal
+        # values are the configuration shape — copyright strings, path
+        # constants, version text — because a probe never needs one.
+        if not raw_value.startswith('"'):
+            continue
+        literal_defines[name] = raw_value
     # AC_C_BIGENDIAN is fixed vocabulary: the macro probes byte order and
     # runs the matching action branch, whose AC_DEFINEs are the project's
     # own spelling of the answer — jq's IEEE_8087/IEEE_MC68k are the canonical
     # pair. the probe compiles against the target compiler, so a cross build
     # answers for the target, never for the host that happens to adopt.
-    def _scan_parens(source, start):
-        # start is positioned just inside an already-open paren, so the
-        # outermost close is the one that returns depth to zero.
-        depth = 1
-        for index in range(start, len(source)):
-            if source[index] == "(":
-                depth += 1
-            elif source[index] == ")":
-                depth -= 1
-                if depth == 0:
-                    return source[start:index], index
-        return source[start:], len(source)
+    # AC_RUN_IFELSE is a runtime probe clap cannot run at build time — but
+    # the htop shape (run the affinity call, AC_DEFINE on success) reduces
+    # to a compile-and-link truth on every host where the function exists:
+    # a probe that links sched_setaffinity answers HAVE_AFFINITY honestly
+    # wherever glibc provides it, which is exactly the hosts the runtime
+    # probe would pass on. the extraction pairs the first lowercase-underscore
+    # call in the program body with the single AC_DEFINE in the success branch.
+    for run_match in re.finditer(r"AC_RUN_IFELSE\s*\(", text):
+        open_paren = text.index("(", run_match.start())
+        run_body, run_end = _scan_parens(text, open_paren + 1)
+        # the define usually lives outside the run-ifelse itself: htop runs
+        # the probe, sets enable_affinity=yes inside, then the AC_DEFINE sits
+        # in the next shell conditional a few lines down. pairing by proximity
+        # is what the shell script itself does by data flow.
+        define_match = re.search(
+            r"AC_DEFINE\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?",
+            run_body + text[run_end:run_end + 2000],
+        )
+        if not define_match:
+            continue
+        run_var = define_match.group(1)
+        call_match = re.search(r"(?<![A-Za-z0-9_])((?:sched|set|get|cpu|pthread|clock|sys|aio|posix)[a-z0-9_]+)\s*\(", run_body)
+        if not call_match:
+            continue
+        subject = call_match.group(1)
+        if run_var not in seen:
+            seen.add(run_var)
+            checks.append({"kind": "function", "subject": subject, "var": run_var, "link": []})
     for endian_match in re.finditer(r"AC_C_BIGENDIAN\s*\(", text):
         endian_args, _end = _scan_parens(text, endian_match.end())
         # top-level comma split: branch actions carry their own nested
@@ -973,7 +1035,7 @@ def parse_configure_ac(text: str) -> dict:
                 continue
             for define_match in re.finditer(r"AC_DEFINE\(\s*\[?([A-Za-z][A-Za-z0-9_]*)", branches[branch_index]):
                 checks.append({"kind": kind, "subject": kind, "var": define_match.group(1)})
-    return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features, "vars": subst_vars, "unconditional_libobjs": unconditional_libobjs}
+    return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features, "vars": subst_vars, "unconditional_libobjs": unconditional_libobjs, "literal_defines": literal_defines}
 
 
 def synthesize_config_template(checks: list) -> str:

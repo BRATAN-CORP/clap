@@ -6052,8 +6052,30 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # lines up. resolve one-assignment-deep the same way the plain
                 # makefile branch does, or the vote collapses to the two
                 # literal programs and pruning never engages.
+                # conditional regions corrupt the flat assignment table:
+                # htop assigns myhtopplatsources once per platform inside
+                # if HTOP_* blocks, and last-wins flat capture would resolve
+                # every reference to the unsupported fallback. the vote is
+                # about the unconditional selection, so the table is built
+                # from text with conditional regions stripped out — platform
+                # resolution is the platform mechanism's business now.
+                unconditional_lines = []
+                skip_depth = 0
+                for am_line in am_text.splitlines():
+                    stripped_am = am_line.strip()
+                    if re.match(r"^if\s+!?[A-Z][A-Z0-9_]*$", stripped_am):
+                        skip_depth += 1
+                        continue
+                    if stripped_am == "endif":
+                        skip_depth = max(0, skip_depth - 1)
+                        continue
+                    if stripped_am == "else":
+                        continue
+                    if skip_depth == 0:
+                        unconditional_lines.append(am_line)
+                am_unconditional = "\n".join(unconditional_lines)
                 am_assignments = {}
-                for assign in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)\s*[:+]?=\s*(.+)$", am_text):
+                for assign in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)\s*[:+]?=\s*(.+)$", am_unconditional):
                     am_assignments[assign.group(1)] = assign.group(2).strip()
                 def _am_resolve(value, depth=0):
                     if depth > 10:
@@ -6063,7 +6085,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     expanded = re.sub(r"\$\(([A-Za-z0-9_]+)\)|\$\{([A-Za-z0-9_]+)\}", _am_sub, value)
                     return _am_resolve(expanded, depth + 1) if expanded != value else value
                 am_stems = set()
-                for match in re.finditer(r"(?m)^([A-Za-z0-9_]*_SOURCES)\s*[:+]?=\s*(.+)$", am_text):
+                for match in re.finditer(r"(?m)^([A-Za-z0-9_]*_SOURCES)\s*[:+]?=\s*(.+)$", am_unconditional):
                     # automake semantics, not a guess: EXTRA_ variables are
                     # distribution-only — the tree ships those units for
                     # conditional compilation the makefile never performs by
@@ -6271,6 +6293,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         if var and re.match(r"^[A-Z][A-Z0-9_]*$", var) and var not in seen_undef:
                             seen_undef.add(var)
                             undef_lines.append("#undef " + var)
+                    # value-carrying literal defines are autoheader vocabulary
+                    # too — the #undef line is exactly what autoheader writes
+                    # for htop's COPYRIGHT, and substitution answers it from
+                    # the static value configure.ac carries.
+                    for literal_name in (ac_result.get("literal_defines", {}) if ac_result else {}):
+                        if literal_name not in seen_undef:
+                            seen_undef.add(literal_name)
+                            undef_lines.append("#undef " + literal_name)
                     header_guard = "// synthesized by clap adoption: the tree carries no " + header_name + ".in\n"
                     header_guard += "// because autoheader generates it at autoreconf time.\n"
                     header_guard += "// the #undef set is the probe vocabulary configure.ac declares.\n"
@@ -6431,17 +6461,29 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
         if configure_entries or autoconf_checks or ac_packages:
             chunks = []
-            ac_subst_vars = ac_result.get("vars", {}) if ac_result else {}
+            ac_subst_vars = dict(ac_result.get("vars", {})) if ac_result else {}
+            if ac_result:
+                for literal_name, literal_value in ac_result.get("literal_defines", {}).items():
+                    ac_subst_vars.setdefault(literal_name, literal_value)
             ac_var_ref = re.compile(r"@([A-Za-z0-9_]+)@")
             for rel_template, rel_output in configure_entries:
                 chunk = f'[[configure]]\ninput = "{rel_template}"\noutput = "{rel_output}"'
                 try:
                     template_body = (directory / rel_template).read_text(encoding="utf-8", errors="ignore")
                     entry_vars = sorted(set(ac_var_ref.findall(template_body)) & set(ac_subst_vars))
+                    # #undef lines name substitution values too — a literal
+                    # define like htop's COPYRIGHT carries no @VAR@ spelling,
+                    # yet substitution can only answer the line when the value
+                    # travels in configure.vars.
+                    undef_refs = re.findall(r"(?m)^#undef\s+([A-Za-z_][A-Za-z0-9_]*)", template_body)
+                    for undef_var in undef_refs:
+                        if undef_var in ac_subst_vars and undef_var not in entry_vars:
+                            entry_vars.append(undef_var)
+                    entry_vars.sort()
                 except OSError:
                     entry_vars = []
                 if entry_vars:
-                    var_lines = "\n".join(f'{name} = "{ac_subst_vars[name]}"' for name in entry_vars)
+                    var_lines = "\n".join(f"{name} = " + _toml_basic_string(ac_subst_vars[name]) for name in entry_vars)
                     chunk += f"\n[configure.vars]\n{var_lines}"
                 chunks.append(chunk + "\n")
             for kind, subject, var in derived_checks[:128]:
@@ -6553,20 +6595,52 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             cond_stack = []
             for line in am_raw.splitlines():
                 stripped_line = line.strip()
-                if re.match(r"^if\s+[A-Z][A-Z0-9_]*$", stripped_line):
-                    cond_stack.append(stripped_line.split()[1])
+                negated_if = re.match(r"^if\s+(!?)([A-Z][A-Z0-9_]*)$", stripped_line)
+                if negated_if:
+                    # polarity is the gate's direction: if HTOP_PCP tokens are
+                    # pcp's, but if !HTOP_PCP tokens are the default build and
+                    # carry no gate at all — htop.c lives exactly there. else
+                    # flips the sign, so the pcp-htop.c side of the negated
+                    # region IS the feature-gated one.
+                    polarity = -1 if negated_if.group(1) == "!" else 1
+                    cond_stack.append([negated_if.group(2), polarity])
                     continue
                 if stripped_line == "endif":
                     if cond_stack:
                         cond_stack.pop()
                     continue
-                if stripped_line.startswith("if ") or stripped_line == "else":
+                if stripped_line == "else":
+                    if cond_stack:
+                        cond_stack[-1][1] = -cond_stack[-1][1]
+                    continue
+                if stripped_line.startswith("if "):
                     continue
                 src_match = re.match(r"^[A-Za-z0-9_]*_SOURCES\s*[:+]?=\s*(.+)$", stripped_line)
                 if src_match and cond_stack and "EXTRA" not in stripped_line.split("=")[0]:
-                    for token in src_match.group(1).split():
+                    if cond_stack[-1][1] > 0:
+                        for token in src_match.group(1).split():
+                            if token.endswith((".c", ".cc", ".cpp", ".cxx")) and "@" not in token:
+                                am_conditional_sources[token] = cond_stack[-1][0]
+                    continue
+                # the indirect form: htop assigns myhtopplatsources =
+                # $(linux_platform_sources) inside if HTOP_LINUX — the variable
+                # itself is defined unconditionally higher up. whatever the
+                # variable is named, tokens resolving to .c paths inside a
+                # conditional region are conditional sources.
+                indirect = re.match(r"^[A-Za-z0-9_]+\s*[:+]?=\s*(.+)$", stripped_line)
+                if indirect and cond_stack and cond_stack[-1][1] > 0:
+                    am_assignments_here = {}
+                    for assign in re.finditer(r"(?m)^([A-Za-z0-9_]+)\s*[:+]?=\s*(.+)$", am_raw):
+                        am_assignments_here[assign.group(1)] = assign.group(2).strip()
+                    def _cond_resolve(value, depth=0):
+                        if depth > 6:
+                            return value
+                        expanded = re.sub(r"\$\(([A-Za-z0-9_]+)\)|\$\{([A-Za-z0-9_]+)\}",
+                                          lambda m: am_assignments_here.get(m.group(1) or m.group(2), m.group(0)), value)
+                        return _cond_resolve(expanded, depth + 1) if expanded != value else value
+                    for token in _cond_resolve(indirect.group(1)).split():
                         if token.endswith((".c", ".cc", ".cpp", ".cxx")) and "@" not in token:
-                            am_conditional_sources[token] = cond_stack[-1]
+                            am_conditional_sources.setdefault(token, cond_stack[-1][0])
         # probe-conditional compat units: when configure.ac says REPLACE and
         # the tree ships <func>.c (usually under compat/), the unit compiles
         # exactly when the probe fails — the wiring autoconf expresses through
@@ -6616,6 +6690,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         candidate = cond[len(prefix):].lower()
                         if candidate in feature_gates:
                             return ("feature", candidate)
+                # project-prefixed feature conditionals: htop gates the pcp
+                # build variant behind HTOP_PCP while AC_ARG_ENABLE names the
+                # feature plainly — the suffix is the spelling agreement.
+                for feature in feature_gates:
+                    if cond == feature.upper() or cond.endswith("_" + feature.upper()):
+                        return ("feature", feature)
                 if cond.startswith("HAVE_"):
                     return ("if", cond)
                 return (None, None)
@@ -6638,19 +6718,59 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         if variant in declared_probe_vars:
                             return variant
                 return cond
-            am_gated = {}
+            # platform conditionals are not probe gates: HTOP_LINUX is true
+            # because the target IS linux, not because anything probes. the
+            # honest translation is clap's own platform mechanism — linux
+            # units join the linux platform sources, units of platforms clap
+            # does not target drop out exactly like upstream's default build
+            # never compiles them here.
+            am_platform_tokens = {}
+            platform_cond_names = {"LINUX": "linux", "DARWIN": "macos", "MACOS": "macos", "OSX": "macos", "WINDOWS": "windows", "WIN32": "windows", "MSVC": "windows"}
+            other_platform_marks = ("FREEBSD", "NETBSD", "OPENBSD", "DRAGONFLYBSD", "SOLARIS", "SUNOS", "AIX", "HPUX", "HAIKU", "QNX", "UNSUPPORTED")
+            def _platform_cond_target(cond):
+                for mark, platform_name in platform_cond_names.items():
+                    if cond == mark or cond.endswith("_" + mark):
+                        return platform_name
+                for mark in other_platform_marks:
+                    if cond == mark or cond.endswith("_" + mark):
+                        return "unsupported"
+                return None
+            am_conditional_probe = {}
             for am_token, am_cond in am_conditional_sources.items():
+                target = _platform_cond_target(am_cond)
+                if target:
+                    am_platform_tokens[am_token] = target
+                else:
+                    am_conditional_probe[am_token] = am_cond
+            am_gated = {}
+            am_gated_exact = {}
+            for am_token, am_cond in am_conditional_probe.items():
                 am_stem = Path(am_token).stem
                 kind, value = _cond_gate(am_cond)
                 if kind:
                     am_gated[am_stem] = (kind, value)
+                    am_gated_exact[am_token] = (kind, value)
             for rel in base_sources:
                 stem = Path(rel).stem.lower()
                 # the automake conditional region is upstream truth and beats
                 # every stem heuristic — tmux gates image.c AND image-sixel.c
                 # behind ENABLE_SIXEL while only the latter's stem hints at it.
-                if Path(rel).stem in am_gated:
-                    kind, value = am_gated[Path(rel).stem]
+                # exact paths beat stems: pcp/Platform.c is pcp-gated while
+                # linux/Platform.c is platform-routed, and both share the stem
+                # Platform — reading the stem alone gates every platform
+                # variant behind one feature.
+                exact_stem = Path(rel).stem
+                exact_known_for_stem = any(Path(token).stem == exact_stem for token in am_gated_exact)
+                if rel in am_gated_exact:
+                    kind, value = am_gated_exact[rel]
+                elif exact_stem in am_gated and not exact_known_for_stem:
+                    # stem fallback applies only when no exact path claims the
+                    # stem — tmux's image.c is the shape the fallback exists
+                    # for, a bare stem with no path-qualified spelling.
+                    kind, value = am_gated[exact_stem]
+                else:
+                    kind = None
+                if kind:
                     if kind == "if":
                         value = _resolve_probe_spelling(value)
                     cond_chunks.append(f'[per-file."{rel}"]\n{kind} = "{value}"\n')
@@ -6664,10 +6784,67 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # is exactly how autotools trees spell the integration.
                     for feature in feature_gates:
                         if stem == feature or stem.endswith("-" + feature) or stem.endswith("_" + feature):
-                            cond_chunks.append(f'[per-file."{rel}"]\nfeature = "{feature}"\n')
+                            # default=check features are probe-decided, not
+                            # user-decided: htop enables affinity whenever
+                            # sched_setaffinity links, and the extracted probe
+                            # spells exactly that truth. preferring the probe
+                            # gate over the feature gate keeps the default
+                            # build faithful — opt-in features without a probe
+                            # still gate on the feature.
+                            probe_spelling = "HAVE_" + re.sub(r"[^A-Z0-9]", "_", feature.upper())
+                            if probe_spelling in declared_probe_vars:
+                                cond_chunks.append(f'[per-file."{rel}"]\nif = "{probe_spelling}"\n')
+                            else:
+                                cond_chunks.append(f'[per-file."{rel}"]\nfeature = "{feature}"\n')
                             break
             if cond_chunks:
                 conditional_block = "\n\n" + "\n\n".join(cond_chunks)
+            # the platform-conditional move lands after every gate decision:
+            # a linux unit is linux's regardless of probes, and an unsupported
+            # platform's unit is simply not part of any build clap performs.
+            if am_platform_tokens:
+                moved = []
+                for rel in list(base_sources):
+                    token_hit = am_platform_tokens.get(rel)
+                    if token_hit is None:
+                        # tokens are makefile-relative; a unit nested under the
+                        # am file's directory matches by suffix when the exact
+                        # path misses.
+                        for token, target in am_platform_tokens.items():
+                            if rel.endswith(token) or rel.endswith("/" + token):
+                                token_hit = target
+                                break
+                    if token_hit is None:
+                        continue
+                    moved.append(rel)
+                    if token_hit != "unsupported":
+                        platform_units.setdefault(token_hit, [])
+                        if rel not in platform_units[token_hit]:
+                            platform_units[token_hit].append(rel)
+                if moved:
+                    base_sources = [rel for rel in base_sources if rel not in moved]
+                # upstream's include truth is -I$(top_srcdir)/$(platform): the
+                # platform directory IS the include path, and the flat basename
+                # resolution grabbing whichever Platform.h sorts first (darwin
+                # beating linux on a linux build) is exactly the corruption the
+                # platform mechanism exists to prevent. platform-named dirs
+                # leave the base includes; each lands on its own platform's.
+                platform_dirs = set()
+                for token, target in am_platform_tokens.items():
+                    if "/" in token:
+                        platform_dirs.add(token.split("/")[0])
+                if platform_dirs:
+                    include_dirs[:] = [d for d in include_dirs if d not in platform_dirs]
+                    includes = ""
+                    if include_dirs:
+                        includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
+                    for token, target in am_platform_tokens.items():
+                        if target == "unsupported" or "/" not in token:
+                            continue
+                        platform_units.setdefault(target + "_includes", [])
+                        inc_dir = token.split("/")[0]
+                        if inc_dir not in platform_units[target + "_includes"]:
+                            platform_units[target + "_includes"].append(inc_dir)
         # the [features] table itself: every AC_ARG_ENABLE extracted, opt-in
         # by construction because default-on versus default-off is buried in
         # shell action scripts and admits no static truth — a feature that
@@ -6746,7 +6923,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if not units:
                     continue
                 quoted_units = ", ".join(f'"{unit}"' for unit in units)
-                chunks.append(f'[project.platform.{platform_name}]\nsources = [{quoted_units}]\n')
+                block_text = f'[project.platform.{platform_name}]\nsources = [{quoted_units}]\n'
+                plat_includes = platform_units.get(platform_name + "_includes")
+                if plat_includes:
+                    quoted_inc = ", ".join(f'"{d}"' for d in plat_includes)
+                    block_text += f'includes = [{quoted_inc}]\n'
+                chunks.append(block_text)
             platform_block = "\n\n" + "\n\n".join(chunks)
         # a tree with no unconditional main is a library — defaulting the
         # artifact to exe would produce a link error about a missing entry
@@ -6798,7 +6980,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             flag_region_depth = 0
             for flag_line in am_flags_text.splitlines():
                 flag_line = flag_line.strip()
-                if re.match(r"^if\s+[A-Z][A-Z0-9_]*$", flag_line):
+                if re.match(r"^if\s+!?[A-Z][A-Z0-9_]*$", flag_line):
                     flag_region_depth += 1
                     continue
                 if flag_line == "endif":
@@ -6821,9 +7003,51 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     if "@" in define_token:
                         continue
                     if "$" in define_token:
-                        # make-variable expansions ($(sysconfdir), $$XDG...) are
-                        # configure-time knowledge — the honest answer is out.
-                        continue
+                        # the autoconf directory family is fixed vocabulary with
+                        # fixed defaults — sysconfdir is ${prefix}/etc and prefix
+                        # is /usr/local unless the builder says otherwise, which
+                        # adoption has no channel for. everything else carrying
+                        # shell expansion is configure-runtime knowledge and out.
+                        autoconf_dirs = {
+                            "prefix": "/usr/local",
+                            "sysconfdir": "{prefix}/etc",
+                            "datadir": "{prefix}/share",
+                            "localstatedir": "{prefix}/var",
+                            "localedir": "{prefix}/share/locale",
+                            "libdir": "{prefix}/lib",
+                            "bindir": "{prefix}/bin",
+                            "sbindir": "{prefix}/sbin",
+                            "libexecdir": "{prefix}/libexec",
+                            "includedir": "{prefix}/include",
+                            "infodir": "{prefix}/share/info",
+                            "mandir": "{prefix}/share/man",
+                            "sharedstatedir": "{prefix}/com",
+                        }
+                        resolved_dirs = True
+                        dir_token = define_token
+                        for _hop in range(4):
+                            dir_ref = re.search(r"\$\((\w+)\)|\$\{(\w+)\}", dir_token)
+                            if not dir_ref:
+                                break
+                            dir_name = dir_ref.group(1) or dir_ref.group(2)
+                            dir_value = autoconf_dirs.get(dir_name)
+                            if dir_value is None:
+                                resolved_dirs = False
+                                break
+                            dir_value = dir_value.replace("{prefix}", autoconf_dirs["prefix"])
+                            dir_token = dir_token[:dir_ref.start()] + dir_value + dir_token[dir_ref.end():]
+                        if resolved_dirs and "$" not in dir_token:
+                            # the makefile escapes quotes for the shell; clap's
+                            # compile line is direct exec, so the escape becomes
+                            # the literal quote the macro value needs.
+                            # shell quoting is not decoration removal: the
+                            # outer unescaped quotes are shell grouping and
+                            # vanish, the escaped ones are the macro's literal
+                            # quotes and stay — -DSYSCONFDIR="\"X\"" means
+                            # the compiler sees SYSCONFDIR as the string "X".
+                            define_token = dir_token.replace('\\"', "\x01").replace('"', "").replace("\x01", '"')
+                        else:
+                            continue
                     define_token = define_token.strip()
                     # shell quoting is adjacency-concatenation: the literal
                     # spelling -DX='"value"' strips every single quote and the
