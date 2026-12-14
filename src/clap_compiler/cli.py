@@ -4781,12 +4781,12 @@ def spliced_cmake_text(cmake_file):
     cached = _SPLICED_CACHE.get(key)
     if cached is not None:
         return cached
-    from .cmake_parse import splice_cmake_includes
+    from .cmake_parse import splice_cmake_includes, rewrite_codegen_accumulator_calls
     try:
         text = cmake_file.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         raise
-    spliced = splice_cmake_includes(text, cmake_file.parent)
+    spliced = rewrite_codegen_accumulator_calls(splice_cmake_includes(text, cmake_file.parent))
     if len(_SPLICED_CACHE) < 4096:
         _SPLICED_CACHE[key] = spliced
     return spliced

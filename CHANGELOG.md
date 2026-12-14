@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### simdjson core validated — codegen-accumulator call-site rewriting
+
+simdjson never invokes `target_include_directories` in the static text: `simdjson_add_props` accumulates the command as a string, writes it to a generated script with `file(WRITE)`, and `include()`s that script later — the include surface exists only as runtime-generated content. Adoption now detects the accumulation shape generically (the command parameter referenced inside an accumulated string, never in statement position) and rewrites the call sites as direct invocations — exactly what the generated script performs. Two splice-class fixes landed with it: builtin-module filtering no longer convicts tree-local `cmake/...` paths that share the `CMAKE` prefix, and module resolution probes the including file's own directory before walking upward. **simdjson validates: `libsimdjson.a` parses real JSON correctly** (DOM roundtrip, correct values). Honest remainder: developer-mode benchmark/test units want their own harness headers (`counters/`, external `nlohmann/json.hpp`) — the core library is the validation.
+
+
 ### cmake adoption — include() textual splicing closes the module-variable class
 
 `include()` is textual inclusion in cmake: a tree-local module's statements execute inline at the include position, and trees keep decisive vocabulary in exactly those modules — zstd's `AddZstdCompilationFlags` carries the entire compiler-flag and ASM-feature chain. Adoption now splices tree-local modules inline before every scan (cached per file), resolving the conventional module layouts (`CMakeModules/`, `cmake/`, nested roots) with cycle protection. Builtin cmake modules (`Check*`/`Find*`/`GNUInstallDirs` family) stay untouched — they are cmake's own machinery and the probe extraction reads their invocation forms directly. zstd validates end-to-end through the spliced stream: zero compile errors, portable build roundtrips compression byte-exact.
