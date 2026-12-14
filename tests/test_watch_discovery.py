@@ -1,4 +1,5 @@
 import os
+import time
 from argparse import Namespace
 
 import pytest
@@ -86,8 +87,12 @@ def test_watch_test_dependencies_are_scoped_and_transitive(tmp_path):
 
 
 def _mark_changed(directory):
-    # Avoid sleeping on filesystems with coarse timestamp resolution.
-    stamp = directory.stat().st_mtime + 4
+    # Avoid sleeping on filesystems with coarse timestamp resolution. The
+    # stamp must come from the real clock rather than the directory's own
+    # mtime: a bumped mtime in the future is reset backward when a child is
+    # created, so directory.mtime + 4 can reproduce the exact stamp an
+    # earlier bump already recorded — the watcher would see no difference.
+    stamp = time.time() + 8
     os.utime(directory, (stamp, stamp))
 
 

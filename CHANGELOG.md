@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.172.0
+
+### Added
+
+- examples: Horizon, a one-file terminal sunrise demo.
+- docs: bilingual homepage quick-start with copyable installation steps,
+  a runnable first-ten-minutes tutorial, and a roadmap organized around
+  first-project acceptance checks.
+
+### Fixed
+
+- configure probes require a real link-time function reference and resolve
+  search libraries as alternatives, so `-O2` optimization no longer folds
+  a probe call away and false-negatives the symbol — the working library
+  is selected and propagated.
+- watch mode preserves program arguments after `--` across rebuilds and
+  rediscovers inputs: newly added sources, new test directories, and
+  inputs that temporarily disappear mid-edit all restart correctly.
+- multi-profile builds keep each member's output distinct, thread the
+  effective mode into local libraries, and invalidate cached transitive
+  archive paths after configuration switches.
+- adoption discovers sources and includes relative to the project root
+  uniformly, names the adopted directory in its next commands, and keeps
+  explicit CMake projects available.
+- the Zig bootstrap reports verified transfer progress during the first
+  download instead of sitting silent.
+- `clap cmake run` and CTest honor CLAP's execution time limits.
+- dependency `add` reuses verified downloads instead of fetching twice,
+  and `update` returns one machine-readable result.
+- generated starters no longer use reserved CMake target names, build out
+  of the box, and keep their sources visible to git.
+- scaffold and template instructions print runnable, pasteable commands.
+- recursive matrix and multi-target builds emit one grouped JSON document.
+- CLI argument errors stay machine-readable under `--json`.
+- bracketed project paths stay literal when resolving source globs.
+- pkg-config flag parsing preserves escaped UTF-8 bytes.
+- inspect reports the actual default artifact paths and platform sources.
+- install/dist package fresh build outputs and emit one JSON result.
+- the object cache restores the exact matching Ninja variant without
+  touching no-op rebuilds, and dependency verification is reused within
+  one build with Ninja timing deltas reported.
+- direct JUnit XML reports stay valid when test output contains control
+  characters.
+- VS Code launch configurations point at real native artifacts and retain
+  user-edited options.
+- the demos gallery loads videos on demand instead of autoplaying all of
+  them, and the first steps sit above the gallery.
+- platform validation verifies real portable output without Windows-only
+  fixture assumptions, and the winget draft stays aligned to the published
+  release.
+
 ## 0.171.0
 
 ### Added
