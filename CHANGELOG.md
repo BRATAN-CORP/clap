@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### cmake adoption — include() textual splicing closes the module-variable class
+
+`include()` is textual inclusion in cmake: a tree-local module's statements execute inline at the include position, and trees keep decisive vocabulary in exactly those modules — zstd's `AddZstdCompilationFlags` carries the entire compiler-flag and ASM-feature chain. Adoption now splices tree-local modules inline before every scan (cached per file), resolving the conventional module layouts (`CMakeModules/`, `cmake/`, nested roots) with cycle protection. Builtin cmake modules (`Check*`/`Find*`/`GNUInstallDirs` family) stay untouched — they are cmake's own machinery and the probe extraction reads their invocation forms directly. zstd validates end-to-end through the spliced stream: zero compile errors, portable build roundtrips compression byte-exact.
+
+
+
 ### curl validated — escaped literal quotes survive capture; libdeflate validated zero-edit
 
 - `set(OS "\"${CMAKE_SYSTEM_NAME}\"")` assigns its value with the quotes included — curl's `#cmakedefine OS ${OS}` template expects exactly that, and the capture's defensive quote-stripping consumed them as if they were cmake grouping quotes. Escaped literal quotes now survive as value content. curl's compile errors dropped to zero across the library and tool units; a consumer links the 170-object `libcurl` archive and `curl_version()` answers correctly. The honest remainder is the `hugehelp.c` code-generation frontier (perl-driven custom commands), which gates only the CLI tool's manual compression. libdeflate validates zero-edit alongside: zero compile errors, deflate roundtrip byte-exact — a pure beneficiary of the accumulated probe and dialect waves.
@@ -121,8 +127,6 @@
   object itself answers real database operations — in-memory database,
   table creation, insert, SELECT returning the correct row through the full
   parser/planner/vdbe stack.
-
-## Unreleased
 
 ### Added
 
