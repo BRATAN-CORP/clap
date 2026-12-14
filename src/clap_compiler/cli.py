@@ -5318,7 +5318,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 except OSError:
                     continue
             cmake_targets = []
-            inherited_dir_defines = []
+            dir_defines_map = {}
             for cmake_file in depth_ordered:
                 try:
                     file_text_inlined = inline_cmake_functions(cmake_file.read_text(encoding="utf-8", errors="ignore"), cmake_functions)
@@ -5339,6 +5339,19 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # children. depth ordering processes parents first, so the
                 # accumulation is the exact inheritance. curl's HAVE_CONFIG_H
                 # arrives at lib/ and src/ targets exactly this way.
+                # directory-scoped defines inherit parent-to-child exactly —
+                # a sibling directory's definitions never cross over. curl's
+                # lib/ adds BUILDING_LIBCURL for the library targets, and a
+                # flat accumulation leaked it into src/'s tool units, where
+                # it undefines the curlx macro aliases the tool headers need.
+                inherited_dir_defines = []
+                try:
+                    for ancestor in [cmake_file.parent] + list(cmake_file.parent.parents):
+                        for define in dir_defines_map.get(ancestor, []):
+                            if define not in inherited_dir_defines:
+                                inherited_dir_defines.append(define)
+                except OSError:
+                    pass
                 for target in file_targets:
                     target_defines = target.setdefault("defines", [])
                     for define in inherited_dir_defines:
@@ -5349,9 +5362,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # the scan runs on conditionally-evaluated text, same as
                     # target extraction itself — windows-only definitions
                     # inside if(WIN32) arms must never reach a linux target.
-                    for define in parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preserve_unknown=True)):
-                        if define not in inherited_dir_defines:
-                            inherited_dir_defines.append(define)
+                    own_defines = parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preserve_unknown=True))
+                    if own_defines:
+                        bucket = dir_defines_map.setdefault(cmake_file.parent, [])
+                        for define in own_defines:
+                            if define not in bucket:
+                                bucket.append(define)
                 except OSError:
                     pass
                 for target in file_targets:
