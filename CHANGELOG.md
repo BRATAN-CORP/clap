@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### c-ares probe chain lands — 39 → 3 compile errors
+
+Three mechanisms close the type-probe chain end-to-end. The sequential evaluator's assignment pattern now tolerates close-parens inside quoted values — probe-source accumulation spells `int main() {` inside the quotes, and a naked `[^)]` stopped at the first paren, silently dropping the assignment and truncating every probe at the includes. Source-kind probes gain the same tolerant header filtering the symbol and type-size probes already carried: the superset accumulation unions windows-only headers onto a linux probe, and the faithful build-time reading compiles exactly the headers that compile, dropping unexpanded `${...}` corruption unconditionally. Result: every struct/type probe answers correctly — `HAVE_STRUCT_TIMEVAL` and family emit true, the redefinition cascade is gone, and c-ares drops from 39 compile errors to 3. Honest remainder: the `SEND_TYPE_ARG1` derivation chain loses its cross-reference expansion in configure capture (the assignment arms evaluate but the reference reads empty), and the shared target waits on it.
+
+
 ### probe pipeline — union append-scan defeats the save/restore epilogue clobber
 
 c-ares snapshots `CMAKE_EXTRA_INCLUDE_FILES`, appends per-probe-header through the detection chain, then restores the original — last-wins capture reads the restored empty value, and every type probe lost its include context. The probe pipeline now union-scans every `list(APPEND)` regardless of position: evaluation already convicted false branches away, and the build-time probe executor filters missing headers tolerantly, so the union is safe over-inclusion exactly where last-wins is wrong. c-ares probe content now carries the full posix header chain; the remaining class (self-referential `SET(X "${X} more")` accumulation truncating before the probe body) is the documented positional-capture frontier.
