@@ -108,42 +108,45 @@ def _download_archive(
     request = urllib.request.Request(
         url, headers={"User-Agent": f"clap-compiler/{ZIG_VERSION}"}
     )
-    # tens of megabytes over a slow pipe take minutes — silence reads as a
-    # hang. interactive terminals get a carriage-return progress line, logs
-    # (ci, redirected output) get one line per quarter instead of a flood.
+    # A full read can take tens of seconds on a slow link. Report the first
+    # 64 KiB, then cap terminal repaints and keep logs to quarter milestones.
     interactive = sys.stderr.isatty()
-    total_mb = expected_size / (1024 * 1024)
-    next_mark = 0.0
-    last_paint = 0.0
-    with (
-        urllib.request.urlopen(request, timeout=30) as response,
-        destination.open("wb") as output,
-    ):
-        while True:
-            chunk = response.read(1024 * 1024)
-            if not chunk:
-                break
-            output.write(chunk)
-            digest.update(chunk)
-            size += len(chunk)
-            fraction = size / expected_size
-            now = time.monotonic()
-            if interactive:
-                if now - last_paint >= 0.25 and size < expected_size:
-                    sys.stderr.write(
-                        f"\rdownloading zig — {size / (1024 * 1024):.0f}/{total_mb:.0f} MB ({fraction * 100:.0f}%)"
+    mib = 1024 * 1024
+    total_mib = expected_size / mib
+    next_mark = 0
+    last_paint = None
+    try:
+        with (
+            urllib.request.urlopen(request, timeout=30) as response,
+            destination.open("wb") as output,
+        ):
+            while chunk := response.read(64 * 1024):
+                output.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+                if size >= expected_size:
+                    continue
+                percent = size * 100 // expected_size
+                label = f"{percent}%" if percent else "<1%"
+                if interactive:
+                    now = time.monotonic()
+                    if last_paint is None or now - last_paint >= 0.25:
+                        # Return to column zero for any concurrent heartbeat.
+                        sys.stderr.write(
+                            f"\rdownloading zig — {size / mib:.1f}/{total_mib:.1f} MiB ({label:>3})\r"
+                        )
+                        sys.stderr.flush()
+                        last_paint = now
+                elif percent >= next_mark:
+                    print(
+                        f"downloading zig — {label} of {total_mib:.1f} MiB",
+                        file=sys.stderr,
                     )
-                    sys.stderr.flush()
-                    last_paint = now
-            elif fraction >= next_mark:
-                print(
-                    f"downloading zig — {fraction * 100:.0f}% of {total_mb:.0f} MB",
-                    file=sys.stderr,
-                )
-                next_mark += 0.25
-    if interactive:
-        sys.stderr.write("\r" + " " * 60 + "\r")
-        sys.stderr.flush()
+                    next_mark = (percent // 25 + 1) * 25
+    finally:
+        if last_paint is not None:
+            sys.stderr.write("\r" + " " * 60 + "\r")
+            sys.stderr.flush()
     if size != expected_size:
         raise ToolchainError(
             f"downloaded Zig archive has size {size}, expected {expected_size}"
@@ -153,6 +156,8 @@ def _download_archive(
         raise ToolchainError(
             f"downloaded Zig archive has sha256 {actual}, expected {expected_sha256}"
         )
+    if not interactive:
+        print(f"downloading zig — 100% of {total_mib:.1f} MiB", file=sys.stderr)
 
 
 def _ensure_inside(base: Path, target: Path) -> None:
