@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.175.0
 
 ### c-ares probe chain lands — 39 → 3 compile errors
 
