@@ -609,6 +609,400 @@ def cmake_unconditional_text(text: str) -> str:
     return "\n".join(kept) + "\n"
 
 
+def cmake_sequential_facts(text: str, preset=None, probe_facts=None, external_assigned=None, convict_undefined=False) -> dict:
+    """single-pass program-order fact extraction — cmake's actual execution
+    model. the fixpoint's scan-evaluate loop oscillates on self-referential
+    cascades: xz's `if(ENABLE_NLS AND ...) set(ENABLE_NLS OFF)` consumes its
+    own evidence, because once OFF is applied the cascade region strips and
+    the rescan forgets the mutation ever happened. real cmake never
+    re-evaluates — it executes top to bottom exactly once, and a mutation
+    persists. this walk reproduces that: region conditions evaluate against
+    the facts accumulated from the lines ABOVE them, and set() inside a live
+    region updates the running facts in program order. unknown conditions
+    stay live in both arms — the conservative direction, matching the
+    fixpoint's own over-include default.
+    """
+    import re as _re
+
+    facts = dict(probe_facts or {})
+
+    def _cond_verdict(cond: str):
+        probe_text = f"if({cond})\nset(CLAP_SEQ_PROBE 1)\nendif()\n"
+        probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined)
+        if "CLAP_SEQ_PROBE" not in probe_out:
+            return False
+        if "if(" not in probe_out:
+            return True
+        return None
+
+    def _active(stack) -> bool:
+        return all(level["active"] for level in stack)
+
+    joined = join_multiline_if_conditions(text)
+    stack = []
+    out_facts = dict(facts)
+    for raw_line in joined.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        head = stripped.split("(", 1)[0].strip().lower() if "(" in stripped else stripped.split()[0].lower() if stripped.split() else ""
+        if head == "if":
+            if ")" not in stripped:
+                continue
+            cond = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+            verdict = _cond_verdict(cond) if _active(stack) or not stack else (False if not _active(stack) else _cond_verdict(cond))
+            parent = _active(stack)
+            if not parent:
+                stack.append({"active": False, "matched": True, "parent": False})
+            elif verdict is True:
+                stack.append({"active": True, "matched": True, "parent": True})
+            elif verdict is False:
+                stack.append({"active": False, "matched": False, "parent": True})
+            else:
+                # unknown: both arms live conservatively — matched stays
+                # false so the else arm is also scanned.
+                stack.append({"active": True, "matched": False, "parent": True})
+            continue
+        if head == "elseif" and stack:
+            level = stack[-1]
+            if not level["parent"] or level["matched"]:
+                level["active"] = False
+            else:
+                if ")" not in stripped:
+                    continue
+                cond = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+                verdict = _cond_verdict(cond)
+                if verdict is True:
+                    level["active"] = True
+                    level["matched"] = True
+                elif verdict is False:
+                    level["active"] = False
+                else:
+                    level["active"] = True
+            continue
+        if head == "else" and stack:
+            level = stack[-1]
+            if not level["parent"] or level["matched"]:
+                level["active"] = False
+            else:
+                level["active"] = True
+                level["matched"] = True
+            continue
+        if head == "endif" and stack:
+            stack.pop()
+            continue
+        if head in ("foreach", "endforeach", "function", "endfunction", "macro", "endmacro", "while", "endwhile"):
+            # loops and function bodies do not execute linearly — their
+            # contents are not program-order facts. unknown-shape regions
+            # drop out of the fact stream entirely rather than guessing.
+            if head in ("foreach", "function", "macro", "while"):
+                stack.append({"active": False, "matched": True, "parent": _active(stack)})
+            elif stack:
+                stack.pop()
+            continue
+        if head == "set" and _active(stack):
+            if ")" not in stripped:
+                # multiline set(...) — the value list spans lines and a
+                # line-wise walk cannot pair it; skipping is the honest
+                # direction since partial values corrupt facts worse.
+                continue
+            body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+            tokens = body.split(None, 1)
+            if len(tokens) == 2:
+                name = tokens[0].strip('"')
+                value_text = tokens[1]
+                cache_cut = _re.search(r"(?:^|\s)CACHE(?:\s|$)", value_text)
+                if cache_cut:
+                    value_text = value_text[:cache_cut.start()]
+                pieces = [tok.strip('"') for tok in value_text.split() if tok.strip('"')]
+                if pieces and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
+                    def _expand(piece):
+                        def _sub(m):
+                            return out_facts.get(m.group(1), m.group(0)).split(";")[0]
+                        return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _sub, piece)
+                    pieces = [_expand(piece) for piece in pieces]
+                    out_facts[name] = ";".join(pieces)
+                    facts[name] = out_facts[name]
+            continue
+    return out_facts
+
+
+def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external_assigned=None, convict_undefined=False, join_multiline=True, _facts=None) -> str:
+    """single-pass program-order conditional evaluation — cmake's actual
+    execution model applied to the text itself. arm conditions evaluate in
+    order against the facts accumulated from the lines ABOVE them, so a
+    mutation inside a region never poisons its own enclosing gate: curl's
+    `if(NOT CURL_DISABLE_LDAP) ... set(CURL_DISABLE_LDAP ON CACHE BOOL ""
+    FORCE)` executes the gate with pre-mutation state exactly the way the
+    real configure does, while xz's `if(ENABLE_NLS ...) set(ENABLE_NLS OFF)`
+    cascade still propagates OFF to every region below the mutation.
+
+    emission per if-chain: the first arm whose condition evaluates true is
+    taken — its contents inline, markers drop. a chain with no true arm and
+    no unknown arm drops entirely. the moment an arm evaluates unknown the
+    whole chain passes through verbatim — execution honestly cannot decide
+    which arm runs, and later rounds with richer facts still can.
+    """
+    import re as _re
+
+    facts = _facts if _facts is not None else dict(probe_facts or {})
+    if _facts is None:
+        import re as _re_seed
+        # cache declarations are order-independent in practice — but only at
+        # top level: an option() inside a conditional region executes
+        # conditionally exactly like any other command, and curl's
+        # option(USE_WIN32_LDAP ON) inside if(WIN32 ...) is undefined on
+        # linux. the seed walk tracks region depth structurally and only
+        # top-level declarations reach the forward seed — libxml2's
+        # PUSH/READER chain (declared after the dependent, at top level) is
+        # the shape this exists for.
+        seed_depth = 0
+        for seed_line in text.splitlines():
+            seed_stripped = seed_line.strip()
+            seed_head = seed_stripped.split("(", 1)[0].strip().lower() if "(" in seed_stripped else (seed_stripped.split()[0].lower() if seed_stripped.split() else "")
+            if seed_head in ("if", "foreach", "function", "macro", "while"):
+                seed_depth += 1
+                continue
+            if seed_head in ("endif", "endforeach", "endfunction", "endmacro", "endwhile"):
+                seed_depth = max(0, seed_depth - 1)
+                continue
+            if seed_depth == 0 and seed_head == "option":
+                seed_match = _re_seed.match(r'\s*option\s*\(\s*([A-Za-z0-9_]+)\s+"[^"]*"\s*(ON|OFF|TRUE|FALSE|YES|NO|1|0)?', seed_line)
+                if seed_match:
+                    facts.setdefault(seed_match.group(1), seed_match.group(2) or "OFF")
+
+    def _cond_verdict(cond: str):
+        probe_text = f"if({cond})\nset(CLAP_SEQ_PROBE 1)\nendif()\n"
+        probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined)
+        if "CLAP_SEQ_PROBE" not in probe_out:
+            return False
+        if "if(" not in probe_out:
+            return True
+        return None
+
+    def _head(stripped: str) -> str:
+        if not stripped or stripped.startswith("#"):
+            return ""
+        if "(" in stripped:
+            return stripped.split("(", 1)[0].strip().lower()
+        parts = stripped.split()
+        return parts[0].lower() if parts else ""
+
+    def _record_set(stripped: str):
+        if ")" not in stripped:
+            return
+        body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+        tokens = body.split(None, 1)
+        if len(tokens) != 2:
+            return
+        name = tokens[0].strip('"')
+        value_text = tokens[1]
+        cache_cut = _re.search(r"(?:^|\s)CACHE(?:\s|$)", value_text)
+        if cache_cut:
+            value_text = value_text[:cache_cut.start()]
+        pieces = [tok.strip('"') for tok in value_text.split() if tok.strip('"')]
+        if not _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
+            return
+        if not pieces:
+            # valueless cache declaration — set(KNOB CACHE PATH "doc") declares
+            # an empty cache variable, and empty is false in cmake truthiness.
+            if cache_cut:
+                facts[name] = ""
+            return
+        def _expand(piece):
+            def _sub(m):
+                return facts.get(m.group(1), m.group(0)).split(";")[0]
+            return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _sub, piece)
+        facts[name] = ";".join(_expand(piece) for piece in pieces)
+
+    joined = join_multiline_if_conditions(text) if join_multiline else text
+    # paren-balance joining: a cmake command ends when its parens balance,
+    # so multiline invocations — cmake_dependent_option(, set( across lines —
+    # read as the single logical line the cmake lexer itself produces. the
+    # extraction path opts out: an unparseable multiline if stays unknown
+    # and over-includes, which is the honest direction there.
+    if not join_multiline:
+        balanced_lines = joined.splitlines()
+        lines = balanced_lines
+    else:
+        balanced_lines = []
+        pending = ""
+        depth = 0
+        in_quotes = False
+        depth = 0
+        pending = ""
+        for physical in joined.splitlines(True):
+            stripped_physical = physical.strip()
+            if not pending and (not stripped_physical or stripped_physical.startswith("#")):
+                balanced_lines.append(physical.rstrip("\n"))
+                continue
+            physical_content = physical.rstrip("\n")
+            if pending:
+                # inside quotes the newline is part of the value — cmake's
+                # own lexer keeps it, and libzip's zipconf types chain is
+                # exactly a multiline quoted scalar. outside quotes the
+                # continuation joins with a space the way tokens do.
+                glue = "\n" if in_quotes else " "
+                candidate = pending + glue + (physical_content if in_quotes else stripped_physical)
+            else:
+                candidate = physical_content
+            for ch in physical_content if not pending else (glue + (physical_content if in_quotes else stripped_physical)):
+                if ch == '"':
+                    in_quotes = not in_quotes
+                elif not in_quotes:
+                    if ch == "(":
+                        depth += 1
+                    elif ch == ")":
+                        depth -= 1
+            if depth > 0 and "(" in candidate:
+                pending = candidate
+                continue
+            balanced_lines.append(candidate)
+            pending = ""
+            depth = 0
+            in_quotes = False
+        if pending:
+            balanced_lines.append(pending)
+        lines = balanced_lines
+
+    def _find_chain(start_index):
+        """collect the if/elseif/else/endif chain opening at start_index.
+        returns (arms, end_index) where arms is a list of (kind, cond,
+        body_lines) and end_index is the line after the matching endif."""
+        arms = []
+        depth = 0
+        current_kind = None
+        current_cond = ""
+        current_body = []
+        i = start_index
+        while i < len(lines):
+            stripped = lines[i].strip()
+            head = _head(stripped)
+            if head == "if":
+                depth += 1
+                if depth == 1:
+                    current_kind = "if"
+                    current_cond = stripped[stripped.index("(") + 1:stripped.rindex(")")] if ")" in stripped else ""
+                    current_body = []
+                    i += 1
+                    continue
+                current_body.append(lines[i])
+            elif head in ("foreach", "function", "macro", "while") and depth >= 1:
+                depth += 1
+                current_body.append(lines[i])
+            elif head in ("endforeach", "endfunction", "endmacro", "endwhile") and depth > 1:
+                depth -= 1
+                current_body.append(lines[i])
+            elif head == "elseif" and depth == 1:
+                arms.append((current_kind, current_cond, current_body))
+                current_kind = "elseif"
+                current_cond = stripped[stripped.index("(") + 1:stripped.rindex(")")] if ")" in stripped else ""
+                current_body = []
+            elif head == "else" and depth == 1:
+                arms.append((current_kind, current_cond, current_body))
+                current_kind = "else"
+                current_cond = ""
+                current_body = []
+            elif head == "endif":
+                depth -= 1
+                if depth == 0:
+                    arms.append((current_kind, current_cond, current_body))
+                    return arms, i + 1
+                current_body.append(lines[i])
+            else:
+                if depth >= 1:
+                    current_body.append(lines[i])
+            i += 1
+        # unterminated — emit what was collected as a single unknown arm
+        return arms or [(current_kind or "if", current_cond, current_body)], len(lines)
+
+    out_lines = []
+
+    def _walk(start_index, end_index):
+        i = start_index
+        while i < end_index:
+            raw_line = lines[i]
+            stripped = raw_line.strip()
+            head = _head(stripped)
+            if head == "if":
+                arms, chain_end = _find_chain(i)
+                taken = None
+                unknown_hit = False
+                for kind, cond, body in arms:
+                    if kind == "else":
+                        if not unknown_hit:
+                            taken = body
+                        break
+                    verdict = _cond_verdict(cond) if cond else None
+                    if verdict is True:
+                        taken = body
+                        break
+                    if verdict is None:
+                        unknown_hit = True
+                        break
+                if unknown_hit:
+                    # the chain stays verbatim for later rounds — and its
+                    # interior sets still feed the fact stream conservatively,
+                    # both arms, exactly the over-include default.
+                    for j in range(i, chain_end):
+                        inner_stripped = lines[j].strip()
+                        if _head(inner_stripped) == "set":
+                            _record_set(inner_stripped)
+                        out_lines.append(lines[j])
+                elif taken is not None:
+                    _walk_body(taken)
+                # no true arm and no unknown: the chain drops entirely.
+                i = chain_end
+                continue
+            if head in ("foreach", "function", "macro", "while"):
+                # loops and function bodies do not execute linearly — pass
+                # through verbatim for the loop-aware machinery downstream.
+                depth = 1
+                out_lines.append(raw_line)
+                i += 1
+                while i < end_index and depth:
+                    inner_head = _head(lines[i].strip())
+                    if inner_head == head or inner_head in ("foreach", "function", "macro", "while", "if"):
+                        depth += 1
+                    elif inner_head in ("endforeach", "endfunction", "endmacro", "endwhile", "endif"):
+                        depth -= 1
+                    out_lines.append(lines[i])
+                    i += 1
+                continue
+            if head == "set" and stripped:
+                _record_set(stripped)
+            elif head == "option" and ")" in stripped:
+                # option(NAME "doc" default) is an assignment of its default —
+                # absent default is OFF exactly the way cmake declares it.
+                body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+                tokens = body.split()
+                if len(tokens) >= 3 and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", tokens[0]):
+                    facts.setdefault(tokens[0], tokens[2].strip('"'))
+                elif len(tokens) >= 1 and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", tokens[0]):
+                    facts.setdefault(tokens[0], "OFF")
+            elif head == "cmake_dependent_option" and ")" in stripped:
+                # cmake_dependent_option(NAME "doc" default "condition" force)
+                # is fixed module vocabulary: the condition holds -> the
+                # normal default; otherwise the forced value.
+                dep_match = _re.match(r'\s*([A-Za-z0-9_]+)\s+"[^"]*"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s+"([^"]+)"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*', stripped[stripped.index("(") + 1:stripped.rindex(")")])
+                if dep_match:
+                    dep_verdict = _cond_verdict(dep_match.group(3))
+                    if dep_verdict is True:
+                        facts[dep_match.group(1)] = dep_match.group(2)
+                    elif dep_verdict is False:
+                        facts[dep_match.group(1)] = dep_match.group(4)
+            out_lines.append(raw_line)
+            i += 1
+
+    def _walk_body(body_lines):
+        sub_text = "\n".join(body_lines) + "\n"
+        sub_result = cmake_sequential_evaluate(sub_text, preset=preset, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, _facts=facts)
+        out_lines.extend(sub_result.rstrip("\n").splitlines() if sub_result.strip() else [])
+
+    _walk(0, len(lines))
+    return "\n".join(out_lines) + "\n"
+
+
 def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False, join_multiline=True) -> str:
     """iterative conditional evaluation: assignments inside branches that
     evaluate true become facts enabling further branch evaluation — cmake
@@ -624,9 +1018,27 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
     """
     import re as _re
 
-    base_facts = dict(probe_facts or {})
-    evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dict(base_facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
-    facts = dict(base_facts)
+    # sequential program-order facts are the stable foundation: the
+    # scan-evaluate rounds below oscillate on self-referential cascades
+    # (xz's ENABLE_NLS option-then-set-OFF consumes its own evidence),
+    # because a mutation inside a region conditioned on the same variable
+    # strips itself once applied and the rescan forgets it. the sequential
+    # walk executes the way cmake does — once, top to bottom — so its facts
+    # overlay every round's scan and the oscillation cannot happen.
+    text_assigned_names = set()
+    for assign_match in _re.finditer(r'(?im)^\s*(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)"?', text):
+        text_assigned_names.add(assign_match.group(1))
+    # the sequential pass runs first: regions resolve against position-correct
+    # facts exactly the way cmake executes — a mutation can never poison its
+    # own enclosing gate, because the gate already evaluated with the
+    # pre-mutation state. what survives unknown here still gets the fixpoint
+    # rounds below, where scan-discovered facts keep resolving it.
+    evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=probe_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
+    # rounds seed only from probe facts: anything the text itself assigns is
+    # position-bound — feeding it back as a position-zero fact re-poisons the
+    # gates the sequential pass already evaluated with pre-mutation state
+    # (curl's CURL_DISABLE_LDAP chain is the canonical casualty).
+    facts = dict(probe_facts or {})
     for _round in range(3):
         round_facts = {}
         for set_match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)', cmake_unconditional_text(evaluated)):
@@ -648,10 +1060,22 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
                 # the previous round's facts lose to the fresh scan for the
                 # same reason: the newer scan sees deeper into the cascade.
                 round_facts[set_match.group(1)] = ";".join(tokens)
+        # position discipline: a fact the text itself assigns is position-
+        # bound — feeding it back as a position-zero seed re-poisons the very
+        # gate the sequential pass already evaluated with pre-mutation state
+        # (curl's CURL_DISABLE_LDAP chain). only names the text never assigns
+        # may enrich the seed; same-text assignments are already threaded
+        # correctly by the sequential walk itself.
         merged_facts = dict(facts)
-        merged_facts.update(round_facts)
+        for scan_name, scan_value in round_facts.items():
+            if scan_name not in text_assigned_names:
+                merged_facts[scan_name] = scan_value
         round_facts = merged_facts
-        re_evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=round_facts, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
+        # every round re-runs the sequential pass with the enriched fact
+        # base — never flat-fact evaluation of the original text, because
+        # position-correctness is the whole point: a mutation must not
+        # reach back above its own line into the enclosing gate.
+        re_evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=round_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
         if re_evaluated == evaluated:
             break
         evaluated = re_evaluated

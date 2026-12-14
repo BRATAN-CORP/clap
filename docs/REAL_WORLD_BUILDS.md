@@ -107,9 +107,14 @@ file. Three extraction truths fell here, each one general:
 The result: `liblzma.a` builds with the real encoder vocabulary and compresses
 plus decompresses roundtrip-exact through a consumer binary, and the xzdec CLI
 builds and **decodes a genuine xz stream produced by python-lzma** — full
-interop, zero edits. The documented remainder is the NLS chain:
-`GETTEXT_FOUND` probe-gated `PACKAGE`/`LOCALEDIR` defines, the probe-dependent
-feature-selection class.
+interop, zero edits, zero compile errors. The NLS chain — the last documented
+remainder — closed with the deepest evaluator fix yet: xz's cascade
+`if(ENABLE_NLS AND NOT GETTEXT_FOUND AND NOT EXISTS ...) set(ENABLE_NLS OFF)`
+is *self-referential*, and the scan-evaluate fixpoint oscillated on it because
+applying the mutation strips the very region that produced it. Real cmake
+never re-evaluates — it executes top to bottom exactly once — and the
+sequential program-order fact walk now reproduces exactly that, so the cascade
+resolves OFF the way upstream's own configure decides.
 
 ## zstd 1.5.7 — assembly in the tree, one honest line
 

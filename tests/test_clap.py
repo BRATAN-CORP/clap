@@ -16616,3 +16616,57 @@ def test_cmake_condition_exists_evaluation():
     absent = present.replace("/etc/passwd", "/nonexistent-clap-probe-path-xyz")
     evaluated = evaluate_cmake_options(absent, preserve_unknown=True)
     assert "RESULT yes" not in evaluated
+
+
+def test_cmake_sequential_facts_self_referential_cascade():
+    # the scan-evaluate fixpoint oscillates on self-referential cascades:
+    # xz's `if(ENABLE_NLS AND ...) set(ENABLE_NLS OFF)` consumes its own
+    # evidence — once OFF applies, the cascade region strips and the rescan
+    # forgets the mutation. the sequential walk executes once in program
+    # order the way cmake does, so the mutation persists.
+    from clap_compiler.cmake_parse import cmake_sequential_facts, evaluate_cmake_fixpoint
+    chain = (
+        "set(ENABLE_NLS ON)\n"
+        "if(ENABLE_NLS AND NOT GETTEXT_FOUND AND NOT EXISTS \"${CMAKE_CURRENT_SOURCE_DIR}/po/uk.gmo\")\n"
+        "    set(ENABLE_NLS OFF)\n"
+        "endif()\n"
+        "if(ENABLE_NLS)\n"
+        "    set(RESULT yes)\n"
+        "endif()\n"
+    )
+    facts = cmake_sequential_facts(chain, preset={"GETTEXT_FOUND": ["0"]}, convict_undefined=True)
+    assert facts.get("ENABLE_NLS") == "OFF"
+    assert "RESULT" not in facts
+    evaluated = evaluate_cmake_fixpoint(chain, preset={"GETTEXT_FOUND": ["0"]}, convict_undefined=True)
+    assert "RESULT yes" not in evaluated
+
+
+def test_cmake_sequential_facts_respects_dead_regions():
+    # program-order truth: a set() inside a region provably false on the
+    # host never executes — the fact must not materialize.
+    from clap_compiler.cmake_parse import cmake_sequential_facts
+    chain = (
+        "if(WIN32)\n"
+        "    set(WINDOWS_ONLY_THING 1)\n"
+        "endif()\n"
+        "set(ALWAYS_HERE 1)\n"
+    )
+    facts = cmake_sequential_facts(chain)
+    assert "WINDOWS_ONLY_THING" not in facts
+    assert facts.get("ALWAYS_HERE") == "1"
+
+
+def test_cmake_sequential_facts_else_arm_of_false_if():
+    # else() of a false if is live — cmake executes it, and facts inside
+    # materialize exactly as the program order dictates.
+    from clap_compiler.cmake_parse import cmake_sequential_facts
+    chain = (
+        "if(WIN32)\n"
+        "    set(WIN_THING 1)\n"
+        "else()\n"
+        "    set(NOT_WIN_THING 1)\n"
+        "endif()\n"
+    )
+    facts = cmake_sequential_facts(chain)
+    assert "WIN_THING" not in facts
+    assert facts.get("NOT_WIN_THING") == "1"

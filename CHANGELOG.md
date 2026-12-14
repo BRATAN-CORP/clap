@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### xz validated end-to-end — the sequential program-order evaluator closes the NLS cascade
+
+- **xz 5.x validates end-to-end: zero compile errors, `xzdec` decodes a real python-lzma stream byte-exact.** The last remainder was the NLS cascade, and its root cause was the deepest evaluator bug yet found: the scan-evaluate fixpoint *oscillated* on self-referential cascades — `if(ENABLE_NLS AND ...) set(ENABLE_NLS OFF)` consumes its own evidence, because once OFF applies the cascade region strips and the rescan forgets the mutation ever happened, flipping the facts ON/OFF/ON across rounds.
+- **the conditional evaluator is now a single-pass program-order walk** — cmake's actual execution model. Arm conditions evaluate in order against facts accumulated from the lines above them; the first true arm inlines, unknown chains pass through verbatim for later rounds. Position discipline is the whole point: a mutation never poisons its own enclosing gate, so curl's `if(NOT CURL_DISABLE_LDAP) ... set(CURL_DISABLE_LDAP ON CACHE BOOL "" FORCE)` chain survives exactly the way the real configure executes it, while xz's cascade still propagates OFF to every region below the mutation.
+- **the walk learns the assignment vocabulary as it goes**: `option()` (forward-seeded at top level only — cache entries are order-independent in practice, but an option inside `if(WIN32)` executes conditionally and stays undefined on linux), `cmake_dependent_option`'s fixed module semantics, valueless cache declarations reading false, multiline commands joined by paren balance with quoted-scalar newlines preserved whole.
+- **fixpoint rounds re-seed with position discipline**: facts the text itself assigns are position-bound and never become position-zero seeds again — enrichment is limited to names the text never assigns, so scan feedback can never re-poison an already-decided gate.
+- regression battery clean end-to-end: xz/jq/htop/jansson/miniz/libucl/pcre2 all at zero compile errors.
+
 ### Evaluator correctness wave — assignment-shadows-option scoping, false-spelling normalization, EXISTS evaluation
 
 - **cmake scoping truth — assignments shadow options**: a `set()` after `option()` creates the normal variable every later `if()` reads, exactly the way cmake scoping works — the assignment now wins the lookup over the cache entry. xz's `ENABLE_NLS` cascade (option ON, then `set OFF` inside the gettext-missing branch) is the canonical shape this unlocks.
