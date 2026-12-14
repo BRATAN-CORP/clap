@@ -6618,6 +6618,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             )
         print("Review the list, then: clap build .")
         return 0
+
+    def cmake_target(name):
+        # CMP0037, CMP0171 and CTest (enabled by both starters) reserve
+        # target names, not project names. Check after any sanitization.
+        reserved = {
+            "all", "clean", "help", "install", "preinstall", "test",
+            "edit_cache", "rebuild_cache", "codegen",
+            "ALL_BUILD", "INSTALL", "RUN_TESTS", "ZERO_CHECK",
+        }
+        return "clap_" + name if name in reserved else name
+
     warning_flags = "warnings = true"
     c_source = '#include <stdio.h>\n\nint main(void) {\n    puts("Hello from CLAP");\n    return 0;\n}\n'
     if template == "cpp":
@@ -6749,9 +6760,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         cmake_name = (
             re.sub(r"[^A-Za-z0-9_.+-]", "-", project_name).strip("-.") or "clap-app"
         )
+        target_name = cmake_target(cmake_name)
         files = {
             "main.c": c_source,
-            "CMakeLists.txt": f"cmake_minimum_required(VERSION 3.20)\nproject({cmake_name} C)\n\nadd_executable({cmake_name} main.c)\nenable_testing()\nadd_test(NAME {cmake_name} COMMAND {cmake_name})\n",
+            "CMakeLists.txt": f"cmake_minimum_required(VERSION 3.20)\nproject({cmake_name} C)\n\nadd_executable({target_name} main.c)\nenable_testing()\nadd_test(NAME {cmake_name} COMMAND {target_name})\n",
         }
     elif template == "cmake-library":
         cmake_name = (
@@ -6760,6 +6772,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         target_name = re.sub(r"[^A-Za-z0-9_]", "_", cmake_name).strip("_") or "clap_library"
         if target_name[0].isdigit():
             target_name = "lib_" + target_name
+        target_name = cmake_target(target_name)
         files = {
             "include/clap_greeting.h": "#ifndef CLAP_GREETING_H\n#define CLAP_GREETING_H\n\nconst char *clap_greeting(void);\n\n#endif\n",
             "src/clap_greeting.c": '#include "clap_greeting.h"\n\nconst char *clap_greeting(void) {\n    return "Hello from a CLAP library";\n}\n',
@@ -6927,6 +6940,36 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         return 1
     gitignore_path = directory / ".gitignore"
     if not gitignore_path.exists():
+        def literal(value):
+            return re.sub(r"([\\*?\[\] ])", r"\\\1", value)
+
+        # Only root outputs are named after the project. A bare "src" or
+        # "tests" pattern can otherwise hide the entire generated tree.
+        name = literal(project_name)
+        outputs = []
+        if template == "library":
+            archive = name if name.startswith("lib") else "lib" + name
+            outputs = [f"{archive}.a", f"{name}.lib"]
+            for profile in BUILD_PROFILES:
+                if profile.startswith("windows-"):
+                    outputs.append(f"{name}-{profile}.lib")
+                else:
+                    outputs.append(f"{archive}-{profile}.a")
+                    if profile in {"debug", "release"}:
+                        outputs.append(f"{name}-{profile}.lib")
+        elif template not in {"cmake", "cmake-library", "multi", "test"}:
+            roots = {Path(path).parts[0].casefold() for path in files}
+            if project_name.casefold() not in roots:
+                outputs.append(name)
+            outputs.append(f"{name}.exe")
+            # Profile names precede the final suffix, even for a dotted
+            # project name such as app.v2.
+            stem, suffix = literal(directory.stem), literal(directory.suffix)
+            outputs.extend(f"{stem}-{profile}{suffix}" for profile in ("debug", "release"))
+            outputs.append(f"{name}-windows-*")
+            outputs.extend(f"{stem}-{platform}-*{suffix}" for platform in ("linux", "macos"))
+            outputs.append(f"{name}-wasm32-*")
+        patterns = "".join(f"/{output}\n" for output in outputs)
         files[".gitignore"] = (
             "# CLAP build artifacts\n"
             "build/\n"
@@ -6941,12 +6984,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             "\n"
             "# the binary itself, plus cross-compilation artifacts — profile outputs\n"
             "# are <name>-<profile> next to the project, and debug info follows on windows\n"
-            f"{project_name}\n"
-            f"{project_name}.exe\n"
-            f"{project_name}-windows-*\n"
-            f"{project_name}-linux-*\n"
-            f"{project_name}-macos-*\n"
-            f"{project_name}-wasm32-*\n"
+            f"{patterns}"
             "*.exe\n"
             "*.pdb\n"
             "*.wasm\n"
