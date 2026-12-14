@@ -868,7 +868,16 @@ CURATED_DEPENDENCIES = {
 }
 
 
+# Recursive builds parse fresh command lines but share one option tree.
+# The parser keeps diagnostic state, so never reuse it across threads or
+# independent calls to main(). Standalone introspection still gets a copy.
+_parser_scope = threading.local()
+
+
 def _parser() -> argparse.ArgumentParser:
+    current = getattr(_parser_scope, "parser", None)
+    if current is not None:
+        return current
     parser = _ClapArgumentParser(
         prog="clap",
         description="Build and run C/C++ without manual compiler installation",
@@ -1589,6 +1598,8 @@ def _parser() -> argparse.ArgumentParser:
         help="destination file/directory; defaults to vendor/<basename-of-url> (archives extract into vendor/<name>/)",
     )
     vendor.add_argument("--json", action="store_true", help="machine-readable output")
+    if hasattr(_parser_scope, "parser"):
+        _parser_scope.parser = parser
     return parser
 
 
@@ -13223,11 +13234,17 @@ def main(argv=None) -> int:
         # invocations must not suppress the rebuild that notices edits. the
         # cache repopulates inside this build and still dedupes targets.
         _path_dep_cache.clear()
+    outermost = not hasattr(_parser_scope, "parser")
+    if outermost:
+        _parser_scope.parser = None
     try:
         return _main(argv)
     except KeyboardInterrupt:
         print("Interrupted; stopped the running compiler.", file=sys.stderr)
         return 130
+    finally:
+        if outermost:
+            del _parser_scope.parser
 
 
 def _main(argv=None) -> int:
@@ -13255,6 +13272,11 @@ def _main(argv=None) -> int:
         program_args = argv[separator + 1 :]
         argv = argv[:separator]
     args = _parser().parse_args(argv)
+    # argparse may hand out a list default by reference. Mutating flags in
+    # one nested invocation must not change the defaults for the next one.
+    for name, value in vars(args).items():
+        if isinstance(value, list):
+            setattr(args, name, value.copy())
     if getattr(args, "watch", False):
         return _watch_mode(args, argv)
     if args.action == "doctor":
