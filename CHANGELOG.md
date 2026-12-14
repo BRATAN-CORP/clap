@@ -10,6 +10,13 @@
 - **fixpoint rounds re-seed with position discipline**: facts the text itself assigns are position-bound and never become position-zero seeds again — enrichment is limited to names the text never assigns, so scan feedback can never re-poison an already-decided gate.
 - regression battery clean end-to-end: xz/jq/htop/jansson/miniz/libucl/pcre2 all at zero compile errors.
 
+### libjpeg-turbo compiles with zero errors — adopted-tree dialect leniency and quote-aware region tracking
+
+- **libjpeg-turbo's compile errors are zero**: every translation unit including the 12/16-bit multi-precision variants compiles. Three mechanisms closed:
+- **adopted-tree dialect leniency**: clang 16+ (the bundled zig cc) promotes incompatible function-pointer assignments and loose pointer conversions to hard errors, while gcc — the reference toolchain the cmake/autotools ecosystem is written against — keeps them warnings. libjpeg-turbo's multi-precision simd dispatch is correct upstream code that simply predates the tightening. Adopted trees now compile with `-Wno-incompatible-function-pointer-types -Wno-incompatible-pointer-types -Wno-int-conversion`; user-authored projects keep full strictness. Leniency here is fidelity to the upstream toolchain contract, not laxness.
+- **quote-aware region tracking in the unconditional filter**: probe bodies carry C source whose own `if`/`endif` spellings are string content, not cmake commands — they moved the region depth and swallowed every top-level assignment after the first probe (libjpeg-turbo's `THREAD_LOCAL` selection vanished, and the raw-text fallback then substituted the dead MSVC arm `__declspec(thread)`). Escaped quotes inside strings are handled exactly.
+- the remaining libjpeg-turbo boundary is honest and documented: the `jsimd_*` symbols are NASM assembly objects, and clap ships no assembler path — the undefined references at link are exactly the extern boundary, not an extraction gap.
+
 ### nano 9.3 validated end-to-end — shell-variable-indirect defines and default-on feature semantics
 
 - **nano 9.3 validates end-to-end: zero compile errors, the binary answers its version.** Two autotools mechanisms closed:

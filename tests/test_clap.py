@@ -16750,3 +16750,30 @@ def test_configure_enable_idiom_defaults_on():
     text_off = text.replace("!= xno", "= xyes")
     result_off = parse_configure_ac(text_off)
     assert "ENABLE_HELP" not in result_off.get("literal_defines", {})
+
+
+def test_unconditional_text_ignores_c_source_inside_strings():
+    # probe bodies carry C source whose own if/endif spellings must not move
+    # the region depth — libjpeg-turbo's check_c_source_compiles fragments
+    # otherwise swallow every top-level assignment after them.
+    from clap_compiler.cmake_parse import cmake_unconditional_text
+    text = (
+        'check_c_source_compiles("\n'
+        'int main(void) {\n'
+        '  if (res == -1) return 1;\n'
+        '  return 0;\n'
+        '}\n'
+        '" PROBE_VAR)\n'
+        'set(AFTER_PROBE correct)\n'
+    )
+    result = cmake_unconditional_text(text)
+    assert "set(AFTER_PROBE correct)" in result
+
+
+def test_unconditional_text_escaped_quote_does_not_open_string():
+    # set(X "\"") assigns a lone quote character — the escaped quote must not
+    # flip the multiline-string state or everything after it disappears.
+    from clap_compiler.cmake_parse import cmake_unconditional_text
+    text = 'set(X "\\"")\nset(AFTER correct)\n'
+    result = cmake_unconditional_text(text)
+    assert "set(AFTER correct)" in result
