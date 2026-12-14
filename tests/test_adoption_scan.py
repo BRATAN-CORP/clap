@@ -1,0 +1,106 @@
+"""Adoption must not let the checkout location or CMake output drive discovery."""
+
+import pytest
+
+from clap_compiler import cli
+
+
+def adopt(root):
+    assert cli.main(["init", "--adopt", str(root)]) == 0
+    return cli.tomllib.loads((root / "clap.toml").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("checkout", ["vendor/tool", "build", "scripts/example-app"])
+@pytest.mark.parametrize("cmake", [False, True])
+def test_header_discovery_is_relative_to_the_project(tmp_path, checkout, cmake):
+    root = tmp_path / checkout
+    (root / "lib").mkdir(parents=True)
+    (root / "lib/value.h").write_text("#define VALUE 42\n")
+    (root / "main.c").write_text('#include "value.h"\nint main(void) { return VALUE; }\n')
+    if cmake:
+        (root / "CMakeLists.txt").write_text("add_executable(tool main.c)\n")
+
+    doc = adopt(root)
+    assert ("targets" in doc) is cmake
+    assert doc["project"]["includes"] == ["lib"]
+
+
+def test_cmake_cache_above_project_is_irrelevant(tmp_path):
+    (tmp_path / "CMakeCache.txt").touch()
+    root = tmp_path / "component"
+    root.mkdir()
+    (root / "core.c").write_text("int answer(void) { return 42; }\n")
+    (root / "CMakeLists.txt").write_text("add_library(core STATIC core.c)\n")
+
+    assert adopt(root)["targets"][0]["sources"] == ["core.c"]
+
+
+@pytest.mark.parametrize("depth", [0, 1, 2, 5])
+def test_cached_build_is_not_an_authoritative_cmake_project(tmp_path, depth):
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    build = tmp_path / "cmake-out"
+    nested = build.joinpath(*[f"child{n}" for n in range(depth)])
+    nested.mkdir(parents=True)
+    (build / "CMakeCache.txt").touch()
+    (nested / "CMakeLists.txt").write_text("add_executable(noise extra.c)\n")
+    (nested / "extra.c").write_text("int main(void) { return 1; }\n")
+    (nested / "config.h.in").write_text("#define VERSION @VERSION@\n")
+
+    doc = adopt(tmp_path)
+    assert "targets" not in doc and "configure" not in doc
+    assert doc["project"]["sources"] == ["main.c"]
+
+
+def test_preserve_shipped_build_cmake_but_skip_nested_output(tmp_path):
+    (tmp_path / "core.c").write_text("int answer(void) { return 42; }\n")
+    cmake = tmp_path / "build/cmake"
+    cmake.mkdir(parents=True)
+    (cmake / "CMakeLists.txt").write_text("add_library(core STATIC ../../core.c)\n")
+    cache = tmp_path / "build/release"
+    nested = cache / "generated/subdir"
+    nested.mkdir(parents=True)
+    (cache / "CMakeCache.txt").touch()
+    (nested / "CMakeLists.txt").write_text("add_library(stale STATIC stale.c)\n")
+    (nested / "stale.c").write_text("int stale;\n")
+
+    target, = adopt(tmp_path)["targets"]
+    assert target["name"] == "core" and target["sources"] == ["core.c"]
+
+
+def test_dont_translate_a_preexisting_in_source_cache(tmp_path):
+    (tmp_path / "CMakeCache.txt").touch()
+    (tmp_path / "CMakeLists.txt").write_text("add_library(core STATIC core.c)\n")
+    (tmp_path / "core.c").write_text("int answer(void) { return 42; }\n")
+
+    assert "targets" not in adopt(tmp_path)
+
+
+def test_cached_cmake_modules_do_not_supply_probes(tmp_path):
+    (tmp_path / "core.c").write_text("int answer(void) { return 42; }\n")
+    (tmp_path / "CMakeLists.txt").write_text("add_library(core STATIC core.c)\n")
+    cache = tmp_path / "cmake-out"
+    nested = cache / "generated/subdir"
+    nested.mkdir(parents=True)
+    (cache / "CMakeCache.txt").touch()
+    (nested / "old.cmake").write_text('check_include_file("stdio.h" CACHED_PROBE)\n')
+
+    doc = adopt(tmp_path)
+    assert doc["targets"][0]["sources"] == ["core.c"]
+    assert not any(check["var"] == "CACHED_PROBE" for check in doc.get("check", []))
+
+
+def test_inventory_keeps_source_order_and_cmake_only_directories(tmp_path):
+    from clap_compiler.adoption import scan_adoption_tree
+
+    for folder in ("lib", "build/cmake", ".git", "vendor"):
+        (tmp_path / folder).mkdir(parents=True)
+    for name in ("b.c", "a.cpp", "a.c", "asm.s", "startup.S", "lib/a.cc", "lib/a.cxx"):
+        (tmp_path / name).touch()
+    for folder in ("build/cmake", "vendor", ".git"):
+        for name in ("input.c", "probe.cmake", "CMakeLists.txt"):
+            (tmp_path / folder / name).touch()
+
+    files = scan_adoption_tree(tmp_path)
+    assert [p.name for p in files.sources] == ["a.c", "b.c", "a.cpp", "a.cc", "a.cxx", "asm.s", "startup.S"]
+    assert files.cmake_files == [tmp_path / "build/cmake/CMakeLists.txt"]
+    assert files.cmake_modules == [tmp_path / "build/cmake/probe.cmake"]

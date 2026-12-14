@@ -4659,29 +4659,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         if toml_path.exists():
             print(f"Refusing to overwrite: {toml_path}", file=sys.stderr)
             return 1
-        skip_dirs = {
-            "build", "vendor", ".git", "out", ".clap-ninja", "__pycache__", "node_modules",
-            "test", "tests", "testing", "example", "examples", "samples", "contrib", "bench", "benchmarks",
-            "ossfuzz", "fuzz", "doc", "docs", ".github", "cmake", "scripts", "tools",
-        }
-        discovered = []
-        for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx", "*.s", "*.S"):
-            discovered.extend(sorted(directory.rglob(pattern)))
-        discovered = [
-            path
-            for path in discovered
-            if not any(part in skip_dirs for part in path.relative_to(directory).parts)
-        ]
-        # cmake presence is a tree property, not a root property — zstd
-        # canonically ships its entire cmake build at build/cmake with no
-        # root CMakeLists at all. the scan inside the branch is the truth;
-        # a pre-scan here decides which adoption path the tree takes.
-        has_cmake = (directory / "CMakeLists.txt").is_file() or any(
-            cf.name == "CMakeLists.txt"
-            for cf in directory.rglob("CMakeLists.txt")
-            if not any(part in ("vendor", ".git", "test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts") for part in cf.parent.relative_to(directory).parts)
-        )
-        if has_cmake:
+        from .adoption import scan_adoption_tree
+
+        inputs = scan_adoption_tree(directory)
+        discovered = inputs.sources
+        if inputs.cmake_files:
             # two honest ways to adopt a cmake tree. the passthrough delegates
             # to the system cmake — but that needs cmake installed, which is
             # the zero-setup premise the project exists to remove, and it
@@ -4700,15 +4682,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # the project root (build/cmake pointing at ../../lib, zstd's
             # shape) stay invisible honestly — they name units outside the
             # tree the manifest can pin.
-            cmake_files = [
-                cf for cf in sorted(directory.rglob("CMakeLists.txt"))
-                if not any(part in ("vendor", ".git", "test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts") for part in cf.parent.relative_to(directory).parts)
-                # "build" is not in the skip list: zstd canonically ships its
-                # cmake tree at build/cmake. build OUTPUT directories are
-                # recognized by their CMakeCache.txt instead — a cache file
-                # in any ancestor means this CMakeLists is generated noise.
-                and not any((cf.parent / step / "CMakeCache.txt").exists() for step in [""] + [".." * n for n in range(1, 4)])
-            ]
+            # Keep the existing passthrough for in-source builds. Caches
+            # outside the checkout never classify this tree as build output.
+            in_source_build = (directory / "CMakeCache.txt").is_file()
+            cmake_files = [] if in_source_build else inputs.cmake_files
             # pass one discovers the target names the whole tree declares —
             # pass two resolves cross-file link edges against them, because
             # add_subdirectory trees define the library in one CMakeLists
@@ -4777,15 +4754,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             from .cmake_parse import extract_cmake_functions, inline_cmake_functions, unroll_cmake_foreach, substitute_cmake_sequential
             cmake_functions = {}
             function_sources = list(cmake_files)
-            try:
-                for cmake_include in sorted(directory.rglob("*.cmake")):
-                    if any(part in ("vendor", ".git") for part in cmake_include.parent.relative_to(directory).parts):
-                        continue
-                    if any((cmake_include.parent / step / "CMakeCache.txt").exists() for step in [""] + [".." * n for n in range(1, 4)]):
-                        continue
-                    function_sources.append(cmake_include)
-            except OSError:
-                pass
+            if not in_source_build:
+                function_sources.extend(inputs.cmake_modules)
             # the probe-command family is fixed vocabulary, not user
             # functions: a bundled compat copy (libzip carries cmake-compat/
             # CheckSymbolExists.cmake for ancient cmakes) defines the same
@@ -5842,7 +5812,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     out_dir = "."
                 if out_dir not in declared_includes:
                     declared_includes.append(out_dir)
-            cmake_include_dirs = declared_includes or _derive_include_dirs(directory, all_target_sources, skip_dirs)
+            cmake_include_dirs = declared_includes or _derive_include_dirs(directory, all_target_sources, inputs.headers)
             includes_line = ""
             if cmake_include_dirs:
                 includes_line = "includes = [" + ", ".join(f'"{d}"' for d in cmake_include_dirs) + "]\n"
@@ -6012,47 +5982,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     voted.add(rel)
             makefile_voted = voted
         quoted = ", ".join(f'"{name}"' for name in sources)
-        include_dirs = []
-        if (directory / "include").is_dir():
-            include_dirs.append("include")
-        # Multi-directory trees (lib/ + programs/ is the canonical shape)
-        # include each other's headers quoted but without the directory
-        # prefix — the makefile passes -Ilib. Resolve each quoted include
-        # against the tree; directories holding otherwise-unresolvable
-        # headers become the project's includes so the adoption builds
-        # without a flag hunt.
-        header_index = {}
-        for pattern in ("*.h", "*.hpp", "*.hh", "*.hxx"):
-            for header in directory.rglob(pattern):
-                if any(part in skip_dirs for part in header.parts):
-                    continue
-                header_index.setdefault(header.name, header.parent.relative_to(directory).as_posix())
-        include_pattern = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
-        needed = set()
-        for rel in sources:
-            source_path = directory / rel
-            try:
-                text = source_path.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                continue
-            for name in include_pattern.findall(text):
-                base = Path(name).name
-                if (source_path.parent / name).is_file():
-                    continue
-                if (directory / name).is_file():
-                    # resolvable at the project root — but the root is only on
-                    # the include path if someone puts it there, and autotools
-                    # projects assume exactly that (-I$(srcdir) is the default
-                    # shape). write the include the tree actually needs instead
-                    # of admiring the resolution and failing the compile.
-                    needed.add(".")
-                    continue
-                host_dir = header_index.get(base)
-                if host_dir and host_dir != ".":
-                    needed.add(host_dir)
-        for extra in sorted(needed, key=lambda d: (d != ".", d)):
-            if extra not in include_dirs:
-                include_dirs.append(extra)
+        include_dirs = _derive_include_dirs(directory, sources, inputs.headers)
         includes = ""
         if include_dirs:
             includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
@@ -6063,14 +5993,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # the template itself: the HAVE_FOO_H / HAVE_BAR conventions are strong
         # enough that the template literally names the checks it needs.
         configure_block = ""
-        template_patterns = ("*.h.in", "*.hpp.in", "*.h.cmakein", "*.hpp.cmakein", "*.in.in")
-        found_templates = []
-        for pattern in template_patterns:
-            for candidate in sorted(directory.rglob(pattern)):
-                if any(part in skip_dirs for part in candidate.relative_to(directory).parts):
-                    continue
-                if candidate not in found_templates:
-                    found_templates.append(candidate)
+        found_templates = inputs.templates
         derived_checks = []
         seen_check_vars = set()
         configure_entries = []
@@ -9514,7 +9437,7 @@ def _has_uncoditional_main(text: str) -> bool:
     return False
 
 
-def _derive_include_dirs(directory: Path, sources, skip_dirs):
+def _derive_include_dirs(directory: Path, sources, header_index):
     """Resolve quoted includes in the given sources against the tree's
     headers; directories holding otherwise-unresolvable headers become the
     include set so the adoption compiles without a flag hunt. Shared by the
@@ -9523,12 +9446,6 @@ def _derive_include_dirs(directory: Path, sources, skip_dirs):
     include_dirs = []
     if (directory / "include").is_dir():
         include_dirs.append("include")
-    header_index = {}
-    for pattern in ("*.h", "*.hpp", "*.hh", "*.hxx"):
-        for header in directory.rglob(pattern):
-            if any(part in skip_dirs for part in header.parts):
-                continue
-            header_index.setdefault(header.name, header.parent.relative_to(directory).as_posix())
     include_pattern = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
     needed = set()
     for rel in sources:
