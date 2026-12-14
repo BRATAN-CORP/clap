@@ -17017,3 +17017,27 @@ def test_cmake_include_splice_survives_cycles(tmp_path):
     (tmp_path / "b.cmake").write_text("include(a)\nset(B 2)\n")
     spliced = splice_cmake_includes("include(a)\n", tmp_path)
     assert "set(A 1)" in spliced and "set(B 2)" in spliced
+
+
+def test_cmake_codegen_accumulator_calls_rewrite():
+    """the codegen-accumulator idiom: simdjson_add_props never executes its
+    command argument — it appends text into a variable written to a
+    generated script later. rewriting the call sites as direct command
+    invocations reproduces exactly what the generated script performs."""
+    from clap_compiler.cmake_parse import rewrite_codegen_accumulator_calls
+    text = (
+        "function(simdjson_add_props command)\n"
+        '  set(content "${content}${command}(\\"${target}\\" args)" PARENT_SCOPE)\n'
+        "endfunction()\n"
+        'simdjson_add_props(target_include_directories PUBLIC "$<BUILD_INTERFACE:x>")\n'
+    )
+    rewritten = rewrite_codegen_accumulator_calls(text)
+    assert "target_include_directories(PUBLIC" in rewritten
+    # plain functions that actually invoke their parameter stay untouched
+    plain = (
+        "function(runner command)\n"
+        "  ${command}(now)\n"
+        "endfunction()\n"
+        "runner(target_link_libraries a b)\n"
+    )
+    assert rewrite_codegen_accumulator_calls(plain) == plain

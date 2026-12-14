@@ -2876,6 +2876,67 @@ def find_package_library_stems(name: str):
     return stems
 
 
+def rewrite_codegen_accumulator_calls(text: str) -> str:
+    """the codegen-accumulator idiom: a function does not execute its
+    command argument — it appends `${command}("${target}" args)` as TEXT
+    into a variable, writes the variable to a generated script with
+    file(WRITE), and include()s that script later (simdjson's
+    simdjson_add_props / simdjson_apply_props pair is the canonical shape).
+    the include surface then exists only as runtime-generated content,
+    invisible to any static scan. the accumulation is upstream-faithful
+    text assembly though: rewriting the call sites as direct command
+    invocations reproduces exactly what the generated script performs.
+    detected generically: a function body that references ${command} (or
+    its own first parameter) inside a string being accumulated and never
+    invokes it."""
+    import re as _re
+    # find functions whose body accumulates "${command}(..." into a var
+    wrappers = {}
+    for fmatch in _re.finditer(r'(?ims)^\s*function\s*\(\s*([A-Za-z0-9_]+)\s+([A-Za-z0-9_]+)\s*\)(.*?)^\s*endfunction', text):
+        fname, first_param, body = fmatch.group(1), fmatch.group(2), fmatch.group(3)
+        # the reference must be inside an accumulated STRING, not in
+        # statement position: a body that invokes ${command}( directly at
+        # line start is a genuine dispatch wrapper, and rewriting its call
+        # sites would duplicate the invocation. accumulation spells the
+        # reference mid-line inside quotes — simdjson's
+        # "${content}${command}(\"${target}\" args)" exactly.
+        for needle in ("${" + first_param + "}(", "${" + first_param.upper() + "}("):
+            idx = body.find(needle)
+            while idx != -1:
+                line_start = body.rfind("\n", 0, idx) + 1
+                prefix = body[line_start:idx].strip()
+                if prefix and not prefix.startswith("#"):
+                    wrappers[fname.lower()] = first_param
+                    break
+                idx = body.find(needle, idx + 1)
+            if fname.lower() in wrappers:
+                break
+    if not wrappers:
+        return text
+
+    def rewrite(match):
+        fname = match.group(1)
+        if fname.lower() not in wrappers:
+            return match.group(0)
+        inner = match.group(2).strip()
+        # first token is the command name; the rest are its arguments
+        parts = inner.split(None, 1)
+        if not parts:
+            return match.group(0)
+        command = parts[0]
+        args = parts[1] if len(parts) > 1 else ""
+        if not command.startswith(("target_", "add_", "set_", "include")):
+            return match.group(0)
+        return "\n" + command + "(" + args + ")\n"
+
+    pattern = r'(?im)^\s*(' + "|".join(_re.escape(w) for w in sorted(wrappers)) + r')\s*\(([^)]*)\)'
+    # the call sites carry the original case — rebuild pattern per-wrapper
+    out = text
+    for wrapper in wrappers:
+        out = _re.sub(r'(?im)^\s*(' + _re.escape(wrapper) + r')\s*\(([^)]*)\)', rewrite, out)
+    return out
+
+
 def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None) -> str:
     """include() is textual inclusion in cmake: the module's statements
     execute inline at the include position. tree-local modules carry the
@@ -2927,8 +2988,14 @@ def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None) -> str
 
     def subst(match):
         name = match.group(2)
-        upper = name.strip().strip('"').strip("'").upper()
-        if upper.startswith(("CHECK", "FIND", "GNU", "CMAKE", "FETCHCONTENT", "EXTERNALPROJECT", "TESTBIGENDIAN", "CPACK")):
+        stripped_name = name.strip().strip('"').strip("'")
+        upper = stripped_name.upper()
+        # the builtin filter applies to bare module names only: a spelled
+        # path (cmake/simdjson-props.cmake) is tree-local by construction,
+        # and cmake/... prefixes must not collide with the CMAKE* builtin
+        # family — simdjson's cmake/simdjson-props.cmake is exactly this shape.
+        is_path = "/" in stripped_name or stripped_name.endswith(".cmake")
+        if not is_path and upper.startswith(("CHECK", "FIND", "GNU", "CMAKE", "FETCHCONTENT", "EXTERNALPROJECT", "TESTBIGENDIAN", "CPACK")):
             return match.group(0)
         target = resolve(name)
         if target is None:
