@@ -1443,7 +1443,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # for compile definitions: xz's threading selection baked MYTHREAD_WIN95
     # and MYTHREAD_POSIX together because CMAKE_USE_WIN32_THREADS_INIT (a
     # FindThreads output, never assigned on linux) survived unknown.
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=external_options, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=False))
+    # host-probe seeds participate in region evaluation exactly like the
+    # options do: find_file's answer decides IF(HAVE_FETCH_H) on this host,
+    # and an evaluation blind to the seed keeps the dead region alive.
+    eval_preset = dict(external_options or {})
+    for seed_key, seed_value in (preset_vars or {}).items():
+        if seed_key not in eval_preset:
+            eval_preset[seed_key] = seed_value
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=False))
     stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:

@@ -16547,3 +16547,19 @@ set_target_properties(pcre2-8-static PROPERTIES COMPILE_DEFINITIONS PCRE2_CODE_U
     targets = parse_cmake_targets(text)
     assert targets and "PCRE2_CODE_UNIT_WIDTH=8" in targets[0].get("defines", [])
 
+
+def test_cmake_parse_region_eval_uses_probe_seeds():
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = """
+set(DEFS)
+if(HAVE_FETCH_H)
+    list(APPEND DEFS -DHAVE_FETCH_H=1)
+endif()
+add_library(ucl STATIC a.c)
+target_compile_definitions(ucl PRIVATE ${DEFS})
+"""
+    seeded = parse_cmake_targets(text, preset_vars={"HAVE_FETCH_H": []})
+    assert seeded and "HAVE_FETCH_H=1" not in seeded[0].get("defines", [])
+    present = parse_cmake_targets(text, preset_vars={"HAVE_FETCH_H": ["1"]})
+    assert present and "HAVE_FETCH_H=1" in present[0].get("defines", [])
+
