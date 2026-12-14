@@ -17379,3 +17379,48 @@ def test_inline_functions_nested_parens_in_unquoted_args():
     funcs = extract_cmake_functions(text)
     inlined = inline_cmake_functions(text, funcs)
     assert "set(OUT x)" in inlined
+
+
+def test_adoption_static_library_excludes_decorated_main_units(tmp_path):
+    """a static library carrying an unconditional main never links into a
+    consumer — the entry point duplicates. decorated spellings
+    (int SQLITE_CDECL main() — calling-convention tokens between type and
+    name) are mains exactly like the plain spelling."""
+    (tmp_path / "core.c").write_text("int library_answer(void) { return 42; }\n")
+    (tmp_path / "cli.c").write_text(
+        "extern int library_answer(void);\nint SQLITE_CDECL main(int argc, char **argv) {\n    (void)argc; (void)argv;\n    return library_answer();\n}\n"
+    )
+    from clap_compiler.cli import main as cli_main
+    import sys
+    argv = sys.argv
+    sys.argv = ["clap", "init", "--adopt", str(tmp_path)]
+    try:
+        cli_main()
+    except SystemExit:
+        pass
+    finally:
+        sys.argv = argv
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'artifact = "static"' in manifest
+    assert '"core.c"' in manifest
+    assert "cli.c" not in manifest
+
+
+def test_adoption_static_library_keeps_units_with_only_conditional_mains(tmp_path):
+    """zlib's inflate.c shape: a main under #ifdef TEST is library code in
+    every real build — the unit must stay."""
+    (tmp_path / "core.c").write_text(
+        "int compress_engine(void) { return 1; }\n#ifdef TEST\nint main(void) { return compress_engine(); }\n#endif\n"
+    )
+    from clap_compiler.cli import main as cli_main
+    import sys
+    argv = sys.argv
+    sys.argv = ["clap", "init", "--adopt", str(tmp_path)]
+    try:
+        cli_main()
+    except SystemExit:
+        pass
+    finally:
+        sys.argv = argv
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert '"core.c"' in manifest
