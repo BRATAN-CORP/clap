@@ -17214,3 +17214,16 @@ def test_cmake_include_dirs_drop_none_and_notfound_sentinels():
     from clap_compiler.cmake_parse import parse_cmake_include_dirs
     dirs = parse_cmake_include_dirs("include_directories(NONE src X-NOTFOUND include)\n")
     assert sorted(dirs) == ["include", "src"]
+
+
+def test_adopted_leniency_includes_implicit_function_declaration():
+    """kubazip's zip.c calls ftruncate/unlink with unistd.h gated behind a
+    feature macro the upstream build never actually defines — every gcc
+    build in history implicit-declared them and linked fine, and clang 16+
+    hard-errors the unit. adopted-tree leniency is upstream-fidelity."""
+    import subprocess, sys
+    from pathlib import Path
+    src = Path(__file__).resolve().parent.parent / "src"
+    text = (src / "clap_compiler" / "cli.py").read_text()
+    assert "-Wno-implicit-function-declaration" in text
+    assert text.index("-Wno-implicit-function-declaration") > text.index("adopted_with")
