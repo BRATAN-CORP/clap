@@ -17101,3 +17101,38 @@ def test_adoption_skips_fuzzing_and_reference_projects(tmp_path):
     scanned = scan_adoption_tree(tmp_path)
     names = [p.name for p in scanned.sources]
     assert names == ["core.c"]
+
+
+def test_cmake_check_linker_flag_extracts(tmp_path):
+    """check_linker_flag is fixed-vocabulary cmake: the question is whether
+    the linker accepts the flag at all — zstd's noexecstack gate is the
+    canonical usage."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    probes = parse_cmake_checks('check_linker_flag(C "-Wl,-z,noexecstack" ZSTD_HAS_NOEXECSTACK)\n')
+    assert {"kind": "linker_flag", "subject": "-Wl,-z,noexecstack", "var": "ZSTD_HAS_NOEXECSTACK"} in probes
+
+
+def test_linker_flag_probe_answers_linker_truth(tmp_path):
+    """a real linker flag probes true and a bogus one false — the probe is
+    the link itself, not a compile."""
+    from clap_compiler.configure import _execute_probe
+    import shutil
+    gcc = shutil.which("gcc") or shutil.which("cc")
+    if not gcc:
+        import pytest
+        pytest.skip("no system compiler")
+    compiler = [gcc]
+    outcome = _execute_probe(
+        {"kind": "linker_flag", "subject": "-Wl,-z,noexecstack", "var": "X1"},
+        compiler, [], "lfk1", tmp_path,
+    )
+    assert outcome == "1"
+    # a negative probe: gnu ld tolerates unknown -z keywords with a warning
+    # (cmake's own check answers the same way there — the probe is pass-
+    # through honest), so the negative uses a flag-shaped input no linker
+    # driver accepts at all.
+    bogus = _execute_probe(
+        {"kind": "linker_flag", "subject": "-this-is-not-a-real-linker-flag-xyz", "var": "X2"},
+        compiler, [], "lfk2", tmp_path,
+    )
+    assert bogus == "0"

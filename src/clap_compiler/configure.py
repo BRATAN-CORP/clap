@@ -84,6 +84,10 @@ def _probe_source(check: Dict) -> str:
         lines.append("#error wrong endianness")
         lines.append("#endif")
         lines.append("int main(void) { return 0; }")
+    elif check["kind"] == "linker_flag":
+        # the question is the link itself: a trivial main linked with the
+        # flag answers exactly whether the linker accepts it.
+        lines.append("int main(void) { return 0; }")
     elif check["kind"] == "symbol":
         for header in headers:
             lines.append(f"#include <{header}>")
@@ -347,6 +351,15 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
                 *compile_flags,
                 str(probe_source),
                 *([] if bare_first else [f"-l{lib}" for lib in check.get("link", [])]),
+                "-o",
+                str(probe_binary),
+            ]
+        elif check["kind"] == "linker_flag":
+            command = [
+                *compiler_command,
+                *compile_flags,
+                str(probe_source),
+                check["subject"],
                 "-o",
                 str(probe_binary),
             ]
