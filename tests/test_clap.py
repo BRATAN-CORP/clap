@@ -17186,3 +17186,21 @@ def test_adoption_skips_demo_directory(tmp_path):
     scanned = scan_adoption_tree(tmp_path)
     names = [p.name for p in scanned.sources]
     assert names == ["core.c"]
+
+
+def test_adoption_warns_about_empty_submodules(tmp_path):
+    """htslib's cram units include ../htscodecs/ headers from a submodule a
+    shallow clone leaves empty — the failure surfaces as compile errors in
+    units whose sources are fine. adoption warns loudly instead."""
+    (tmp_path / ".gitmodules").write_text('[submodule "htscodecs"]\n\tpath = htscodecs\n\turl = https://x\n')
+    (tmp_path / "htscodecs").mkdir()
+    (tmp_path / "core.c").write_text("int core(void){return 0;}\n")
+    import subprocess, sys, os
+    env = dict(os.environ)
+    src = __import__("pathlib").Path(__file__).resolve().parent.parent / "src"
+    env["PYTHONPATH"] = str(src)
+    result = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", str(tmp_path)],
+        capture_output=True, text=True, env=env, cwd=str(tmp_path),
+    )
+    assert "recurse-submodules" in result.stderr and "htscodecs" in result.stderr
