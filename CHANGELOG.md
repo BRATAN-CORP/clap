@@ -1,10 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.176.0
 
 ### cmake probes — check_linker_flag extraction and execution
 
 `check_linker_flag` is fixed-vocabulary cmake: the question is whether the linker accepts the flag at all, answered by linking a trivial translation unit with it — zstd's noexecstack asm gate is the canonical usage. The probe is pass-through honest exactly like cmake's own check: gnu ld tolerates unknown `-z` keywords with a warning, and both answer true there. Direct statement-level calls extract as a new `linker_flag` probe kind.
+
+### autotools adoption — config.h synthesizes even when the tree probes nothing
+
+probe-less autotools trees are the same autoheader shape: libuev declares `config.h` in `AC_CONFIG_HEADERS`, every unit includes it, and `configure.ac` carries zero `AC_CHECK` probes — autoheader still emits the template, empty or not. The synthesis condition required a non-empty probe set, so the header never materialized and every unit failed at the include. Zero probes means an empty template, not no template. **libuev validates: zero compile errors end-to-end.**
+
+### adoption — harness-stem units never enter flat source discovery
+
+units named `*_test`, `*_unittest`, `*_benchmark`, `*_bench` or `test_*` are harness code even when they live at the tree root: they need test harnesses the tree does not vendor and fail the adoption build for units nobody ships. snappy's `snappy_unittest.cc` is the canonical shape. cmake-extraction paths compose target sources upstream-explicitly and never read this scan, so deliberate upstream test targets are unaffected. **snappy validates: `libsnappy.a` roundtrips compression byte-exact** (175000 → 8313 bytes).
 
 ### adoption breadth — fuzzing/reference-projects skip; msgpack-c and libtommath validated
 
