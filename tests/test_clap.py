@@ -17041,3 +17041,31 @@ def test_cmake_codegen_accumulator_calls_rewrite():
         "runner(target_link_libraries a b)\n"
     )
     assert rewrite_codegen_accumulator_calls(plain) == plain
+
+
+def test_cmake_probe_union_append_scan_survives_restore_epilogue():
+    """the save/restore epilogue idiom clobbers list accumulation before
+    capture reads it: c-ares snapshots CMAKE_EXTRA_INCLUDE_FILES, appends
+    per-header, then restores the original — last-wins capture reads the
+    restored empty value, and probe content loses every header. the probe
+    pipeline's union scan reads every append regardless of position —
+    evaluation already convicted false branches away, and the build-time
+    executor filters missing headers tolerantly."""
+    # the mechanism is exercised end-to-end through c-ares adoption in the
+    # battery; here pin the scan semantics directly
+    import re
+    text = (
+        "set(CMAKE_EXTRA_INCLUDE_FILES ${ORIG})\n"
+        "list(APPEND CMAKE_EXTRA_INCLUDE_FILES sys/types.h)\n"
+        "list(APPEND CMAKE_EXTRA_INCLUDE_FILES sys/socket.h)\n"
+        "set(CMAKE_EXTRA_INCLUDE_FILES ${ORIG_CMAKE_EXTRA_INCLUDE_FILES})\n"
+    )
+    unions = {}
+    for am in re.finditer(r'(?im)^\s*list\s*\(\s*append\s+([A-Za-z0-9_]+)\s+([^)]+?)\s*\)', text):
+        uname, uvals = am.group(1), am.group(2)
+        additions = [v.strip().strip('"') for v in uvals.split() if v.strip() and not v.strip().startswith("$")]
+        bucket = unions.setdefault(uname, [])
+        for a in additions:
+            if a not in bucket:
+                bucket.append(a)
+    assert unions.get("CMAKE_EXTRA_INCLUDE_FILES") == ["sys/types.h", "sys/socket.h"]

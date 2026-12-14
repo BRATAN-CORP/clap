@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### probe pipeline — union append-scan defeats the save/restore epilogue clobber
+
+c-ares snapshots `CMAKE_EXTRA_INCLUDE_FILES`, appends per-probe-header through the detection chain, then restores the original — last-wins capture reads the restored empty value, and every type probe lost its include context. The probe pipeline now union-scans every `list(APPEND)` regardless of position: evaluation already convicted false branches away, and the build-time probe executor filters missing headers tolerantly, so the union is safe over-inclusion exactly where last-wins is wrong. c-ares probe content now carries the full posix header chain; the remaining class (self-referential `SET(X "${X} more")` accumulation truncating before the probe body) is the documented positional-capture frontier.
+
+
 ### simdjson core validated — codegen-accumulator call-site rewriting
 
 simdjson never invokes `target_include_directories` in the static text: `simdjson_add_props` accumulates the command as a string, writes it to a generated script with `file(WRITE)`, and `include()`s that script later — the include surface exists only as runtime-generated content. Adoption now detects the accumulation shape generically (the command parameter referenced inside an accumulated string, never in statement position) and rewrites the call sites as direct invocations — exactly what the generated script performs. Two splice-class fixes landed with it: builtin-module filtering no longer convicts tree-local `cmake/...` paths that share the `CMAKE` prefix, and module resolution probes the including file's own directory before walking upward. **simdjson validates: `libsimdjson.a` parses real JSON correctly** (DOM roundtrip, correct values). Honest remainder: developer-mode benchmark/test units want their own harness headers (`counters/`, external `nlohmann/json.hpp`) — the core library is the validation.

@@ -4936,6 +4936,42 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             from .cmake_parse import parse_cmake_checks
             from .cmake_parse import capture_cmake_variables as _capture_vars
 
+
+            def _union_append_scan(text, probe_vars):
+                """list-append union scan for the probe pipeline: capture is
+                last-wins, and the save/restore epilogue idiom (c-ares
+                snapshots CMAKE_EXTRA_INCLUDE_FILES and restores it after
+                detection) clobbers the accumulated value before the capture
+                reads it. the probe-content truth is the union of everything
+                ever appended — evaluation already convicted the false
+                branches away, and the build-time probe executor filters
+                missing headers tolerantly, so the union is safe over-
+                inclusion exactly where last-wins is wrong."""
+                import re as _re_union
+                unions = {}
+                for am in _re_union.finditer(r'(?im)^\s*list\s*\(\s*append\s+([A-Za-z0-9_]+)\s+([^)]+?)\s*\)', text):
+                    uname, uvals = am.group(1), am.group(2)
+                    additions = [v.strip().strip('"') for v in uvals.split() if v.strip() and not v.strip().startswith("$")]
+                    if additions:
+                        bucket = unions.setdefault(uname, [])
+                        for a in additions:
+                            if a not in bucket:
+                                bucket.append(a)
+                for uname, additions in unions.items():
+                    existing = probe_vars.get(uname)
+                    if existing is None:
+                        probe_vars[uname] = additions
+                    else:
+                        merged = list(existing) if isinstance(existing, list) else [existing]
+                        changed = False
+                        for a in additions:
+                            if a not in merged:
+                                merged.append(a)
+                                changed = True
+                        if changed:
+                            probe_vars[uname] = merged
+                return probe_vars
+
             def _extract_probes(facts):
                 probes = []
                 seen = set()
@@ -4960,7 +4996,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # probe contents conditionally on other probes' answers.
                     from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix
                     probe_text = _eval_fix(probe_text, probe_facts=facts or None)
-                    probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
+                    probe_vars = _union_append_scan(probe_text, _capture_vars(probe_text, base_dir=probe_source.parent))
                     probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
                     probe_text = inline_cmake_functions(probe_text, cmake_functions)
                     # inlining introduces conditionals that lived inside macro
@@ -4970,7 +5006,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # them here (with the same probe facts) is what grows the
                     # probe include accumulation on iteration passes.
                     probe_text = _eval_fix(probe_text, probe_facts=facts or None)
-                    probe_vars = _capture_vars(probe_text, base_dir=probe_source.parent)
+                    probe_vars = _union_append_scan(probe_text, _capture_vars(probe_text, base_dir=probe_source.parent))
                     # inlining exposes loops that lived INSIDE macro bodies —
                     # libevent's CHECK_SYMBOLS_EXIST iterates its own parameter,
                     # which only becomes a literal foreach after the call site
