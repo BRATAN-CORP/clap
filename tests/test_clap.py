@@ -17085,3 +17085,19 @@ def test_sequential_assignment_tolerates_parens_inside_quoted_values():
     out = substitute_cmake_sequential(text)
     probe_line = out.split("CHECK_C_SOURCE_COMPILES")[-1]
     assert "int main" in probe_line
+
+
+def test_adoption_skips_fuzzing_and_reference_projects(tmp_path):
+    """fuzzing harnesses and vendor reference-projects are never product
+    units: inih's fuzzing/inihfuzz.c carries its own main, mongoose's
+    reference-projects are stm32 example firmware — both corrupt the
+    adoption when globbed in."""
+    from clap_compiler.adoption import scan_adoption_tree
+    (tmp_path / "fuzzing").mkdir()
+    (tmp_path / "fuzzing" / "fuzz.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "reference-projects").mkdir()
+    (tmp_path / "reference-projects" / "hal.c").write_text("int hal(void){return 0;}\n")
+    (tmp_path / "core.c").write_text("int core(void){return 0;}\n")
+    scanned = scan_adoption_tree(tmp_path)
+    names = [p.name for p in scanned.sources]
+    assert names == ["core.c"]
