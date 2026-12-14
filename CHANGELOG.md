@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+## 0.177.0
+
+### adoption — makefile rule-line votes, LIBS extraction and union-resolution: pigz validates end-to-end
+
+pigz spells its object dependencies on the rule line itself (`pigz: pigz.o yarn.o try.o`) rather than through a variable — a scan that only reads variable assignments never saw them, and the link starved. Rule-line dependency objects now vote for compilation, `LIBS`/`LDLIBS` -l tokens reach the manifest libraries, and automake conditional regions resolve across the union of every assignment, because membership asks "built in ANY configuration" where pruning is destructive and over-inclusion is safe. The repair surfaced a newline-eating assignment scan that had been load-bearing on htop by accident — fixed honestly, htop stays zero-error. **pigz validates: compresses to gzip python's zlib reads byte-exact, decompresses back round-trip.**
+
+### adoption — angled in-tree includes earn their host directory
+
+`<whereami.h>` spelled angle-bracketed beside its source never resolves source-relative — the host directory joins the include set when the tree carries the header, and subdir-shaped spellings (`<rabbitmq-c/amqp.h>`) resolve against the parent of the header's subdir. **whereami validates zero-edit.**
+
+### cmake parse — quote-aware call-site scanning in function inlining: the expat configure chain lands
+
+macro invocations carrying parens inside quoted arguments — expat's `expat_shy_set(... "Make use of arc4random function (ON|OFF|AUTO) ...")` — truncated at the first inner paren under the naive regex scan, and the dangling tail's unbalanced quote corrupted every region depth downstream: the evaluator stripped the entire copy_bool expansion wholesale. The replacement scanner walks the call text quote-aware, the way cmake sees it. **expat's adopted manifest now carries XML_GE=1, XML_DTD=1, XML_NS=1 and XML_CONTEXT_BYTES=1024 — the full feature-macro family correct end-to-end.**
+
+### adoption — amalgamation overlap detection: mongoose validates end-to-end
+
+mongoose ships the amalgamation at the tree root AND the split units it was concatenated from in `src/` — globbing both links every symbol twice, and the build died with hundreds of duplicate-symbol errors. The evidence chain is exact: a root-level `.c` sharing the tree's name, large enough to be a concatenation, carrying the function definitions of several split units. Overlapping definitions cannot coexist in one link, so the split units are the same code spelled twice and the amalgamation is the canonical distribution — adoption drops the overlapped units. **mongoose validates: zero compile errors, `mg_str` API correct.**
+
+### adoption — empty submodules earn a named warning instead of garbage errors
+
+Trees vendor dependencies as git submodules, and a clone without `--recurse-submodules` leaves them empty: htslib's units then fail on htscodecs headers and snappy's on third_party googletest with errors that name nothing real. Adoption now parses `.gitmodules` and warns exactly which submodules are empty and how to clone properly.
+
+### adoption — cmake NONE/-NOTFOUND sentinels never reach include directories
+
+libevent's `LIB_OUTER_INCLUDES` carries the literal token `NONE` as a sentinel, and cmake's own `-NOTFOUND` spellings are the failure values of find_* probes — both leaked into the include path as `-I<tree>/NONE`. The extraction filters both spellings.
+
+### adoption — implicit-function-declaration leniency for adopted trees
+
+kubazip's zip.c calls posix functions with `<unistd.h>` gated behind a macro nothing defines — gcc silently linked the implicit declarations for decades and the upstream contract is exactly that. clang16 makes them hard errors, so adopted trees gain `-Wno-implicit-function-declaration` alongside the existing leniency flags. User projects stay strict. **kubazip validates: python's stdlib zipfile reads the archive byte-exact.**
+
+### adoption — demo/ directories join the skip vocabulary; breadth validations continue
+
+`demo/` is the same non-product shape as `examples/` and joins the skip vocabulary. The breadth sweep validated **ryu** (shortest-roundtrip float formatting correct), **cJSON** (upstream test suite passes), **sds**, **json-c** (parses correctly through the real API) and **iniparser** end-to-end.
+
 ### adoption — bare example/bench/demo stems and hyphenated harness spellings join the exclusion
 
 linenoise's `example.c` and libuev's `src/bench.c` are harness mains sitting beside the library sources: their presence in the glob flipped artifact inference to executable and linked the benchmark as the product. Bare stems join the suffix exclusion, and hyphenated spellings normalize before matching — `linenoise-test.c` is the same harness as `linenoise_test.c`. linenoise now adopts as exactly what it is: `artifact = "static"`, `sources = ["linenoise.c"]`, and the build produces `libpt-linenoise.a`.
