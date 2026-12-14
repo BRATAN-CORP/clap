@@ -1,0 +1,75 @@
+"""Discover inputs for clap init --adopt in one project-relative walk."""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+_SOURCE_SUFFIXES = (".c", ".cpp", ".cc", ".cxx", ".s", ".S")
+_HEADER_SUFFIXES = (".h", ".hpp", ".hh", ".hxx")
+_TEMPLATE_SUFFIXES = (".h.in", ".hpp.in", ".h.cmakein", ".hpp.cmakein", ".in.in")
+
+# Modules and CMakeLists.txt can be shipped in build/cmake, even though
+# ordinary source discovery must skip build/. Only vendor and Git are
+# excluded from all three searches.
+_SOURCE_SKIP = {
+    "build", "out", ".clap-ninja", "__pycache__", "node_modules",
+    "test", "tests", "testing", "example", "examples", "samples", "contrib", "bench", "benchmarks",
+    "ossfuzz", "fuzz", "doc", "docs", ".github", "cmake", "scripts", "tools",
+}
+_CMAKE_SKIP = {"test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts"}
+
+
+@dataclass
+class AdoptionFiles:
+    sources: list[Path]
+    headers: dict[str, str]
+    templates: list[Path]
+    cmake_files: list[Path]
+    cmake_modules: list[Path]
+
+
+def scan_adoption_tree(root: Path) -> AdoptionFiles:
+    # Preserve the old pattern order and sort within each source/template
+    # group. On Windows .s and .S refer to the same group.
+    sources = {os.path.normcase(ext): [] for ext in _SOURCE_SUFFIXES}
+    templates = {ext: [] for ext in _TEMPLATE_SUFFIXES}
+    headers = {}
+    cmake_files = []
+    cmake_modules = []
+    cmake_cache = os.path.normcase("CMakeCache.txt")
+    cmake_lists = os.path.normcase("CMakeLists.txt")
+    for folder, children, names in os.walk(root):
+        directory = Path(folder)
+        relative = directory.relative_to(root)
+        if directory != root and any(os.path.normcase(name) == cmake_cache for name in names):
+            children.clear()
+            continue
+        children[:] = sorted(child for child in children if child not in {"vendor", ".git"})
+        source_dir = _SOURCE_SKIP.isdisjoint(relative.parts)
+        cmake_dir = _CMAKE_SKIP.isdisjoint(relative.parts)
+        for name in names:
+            key = os.path.normcase(name)
+            if cmake_dir and key == cmake_lists:
+                cmake_files.append(directory / name)
+            if key.endswith(".cmake"):
+                cmake_modules.append(directory / name)
+            if not source_dir:
+                continue
+            suffix = os.path.splitext(key)[1]
+            if suffix in sources:
+                sources[suffix].append(directory / name)
+            elif suffix in _HEADER_SUFFIXES:
+                headers.setdefault(name, relative.as_posix())
+            elif suffix in (".in", ".cmakein"):
+                for ending in templates:
+                    if key.endswith(ending):
+                        templates[ending].append(directory / name)
+                        break
+    return AdoptionFiles(
+        sources=[path for group in sources.values() for path in sorted(group)],
+        headers=headers,
+        templates=[path for group in templates.values() for path in sorted(group)],
+        cmake_files=sorted(cmake_files),
+        cmake_modules=sorted(cmake_modules),
+    )
