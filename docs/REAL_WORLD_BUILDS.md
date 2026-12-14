@@ -536,6 +536,21 @@ The honest remainder: the pcp build variant (`--enable-pcp`) gates
 behind its feature flag and needs the performance-co-pilot headers clap
 does not provide — opt-in, off by default, exactly as upstream.
 
+## pcre2 10.44 — cmake, per-width compile model
+
+pcre2 compiles the same core sources once per character width, spelling
+the contract through `set_target_properties(... COMPILE_DEFINITIONS
+PCRE2_CODE_UNIT_WIDTH=8)` and linking consumers against ALIAS-forwarded
+bare names (`pcre2-8` for `pcre2-8-static`). Adoption reads both shapes:
+the width define lands on the variant targets, the forwarder resolves
+through either separator spelling, and the version truth comes straight
+out of configure.ac's static `m4_define` lines — the same lines the
+upstream cmake file regex-loops at configure time. `clap init --adopt`
+builds the whole tree with zero errors: libpcre2-8, the posix wrapper,
+pcre2grep and pcre2test. The frontends link the host's readline and
+bzip2 through the find_package stem table, and `pcre2grep 'h(.*)o'`
+answers capture groups correctly against real input.
+
 ## nano — autotools + gnulib
 
 nano extracts and compiles nearly the whole tree (3 residual errors).

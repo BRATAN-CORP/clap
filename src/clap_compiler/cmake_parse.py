@@ -2328,6 +2328,12 @@ def find_package_stem_overrides() -> dict:
         "libxml2": ("xml2", "libxml/parser.h"),
         "libcurl": ("curl", "curl/curl.h"),
         "curl": ("curl", "curl/curl.h"),
+        # FindBZip2 is standard cmake vocabulary: the library stem is bz2,
+        # never the package spelling, and the header carries the zlib-style
+        # compression-level API pcre2grep compresses through.
+        "bzip2": ("bz2", "bzlib.h"),
+        "readline": ("readline", "readline/readline.h"),
+        "ncurses": ("ncurses", "ncurses.h"),
     }
 
 
