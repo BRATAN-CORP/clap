@@ -80,6 +80,44 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
                     if key.endswith(ending):
                         templates[ending].append(directory / name)
                         break
+    # amalgamation-overlap detection: mongoose ships the 17000-line
+    # mongoose.c amalgamation at the tree root AND the split units it was
+    # concatenated from in src/ — globbing both links every symbol twice.
+    # the evidence chain is exact: a root-level .c file sharing the tree's
+    # own name, large enough to be a concatenation, whose text carries the
+    # function definitions of several split units — overlapping definitions
+    # cannot coexist in one link, so the split units are the same code
+    # spelled twice, and the amalgamation is the canonical distribution
+    # upstream ships for exactly this consumption shape.
+    flat_sources = [path for group in sources.values() for path in sorted(group)]
+    root = Path(str(root))
+    root_amalgams = [
+        path for path in flat_sources
+        if path.parent == root and (path.stem == root.name or root.name.endswith("-" + path.stem) or root.name.endswith(path.stem)) and path.stat().st_size > 100_000
+    ]
+    if root_amalgams:
+        import re as _re_overlap
+        src_units = [path for path in flat_sources if path.parent != root]
+        for amalgam in root_amalgams:
+            try:
+                amalgam_text = amalgam.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            overlapping = []
+            for unit in src_units:
+                try:
+                    unit_text = unit.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                defs = _re_overlap.findall(r"(?m)^[A-Za-z_][A-Za-z0-9_ *]*?\b([A-Za-z_][A-Za-z0-9_]{3,})\s*\([^;{]*\)\s*\{", unit_text)
+                witnesses = [d for d in defs[:12] if (d + "(") in amalgam_text or (d + " (") in amalgam_text]
+                if len(witnesses) >= 2:
+                    overlapping.append(unit)
+            if overlapping:
+                drop = {os.path.normcase(str(path)) for path in overlapping}
+                for key in sources:
+                    sources[key] = [path for path in sources[key] if os.path.normcase(str(path)) not in drop]
+
     return AdoptionFiles(
         sources=[path for group in sources.values() for path in sorted(group)],
         headers=headers,

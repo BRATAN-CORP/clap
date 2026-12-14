@@ -17227,3 +17227,20 @@ def test_adopted_leniency_includes_implicit_function_declaration():
     text = (src / "clap_compiler" / "cli.py").read_text()
     assert "-Wno-implicit-function-declaration" in text
     assert text.index("-Wno-implicit-function-declaration") > text.index("adopted_with")
+
+
+def test_adoption_prefers_amalgamation_over_split_sources(tmp_path):
+    """mongoose ships the amalgamation at the tree root AND the split units
+    it was concatenated from in src/ — globbing both links every symbol
+    twice. overlapping definitions cannot coexist in one link, so the split
+    units are the same code spelled twice."""
+    from clap_compiler.adoption import scan_adoption_tree
+    tree = tmp_path / "mongoose"
+    tree.mkdir()
+    (tree / "src").mkdir()
+    amalgam = "int mg_alpha(void) { return 1; }\nint mg_beta(void) { return 2; }\n" + ("int pad(void); /* padding padding padding padding */\n" * 2200)
+    (tree / "mongoose.c").write_text(amalgam)
+    (tree / "src" / "alpha.c").write_text("int mg_alpha(void) { return 1; }\nint mg_beta(void) { return 2; }\n")
+    scanned = scan_adoption_tree(tree)
+    names = [p.name for p in scanned.sources]
+    assert names == ["mongoose.c"], names
