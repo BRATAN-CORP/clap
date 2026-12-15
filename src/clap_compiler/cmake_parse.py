@@ -4234,6 +4234,19 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                 value = options[name]
             elif name in host_constants:
                 value = host_constants[name]
+            if value is None:
+                # cmake's boolean constants are not variable lookups — the
+                # constant interpretation governs whenever no variable of
+                # the spelling is defined, and convicting the spelling as
+                # undefined inverted every literal region macro inlining
+                # produces: libevent's add_sample_prog(ON ...) expands to
+                # if (ON) target_link_libraries(... event_openssl), and the
+                # true body dropped wholesale instead of revealing the edge.
+                upper_constant = name.upper()
+                if upper_constant in ("ON", "TRUE", "YES", "Y") or (upper_constant.isdigit() and upper_constant != "0"):
+                    value = True
+                elif upper_constant in ("OFF", "FALSE", "NO", "N", "IGNORE") or upper_constant == "0":
+                    value = False
             if value is not None and not isinstance(value, bool):
                 # the false spellings are cmake's own: OFF/FALSE/NO/0/empty
                 # and anything ending -NOTFOUND. preset values arrive as
