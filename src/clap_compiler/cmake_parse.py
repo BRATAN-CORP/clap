@@ -2703,13 +2703,21 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         if depth > 5:
             return []
         token = token.strip().strip('"').strip("'")
-        # embedded expansion first — add_library(core ${LIBRARY_DIR}/core.c)
-        # is the canonical spelling, and a partly-variable token is neither
-        # a literal nor a whole-token reference until expanded.
-        expanded = expand_embedded(token) if "$" in token else token
-        if expanded != token:
-            return resolve(expanded, depth + 1, pos)
+        # the whole-token reference resolves before any embedded expansion:
+        # expand_embedded reads the final-state variables, and for a bare
+        # ${X} that usurps the position-aware replay below — libevent's
+        # ADD_EVENT_LIBRARY_INTERFACE is the canonical disproof, reassigned
+        # by every inlined add_event_library invocation, where the embedded
+        # path answered every interface forwarder with the LAST invocation's
+        # value (event_shared) and collapsed every consumer edge onto it.
         ref = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)
+        if not ref:
+            # embedded expansion first — add_library(core ${LIBRARY_DIR}/core.c)
+            # is the canonical spelling, and a partly-variable token is neither
+            # a literal nor a whole-token reference until expanded.
+            expanded = expand_embedded(token) if "$" in token else token
+            if expanded != token:
+                return resolve(expanded, depth + 1, pos)
         if ref:
             out = []
             items = variables.get(ref.group(1), [])
@@ -2839,7 +2847,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             if tok.lower().strip('"') in ("private", "public", "interface"):
                 continue
             if tok.strip().strip('"').startswith("$"):
-                resolved = resolve(tok)
+                resolved = resolve(tok, pos=match.start())
                 if resolved:
                     expanded_tokens.extend(resolved)
                     continue
@@ -2867,7 +2875,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     # variable-indirect edges — zstd's canonical spelling is
                     # target_link_libraries(zstd ${PROGRAMS_ZSTD_LINK_TARGET}).
                     # the resolution names a target the tree defines elsewhere.
-                    resolved = resolve(tok)
+                    resolved = resolve(tok, pos=match.start())
                     if len(resolved) == 1 and resolved[0] in external_names:
                         link_name = resolved[0]
             if link_name is None:
@@ -2897,7 +2905,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # libraries bare (pthread) or -l-prefixed; everything else
                 # (generator expressions, imported targets, versioned
                 # paths) stays invisible.
-                candidates = resolve(tok) if tok.startswith("$") else [tok.strip().strip('"')]
+                candidates = resolve(tok, pos=match.start()) if tok.startswith("$") else [tok.strip().strip('"')]
                 for candidate in candidates:
                     if candidate in tree_target_names:
                         continue
