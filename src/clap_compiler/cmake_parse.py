@@ -368,9 +368,17 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     for _assign_scan in _re.finditer(r'(?im)^\s*(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)"?', text):
         text_assigned_names.add(_assign_scan.group(1))
 
+    loop_mutated_names = set()
+
     def subst(line):
         def repl(match):
             if match.group(1) not in variables:
+                if match.group(1) in loop_mutated_names:
+                    # defined but honestly unknowable in straight-line order —
+                    # never the undefined-expands-empty rule, never the
+                    # literal-reference corruption: the reference passes
+                    # through for the post-unroll pass to thread.
+                    return match.group(0)
                 if match.group(1) in text_assigned_names:
                     return ""
                 return match.group(0)
@@ -438,24 +446,55 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     # through unsubstituted and unassigned; the post-unroll pass sees the
     # replayed copies with literal loop variables and threads them in
     # program order, which is cmake's own execution exactly.
-    foreach_depth = 0
+    foreach_frames = []
     foreach_open = _re.compile(r"^\s*foreach\s*\(", _re.I)
     foreach_close = _re.compile(r"^\s*endforeach\s*\(", _re.I)
+    mutation_re = _re.compile(
+        r"^\s*(?:set|option)\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?|"
+        r"^\s*list\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?|"
+        r"^\s*string\s*\([^)]*?([A-Za-z0-9_+-]+)\s*\)\s*$", _re.I
+    )
 
     for raw_line in logical_lines:
         if foreach_open.match(raw_line):
-            foreach_depth += 1
+            foreach_frames.append(set())
             out_lines.append(raw_line)
             continue
         if foreach_close.match(raw_line):
-            foreach_depth = max(0, foreach_depth - 1)
+            # a variable mutated inside a rolled loop has no knowable
+            # post-loop value in straight-line order — the loop replay
+            # belongs to the unroller, and baking the pre-loop state into
+            # post-loop uses corrupts the accumulation chain exactly like
+            # expanding inside the body does (c-ares's tail-set picked up
+            # the base includes and dropped the loop's contribution). the
+            # honest state after endforeach is unknown: forget the variable
+            # and let the post-unroll pass thread the replayed copies.
+            if foreach_frames:
+                mutated = foreach_frames.pop()
+                for _mutated_name in mutated:
+                    variables.pop(_mutated_name, None)
+                    loop_mutated_names.add(_mutated_name)
             out_lines.append(raw_line)
             continue
-        if foreach_depth:
+        if foreach_frames:
+            for _mut in mutation_re.finditer(raw_line):
+                _mut_name = next((g for g in _mut.groups() if g), None)
+                if _mut_name:
+                    for _frame in foreach_frames:
+                        _frame.add(_mut_name)
             out_lines.append(raw_line)
             continue
         line = subst(raw_line)
         match = assign_re.match(line)
+        if match and "${" + match.group(1) + "}" in match.group(2):
+            # a self-reference surviving substitution means the variable's
+            # state was honestly unknowable at this point (loop-mutated,
+            # forgotten at endforeach) — recording the pieces would bake
+            # the literal reference into the variable's own value and
+            # poison every later expansion. leave it unassigned: the
+            # post-unroll pass threads the real chain.
+            out_lines.append(line)
+            continue
         if match:
             body = match.group(2).strip()
             keywords = {"CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL", "PARENT_SCOPE"}
