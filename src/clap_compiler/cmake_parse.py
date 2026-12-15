@@ -1364,8 +1364,12 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
             set_match = re.match(r'(?i)(?:set|list)\s*\(\s*(?:APPEND\s+)?"?([A-Za-z0-9_+-]+)"?', stripped_line)
             if set_match and _dead_now():
                 dead_candidates.setdefault(set_match.group(1), True)
-        # a var assigned anywhere outside a false block stays alive
-        for set_match in _re2.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?', cmake_unconditional_text(evaluated)):
+        # a var assigned anywhere outside a false block stays alive —
+        # option() counts exactly like set(): pcre2's BUILD_PCRE2GREP is
+        # optioned live at top level and set(OFF) only inside a dead
+        # NOT-width region, and a rescue scan blind to option() convicts
+        # the option itself, killing every target gated on it.
+        for set_match in _re2.finditer(r'(?im)^\s*(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)"?', cmake_unconditional_text(evaluated)):
             dead_candidates.pop(set_match.group(1), None)
         if dead_candidates:
             dead_facts = dict(facts)
