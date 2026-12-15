@@ -5404,7 +5404,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # constants into every configure entry exactly this way.
                     # same contract as configure capture: convict what the
                     # tree never assigns, then drop what stays unknown.
-                    _inh_uncond = _uncond_inh(_eval_fix_inh(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True))
+                    _inh_uncond = _uncond_inh(_eval_fix_inh(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
                     captured = capture_cmake_variables(
                         _inh_uncond,
                         base_dir=cmake_file.parent,
