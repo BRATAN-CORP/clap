@@ -4875,13 +4875,39 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # root are visible in children — merge root-first so nearer
             # declarations override, matching cmake's own scoping.
             from .cmake_parse import parse_cmake_options, evaluate_cmake_options
+            # program-order option resolution: the unordered scan reads
+            # every option() in the file including arms that never execute —
+            # libzmq's if(ENABLE_DRAFTS) option(ENABLE_WS ON) else()
+            # option(ENABLE_WS OFF) reads last-wins OFF while cmake executes
+            # exactly one arm. cmake_sequential_facts walks the text the way
+            # cmake executes it — conditions judge against facts accumulated
+            # above them, option() lands only where its region is live — so
+            # its answer decides polarity for every option the file declares,
+            # and the unordered scan only fills declarations the walk could
+            # not reach (inside macro bodies, multiline shapes).
+            from .cmake_parse import cmake_sequential_facts
             merged_options = {}
             for cmake_file in cmake_files:
                 try:
-                    for key, value in parse_cmake_options(spliced_cmake_text(cmake_file)).items():
-                        merged_options.setdefault(key, value)
+                    file_text = spliced_cmake_text(cmake_file)
                 except OSError:
                     continue
+                blind = parse_cmake_options(file_text)
+                try:
+                    seq = cmake_sequential_facts(file_text, preset=merged_options)
+                except OSError:
+                    seq = {}
+                for key, blind_value in blind.items():
+                    if key in merged_options:
+                        continue
+                    seq_value = seq.get(key)
+                    seq_upper = str(seq_value).upper() if seq_value is not None else None
+                    if seq_upper in ("1", "ON", "TRUE", "YES"):
+                        merged_options[key] = True
+                    elif seq_upper in ("0", "OFF", "FALSE", "NO"):
+                        merged_options[key] = False
+                    else:
+                        merged_options[key] = blind_value
             # option-gated subtrees: if(CMARK_LIB_FUZZER) add_subdirectory(fuzz)
             # is how cmake trees gate entire target families — a false-gated
             # subdirectory's targets do not exist in the default build. diff
@@ -6119,6 +6145,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     for seed_key, seed_values in seed_capture.items():
                         if len(seed_values) == 1:
                             evaluation_facts.setdefault(seed_key, seed_values[0])
+                    # option() declarations are configure-time static truth
+                    # exactly like probe answers — and the capture scan never
+                    # sees them, because option() is not an assignment shape.
+                    # without them every if(<option>) compound convicts dead
+                    # here even where the target-source evaluation — which
+                    # does carry the options — keeps the region live, and the
+                    # capture loses precisely the assignments the live region
+                    # executes. libzmq's if(ENABLE_WS AND NOT ZMQ_USE_NSS)
+                    # set(ZMQ_USE_BUILTIN_SHA1 1) is the canonical loss.
+                    for opt_key, opt_value in merged_options.items():
+                        evaluation_facts.setdefault(opt_key, "1" if opt_value else "0")
                     # the seed presets ONLY the match-group family: everything
                     # else it carries is raw-scan truth including exactly the
                     # shim pollution the evaluation above convicts, and the

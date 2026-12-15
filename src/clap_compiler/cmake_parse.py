@@ -926,6 +926,25 @@ def cmake_sequential_facts(text: str, preset=None, probe_facts=None, external_as
             elif stack:
                 stack.pop()
             continue
+        if head == "option" and _active(stack):
+            # option(NAME "doc" default) is a conditional set: it executes
+            # only where its region is live, and only when the variable is
+            # not already held — the first executed declaration wins, which
+            # is exactly what program order reproduces. libzmq's drafts
+            # cascade is the canonical shape: if(EXISTS .git) decides which
+            # option(ENABLE_DRAFTS) arm executes, and the region-blind scan
+            # read both arms last-wins into the wrong polarity.
+            if ")" in stripped:
+                body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+                tokens = body.split()
+                if tokens:
+                    name = tokens[0].strip('"')
+                    default = tokens[-1].strip('"').upper() if len(tokens) >= 2 else "OFF"
+                    if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name) and name not in out_facts:
+                        value = "1" if default in ("ON", "TRUE", "YES", "1") else "0"
+                        out_facts[name] = value
+                        facts[name] = value
+            continue
         if head == "set" and _active(stack):
             if ")" not in stripped:
                 # multiline set(...) — the value list spans lines and a
@@ -4128,9 +4147,16 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     if preset:
         # directory-scope inheritance: options declared in the root
         # CMakeLists are visible in add_subdirectory children — cmake's own
-        # scoping rule. child declarations override, which is cmake's too.
-        merged = dict(preset)
-        merged.update(options)
+        # scoping rule. cmake truth on precedence: option() is a no-op when
+        # the variable already exists — the first executed declaration
+        # creates the cache entry and later declarations cannot move it.
+        # the preset carries exactly those already-executed values, so it
+        # wins over anything the region-blind scan re-reads — libzmq's
+        # else-arm option(ENABLE_WS OFF) never executes on a git checkout,
+        # yet the scan read it last-wins and poisoned the inherited ON.
+        merged = dict(options)
+        for preset_key, preset_value in preset.items():
+            merged[preset_key] = preset_value
         options = merged
     # cache-string scalars are the other half of cmake's option vocabulary:
     # set(EXPAT_CHAR_TYPE "char" CACHE STRING ...) is a string-valued
