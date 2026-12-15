@@ -264,6 +264,13 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     include_flags = [f"-I{incdir}" for incdir in (check.get("include_dirs") or [])]
     if include_flags:
         compile_flags = [*compile_flags, *include_flags]
+    # CMAKE_REQUIRED_DEFINITIONS is cmake's probe-configuration vocabulary
+    # exactly: the tree declares which defines the probe compile carries,
+    # and the answer is wrong for the strict world without them — json-c's
+    # vasprintf probe needs -D_GNU_SOURCE exactly like the units do.
+    define_flags = [d if d.startswith("-D") else f"-D{d}" for d in (check.get("defines") or [])]
+    if define_flags:
+        compile_flags = [*compile_flags, *define_flags]
     probe_source = probe_dir / f"probe-{key}{suffix}"
     probe_object = probe_dir / f"probe-{key}.o"
     probe_binary = probe_dir / f"probe-{key}.bin"

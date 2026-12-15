@@ -4986,6 +4986,23 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
             emit("type_size", payload, var, headers=current_includes or None)
             if current_include_dirs and probes and probes[-1].get("var") == var:
                 probes[-1]["include_dirs"] = list(current_include_dirs)
+    # CMAKE_REQUIRED_DEFINITIONS is cmake's own probe-configuration
+    # vocabulary: the tree declares exactly which defines the probe compile
+    # must carry, and json-c appending -D_GNU_SOURCE before its vasprintf
+    # probe is the canonical shape — without it the probe answers false for
+    # the strict world while the units compile in the GNU one. the dominant
+    # real-world shape declares them once ahead of the probe family, so the
+    # collection attaches to every probe of the file; -D spellings only,
+    # since anything else is not a define.
+    required_defines = []
+    for def_match in _re.finditer(
+        r'(?im)^\s*(?:set\s*\(\s*CMAKE_REQUIRED_DEFINITIONS\s+([^)\n]+?)\s*\)|list\s*\(\s*APPEND\s+CMAKE_REQUIRED_DEFINITIONS\s+([^)]+?)\))',
+        stripped,
+    ):
+        for piece in ((def_match.group(1) or def_match.group(2)) or "").split():
+            piece = piece.strip().strip('"')
+            if piece.startswith("-D") and "$" not in piece and piece not in required_defines:
+                required_defines.append(piece)
     # check_linker_flag is the link-time twin of the compile probes: cmake
     # documents the exact fixed-vocabulary form check_linker_flag(<lang>
     # <flag> <var>) and the question is whether the linker accepts the flag
@@ -5108,6 +5125,9 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
             continue
         seen.add(("source", var))
         probes.append({"kind": "source", "subject": "#define " + selector + " 1\n" + body, "var": var})
+    if required_defines:
+        for probe in probes:
+            probe.setdefault("defines", list(required_defines))
     return probes
 
 
