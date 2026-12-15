@@ -1468,7 +1468,30 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
     ordering IS the semantics. exposed for directory-scope inheritance:
     a parent CMakeLists' variables flow into add_subdirectory children."""
     import re as _re
-    text = unroll_cmake_foreach(text)
+    # function/macro definition bodies never execute at capture time — cmake
+    # truth is the body runs when invoked, and the invocation inlining is a
+    # separate concern upstream of this scan. leaving the body inline is not
+    # merely over-capture: its contents are arbitrary text (c-ares' transform
+    # helper builds cmake source out of regex replacements whose quoted
+    # arguments carry unbalanced parentheses-by-design), and that text jams
+    # the evaluation pipeline into dropping assignments captured BEFORE the
+    # definition — c-ares lost every RECVFROM/SEND_TYPE chain variable exactly
+    # this way, and ares_config.h emitted the type defines empty.
+    blanked_lines = []
+    body_depth = 0
+    for capture_line in text.split("\n"):
+        stripped_head = capture_line.strip()
+        if body_depth == 0 and _re.match(r"(?i)(function|macro)\s*\(", stripped_head):
+            body_depth = 1
+            continue
+        if body_depth:
+            if _re.match(r"(?i)(function|macro)\s*\(", stripped_head):
+                body_depth += 1
+            elif _re.match(r"(?i)(endfunction|endmacro)\s*\(", stripped_head):
+                body_depth -= 1
+            continue
+        blanked_lines.append(capture_line)
+    text = unroll_cmake_foreach("\n".join(blanked_lines))
     # the capture's own evaluation pass must see the same truth the
     # extraction saw: re-evaluating bare, a region gated on a probe or
     # found-package answer reads unknown and either survives to poison the
