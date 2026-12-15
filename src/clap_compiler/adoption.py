@@ -107,6 +107,20 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
                 if has_main or has_framework:
                     continue
             suffix = os.path.splitext(key)[1]
+            # a file carrying the synthesis marker is not tree content — it is
+            # the artifact of a previous adoption run, and treating it as
+            # shipped input poisons re-adoption: the empty version.h stub an
+            # earlier run wrote before the AC_INIT-fallback mechanism existed
+            # shadowed the real generation exactly this way, and re-adoption
+            # never repaired it.
+            if suffix in sources or suffix in _HEADER_SUFFIXES or suffix in (".in", ".cmakein"):
+                try:
+                    with open(directory / name, encoding="utf-8", errors="ignore") as probe_head:
+                        head = probe_head.read(200)
+                except OSError:
+                    head = ""
+                if "synthesized by clap adoption" in head:
+                    continue
             if suffix in sources:
                 if _includes_compilation_unit(directory / name):
                     continue
