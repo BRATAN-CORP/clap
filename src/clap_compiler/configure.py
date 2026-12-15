@@ -220,18 +220,15 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
         # probes filter too: upstream accumulation idioms (libevent's
         # EVENT_INCLUDES) only ever list headers that individually exist,
         # so the AND over the compilable subset is the faithful reading.
+        # the cached header oracle answers repeat questions for free:
+        # libevent's accumulation idioms interrogate the same dozens of
+        # headers across a hundred-plus probes, and an uncached compile per
+        # header per probe multiplies into thousands of subprocesses —
+        # adoption of libevent measured in tens of minutes exactly here.
         kept = []
         for header in check["headers"]:
-            probe_source.write_text(f"#include <{header}>\nint main(void) {{ return 0; }}\n", encoding="utf-8")
-            try:
-                header_probe = subprocess.run(
-                    [*compiler_command, *compile_flags, "-c", str(probe_source), "-o", str(probe_object)],
-                    capture_output=True, timeout=30, check=False,
-                )
-                if header_probe.returncode == 0:
-                    kept.append(header)
-            except (OSError, subprocess.SubprocessError):
-                pass
+            if _source_probe_header_compiles(header, compiler_command, compile_flags, probe_dir, key):
+                kept.append(header)
         # the upstream accumulation idiom appends the queried header LAST:
         # check_include_files("${EVENT_INCLUDES}sys/random.h" ...) asks about
         # the tail specifically. it must survive filtering, or a missing
@@ -249,27 +246,15 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
         # the array bound positive, so a compile-only probe answers a VALUE
         # question without ever executing target code — cross-safe by
         # construction, which a run-probe never could be.
+        # header filtering is hoisted out of the candidate loop and answered
+        # through the cached oracle: the uncompilable set does not depend on
+        # the width being tested, and the naive shape recompiled every header
+        # sixteen-plus times per probe.
+        extra = ""
+        for header in check.get("headers", []) or []:
+            if _source_probe_header_compiles(header, compiler_command, compile_flags, probe_dir, key):
+                extra += f"#include <{header}>\n"
         for candidate in (1, 2, 4, 8, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80, 96, 128):
-            # the accumulation these headers arrive through is probe-dependent
-            # upstream (EVENT_INCLUDES collects what exists) — the faithful
-            # build-time reading tolerantly includes exactly the headers that
-            # compile, never the ones that do not.
-            extra = ""
-            for header in check.get("headers", []) or []:
-                probe_source.write_text(f"#include <{header}>\nint main(void) {{ return 0; }}\n", encoding="utf-8")
-                try:
-                    # -fsyntax-only is not a valid probe with zig cc: the
-                    # driver still materializes an object through its cache
-                    # and errors on the rename, so every header would read as
-                    # uncompilable. a real -c compile is the honest test.
-                    header_probe = subprocess.run(
-                        [*compiler_command, *compile_flags, "-c", str(probe_source), "-o", str(probe_object)],
-                        capture_output=True, timeout=30, check=False,
-                    )
-                    if header_probe.returncode == 0:
-                        extra += f"#include <{header}>\n"
-                except (OSError, subprocess.SubprocessError):
-                    pass
             probe_source.write_text(
                 "#include <sys/types.h>\n#include <stdint.h>\n#include <stddef.h>\n"
                 + extra
