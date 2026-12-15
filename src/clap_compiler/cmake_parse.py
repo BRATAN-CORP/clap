@@ -784,6 +784,34 @@ def cmake_sequential_facts(text: str, preset=None, probe_facts=None, external_as
     return out_facts
 
 
+
+def _cmake_paren_balance(line: str) -> tuple:
+    """paren balance of one cmake line the way cmake's own lexer reads it:
+    a # outside quotes comments to end of line, and quoted spans carry no
+    command structure. real trees write unbalanced parens inside comments
+    constantly — pcre2's dll-naming note being the case that proved naive
+    counting glues half the file into one phantom command."""
+    opens = 0
+    closes = 0
+    in_quotes = False
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch == '\\':
+            i += 2
+            continue
+        if ch == '"':
+            in_quotes = not in_quotes
+        elif not in_quotes:
+            if ch == '#':
+                break
+            if ch == '(':
+                opens += 1
+            elif ch == ')':
+                closes += 1
+        i += 1
+    return opens, closes
+
 def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external_assigned=None, convict_undefined=False, join_multiline=True, _facts=None, base_dir=None) -> str:
     """single-pass program-order conditional evaluation — cmake's actual
     execution model applied to the text itself. arm conditions evaluate in
@@ -825,8 +853,7 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
         pending_seed = ""
         for raw_seed_line in text.splitlines():
             candidate = (pending_seed + " " + raw_seed_line.strip()) if pending_seed else raw_seed_line
-            opens = candidate.count("(")
-            closes = candidate.count(")")
+            opens, closes = _cmake_paren_balance(candidate)
             if pending_seed or opens > closes:
                 if opens > closes:
                     pending_seed = candidate
@@ -845,7 +872,7 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 seed_depth = max(0, seed_depth - 1)
                 continue
             if seed_depth == 0 and seed_head == "option":
-                seed_match = _re_seed.match(r'\s*option\s*\(\s*([A-Za-z0-9_]+)\s+"[^"]*"\s*(ON|OFF|TRUE|FALSE|YES|NO|1|0)?', seed_line)
+                seed_match = _re_seed.match(r'\s*option\s*\(\s*([A-Za-z0-9_]+)\s+"[^"]*"\s*(ON|OFF|TRUE|FALSE|YES|NO|1|0)?', seed_line, _re_seed.I)
                 if seed_match:
                     facts.setdefault(seed_match.group(1), seed_match.group(2) or "OFF")
 
@@ -954,6 +981,11 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 if ch == '"':
                     in_quotes = not in_quotes
                 elif not in_quotes:
+                    if ch == "#":
+                        # comment to end of line — cmake's lexer reads no
+                        # command structure here, and real trees write
+                        # unbalanced parens inside comments constantly.
+                        break
                     if ch == "(":
                         depth += 1
                     elif ch == ")":
