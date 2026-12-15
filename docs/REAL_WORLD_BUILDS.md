@@ -1150,3 +1150,31 @@ framework-evidenced. `libsimdjson.a` builds zero-error and parses real
 JSON correctly (array iteration sums validated). The honest remainder
 is the tools variant wanting the external cxxopts dependency — an
 upstream dependency, not an extraction gap.
+
+## libevent — core library validated end to end, probes reach the template
+
+libevent 2.2 adopts and the core library builds zero-error: `event-config.h`
+carries the real host truth (`EVENT__HAVE_CLOCK_GETTIME`/`GETTIMEOFDAY`/
+`STRTOK_R` all defined, no windows fallthrough), the backend units
+`select.c`/`poll.c`/`epoll.c` compose into the core archive through the
+probe-conditioned `if(EVENT__HAVE_*)` gates, and behavioral validation is
+runtime-exact: a consumer's `event_base_get_method()` answers **epoll** on
+linux. The path here ran through three generic extraction mechanisms:
+
+- cmake comments end at the physical newline even inside multiline commands,
+  so comment stripping precedes every multiline join — otherwise per-flag
+  comment lines inside one append jam the entire probe surface onto one
+  mega-line invisible to the line-anchored scanner
+- `string(TOUPPER "${VAR}" ...)` inside a rolled foreach cannot execute —
+  uppercasing the reference spelling is a no-op that stores the reference
+  itself, collapsing every derive-a-name probe to a lowercase name nothing
+  consumes; both substitution and capture now skip the assignment until the
+  post-unroll pass makes the input literal
+- the self-referential accumulation idiom `set(X ${X} item)` is the union of
+  everything ever appended, and text-assigned variables expand empty before
+  their first assignment — cmake's own bootstrap truth for exactly this idiom
+
+The honest remainder is the sample composition: the conditional
+`if(${ssl}) target_link_libraries(... event_openssl)` inside the sample
+macro's unrolled instances extracts into the text but does not yet reach the
+link edges, so openssl-carrying samples miss the library at link time.
