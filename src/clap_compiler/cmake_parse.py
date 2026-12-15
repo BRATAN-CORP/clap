@@ -2668,7 +2668,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             piece = piece.strip().strip('"')
             if piece.startswith("-D"):
                 piece = piece[2:]
-            if piece and "$" not in piece and "<" not in piece:
+            # COMPILE_FLAGS is a flag surface, not a define surface:
+            # set_target_properties(... COMPILE_FLAGS "-fPIC") is a compile
+            # flag riding the same channel as -DBITS_IN_JSAMPLE=12, and only
+            # the macro-shaped tokens may become defines — a bare -fPIC fed
+            # through as a define renders -D-fPIC and clang rejects the
+            # command line outright.
+            if (piece and "$" not in piece and "<" not in piece
+                    and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", piece)):
                 entries.append(piece)
         if entries:
             prop_defs.setdefault(target_name, []).extend(entries)
@@ -2725,7 +2732,11 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     value_piece = value_piece.strip().strip('"')
                     if value_piece.startswith("-D"):
                         value_piece = value_piece[2:]
-                    if value_piece and "$" not in value_piece and "<" not in value_piece:
+                    # same flag-vs-define discrimination as the set_property
+                    # path: COMPILE_FLAGS "-fPIC" is a compile flag, never a
+                    # macro, and only macro-shaped tokens may become defines.
+                    if (value_piece and "$" not in value_piece and "<" not in value_piece
+                            and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", value_piece)):
                         entries.append(value_piece)
                 if entries:
                     prop_defs.setdefault(target_name, []).extend(entries)
