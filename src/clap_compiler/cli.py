@@ -4990,6 +4990,24 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for a in additions:
                             if a not in bucket:
                                 bucket.append(a)
+                # the self-referential set-accumulation idiom: libevent builds
+                # EVENT_INCLUDES through set(X ${X} newitem) inside the
+                # probe-conditioned include-concat macro — never a list(APPEND
+                # in sight, so the append scan reads nothing and the probe
+                # headers carry the raw ${EVENT_INCLUDES} reference into
+                # execution where it compiles as a literal broken header.
+                # the accumulation truth is the same union: everything ever
+                # appended, with the self-reference itself filtered out.
+                for sm in _re_union.finditer(r'(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+((?:"[^"]*"|[^)])*?)\s*\)', text):
+                    sname, svals = sm.group(1), sm.group(2)
+                    if "${" + sname + "}" not in svals:
+                        continue
+                    additions = [v.strip().strip('"') for v in svals.replace(";", " ").split() if v.strip() and not v.strip().startswith("$")]
+                    if additions:
+                        bucket = unions.setdefault(sname, [])
+                        for a in additions:
+                            if a not in bucket:
+                                bucket.append(a)
                 for uname, additions in unions.items():
                     existing = probe_vars.get(uname)
                     if existing is None:
