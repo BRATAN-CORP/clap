@@ -1645,6 +1645,10 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             ("SYSCONFDIR", "etc"), ("DATADIR", "share"), ("MANDIR", "share/man"),
         ):
             variables.setdefault("CMAKE_INSTALL_FULL_" + _name, ["/usr/local/" + _suffix])
+            # the non-FULL variants are the prefix-relative spellings —
+            # GNUInstallDirs defines both families and pc-file templates
+            # (c-ares's libcares.pc) substitute the relative ones exactly.
+            variables.setdefault("CMAKE_INSTALL_" + _name, [_suffix])
     if base_dir is not None:
         # project(name ...) defines <name>_SOURCE_DIR — gtest spells its
         # include root through it.
