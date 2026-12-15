@@ -6025,6 +6025,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 path for path in non_main_units
                 if not any(part.lower() in aux_dirs for part in path.parts)
             ]
+            # C++20 module units are never part of the default-build product
+            # the extraction writes: the pinned toolchain does not compile
+            # modules, and cmake truth agrees — fmt's src/fmt.cc only enters
+            # the build when FMT_MODULE=ON, which is not the default. counting
+            # them in the denominator convicts honest extractions exactly the
+            # way test directories did. a line-anchored module declaration is
+            # the unit's own evidence.
+            import re as _re_modunit
+            def is_module_unit(path):
+                try:
+                    head = (directory / path).read_text(encoding="utf-8", errors="ignore")[:4000]
+                except OSError:
+                    return False
+                return bool(_re_modunit.search(r"(?m)^\s*(?:export\s+)?module\s+[A-Za-z0-9_.]+\s*;", head))
+            non_main_units = [path for path in non_main_units if not is_module_unit(path)]
             voted = sum(
                 1 for path in non_main_units
                 if any(Path(path).stem == Path(unit).stem for target in cmake_targets for unit in target["sources"])
