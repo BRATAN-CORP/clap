@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.178.0
+
+### adoption — xz builds with zero errors end-to-end: endianness, struct probes and multiline options close
+
+xz validates completely: zero compile errors across every target, `xzdec` decodes a python-lzma stream byte-exact, and the `xz` CLI itself round-trips compression byte-exact — the CLI units were the pollution victims all along. Three mechanisms, each a general cmake shape:
+
+- **test_big_endian thread-through**: the variable is host truth for the whole file, but the sequential evaluator probes each condition against a fragment that never carries the call — extraction could never fire, so `if(WORDS_BIGENDIAN)` survived unknown and the big-endian define family leaked onto little-endian hosts. The walker now scans the file's vocabulary once and threads it through evaluation.
+- **check_struct_has_member as a full probe kind**: extraction, execution and manifest round-trip. The compile test uses the null-cast sizeof chain — `((struct stat *)0)->st_atim.tv_nsec` compiles exactly when every segment of the dot-walk exists. On linux `st_atim.tv_nsec` answers true, the BSD `st_atimespec`/`st_atimensec` spellings answer false, and only the true one reaches targets.
+- **multi-line option() docstrings join before seeding**: xz's valueless `option(ENABLE_SMALL "docstring spanning two lines")` never closed its quote on one line, went unknown, and `if(ENABLE_SMALL)` over-included BOTH arms — emitting `-DHAVE_SMALL` while still compiling the full-size tables the small build replaces, which is exactly the fastpos_table.c compile death.
+
+### adoption — directory-define evaluation respects probe answers
+
+A define gated on `if(PROBE_RESULT)` must strip when the probe answered false on this host. The directory-define scan evaluated the conditional text blind — probe facts never reached the evaluation — so xz's tuklib_add_definition_if chain emitted `HAVE_OPTRESET` (BSD-only, does not compile against glibc) into every linux target. The evaluation now carries the executed probe answers; unknown conditions stay over-inclusive exactly as before.
+
 ## 0.177.0
 
 ### adoption — makefile rule-line votes, LIBS extraction and union-resolution: pigz validates end-to-end
