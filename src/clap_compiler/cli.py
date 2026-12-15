@@ -7034,7 +7034,6 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                 # so the fallback is not second-best truth —
                                 # it is the only truth upstream ships.
                                 version_value = ""
-                                target_dir = (directory / info.get("target_dir", ".")) if info.get("target_dir") else directory
                                 search_dir = (directory / rel_output).parent
                                 for _up in range(4):
                                     candidate_ac = search_dir / "configure.ac"
