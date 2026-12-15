@@ -5002,7 +5002,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 seen = set()
                 for probe_source in function_sources:
                     try:
-                        probe_text = probe_source.read_text(encoding="utf-8", errors="ignore")
+                        # the spliced stream, not the raw file: xz's tuklib
+                        # probes live inside cmake/tuklib_*.cmake modules
+                        # pulled in by include(), and a raw read of the root
+                        # CMakeLists never contains them — the physmem/cpucores
+                        # cascades went completely unprobed exactly here.
+                        probe_text = spliced_cmake_text(probe_source) if probe_source.name == "CMakeLists.txt" else probe_source.read_text(encoding="utf-8", errors="ignore")
                     except OSError:
                         continue
                     # probes hiding behind the derive-a-name idiom — libevent's
@@ -5024,6 +5029,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     probe_vars = _union_append_scan(probe_text, _capture_vars(probe_text, base_dir=probe_source.parent))
                     probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
                     probe_text = inline_cmake_functions(probe_text, cmake_functions)
+                    # scan once right after inlining, before the second
+                    # evaluation pass: evaluation joins multiline commands
+                    # into single logical lines, and when region markers
+                    # drop the surrounding commands can jam onto one physical
+                    # line — invisible to the line-anchored probe scanner.
+                    # xz's tuklib physmem/cpucores cascades (five sequential
+                    # check_c_source_compiles inside one function body)
+                    # vanish exactly this way. unioning both scans is safe:
+                    # a probe that survives either pass is real cmake
+                    # vocabulary, and execution answers it honestly either way.
+                    for probe in parse_cmake_checks(probe_text, base_dir=probe_source.parent):
+                        if probe["var"] not in seen:
+                            seen.add(probe["var"])
+                            probes.append(probe)
                     # inlining introduces conditionals that lived inside macro
                     # bodies — c-ares's CARES_EXTRAINCLUDE_IFSET expands to
                     # if(HAVE_X) list(APPEND ...) at every call site, and those
@@ -6205,6 +6224,19 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for cmake_file in cmake_files:
                 try:
                     for inc in parse_cmake_include_dirs(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file)):
+                        # relative spellings are anchored at the declaring
+                        # file's directory in cmake — include_directories(../test)
+                        # inside bin/CMakeLists.txt names <root>/test, and a
+                        # manifest that carries the literal ../test either
+                        # escapes the tree or misses the headers entirely
+                        # (lsqpack's interop binaries died exactly here).
+                        if not inc.startswith("/") and (inc.startswith("../") or inc == ".."):
+                            try:
+                                rel_dir = cmake_file.parent.resolve().relative_to(directory.resolve()).as_posix()
+                            except ValueError:
+                                rel_dir = ""
+                            import posixpath as _posix_inc
+                            inc = _posix_inc.normpath(_posix_inc.join(rel_dir, inc)) if rel_dir else _posix_inc.normpath(inc)
                         if inc not in declared_includes:
                             declared_includes.append(inc)
                 except OSError:
