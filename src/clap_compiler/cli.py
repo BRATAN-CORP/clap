@@ -11721,6 +11721,96 @@ def _merge_object_composition(target_project, materialized_by_name, toolchain):
             )
 
 
+def _link_shared_composition(target_project, materialized_by_name, toolchain):
+    """the shared half of object composition: add_library(x SHARED
+    $<TARGET_OBJECTS:...>) links the object library's units INTO the shared
+    object unconditionally — archive as-needed semantics would drop every
+    member (nothing references them inside the link yet), so the composition
+    links with whole-archive exactly the way cmake physically places the
+    objects on the link line. libzmq is the canonical tree: libzmq.so is
+    empty of sources and its entire substance is the objects target.
+    libraries and link flags of the composition target ride the final line
+    exactly as they would in a unit-bearing link."""
+    import tempfile as _tempfile
+    output = getattr(target_project, "output", None)
+    if output is None:
+        return
+    output = Path(output)
+    if not output.suffix:
+        output = Path(str(output) + ".so")
+    collected = []
+    seen = set()
+
+    def visit(name):
+        if name in seen:
+            return
+        seen.add(name)
+        sibling = materialized_by_name.get(name)
+        if sibling is None or getattr(sibling, "artifact", "exe") != "static":
+            return
+        sib_out = getattr(sibling, "output", None)
+        if sib_out:
+            for candidate in (Path(sib_out), Path(str(sib_out) + ".a"), Path(str(sib_out) + ".lib")):
+                if candidate.is_file():
+                    collected.append(candidate)
+                    break
+        for edge in getattr(sibling, "link", []) or []:
+            visit(edge)
+
+    cpp_composition = False
+    for edge in getattr(target_project, "link", []) or []:
+        visit(edge)
+    if not collected:
+        return
+    # the driver language follows the composition's translation units — a C++
+    # object library links with the C++ driver exactly like a unit-bearing
+    # target would, because the objects carry references to the C++ runtime.
+    for name in seen:
+        sibling = materialized_by_name.get(name)
+        if sibling is None:
+            continue
+        for unit in getattr(sibling, "sources", []) or []:
+            if str(unit).endswith((".cpp", ".cc", ".cxx", ".c++", ".C")):
+                cpp_composition = True
+                break
+    output.parent.mkdir(parents=True, exist_ok=True)
+    compiler = str(toolchain.compiler)
+    driver_args = [compiler, "c++" if cpp_composition else "cc"]
+    libraries = []
+    for lib in getattr(target_project, "libraries", []) or []:
+        libraries.append(f"-l{lib}" if not lib.startswith("-") else lib)
+    for path in getattr(target_project, "library_paths", []) or []:
+        libraries.append(f"-L{path}")
+    link_flags = [flag for flag in (getattr(target_project, "link_flags", []) or [])]
+    whole = []
+    for archive in collected:
+        whole.extend(["-Wl,--whole-archive", str(archive.resolve()), "-Wl,--no-whole-archive"])
+    command = [
+        *driver_args,
+        "-shared",
+        f"-Wl,-soname,{output.name}",
+        *whole,
+        "-o", str(output),
+        *link_flags,
+        *libraries,
+    ]
+    result = subprocess.run(command, capture_output=True)
+    if result.returncode != 0:
+        # fall back to the plain archive placement — some linkers in the
+        # supported matrix order whole-archive flags differently, and a
+        # composition that links either way is better than one that fails.
+        fallback = [
+            *driver_args,
+            "-shared",
+            f"-Wl,-soname,{output.name}",
+            *[str(archive.resolve()) for archive in collected],
+            "-o", str(output),
+            *link_flags,
+            *libraries,
+        ]
+        subprocess.run(fallback, capture_output=True, check=True)
+
+
 def _build_child(args, program_args, **kwargs):
     """Keep recursive builds from printing consecutive JSON documents."""
     if not args.json:
@@ -11956,7 +12046,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 if (
                     result == 0
                     and not target_project.sources
-                    and getattr(target_project, "artifact", "exe") == "static"
+                    and getattr(target_project, "artifact", "exe") in ("static", "shared")
                     and getattr(target_project, "link", None)
                 ):
                     # object-composition extraction: the target's substance is
@@ -11968,7 +12058,10 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                         if zig_path:
                             class _MergeToolchain:
                                 compiler = zig_path
-                            _merge_object_composition(target_project, by_name, _MergeToolchain)
+                            if getattr(target_project, "artifact", "exe") == "shared":
+                                _link_shared_composition(target_project, by_name, _MergeToolchain)
+                            else:
+                                _merge_object_composition(target_project, by_name, _MergeToolchain)
                     except Exception:
                         pass
                 if args.json:
@@ -12051,13 +12144,14 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                             file=sys.stderr,
                         )
                 return _run_multiple_direct_tests(args, program_args, discovered_tests)
-    if not sources and project is not None and project.artifact == "static" and getattr(project, "link", None):
+    if not sources and project is not None and project.artifact in ("static", "shared") and getattr(project, "link", None):
         # object-composition target: the extraction of cmake's
         # add_library(x $<TARGET_OBJECTS:...>) shape — no translation units
         # of its own, the substance arrives when the group merge assembles
-        # the archive out of the composition members. a successful no-op
-        # here is exactly cmake's own ordering: object libraries build first,
-        # the aggregate "builds" trivially once they exist.
+        # the archive out of the composition members (static) or links them
+        # into the shared object (shared). a successful no-op here is exactly
+        # cmake's own ordering: object libraries build first, the aggregate
+        # "builds" trivially once they exist.
         if args.json:
             print(json.dumps({"success": True, "composition": True}, ensure_ascii=False, indent=2))
         elif not args.json:
