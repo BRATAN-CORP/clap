@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **cmake: paren-in-comment lexing + case-insensitive option seeding** — comments carry no command structure and cmake is case-insensitive; the joiners honored neither, and pcre2's commented open paren plus uppercase `OPTION` spelling left every feature default unseeded. Width co-gating is consistent now: `SUPPORT_PCRE2_16/32` defines and width libraries read one truth. **pcre2 builds succeed end-to-end** — `pcre2test` links and matches capture groups correctly.
+
 - **cmake: `file(GLOB)` evaluates against the tree** — projects computing source lists through glob patterns built in nested foreach loops (qlibc canonical) extracted nothing; the loops now unroll depth-aware, list accumulation splices whole, and the glob executes with cmake's own recursion semantics. **qlibc validates end-to-end**: four targets, zero errors, containers API correct.
 
 
