@@ -5485,6 +5485,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         preset_vars=file_vars.get(cmake_file),
                         probe_facts=probe_facts,
                         external_assigned=tree_assigned,
+                        # the name harvest must convict exactly what the target
+                        # scan convicts: option-gated library declarations
+                        # (c-ares's IF(CARES_SHARED) add_library) are invisible
+                        # without the options, every cross-file link edge to
+                        # them then fails the literal fallback, and the system-
+                        # library scan downstream eats the sibling name into a
+                        # bogus -l flag.
+                        external_options=merged_options,
                     ):
                         all_target_names.add(target["name"])
                 except OSError:
