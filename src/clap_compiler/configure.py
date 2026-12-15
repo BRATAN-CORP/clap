@@ -1296,7 +1296,19 @@ def scan_generated_headers(makefile_text: str) -> dict:
                           lambda m: definitions.get(m.group(1) or m.group(2), ""), recipe)
         combined = recipe + "\n" + expanded
         if "git describe" in combined or "git rev-parse" in combined:
-            generated[target] = {"kind": "stub"}
+            # the AC_INIT-fallback shape inside the same recipe: htslib's
+            # htscodecs version.h rule falls back to awk-extracting the
+            # version out of the component's own configure.ac when git
+            # describe cannot answer — and in an adoption tree (no git
+            # metadata for the submodule) the fallback IS the truth. the
+            # consumer uses the macro unconditionally, so an empty stub is
+            # not merely conservative here, it is wrong.
+            acinit_match = re.search(r"AC_INIT\\\((\w+),?.*?awk.*?(\S*configure\.ac)", combined, re.S) or re.search(r"awk[^\n]*configure\.ac", combined)
+            define_in_recipe = re.search(r"#define\\?\s+([A-Z_][A-Z0-9_]*)", combined)
+            if acinit_match and define_in_recipe:
+                generated[target] = {"kind": "version-acinit", "define": define_in_recipe.group(1)}
+            else:
+                generated[target] = {"kind": "stub"}
             continue
         define_match = re.search(r"#define\\?\s+([A-Z_][A-Z0-9_]*)", combined)
         if define_match and ("VERSION" in combined or "$(VERSION)" in combined):
