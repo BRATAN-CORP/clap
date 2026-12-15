@@ -4088,6 +4088,19 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
         # and every one of those probes was silently invisible before.
         headers = [h.strip() for h in (match.group(2) or match.group(3) or "").split(";") if h.strip()]
         emit("symbol", match.group(1), match.group(4), headers=headers)
+    for match in _re.finditer(r'(?im)^\s*check_struct_has_member\s*\(\s*"([^"]+)"\s+([A-Za-z0-9_.]+)\s+(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
+        # xz's stat spelling is the canonical shape: the type is always
+        # quoted ("struct stat"), the member may nest dot-walks
+        # (st_atim.tv_nsec), headers may be a ;-list. the probe compiles a
+        # member reference exactly like cmake's own — the nested truth is
+        # per-segment, and only the full chain answering means presence.
+        member_headers = [h.strip() for h in (match.group(3) or match.group(4) or "").split(";") if h.strip()]
+        probe_entry = {"kind": "struct_member", "subject": match.group(2), "var": match.group(5), "struct_type": match.group(1)}
+        if member_headers:
+            probe_entry["headers"] = member_headers
+        if (probe_entry["kind"], probe_entry["var"]) not in seen:
+            seen.add((probe_entry["kind"], probe_entry["var"]))
+            probes.append(probe_entry)
     for match in _re.finditer(r'(?im)^\s*check_library_exists\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_]+)"?[^)]*?\s([A-Za-z0-9_]+)\s*\)', stripped):
         # clap's shape for a library probe is a function probe carrying the
         # link contract — the probe answering means the library belongs on

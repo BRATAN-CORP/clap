@@ -94,6 +94,16 @@ def _probe_source(check: Dict) -> str:
         lines.append("int main(void) {")
         lines.append(f"    return (int){check['subject']} == 0 ? 0 : 0;")
         lines.append("}")
+    elif check["kind"] == "struct_member":
+        for header in headers:
+            lines.append(f"#include <{header}>")
+        lines.append("int main(void) {")
+        # sizeof through the null-cast chain is the compile-time member
+        # question exactly: the nested dot-walk (st_atim.tv_nsec) compiles
+        # only when every segment exists, and nothing here executes.
+        lines.append(f"    (void)sizeof((({check['struct_type']} *)0)->{check['subject']});")
+        lines.append("    return 0;")
+        lines.append("}")
     return "\n".join(lines) + "\n"
 
 
@@ -105,6 +115,7 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     digest.update(b"\x00")
     digest.update(check["kind"].encode())
     digest.update(check["subject"].encode())
+    digest.update(check.get("struct_type", "").encode())
     digest.update("\x00".join(check.get("link", [])).encode())
     if check.get("library_flags"):
         digest.update(b"\x00libpathv1\x00")
@@ -199,7 +210,7 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     probe_object = probe_dir / f"probe-{key}.o"
     probe_binary = probe_dir / f"probe-{key}.bin"
     outcome = "0"
-    if check.get("headers") and check["kind"] in {"symbol", "function", "include"}:
+    if check.get("headers") and check["kind"] in {"symbol", "function", "include", "struct_member"}:
         # header accumulations are probe-dependent upstream — curl's
         # CURL_INCLUDES collects what exists through its concat macro, and
         # adoption reads the accumulation as a superset (amigaos and windows
