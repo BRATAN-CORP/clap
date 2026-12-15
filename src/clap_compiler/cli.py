@@ -5110,8 +5110,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         # changed extraction keep iterating; the pass cap
                         # bounds the cost exactly like the answer loop does.
                         reprobes = _extract_probes(probe_facts)
-                        if len(reprobes) != len(cmake_probes) or {p["var"] for p in reprobes} != {p["var"] for p in cmake_probes}:
-                            cmake_probes = reprobes
+                        # union, never replace: the facts-carrying evaluation
+                        # convicts regions that were unknowable on the first
+                        # pass, and a probe extracted once is real cmake
+                        # vocabulary however later passes re-read the text —
+                        # execution answers it honestly either way. libevent's
+                        # accumulative header family (42 EVENT__HAVE_*_H
+                        # probes through the CHECK_INCLUDE_FILE_CONCAT
+                        # derive-a-name macro) extracted on pass one and then
+                        # dropped out of the pass-two re-extraction exactly
+                        # here, leaving the generated event-config.h full of
+                        # false undefs.
+                        if reprobes:
+                            known = {p["var"] for p in cmake_probes}
+                            for rp in reprobes:
+                                if rp["var"] not in known:
+                                    cmake_probes.append(rp)
+                                    known.add(rp["var"])
             except Exception:
                 probe_facts = {}
             # derive-a-value probe loops are fixed cmake vocabulary in
