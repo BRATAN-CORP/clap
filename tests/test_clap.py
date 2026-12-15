@@ -14693,6 +14693,52 @@ def test_cmake_check_type_size_extraction():
     assert probes[0]["var"] == "SIZEOF_SIZE_T"
 
 
+def test_cmake_file_glob_expands_against_tree(tmp_path):
+    """file(GLOB) resolves against the real tree at configure time in cmake
+    itself — the adoption evaluation expands it the same way: nested foreach
+    builds the pattern list, the glob materializes the sources, the target
+    extraction reads them."""
+    import textwrap
+    root = tmp_path / "proj"
+    (root / "src" / "core").mkdir(parents=True)
+    (root / "src" / "core" / "alpha.c").write_text("int alpha(void) { return 1; }\n")
+    (root / "src" / "core" / "beta.c").write_text("int beta(void) { return 2; }\n")
+    cmake = textwrap.dedent("""
+        cmake_minimum_required(VERSION 3.10)
+        project(demo C)
+        set(SUBS core/*.c)
+        foreach(p IN LISTS SUBS)
+            set(PATTERNS ${PATTERNS} src/${p})
+        endforeach()
+        file(GLOB SRCS ${PATTERNS})
+        add_library(demo STATIC ${SRCS})
+    """)
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    targets = parse_cmake_targets(cmake, base_dir=str(root))
+    assert len(targets) == 1
+    names = sorted(targets[0]["sources"])
+    assert len(names) == 2
+    assert any("alpha.c" in n for n in names)
+    assert any("beta.c" in n for n in names)
+
+
+def test_cmake_foreach_nested_unrolls_cartesian():
+    """nested foreach loops pair each opening with its own endforeach —
+    a flat regex match slices the outer loop at the inner close."""
+    from clap_compiler.cmake_parse import unroll_cmake_foreach
+    text = (
+        "FOREACH(p a b)\n"
+        "\tFOREACH(q c d)\n"
+        "\t\tSET(X \"${p}/${q}\")\n"
+        "\tENDFOREACH(q)\n"
+        "ENDFOREACH(p)\n"
+    )
+    out = unroll_cmake_foreach(text)
+    assert "ENDFOREACH" not in out.upper()
+    assert 'SET(X "a/c")' in out
+    assert 'SET(X "b/d")' in out
+
+
 def test_cmake_foreach_literal_list_unrolls():
     """foreach over a literal list is control flow, not data — each
     iteration's body is plain cmake with the loop variable substituted,

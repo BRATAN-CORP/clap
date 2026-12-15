@@ -784,7 +784,7 @@ def cmake_sequential_facts(text: str, preset=None, probe_facts=None, external_as
     return out_facts
 
 
-def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external_assigned=None, convict_undefined=False, join_multiline=True, _facts=None) -> str:
+def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external_assigned=None, convict_undefined=False, join_multiline=True, _facts=None, base_dir=None) -> str:
     """single-pass program-order conditional evaluation — cmake's actual
     execution model applied to the text itself. arm conditions evaluate in
     order against the facts accumulated from the lines ABOVE them, so a
@@ -856,6 +856,13 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
     for be_match in _re.finditer(r"(?im)^\s*test_big_endian\s*\(\s*([A-Za-z0-9_]+)", text):
         file_big_endian.add(be_match.group(1))
 
+    if base_dir is not None:
+        # cmake defines the source-dir vocabulary at configure time exactly
+        # the way globs need it: patterns resolve against the file system
+        # the configure runs in, which at adoption time is the tree itself.
+        facts.setdefault("CMAKE_CURRENT_SOURCE_DIR", str(base_dir))
+        facts.setdefault("PROJECT_SOURCE_DIR", str(base_dir))
+
     def _cond_verdict(cond: str):
         probe_text = f"if({cond})\nset(CLAP_SEQ_PROBE 1)\nendif()\n"
         probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, known_big_endian=file_big_endian)
@@ -905,7 +912,10 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
             return
         def _expand(piece):
             def _sub(m):
-                return facts.get(m.group(1), m.group(0)).split(";")[0]
+                # list-valued variables splice whole: accumulation idioms
+                # set(X ${X} more) depend on every element surviving, and
+                # the join below re-encodes the list structure exactly.
+                return facts.get(m.group(1), m.group(0))
             return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _sub, piece)
         facts[name] = ";".join(_expand(piece) for piece in pieces)
 
@@ -1065,6 +1075,81 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 continue
             if head == "set" and stripped:
                 _record_set(stripped)
+            elif head == "project" and ")" in stripped and base_dir is not None:
+                proj_body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+                proj_tokens = proj_body.split()
+                if proj_tokens and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", proj_tokens[0]):
+                    facts.setdefault(proj_tokens[0] + "_SOURCE_DIR", str(base_dir))
+            elif head == "file" and base_dir is not None and ")" in stripped:
+                # file(GLOB var patterns...) resolves against the tree at
+                # configure time in cmake itself — expanding it here is
+                # adoption fidelity, not approximation: qlibc's nested
+                # foreach cartesian product builds the pattern list and the
+                # target sources exist only through the expansion.
+                file_body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+                file_tokens = file_body.split()
+                if len(file_tokens) >= 3 and file_tokens[0].upper() in ("GLOB", "GLOB_RECURSE"):
+                    recurse = file_tokens[0].upper() == "GLOB_RECURSE"
+                    glob_var = file_tokens[1]
+                    import glob as _glob
+                    import os as _os
+                    raw_patterns = []
+                    skip_next = False
+                    for tok in file_tokens[2:]:
+                        if skip_next:
+                            skip_next = False
+                            continue
+                        if tok.upper() in ("FOLLOW_SYMLINKS", "LIST_DIRECTORIES"):
+                            skip_next = True
+                            continue
+                        if tok.upper() in ("RELATIVE", "CONFIGURE_DEPENDS"):
+                            if tok.upper() == "RELATIVE":
+                                skip_next = True
+                            continue
+                        raw_patterns.append(tok.strip('"'))
+                    def _glob_expand_piece(piece):
+                        def _sub(m):
+                            # full list value — the split below re-splices
+                            # every element into its own pattern exactly the
+                            # way cmake's list expansion would.
+                            return facts.get(m.group(1), "")
+                        return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _sub, piece)
+                    matches = []
+                    expanded_patterns = []
+                    for pat in raw_patterns:
+                        # a variable-held pattern list arrives semicolon-
+                        # joined — cmake lists splice into the argument
+                        # positions exactly, each element its own pattern.
+                        expanded_patterns.extend(piece for piece in _glob_expand_piece(pat).split(";") if piece)
+                    for expanded_pat in expanded_patterns:
+                        if not expanded_pat or ("*" not in expanded_pat and "?" not in expanded_pat):
+                            continue
+                        full_pat = expanded_pat if _os.path.isabs(expanded_pat) else _os.path.join(str(base_dir), expanded_pat)
+                        glob_pats = [full_pat]
+                        if recurse and "**" not in full_pat:
+                            # cmake's GLOB_RECURSE descends every directory
+                            # below the pattern's static prefix — python's
+                            # glob needs the ** spelling for the same walk:
+                            # qlibc's utilities/*.c must reach utilities/md5/.
+                            sep = _os.sep
+                            if sep in full_pat:
+                                head_part, _, tail_part = full_pat.rpartition(sep)
+                                glob_pats.append(head_part + sep + "**" + sep + tail_part)
+                        for gp in glob_pats:
+                            for hit in _glob.glob(gp, recursive=recurse):
+                                if _os.path.isfile(hit):
+                                    matches.append(hit)
+                    if matches and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", glob_var):
+                        joined_matches = ";".join(sorted(dict.fromkeys(matches)))
+                        facts[glob_var] = joined_matches
+                        # the expansion is cmake's own configure-time truth —
+                        # materialize it as the set() the downstream scans
+                        # read, or the variable resolves to nothing textually.
+                        # whitespace-separated in the materialization: cmake
+                        # reads both spellings as the same list, and every
+                        # downstream scan tokenizes on whitespace.
+                        raw_line = "set(" + glob_var + " " + " ".join(sorted(dict.fromkeys(matches))) + ")"
+                        stripped = raw_line
             elif head == "option" and ")" in stripped:
                 # option(NAME "doc" default) is an assignment of its default —
                 # absent default is OFF exactly the way cmake declares it.
@@ -1090,14 +1175,14 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
 
     def _walk_body(body_lines):
         sub_text = "\n".join(body_lines) + "\n"
-        sub_result = cmake_sequential_evaluate(sub_text, preset=preset, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, _facts=facts)
+        sub_result = cmake_sequential_evaluate(sub_text, preset=preset, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, _facts=facts, base_dir=base_dir)
         out_lines.extend(sub_result.rstrip("\n").splitlines() if sub_result.strip() else [])
 
     _walk(0, len(lines))
     return "\n".join(out_lines) + "\n"
 
 
-def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False, join_multiline=True) -> str:
+def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False, join_multiline=True, base_dir=None) -> str:
     """iterative conditional evaluation: assignments inside branches that
     evaluate true become facts enabling further branch evaluation — cmake
     executes this way naturally, and expat's unicode chain (the STREQUAL
@@ -1127,7 +1212,7 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
     # own enclosing gate, because the gate already evaluated with the
     # pre-mutation state. what survives unknown here still gets the fixpoint
     # rounds below, where scan-discovered facts keep resolving it.
-    evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=probe_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
+    evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=probe_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, base_dir=base_dir)
     # rounds seed only from probe facts: anything the text itself assigns is
     # position-bound — feeding it back as a position-zero fact re-poisons the
     # gates the sequential pass already evaluated with pre-mutation state
@@ -1169,7 +1254,7 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
         # base — never flat-fact evaluation of the original text, because
         # position-correctness is the whole point: a mutation must not
         # reach back above its own line into the enclosing gate.
-        re_evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=round_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline)
+        re_evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=round_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, base_dir=base_dir)
         if re_evaluated == evaluated:
             break
         evaluated = re_evaluated
@@ -1795,11 +1880,87 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
         _re.M,
     )
 
+    def _depth_aware_matches(text):
+        # nested loops pair wrong under a flat regex: the outer foreach's
+        # non-greedy body match stops at the INNER endforeach, slicing the
+        # loop mid-body (qlibc's cartesian source-glob construction). scan
+        # line-wise counting foreach depth so each opening pairs with its
+        # own closing — exactly the nesting cmake parses.
+        lines = text.splitlines(True)
+        found = []
+        i = 0
+        open_re = _re.compile(r"^\s*foreach\s*\(", _re.I)
+        head_re = _re.compile(r"^\s*foreach\s*\(\s*([A-Za-z0-9_]+)\s+(.+?)\s*\)\s*$", _re.I | _re.S)
+        while i < len(lines):
+            if not open_re.match(lines[i].rstrip("\n")):
+                i += 1
+                continue
+            # the command itself may span lines — item lists inside the
+            # parens break over lines in real trees (the multiline spelling
+            # is exactly how cmake authors write long literal lists). join
+            # to paren balance before reading variable and items.
+            cmd_text = lines[i].rstrip("\n")
+            cmd_end = i
+            while cmd_text.count("(") > cmd_text.count(")") and cmd_end + 1 < len(lines):
+                cmd_end += 1
+                cmd_text += "\n" + lines[cmd_end].rstrip("\n")
+            m = head_re.match(cmd_text)
+            if not m:
+                i += 1
+                continue
+            start = i
+            depth = 1
+            j = cmd_end + 1
+            while j < len(lines) and depth:
+                stripped = lines[j].strip().lower()
+                head_word = stripped.split("(", 1)[0].strip() if "(" in stripped else (stripped.split()[0] if stripped.split() else "")
+                if head_word == "foreach":
+                    depth += 1
+                elif head_word == "endforeach":
+                    depth -= 1
+                j += 1
+            if depth == 0:
+                body = "".join(lines[cmd_end + 1:j - 1])
+                end_line = lines[j - 1].rstrip("\n")
+                end_stripped = end_line.strip().lower()
+                if end_stripped.startswith("endforeach"):
+                    start_pos = sum(len(l) for l in lines[:start])
+                    end_pos = sum(len(l) for l in lines[:j])
+                    found.append((start_pos, end_pos, m.group(1), m.group(2), body))
+                i = j
+            else:
+                i += 1
+        return found
+
+    def _subst_depth_aware(text, expander):
+        matches = _depth_aware_matches(text)
+        if not matches:
+            return text, False
+        out = []
+        cursor = 0
+        any_change = False
+        for start_pos, end_pos, var, items_text, body in matches:
+            out.append(text[cursor:start_pos])
+            class _M:
+                def __init__(self):
+                    self.start_pos = start_pos
+                def group(self, n):
+                    return {0: text[start_pos:end_pos], 1: var, 2: items_text, 3: body}[n]
+                def start(self):
+                    return start_pos
+            replacement = expander(_M())
+            out.append(replacement)
+            if replacement != text[start_pos:end_pos]:
+                any_change = True
+            cursor = end_pos
+        out.append(text[cursor:])
+        return "".join(out), any_change
+
     var_events_cache = [None]
 
     def _expand(match):
         var, items_text, body = match.group(1), match.group(2), match.group(3)
-        tokens = [piece for piece in _re.split(r"\s+", items_text.strip()) if piece]
+        tokens = [piece for piece in _re.split(r"\s+", items_text.strip().replace("\n", " ")) if piece]
         # the IN LISTS / IN ITEMS spellings: foreach(exe IN LISTS fuzzers)
         # iterates the variable's value, foreach(x IN ITEMS a b) the
         # literals — mbedtls's fuzz targets loop the first form, and
@@ -1897,7 +2058,7 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
             out.append(instance)
         return "\n".join(out)
 
-    unrolled = pattern.sub(_expand, text)
+    unrolled, _any = _subst_depth_aware(text, _expand)
     # nested loops multiply: libjpeg-turbo's benchmark generation nests
     # subsamp/tile/sample_bits three deep with bodies in the tens of
     # kilobytes — a faithful unroll is combinatorially correct but the
@@ -1906,7 +2067,7 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
     # past the growth budget the loops stay rolled honestly.
     if len(unrolled) > max(len(text) * 6, 2_000_000):
         unrolled = text
-    elif unrolled != text and pattern.search(unrolled):
+    elif unrolled != text and _depth_aware_matches(unrolled):
         unrolled = unroll_cmake_foreach(unrolled, variables, depth + 1, target_relevant_only)
     for idx, region in enumerate(def_regions):
         unrolled = unrolled.replace(f"\x00CLAPDEF{idx}\x00", region)
@@ -1953,18 +2114,16 @@ def _replay_items_at(events, var, pos, strip_item):
     follows the capture's own discipline — quoted spans are single elements,
     self-references expand the running value."""
     import re as _re
-    if len(events.get(var, [])) < 2:
-        # a single mutation means the variable never changed meaning across
-        # the file — the flat capture carries it with its full semantics
-        # (cache strip, verbatim scalars, math folds), and replaying a
-        # simpler extraction here would only lose fidelity.
+    # single-mutation variables replay too when no capture vocabulary was
+    # handed in — the extraction pipeline's unroll runs without one, and a
+    # plain single set() is exactly the imperative truth at every position
+    # below it (qlibc's glob pattern lists). the fidelity concern the gate
+    # protected only exists when a richer capture is actually present.
+    single_lenient = len(events.get(var, [])) == 1
+    if len(events.get(var, [])) < 2 and not single_lenient:
         return None
     mutations = [event for event in events.get(var, []) if event[0] <= pos]
     if not mutations:
-        # a single mutation means the variable never changed meaning across
-        # the file — the flat capture carries it with its full semantics
-        # (cache strip, verbatim scalars, math folds), and replaying a
-        # simpler extraction here would only lose fidelity.
         return None
     items = []
     for _pos, op, raw_body in sorted(mutations):
@@ -2034,7 +2193,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # vanished through exactly this). unparseable multiline conditions still
     # evaluate unknown and over-include, which is the honest direction.
     original_text = text
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True))
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir))
+    # second program-order pass over the unrolled text: foreach bodies that
+    # build file(GLOB pattern lists execute only after unrolling, so the glob
+    # expansion the first pass carried cannot see them. the re-evaluation of
+    # already-resolved regions is idempotent by construction — conditions
+    # evaluate against the same facts in the same order.
+    if base_dir is not None:
+        text = evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir)
     stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:
@@ -2102,6 +2268,11 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 replayed = _replay_items_at(assignment_events, ref.group(1), pos, None)
                 if replayed is not None:
                     items = replayed
+            # semicolons ARE cmake's list separator: a captured scalar that
+            # carries them is a list verbatim — file(GLOB) expansions and
+            # accumulated source lists spell exactly this form, and reading
+            # the joined blob as one filename dissolves the whole target.
+            items = [piece for item in items for piece in item.split(";") if piece]
             for item in items:
                 out.extend(resolve(item, depth + 1, pos))
             return out
