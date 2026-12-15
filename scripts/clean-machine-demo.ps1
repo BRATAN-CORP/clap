@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Python = 'python',
-    [string]$Version = '0.178.0'
+    [string]$Version = '0.179.0'
 )
 
 $ErrorActionPreference = 'Stop'
