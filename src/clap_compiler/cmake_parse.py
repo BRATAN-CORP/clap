@@ -1852,7 +1852,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
     # set("${var}" ...) substitution output, which is set("NAME" ...) once
     # the parameter expands.
     assignment_pattern = _re.compile(
-        r"(?im)^\s*(?:set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+((?s:(?:[^)\"\\]|\\.|\"(?:[^\"\\]|\\.)*\"))*?)\)"
+        r"(?im)^\s*(?:set\s*\(\s*\"?([A-Za-z0-9_+${}-]+)\"?\s+((?s:(?:[^)\"\\]|\\.|\"(?:[^\"\\]|\\.)*\"))*?)\)"
         r"|list\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|file\s*\(\s*(GLOB(?:_RECURSE)?)\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
@@ -1861,7 +1861,8 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*TOUPPER\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*REGEX\s+REPLACE\s+\"([^\"]+)\"\s+\"([^\"]*)\"\s+\"?([A-Za-z0-9_+-]+)\"?\s+(\"[^\"]*\"|\S+)\s*\)"
-        r"|unset\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?(?:\s+CACHE)?\s*\)|math\s*\(\s*EXPR\s+\"?([A-Za-z0-9_+-]+)\"?\s+\"([^\"]+)\"\s*\))"
+        r"|unset\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?(?:\s+CACHE)?\s*\)|math\s*\(\s*EXPR\s+\"?([A-Za-z0-9_+-]+)\"?\s+\"([^\"]+)\"\s*\)"
+        r"|execute_process\s*\(\s*COMMAND\s+getconf\s+([A-Za-z0-9_]+)[^)]*?OUTPUT_VARIABLE\s+\"?([A-Za-z0-9_+-]+)\"?[^)]*\))"
     )
     import glob as _glob
     import posixpath as _posix
@@ -2083,8 +2084,40 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                 except (SyntaxError, ZeroDivisionError, ValueError, TypeError):
                     pass
             continue
+        if match.group(25) is not None:
+            # execute_process(COMMAND getconf X ... OUTPUT_VARIABLE var) —
+            # getconf is fixed POSIX vocabulary, a read-only query of the
+            # host system's configuration constants, and adoption IS the
+            # configure step: the answer is host truth exactly like the
+            # if(EXISTS) evaluation. libzmq's cacheline autodetect
+            # (LEVEL1_DCACHE_LINESIZE) is the canonical consumer — without
+            # it CACHELINE_SIZE stays undefined, the STREQUAL-empty fallback
+            # chain convicts backwards (cmake's unquoted-operand rule reads
+            # the literal NAME, not emptiness), and platform.hpp emits
+            # without ZMQ_CACHELINE_SIZE. failure or empty output yields
+            # the empty string, exactly what cmake assigns.
+            import subprocess as _sp
+            try:
+                got = _sp.run(["getconf", match.group(25)], capture_output=True, timeout=10)
+                gval = got.stdout.decode(errors="ignore").strip() if got.returncode == 0 else ""
+            except (OSError, _sp.TimeoutExpired):
+                gval = ""
+            variables[match.group(26)] = [gval]
+            continue
         if match.group(1) is not None:
             var_name = match.group(1)
+            if "${" in var_name:
+                # interpolated assignment name — cmake computes the variable
+                # being assigned: libzmq's poller selection
+                # set(ZMQ_IOTHREAD_POLLER_USE_${UPPER_POLLER} 1) is the
+                # canonical shape. the scan is ordered, so expand_embedded
+                # reads the derivation chain (TOUPPER) at exactly the
+                # position cmake would. an unresolvable reference leaves
+                # the name unexpanded, and the dollar-guard below keeps it
+                # out of the capture rather than keying garbage.
+                var_name = expand_embedded(var_name)
+                if "${" in var_name or not var_name:
+                    continue
             if preset_vars is not None and var_name in preset_vars:
                 # emulation presets are the resolved truth of executing the
                 # very computation this assignment belongs to — the emulated
@@ -3413,30 +3446,66 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
         var = match.group(1)
         if var in variables:
             variables[var] = variables[var].strip()
-    for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+([^)]*?)\)", stripped, _re.S):
-        body = match.group(2).strip()
-        # the cache form — set(VAR value CACHE TYPE "docstring") — puts the
-        # metadata after the keyword; the value is what precedes it. pcre2
-        # spells every tunable exactly this way (PCRE2_LINK_SIZE "2" CACHE
-        # STRING ...), and a scan blind to the form never substitutes the
-        # config header the tree generates.
-        cache_cut = _re.search(r"\s+CACHE\s+", body)
-        if cache_cut:
-            body = body[:cache_cut.start()].strip()
-        # exactly one layer of quotes strips — cmake's own argument semantics.
-        if len(body) >= 2 and body.startswith('"') and body.endswith('"'):
-            body = body[1:-1]
-        body = body.strip().strip('"')
-        # only single-token scalar constants are static truth — slashes are
-        # legitimate here exactly because paths are what configure_file
-        # output locations are made of (leveldb's include/port). variable
-        # REFERENCES participate too when they compose anchors and literals —
-        # libyaml's set(config_h ${CMAKE_CURRENT_BINARY_DIR}/include/config.h)
-        # is static truth exactly, and the dollar rejection downstream drops
-        # whatever substitution could not resolve, so an unresolvable ref
-        # costs nothing here.
-        if _re.match(r"^[A-Za-z0-9_./+${}-]+$", body):
-            variables[match.group(1)] = body
+    # the derive-a-name capture runs as a small fixpoint: set() scalars,
+    # string(TOUPPER/TOLOWER) derivations and interpolated assignment names
+    # feed each other — libzmq's poller selection is the canonical chain:
+    #   set(POLLER "epoll")  (inside probe-convicted gates)
+    #   string(TOUPPER ${POLLER} UPPER_POLLER)
+    #   set(ZMQ_IOTHREAD_POLLER_USE_${UPPER_POLLER} 1)
+    # the name being assigned is itself computed, and only the capture
+    # knowing every layer lets the cmakedefine lookup find
+    # ZMQ_IOTHREAD_POLLER_USE_EPOLL. three passes cover the chain depth of
+    # every tree seen; the scans are idempotent so extra passes cost nothing.
+    def _expand_interpolated_name(nm):
+        ref = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", nm)
+        if not ref:
+            return nm
+        inner = variables.get(ref.group(1))
+        if inner is None or "$" in str(inner):
+            return nm
+        return _expand_interpolated_name(nm[:ref.start()] + str(inner) + nm[ref.end():])
+
+    for _capture_pass in range(3):
+        before = len(variables)
+        for match in _re.finditer(r'(?im)^\s*string\s*\(\s*(TOUPPER|TOLOWER)\s+"?([^")\s]+)"?\s+([A-Za-z0-9_+-]+)\s*\)', stripped):
+            src_tok = match.group(2)
+            ref = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", src_tok)
+            val = str(variables.get(ref.group(1), "")) if ref else src_tok
+            if val and "$" not in val:
+                folded = val.upper() if match.group(1).upper() == "TOUPPER" else val.lower()
+                variables[match.group(3)] = folded
+        for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+${}-]+)\s+([^)]*?)\)", stripped, _re.S):
+            body = match.group(2).strip()
+            # the cache form — set(VAR value CACHE TYPE "docstring") — puts the
+            # metadata after the keyword; the value is what precedes it. pcre2
+            # spells every tunable exactly this way (PCRE2_LINK_SIZE "2" CACHE
+            # STRING ...), and a scan blind to the form never substitutes the
+            # config header the tree generates.
+            cache_cut = _re.search(r"\s+CACHE\s+", body)
+            if cache_cut:
+                body = body[:cache_cut.start()].strip()
+            # exactly one layer of quotes strips — cmake's own argument semantics.
+            if len(body) >= 2 and body.startswith('"') and body.endswith('"'):
+                body = body[1:-1]
+            body = body.strip().strip('"')
+            # only single-token scalar constants are static truth — slashes are
+            # legitimate here exactly because paths are what configure_file
+            # output locations are made of (leveldb's include/port). variable
+            # REFERENCES participate too when they compose anchors and literals —
+            # libyaml's set(config_h ${CMAKE_CURRENT_BINARY_DIR}/include/config.h)
+            # is static truth exactly, and the dollar rejection downstream drops
+            # whatever substitution could not resolve, so an unresolvable ref
+            # costs nothing here.
+            if _re.match(r"^[A-Za-z0-9_./+${}-]+$", body):
+                name = match.group(1)
+                if "${" in name:
+                    expanded_name = _expand_interpolated_name(name)
+                    if "${" not in expanded_name:
+                        name = expanded_name
+                if "${" not in name:
+                    variables[name] = body
+        if len(variables) == before:
+            break
     # indirection: a variable whose value is exactly another variable's name
     # resolves once the capture knows the target — set(VERSION ${VERSION})
     # chains are how file(READ) results travel.
@@ -4065,6 +4134,23 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     string_vars = {}
     for match in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_.+-]+)"?\s+"?CACHE"?\s', stripped):
         string_vars.setdefault(match.group(1), match.group(2))
+    # execute_process(COMMAND getconf X ... OUTPUT_VARIABLE var) — getconf is
+    # fixed POSIX vocabulary, a read-only query of host configuration
+    # constants, and evaluation IS the configure step: the answer is host
+    # truth exactly like if(EXISTS). libzmq's cacheline autodetect
+    # (LEVEL1_DCACHE_LINESIZE feeding the STREQUAL/EQUAL fallback chain) is
+    # the canonical consumer — without the value the chain convicts backwards
+    # and platform.hpp emits without ZMQ_CACHELINE_SIZE. a failed or empty
+    # query yields the empty string, exactly what cmake assigns.
+    import subprocess as _sp
+    for match in _re.finditer(r'(?ims)\bexecute_process\s*\(\s*COMMAND\s+getconf\s+([A-Za-z0-9_]+)[^)]*?OUTPUT_VARIABLE\s+"?([A-Za-z0-9_+-]+)"?', stripped):
+        if match.group(2) in string_vars:
+            continue
+        try:
+            got = _sp.run(["getconf", match.group(1)], capture_output=True, timeout=10)
+            string_vars[match.group(2)] = got.stdout.decode(errors="ignore").strip() if got.returncode == 0 else ""
+        except (OSError, _sp.TimeoutExpired):
+            string_vars[match.group(2)] = ""
 
     # set(X CACHE PATH "doc") — the valueless cache declaration: cmocka's
     # platform-include knob is exactly this shape. cmake semantics: the
@@ -4346,7 +4432,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         # shape, an empty-string comparison is ordinary cmake vocabulary,
         # and a match requiring a non-empty pattern left the whole expression
         # unevaluated: every empty-default cache string convicted truthy.
-        cmp_match = _re.match(r'^"?(\$\{)?([A-Za-z0-9_]+)\}?"?\s+(STREQUAL|MATCHES)\s+"?([^"\s]*)"?$', expr)
+        cmp_match = _re.match(r'^"?(\$\{)?([A-Za-z0-9_]+)\}?"?\s+(STREQUAL|MATCHES|EQUAL|LESS|GREATER|LESS_EQUAL|GREATER_EQUAL)\s+"?([^"\s]*)"?$', expr)
         if cmp_match and host_system_name is not None:
             is_ref = cmp_match.group(1) is not None
             var, op, pattern = cmp_match.group(2), cmp_match.group(3), cmp_match.group(4)
@@ -4406,7 +4492,23 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                 # cache-string scalars evaluate the same way —
                 # if(EXPAT_CHAR_TYPE STREQUAL "char") is the option chain
                 # deciding expat's unicode defines.
-                if op == "STREQUAL":
+                if op in ("EQUAL", "LESS", "GREATER", "LESS_EQUAL", "GREATER_EQUAL"):
+                    # numeric comparison family — cmake's EQUAL is arithmetic,
+                    # not string equality. both sides must be integers for a
+                    # static answer; anything else stays unknown.
+                    try:
+                        lhs_num = int(string_vars[var])
+                        rhs_num = int(pattern)
+                        value = {
+                            "EQUAL": lhs_num == rhs_num,
+                            "LESS": lhs_num < rhs_num,
+                            "GREATER": lhs_num > rhs_num,
+                            "LESS_EQUAL": lhs_num <= rhs_num,
+                            "GREATER_EQUAL": lhs_num >= rhs_num,
+                        }[op]
+                    except (ValueError, TypeError):
+                        return None
+                elif op == "STREQUAL":
                     value = string_vars[var] == pattern
                 else:
                     try:
@@ -4877,6 +4979,16 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
         # and every one of those probes was silently invisible before.
         headers = [h.strip() for h in (match.group(2) or match.group(3) or "").split(";") if h.strip()]
         emit("symbol", match.group(1), match.group(4), headers=headers)
+    for match in _re.finditer(r'(?im)^\s*check_cxx_symbol_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
+        # cmake's CheckCXXSymbolExists is the C++-compiler sibling of
+        # check_symbol_exists — same contract, same answer vocabulary. the
+        # extraction treats it identically: the system headers it probes
+        # (sys/epoll.h, poll.h) expose the same surface to both languages.
+        # libzmq spells its ENTIRE poller autodetection chain this way —
+        # without it the probes never enter the pipeline, POLLER stays
+        # empty, and platform.hpp generates with zero poller macros.
+        cxx_headers = [h.strip() for h in (match.group(2) or match.group(3) or "").split(";") if h.strip()]
+        emit("symbol", match.group(1), match.group(4), headers=cxx_headers)
     for match in _re.finditer(r'(?im)^\s*check_struct_has_member\s*\(\s*"([^"]+)"\s+([A-Za-z0-9_.]+)\s+(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
         # xz's stat spelling is the canonical shape: the type is always
         # quoted ("struct stat"), the member may nest dot-walks
