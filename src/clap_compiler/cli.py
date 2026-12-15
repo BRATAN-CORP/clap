@@ -5636,7 +5636,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # over-include — xz's tuklib_add_definition_if chain
                     # emitted HAVE_OPTRESET (a BSD-only symbol) into every
                     # linux target because the evaluation ran blind.
-                    own_defines = parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
+                    # the dir scan reads the file with the same cross-file
+                    # truth the target scan gets: file_vars carries the parent
+                    # files' post-conviction state — root assignments inside
+                    # host-dead arms never happened (curl's HAVE_MANUAL_TOOLS
+                    # when perl is absent), and the child file's gates convict
+                    # against exactly that world.
+                    own_defines = parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preset=file_vars.get(cmake_file), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
                     if own_defines:
                         bucket = dir_defines_map.setdefault(cmake_file.parent, [])
                         for define in own_defines:
