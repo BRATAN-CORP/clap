@@ -17455,3 +17455,34 @@ def test_cmake_dir_defines_respect_probe_negative_answers(tmp_path):
     manifest = (tmp_path / "clap.toml").read_text()
     assert "HAVE_DEFINITELY_NOT]" not in manifest
     assert 'defines = ["HAVE_DEFINITELY_NOT"' not in manifest
+
+
+def test_cmake_struct_member_probes_extract_and_answer_host_truth():
+    """check_struct_has_member("struct stat" st_atim.tv_nsec "time.h" VAR) —
+    xz's spelling: quoted type, nested dot-walk member. extraction must
+    recover the probe and execution must answer the host truth: st_atim.tv_nsec
+    exists under glibc, the BSD st_atimespec spelling does not."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    text = (
+        "include(CheckStructHasMember)\n"
+        'check_struct_has_member("struct stat" st_atim.tv_nsec "sys/stat.h" HAVE_TIM_NSEC)\n'
+        'check_struct_has_member("struct stat" st_atimespec.tv_nsec "sys/stat.h" HAVE_TIMESPEC_NSEC)\n'
+    )
+    probes = parse_cmake_checks(text)
+    struct_probes = [p for p in probes if p["kind"] == "struct_member"]
+    assert len(struct_probes) == 2
+    by_var = {p["var"]: p for p in struct_probes}
+    assert by_var["HAVE_TIM_NSEC"]["subject"] == "st_atim.tv_nsec"
+    assert by_var["HAVE_TIM_NSEC"]["struct_type"] == "struct stat"
+    assert by_var["HAVE_TIM_NSEC"]["headers"] == ["sys/stat.h"]
+
+    from clap_compiler.configure import run_checks
+    from clap_compiler.toolchains import cached_zig
+    zig = cached_zig()
+    if zig:
+        import tempfile
+        from pathlib import Path
+        cache = Path(tempfile.mkdtemp()) / "probe-cache.json"
+        answers = run_checks(struct_probes, [zig, "cc"], [], cache)
+        assert answers.get("HAVE_TIM_NSEC") == "1"
+        assert answers.get("HAVE_TIMESPEC_NSEC") == "0"
