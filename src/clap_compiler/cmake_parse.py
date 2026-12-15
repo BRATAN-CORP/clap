@@ -1794,7 +1794,31 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
     def _inside_unknown_region(position):
         return any(start <= position < end for start, end in region_spans)
 
-    for match in assignment_pattern.finditer(stripped):
+    # mega-match rejection: a legitimate multiline command spans a handful of
+    # lines (quoted scalars, cache declarations) — but corrupted fragments of
+    # macro-inlined string-built cmake (c-ares's TRANSFORM_MAKEFILE_INC output)
+    # never close locally, and the newline-spanning value matcher then swallows
+    # the rest of the file into one "value" the moment later text offers any
+    # closing paren. every assignment inside the span vanishes — including ones
+    # textually BEFORE the corruption, which makes the loss look supernatural.
+    # c-ares lost 83 variables (its entire type-chain surface) to one 11926-char
+    # match. sixteen lines covers every legitimate multiline spelling in the
+    # validated fleet with an order of magnitude to spare; anything wider is
+    # corruption and the scan re-enters one character later so the genuine
+    # assignments inside the fragment still capture individually.
+    def _assignment_matches(scan_text):
+        scan_pos = 0
+        while scan_pos < len(scan_text):
+            candidate = assignment_pattern.search(scan_text, scan_pos)
+            if candidate is None:
+                return
+            if candidate.group(0).count("\n") > 16:
+                scan_pos = candidate.start() + 1
+                continue
+            yield candidate
+            scan_pos = candidate.end()
+
+    for match in _assignment_matches(stripped):
         if skip_unknown_regions and _inside_unknown_region(match.start()):
             continue
         if match.group(10) is not None:
