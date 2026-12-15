@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.184.0
+
+### the curl and libarchive closures — cmake probe-truth parity
+
+**curl fully closes**: the curl binary itself links with zero errors and answers
+HTTP 200 on real network requests. **libarchive fully closes**: all six targets
+build (libarchive.so/libarchive_static.a, bsdcat/bsdcpio/bsdtar/bsdunzip) and
+bsdtar is behaviorally validated — creates and reads real tar archives, version
+string byte-exact host truth.
+
+The general mechanisms, each one a class across all cmake trees:
+
+- project-defined `check_function_exists_*` probe macros extract pre-inline —
+  the naming contract is the extraction (first positional the function, second
+  the result variable), because the macro body expands to try_compile machinery
+  the probe grammar does not speak and inlining erased the question entirely
+- probe emission cap raised 256 → 1024: glibc function probes scanned first
+  occupied the early positions and symbol probes were silently cut off
+- feature-test defines (`-D_XOPEN_SOURCE`, `-D_GNU_SOURCE` family) filter out
+  of probe compile flags — cmake compiles probes against CMAKE_REQUIRED_FLAGS
+  alone, and libarchive's struct tm probes are the canonical disproof: strict
+  XOPEN exposes `__tm_gmtoff` where the default world exposes `tm_gmtoff`,
+  both answers inverted when probes answered for the wrong world
+- `file(STRINGS)`/`file(READ)` resolve variable-held paths through embedded
+  expansion, REGEX clause optional per cmake truth — libarchive's version
+  chain (`build/version` 3009000 → VERSION=3.9.0 → BSDCAT_VERSION_STRING)
+  resolves byte-exactly into the generated config.h
+- standalone nested cmake projects excluded from adoption: a CMakeLists with
+  its own `cmake_minimum_required` + `project()` that no add_subdirectory
+  references is a separate project living inside the checkout (libarchive's
+  build/la-lint clang-tooling utility), gated on the root CMakeLists existing
+  so zstd's build/cmake shape — where the nested file IS the build system —
+  survives
+- multi-library find_package modules seed per-library variables —
+  FindOpenSSL's `OPENSSL_CRYPTO_LIBRARY`/`OPENSSL_SSL_LIBRARY` spellings are
+  exactly what real consumers (libarchive's crypto composition) read; without
+  them EVP symbols compiled in while `-lcrypto` never reached the link line
+- FindLibLZMA stem entry (lzma/lzma.h) — libarchive's xz filter composition
+  resolves on hosts carrying liblzma
+
+
 ## 0.183.0
 
 ### cmake extraction correctness — the libevent wave
