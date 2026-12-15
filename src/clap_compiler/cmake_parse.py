@@ -1180,8 +1180,7 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
         pending = ""
         depth = 0
         in_quotes = False
-        depth = 0
-        pending = ""
+        joined_lines = 0
         for physical in joined.splitlines(True):
             stripped_physical = physical.strip()
             if not pending and (not stripped_physical or stripped_physical.startswith("#")):
@@ -1199,13 +1198,20 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 candidate = physical_content
             scan_chars = physical_content if not pending else (glue + (physical_content if in_quotes else stripped_physical))
             for ch_index, ch in enumerate(scan_chars):
-                if ch == '"' and (ch_index == 0 or scan_chars[ch_index - 1] != "\\"):
-                    # a backslash-escaped quote is string content, not a
-                    # delimiter — probe bodies are C source bristling with
-                    # \" and each false toggle wedges in_quotes open, which
-                    # is exactly how libzip's already-correct evaluation
-                    # jammed into one mega-line on the second pass.
-                    in_quotes = not in_quotes
+                if ch == '"':
+                    # a quote is escaped only when an ODD number of
+                    # backslashes precedes it — the one-char lookback reads
+                    # \\" (escaped backslash, then string end) as escaped
+                    # and wedges in_quotes open, which glues the rest of the
+                    # file into one mega-line: probe bodies are C source
+                    # bristling with exactly that sequence.
+                    backslashes = 0
+                    lookback = ch_index - 1
+                    while lookback >= 0 and scan_chars[lookback] == "\\":
+                        backslashes += 1
+                        lookback -= 1
+                    if backslashes % 2 == 0:
+                        in_quotes = not in_quotes
                 elif not in_quotes:
                     if ch == "#":
                         # comment to end of line — cmake's lexer reads no
@@ -1216,13 +1222,21 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                         depth += 1
                     elif ch == ")":
                         depth -= 1
-            if depth > 0 and "(" in candidate:
+            # force-close cap, same truth as the seed joiner: corrupted
+            # fragments (macro-inlined probe bodies whose C source carries
+            # unbalanced parens outside any quoted span) never balance, and
+            # without the cap the joiner glues the rest of the file into one
+            # mega-line — libarchive's tail vanished exactly this way, the
+            # unconditional ADD_DEFINITIONS(-DHAVE_CONFIG_H) with it.
+            if depth > 0 and "(" in candidate and joined_lines < 24:
                 pending = candidate
+                joined_lines += 1
                 continue
             balanced_lines.append(candidate)
             pending = ""
             depth = 0
             in_quotes = False
+            joined_lines = 0
         if pending:
             balanced_lines.append(pending)
         lines = balanced_lines
