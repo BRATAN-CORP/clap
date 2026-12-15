@@ -1185,12 +1185,28 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
             elif head == "option" and ")" in stripped:
                 # option(NAME "doc" default) is an assignment of its default —
                 # absent default is OFF exactly the way cmake declares it.
+                # the doc string is one quoted token however many spaces it
+                # carries: a whitespace-naive split reads its second word as
+                # the default value — xz's option(ENABLE_SMALL "Reduce code
+                # size ...") seeded the literal string "code" (truthy!)
+                # exactly this way, and every if(ENABLE_SMALL) below took
+                # the small-code path.
                 body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
                 tokens = body.split()
-                if len(tokens) >= 3 and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", tokens[0]):
-                    facts.setdefault(tokens[0], tokens[2].strip('"'))
-                elif len(tokens) >= 1 and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", tokens[0]):
-                    facts.setdefault(tokens[0], "OFF")
+                if len(tokens) >= 1 and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", tokens[0]):
+                    rest = body.split(None, 1)[1].strip() if len(tokens) >= 2 else ""
+                    value = "OFF"
+                    if rest.startswith('"'):
+                        close = rest.find('"', 1)
+                        if close >= 0:
+                            after = rest[close + 1:].strip()
+                            if after:
+                                value = after.split()[0].strip('"')
+                    elif tokens[1:]:
+                        # unquoted doc spelling — the second token is the doc,
+                        # a third would be the value.
+                        value = tokens[2].strip('"') if len(tokens) >= 3 else "OFF"
+                    facts.setdefault(tokens[0], value)
             elif head == "cmake_dependent_option" and ")" in stripped:
                 # cmake_dependent_option(NAME "doc" default "condition" force)
                 # is fixed module vocabulary: the condition holds -> the
