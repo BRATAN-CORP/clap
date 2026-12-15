@@ -4,6 +4,8 @@ These notes record specific builds, not a guarantee for every checkout.
 A working library does not mean all of its tools or tests built. Check the
 version, target list and any remaining steps before reusing a recipe.
 
+- **expat** (cmake, in `expat/` subdirectory) — zero-edit adoption: `libexpat.a` builds, `xmlwf` links and validates real XML documents. Probe answers are strict and consistent between adoption and build. Residue: fuzz targets (protobuf-generated harness) and the cross-endian test unit stay outside — harness noise, documented honestly.
+
 ## googletest, mbedtls, zstd — the macro wall falls
 
 The hardest cmake trees hide every target behind wrapper macros, glob their sources, or keep cmake itself in a subdirectory. googletest was the documented passthrough case: `cxx_library` lives in `cmake/internal_utils.cmake` and nothing spells `add_library` directly. The extraction now inlines user-defined functions (positional parameters and `ARGN`, nested calls), expands `file(GLOB)` at adoption time, threads parent-scope variables into `add_subdirectory` children, and understands unity-include trees.
