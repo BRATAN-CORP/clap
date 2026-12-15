@@ -6005,7 +6005,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                 break
                         if export_rel.startswith("$"):
                             continue
-                    macro = re.sub(r"[^A-Za-z0-9]", "_", target_name).upper()
+                    # BASE_NAME overrides the macro stem: rabbitmq-c spells
+                    # generate_export_header(rabbitmq BASE_NAME AMQP) and
+                    # every consumer guards on AMQP_EXPORT — the target name
+                    # is only the default. STATIC_DEFINE likewise renames
+                    # the static-gate macro when the project spells its own.
+                    base_match = re.search(r"BASE_NAME\s+(\S+)", geh.group(1))
+                    macro = re.sub(r"[^A-Za-z0-9]", "_", (base_match.group(1) if base_match else target_name)).upper()
                     try:
                         cmake_rel = cmake_file.parent.relative_to(directory).as_posix()
                     except ValueError:
@@ -6040,6 +6046,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         f"#  else\n"
                         f"#    define {macro}_DEPRECATED __attribute__((__deprecated__))\n"
                         f"#  endif\n"
+                        f"#endif\n\n"
+                        f"/* the composite spellings are the module's own fixed vocabulary:\n"
+                        f"   DEPRECATED_EXPORT is EXPORT + DEPRECATED in one marker, and\n"
+                        f"   rabbitmq-c's amqp.h annotates its legacy surface exactly this way. */\n"
+                        f"#ifndef {macro}_DEPRECATED_EXPORT\n"
+                        f"#  define {macro}_DEPRECATED_EXPORT {macro}_EXPORT {macro}_DEPRECATED\n"
+                        f"#endif\n"
+                        f"#ifndef {macro}_DEPRECATED_NO_EXPORT\n"
+                        f"#  define {macro}_DEPRECATED_NO_EXPORT {macro}_NO_EXPORT {macro}_DEPRECATED\n"
                         f"#endif\n\n"
                         f"#endif /* {guard} */\n"
                     )
