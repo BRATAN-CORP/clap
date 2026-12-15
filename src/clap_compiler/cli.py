@@ -7604,6 +7604,37 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     f"makefile selection: {len(pruned)} unit(s) no object list votes for dropped "
                     f"({', '.join(pruned[:4])}{'…' if len(pruned) > 4 else ''}) — review clap.toml"
                 )
+        # the amalgam-inclusion exclusion, universal C truth: when a retained
+        # unit textually #includes another source unit, the inclusion carries
+        # every symbol already — compiling the included unit independently
+        # duplicates them all at link. lacc is the canonical shape: the
+        # makefile compiles ONLY src/lacc.c with -DAMALGAMATION, and lacc.c
+        # includes the thirty backend/parser units inside the conditional.
+        # the harness filter cannot see it (the main discrimination misreads
+        # the amalgam CLI as a test runner), and does not need to: the
+        # evidence here is the including unit itself being retained.
+        inclusion_dropped = []
+        include_unit_re = re.compile(r'(?m)^\s*#\s*include\s*"([^"]+\.(?:c|cc|cpp|cxx|m|mm))"')
+        for including_rel in list(base_sources):
+            try:
+                including_text = (directory / including_rel).read_text(encoding="utf-8", errors="ignore")[:65536]
+            except OSError:
+                continue
+            includer_dir = Path(including_rel).parent
+            for inc_match in include_unit_re.finditer(including_text):
+                resolved = (includer_dir / inc_match.group(1)).as_posix()
+                for candidate in list(base_sources):
+                    if candidate == including_rel or candidate in inclusion_dropped:
+                        continue
+                    cand_norm = Path(candidate).as_posix()
+                    if cand_norm == resolved or cand_norm.endswith("/" + inc_match.group(1)) or cand_norm == inc_match.group(1):
+                        inclusion_dropped.append(candidate)
+        if inclusion_dropped:
+            base_sources = [rel for rel in base_sources if rel not in inclusion_dropped]
+            print(
+                f"amalgam inclusion: {len(inclusion_dropped)} unit(s) textually included by a retained unit dropped "
+                f"({', '.join(inclusion_dropped[:4])}{'…' if len(inclusion_dropped) > 4 else ''}) — review clap.toml"
+            )
         platform_block = ""
         if platform_units:
             chunks = []
