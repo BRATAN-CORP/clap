@@ -814,7 +814,28 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
         # PUSH/READER chain (declared after the dependent, at top level) is
         # the shape this exists for.
         seed_depth = 0
-        for seed_line in text.splitlines():
+        # multi-line commands join before the seed reads them: xz's
+        # option(ENABLE_SMALL "docstring spanning \
+        # two lines") never closes its quote on the first line, so the
+        # single-line scan never matched and the valueless option went
+        # unknown — if(ENABLE_SMALL) then over-included BOTH arms,
+        # emitting -DHAVE_SMALL while still compiling the full-size tables
+        # the small build replaces. joining is paren-depth exact.
+        joined_seed_lines = []
+        pending_seed = ""
+        for raw_seed_line in text.splitlines():
+            candidate = (pending_seed + " " + raw_seed_line.strip()) if pending_seed else raw_seed_line
+            opens = candidate.count("(")
+            closes = candidate.count(")")
+            if pending_seed or opens > closes:
+                if opens > closes:
+                    pending_seed = candidate
+                    continue
+                pending_seed = ""
+            joined_seed_lines.append(candidate)
+        if pending_seed:
+            joined_seed_lines.append(pending_seed)
+        for seed_line in joined_seed_lines:
             seed_stripped = seed_line.strip()
             seed_head = seed_stripped.split("(", 1)[0].strip().lower() if "(" in seed_stripped else (seed_stripped.split()[0].lower() if seed_stripped.split() else "")
             if seed_head in ("if", "foreach", "function", "macro", "while"):
@@ -828,9 +849,16 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 if seed_match:
                     facts.setdefault(seed_match.group(1), seed_match.group(2) or "OFF")
 
+    # test_big_endian's variable is host truth for the whole file — the
+    # per-condition probe text never carries the call, so extraction inside
+    # evaluate_cmake_options cannot fire: thread the file's vocabulary in.
+    file_big_endian = set()
+    for be_match in _re.finditer(r"(?im)^\s*test_big_endian\s*\(\s*([A-Za-z0-9_]+)", text):
+        file_big_endian.add(be_match.group(1))
+
     def _cond_verdict(cond: str):
         probe_text = f"if({cond})\nset(CLAP_SEQ_PROBE 1)\nendif()\n"
-        probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined)
+        probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, known_big_endian=file_big_endian)
         if "CLAP_SEQ_PROBE" not in probe_out:
             return False
         if "if(" not in probe_out:
@@ -3219,7 +3247,7 @@ def strip_dead_host_regions(text: str, host_constants: dict) -> str:
     return "".join(out)
 
 
-def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False, external_assigned=None, convict_undefined=False, join_multiline=True) -> str:
+def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False, external_assigned=None, convict_undefined=False, join_multiline=True, known_big_endian=None) -> str:
     """preprocessing pass: option() declarations are cmake's static boolean
     vocabulary, and if(<option>)/if(NOT <option>) blocks gated on them are
     statically evaluable — a false-gated block's targets do not exist in the
@@ -3371,7 +3399,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
     # variable it names evaluates false — expat's BYTEORDER selection is
     # the canonical consumer. when a big-endian target ever lands this
     # becomes target-derived instead of hardcoded.
-    big_endian_vars = set()
+    big_endian_vars = set(known_big_endian or ())
     for match in _re.finditer(r"(?im)^\s*test_big_endian\s*\(\s*([A-Za-z0-9_]+)", stripped):
         big_endian_vars.add(match.group(1))
 

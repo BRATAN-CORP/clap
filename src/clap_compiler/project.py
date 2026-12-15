@@ -655,9 +655,9 @@ def load_project(start: Path) -> Optional[Project]:
     seen_check_vars = set()
     import re as _re
     for entry in check_table:
-        kinds = [kind for kind in ("include", "function", "symbol", "library", "package", "source", "type_size", "endian_big", "endian_little") if kind in entry]
+        kinds = [kind for kind in ("include", "function", "symbol", "library", "package", "source", "type_size", "endian_big", "endian_little", "struct_member") if kind in entry]
         if len(kinds) != 1:
-            raise ProjectError(f"{config_path}: every [[check]] entry needs exactly one of include/function/symbol/library/package/source/type_size/endian_big/endian_little")
+            raise ProjectError(f"{config_path}: every [[check]] entry needs exactly one of include/function/symbol/library/package/source/type_size/endian_big/endian_little/struct_member")
         kind = kinds[0]
         subject = entry[kind]
         if not isinstance(subject, str) or not subject.strip():
@@ -709,6 +709,11 @@ def load_project(start: Path) -> Optional[Project]:
             # Without search, the entire link list is required together.
             "search": bool(entry.get("search", False)),
         })
+        if kind == "struct_member":
+            struct_type = entry.get("struct_type", "")
+            if not isinstance(struct_type, str) or not struct_type.strip():
+                raise ProjectError(f"{config_path}: struct_member check {var!r} needs a struct_type naming the aggregate")
+            validated_checks[-1]["struct_type"] = struct_type.strip()
     vcpkg_root = section.get("vcpkg_root")
     vcpkg_triplet = section.get("vcpkg_triplet")
     if vcpkg_root is not None:
