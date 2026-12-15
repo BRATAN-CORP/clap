@@ -130,7 +130,7 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     # -fsyntax-only, which zig cc answers with a cache-rename error — every
     # accumulated header read as uncompilable. cached false negatives from
     # that era must re-probe once rather than keep the wrong answer.
-    digest.update(b"hdrv5" if check.get("headers") else b"")
+    digest.update(b"hdrv6" if check.get("headers") else b"")
     # width-candidates-v2: the candidate tuple grew struct-plausible sizes
     # (sockaddr_in6 is 28 bytes — no small-power width ever matched, so
     # struct presence probes false-negatived wholesale). cached zeros from
@@ -182,6 +182,64 @@ def _source_probe_header_compiles(header, compiler_command, compile_flags, probe
     return result
 
 
+_ACCUM_COMPILE_CACHE = {}
+_ACCUM_LOCK = None
+
+
+def _accum_compile(trial, compiler_command, compile_flags, probe_dir):
+    """compile-test a tuple of headers together, cached by the exact tuple:
+    accumulation chains re-walk the same prefixes across dozens of probes,
+    so each distinct accumulation state compiles once per build."""
+    global _ACCUM_LOCK
+    import threading as _threading
+    if _ACCUM_LOCK is None:
+        _ACCUM_LOCK = _threading.Lock()
+    cache_key = (tuple(trial), tuple(compiler_command), tuple(compile_flags))
+    with _ACCUM_LOCK:
+        if cache_key in _ACCUM_COMPILE_CACHE:
+            return _ACCUM_COMPILE_CACHE[cache_key]
+    tag = abs(hash(tuple(trial))) % 999999
+    probe_source = probe_dir / f"acc-{tag}-{_threading.current_thread().ident}.c"
+    probe_object = probe_dir / f"acc-{tag}-{_threading.current_thread().ident}.o"
+    result = False
+    try:
+        probe_source.write_text("".join(f"#include <{h}>\n" for h in trial) + "int main(void) { return 0; }\n", encoding="utf-8")
+        completed = subprocess.run(
+            [*compiler_command, *compile_flags, "-c", str(probe_source), "-o", str(probe_object)],
+            capture_output=True, timeout=30, check=False,
+        )
+        result = completed.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        result = False
+    finally:
+        for artifact in (probe_source, probe_object):
+            try:
+                artifact.unlink()
+            except OSError:
+                pass
+    with _ACCUM_LOCK:
+        _ACCUM_COMPILE_CACHE[cache_key] = result
+        if len(_ACCUM_COMPILE_CACHE) > 8192:
+            _ACCUM_COMPILE_CACHE.clear()
+    return result
+
+
+def _accumulate_headers(headers, compiler_command, compile_flags, probe_dir):
+    """cmake-truth accumulation: a chain appends a header only when the probe
+    compiling the accumulated set PLUS that header succeeds. pairwise conflicts
+    (linux/mount.h macros colliding with sys/mount.h enums) self-limit exactly
+    the way the real configure does — an independent per-header existence
+    filter passes both sides of the conflict and the combined probe still
+    fails, which is how libarchive's wchar chain answered false for a header
+    every Linux host ships."""
+    acc = []
+    for header in headers:
+        trial = acc + [header]
+        if _accum_compile(trial, compiler_command, compile_flags, probe_dir):
+            acc = trial
+    return acc
+
+
 def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     """one probe, end to end: write the source, compile/link, clean up.
 
@@ -225,10 +283,7 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
         # headers across a hundred-plus probes, and an uncached compile per
         # header per probe multiplies into thousands of subprocesses —
         # adoption of libevent measured in tens of minutes exactly here.
-        kept = []
-        for header in check["headers"]:
-            if _source_probe_header_compiles(header, compiler_command, compile_flags, probe_dir, key):
-                kept.append(header)
+        kept = _accumulate_headers(list(check["headers"]), compiler_command, compile_flags, probe_dir)
         # the upstream accumulation idiom appends the queried header LAST:
         # check_include_files("${EVENT_INCLUDES}sys/random.h" ...) asks about
         # the tail specifically. it must survive filtering, or a missing
