@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.180.0
+
+### Fixed
+
+- **cmake probe pipeline ordering** (#1506): the sequential substitution now literalizes computationally-derived probe names before the post-inline scan — libevent's `CHECK_INCLUDE_FILE_CONCAT` derive-a-name family (`string(REGEX REPLACE)` → `string(TOUPPER)` → concatenation leaving `${HAVE_FILE_DEF}` at call sites) extracts and executes: 80 probes where 39 survived, all 42 `EVENT__HAVE_*_H` accumulative header probes. The regression the probe-visibility wave introduced closes: libevent is back to its documented 8-error openssl-samples frontier with clean compilation
+- **probe re-extraction unions across iteration passes** (#1504): probes discovered on earlier passes are never dropped when a later pass loses them to evaluation artifacts — extraction is monotonically accumulative
+- **cmake function collection reads the spliced stream** (#1505): macros defined in `include()`d modules (libevent's `cmake/Macros.cmake`) are visible to inlining — they were invisible when collection read raw files while splicing concatenated modules into the top-level stream
+- **`option()` help-text quoting** (#1503): multiword help strings no longer leak their second word as the default value when no explicit default follows — xz's `option(ENABLE_SMALL "Reduce code size...")` seeded the literal string "code" (truthy!) and poisoned the whole evaluation. Any cmake tree with multiword option docs and absent defaults was exposed
+- **probe extraction reads the spliced stream** (#1502): probes living inside `include()`d cmake modules (xz's tuklib cascades) extract and execute; `../`-prefixed includes re-anchor to the correct directory
+- **drop_dead rescue counts `option()`** (#1501): options mutated only inside dead regions no longer convict the option itself — pcre2grep extracts, builds and runs (capture groups correct, version 10.44 exact)
+
+### Validation
+
+- pcre2grep: extraction + build + capture-group correctness end-to-end
+- lsqpack: zero-error build
+- xz: zero-error end-to-end (xzdec byte-exact roundtrip) — the lexer-wave regression is closed at root
+- libevent: clean compilation; the partial-probe-truth poisoning class (35 partial `EVENT__HAVE` defines with zero header-family defines) is closed by the pipeline ordering fix
+
 ## 0.179.0
 
 ### adoption — file(GLOB) evaluation, lexer fidelity, probe strictness consistency: pcre2/expat/qlibc/c-ares/libwebp validate
