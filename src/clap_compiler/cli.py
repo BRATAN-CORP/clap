@@ -7471,6 +7471,74 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # is the canonical shape. tokens carrying an unresolvable @SUBST@ are
         # configure-time knowledge and honestly drop.
         am_define_tokens = []
+        # plain-makefile flag truth is the same fixed vocabulary automake
+        # speaks — entr's Makefile.linux carries CPPFLAGS += -D_GNU_SOURCE
+        # -D_LINUX_PORT and the base Makefile.bsd writes -DRELEASE in the
+        # compile recipe itself. the chain matters because platform files
+        # include the base: Makefile.linux says `include Makefile.bsd` and
+        # the flags union exactly like make unions them. makefile-local
+        # variables resolve one substitution deep — RELEASE = 5.9 feeding
+        # -DRELEASE=\"${RELEASE}\" is static text either way.
+        def _plain_makefile_texts():
+            seen_mk = set()
+            queue = []
+            if (directory / "Makefile").is_file():
+                queue.append(directory / "Makefile")
+            else:
+                # the configure-copies-the-platform-file shape: entr's
+                # configure is cp Makefile.linux Makefile, so the platform
+                # spelling for the host IS the makefile truth.
+                import platform as _plat_mk
+                host_mk = {"Linux": "linux", "Darwin": "macos"}.get(_plat_mk.system())
+                if host_mk and (directory / f"Makefile.{host_mk}").is_file():
+                    queue.append(directory / f"Makefile.{host_mk}")
+            while queue and len(seen_mk) < 6:
+                mk = queue.pop(0)
+                if mk in seen_mk or not mk.is_file():
+                    continue
+                seen_mk.add(mk)
+                try:
+                    mk_text = mk.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for inc in re.finditer(r"(?m)^\s*-?include\s+([A-Za-z0-9_./+-]+)", mk_text):
+                    candidate = directory / inc.group(1)
+                    if candidate.is_file() and candidate not in seen_mk:
+                        queue.append(candidate)
+                yield mk_text
+        mk_assignments = {}
+        mk_flag_lines = []
+        for mk_text in _plain_makefile_texts():
+            mk_clean = re.sub(r"#[^\n]*", "", mk_text)
+            mk_clean = re.sub(r"\\\n", " ", mk_clean)
+            for assign in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)[ \t]*[:+]?=[ \t]*(.+)$", mk_clean):
+                mk_assignments.setdefault(assign.group(1), assign.group(2).strip())
+            for mk_line in mk_clean.splitlines():
+                stripped_mk = mk_line.strip()
+                is_flag_assign = re.match(r"^(?:[A-Za-z_][A-Za-z0-9_]*_)?(?:CPPFLAGS|CFLAGS|DEFINES)\s*\+?=", stripped_mk)
+                is_compile_recipe = "-D" in stripped_mk and re.search(r"\$[{(]CC[)}]|\bcc\b|\$[{(]CPP[)}]", stripped_mk) and "=" not in stripped_mk.split("-D")[0]
+                if is_flag_assign or is_compile_recipe:
+                    mk_flag_lines.append(stripped_mk)
+        def _mk_expand(value, depth=0):
+            if depth > 4:
+                return value
+            expanded = re.sub(r"\$\(([A-Za-z0-9_]+)\)|\$\{([A-Za-z0-9_]+)\}",
+                              lambda m: mk_assignments.get(m.group(1) or m.group(2), m.group(0)), value)
+            return _mk_expand(expanded, depth + 1) if expanded != value else value
+        for flag_src in mk_flag_lines:
+            assign_strip = re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*\+?=", flag_src)
+            if assign_strip:
+                flag_src = flag_src[assign_strip.end():]
+            for token in _mk_expand(flag_src).split():
+                if not token.startswith("-D"):
+                    continue
+                define_token = token[2:]
+                if "$" in define_token:
+                    continue
+                define_token = define_token.replace('\\"', '"').strip()
+                define_token = define_token.replace("'", "")
+                if define_token and re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=.*)?$", define_token, re.S) and define_token not in am_define_tokens:
+                    am_define_tokens.append(define_token)
         for am in sorted(directory.glob("*.am")) + sorted(directory.glob("src/*.am")):
             try:
                 am_flags_text = am.read_text(encoding="utf-8", errors="ignore")
