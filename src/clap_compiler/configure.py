@@ -1084,8 +1084,41 @@ def parse_configure_ac(text: str) -> dict:
     # not exist. values must be pure literal tokens: anything carrying a
     # further indirection stays invisible.
     shell_vars = {}
-    for assign_match in re.finditer(r"(?m)^\s*([a-z_][a-z0-9_]*)=(?:\"([A-Za-z0-9_ |]+)\"|'([A-Za-z0-9_ |]+)'|([A-Za-z0-9_]+))\s*$", text):
-        shell_vars[assign_match.group(1)] = assign_match.group(2) or assign_match.group(3) or assign_match.group(4)
+    # bracketed assignments are m4 argument spelling: AC_ARG_WITH writes
+    # its default action as [with_config="/.config"], and path values carry
+    # slashes and dots the token-only class rejected. two assignment truths
+    # compete: an UNCONDITIONAL assignment is the default action and wins
+    # over any conditional override (htop's with_config default /.config
+    # loses to /.pcp only on the pcp platform variant), while among
+    # conditional assignments last-wins is the else-branch bias — the
+    # minimal-host answer nano's nano_reg_extended needs.
+    conditional_vars = {}
+    if_depth = 0
+    for line in text.splitlines():
+        stripped_line = line.strip()
+        if re.match(r"^if\s", stripped_line):
+            if_depth += 1
+        elif re.match(r"^fi\b", stripped_line) or stripped_line == "fi":
+            if_depth = max(0, if_depth - 1)
+        assign_match = re.match(r"\s*\[?([a-z_][a-z0-9_]*)=(?:\"([A-Za-z0-9_ |/.+-]+)\"|'([A-Za-z0-9_ |/.+-]+)'|([A-Za-z0-9_]+))\]?\s*$", stripped_line)
+        if assign_match:
+            conditional_vars[assign_match.group(1)] = assign_match.group(2) or assign_match.group(3) or assign_match.group(4)
+    shell_vars = dict(conditional_vars)
+    # the AC_ARG_WITH/AC_ARG_ENABLE default action is precise static truth:
+    # its assignments run exactly when the user passes nothing, which is
+    # adoption's position always — htop's with_config default /.config
+    # loses to /.pcp only on the pcp platform variant, and a naive if/fi
+    # depth count cannot tell the difference inside real configure.ac
+    # shell. macro-argument extraction can.
+    for arg_macro in re.finditer(r"AC_ARG_(?:WITH|ENABLE)\(", text):
+        open_paren = text.index("(", arg_macro.start())
+        try:
+            args_body, args_end = _scan_parens(text, open_paren + 1)
+        except Exception:
+            continue
+        body_text = text[open_paren + 1:args_end]
+        for default_assign in re.finditer(r"\[\s*([a-z_][a-z0-9_]*)=(?:\"([A-Za-z0-9_ |/.+-]+)\"|'([A-Za-z0-9_ |/.+-]+)')\s*\]", body_text):
+            shell_vars[default_assign.group(1)] = default_assign.group(2) or default_assign.group(3)
     # the enable-feature idiom is autoconf's default-on shape: AC_ARG_ENABLE
     # with no action, then `if test "x$enable_x" != xno` gating the define —
     # the feature is ON unless the user disabled it, and adoption carries no
@@ -1101,11 +1134,17 @@ def parse_configure_ac(text: str) -> dict:
         ):
             literal_defines.setdefault(feat_define.group(1), "1")
     for indirect_match in re.finditer(
-        r"AC_DEFINE(?:_UNQUOTED)?\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,\s*\[?\$([a-z_][a-z0-9_]*)\]?\s*[,\)]", text
+        r'AC_DEFINE(?:_UNQUOTED)?\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,\s*\[?("?)\$([a-z_][a-z0-9_]*)("?)\]?\s*[,\)]', text
     ):
-        name, shell_var = indirect_match.group(1), indirect_match.group(2)
+        name, quote_open, shell_var, quote_close = indirect_match.groups()
         resolved = shell_vars.get(shell_var)
         if resolved and "$" not in resolved and name not in literal_defines:
+            # the define's own quoting is part of the value: htop writes
+            # CONFIGDIR as ["$with_config"] because the path IS a string
+            # literal in C — dropping the quotes substitutes bare tokens
+            # that no longer parse as expressions.
+            if quote_open and quote_close:
+                resolved = '"' + resolved + '"'
             literal_defines[name] = resolved
     # AC_C_BIGENDIAN is fixed vocabulary: the macro probes byte order and
     # runs the matching action branch, whose AC_DEFINEs are the project's
