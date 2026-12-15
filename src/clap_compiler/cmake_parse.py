@@ -1907,7 +1907,7 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
         def_regions.append(match.group(0))
         return "\x00CLAPDEF" + str(len(def_regions) - 1) + "\x00"
     text = _re.sub(r"(?ims)^\s*(?:macro|function)\s*\(.*?^\s*end(?:macro|function)\s*\([^)]*\)[ \t]*$", _mask, text)
-    pattern = _re.compile(
+    _re.compile(
         r"(?ims)^\s*foreach\s*\(\s*([A-Za-z0-9_]+)\s+([^)]+?)\s*\)\s*\n(.*?)^\s*endforeach\s*\([^)]*\)\s*$",
         _re.M,
     )
@@ -1956,8 +1956,8 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
                 end_line = lines[j - 1].rstrip("\n")
                 end_stripped = end_line.strip().lower()
                 if end_stripped.startswith("endforeach"):
-                    start_pos = sum(len(l) for l in lines[:start])
-                    end_pos = sum(len(l) for l in lines[:j])
+                    start_pos = sum(len(line) for line in lines[:start])
+                    end_pos = sum(len(line) for line in lines[:j])
                     found.append((start_pos, end_pos, m.group(1), m.group(2), body))
                 i = j
             else:
