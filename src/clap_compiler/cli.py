@@ -4927,6 +4927,42 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for excl in excluded_subdirs
                     )
                 ]
+            # standalone nested projects: a CMakeLists carrying its own
+            # cmake_minimum_required + project() pair that no add_subdirectory
+            # in the tree references is not part of this build — it is a
+            # separate project that happens to live inside the checkout.
+            # libarchive's build/la-lint is the canonical instance: a
+            # clang-tooling developer utility with its own find_package(Clang
+            # REQUIRED) that upstream never wires into the main build, and
+            # scanning it invents an uncompilable target out of thin air.
+            root_cmake = directory / "CMakeLists.txt"
+            standalone_excluded = []
+            if root_cmake.is_file():
+                # the gate is the root's existence: when the tree has no root
+                # CMakeLists the nested standalone IS the build system —
+                # zstd's build/cmake shape is the canonical instance — and
+                # excluding it erases the project entirely.
+                sub_ref_pattern = re.compile(r"(?im)^\s*add_subdirectory\s*\(\s*\"?([A-Za-z0-9_./+-]+)")
+                referenced_dirs = set()
+                for cmake_file in cmake_files:
+                    try:
+                        for sub_match in sub_ref_pattern.finditer(spliced_cmake_text(cmake_file)):
+                            referenced_dirs.add((cmake_file.parent / sub_match.group(1)).resolve())
+                    except OSError:
+                        continue
+                for cmake_file in cmake_files:
+                    if cmake_file.resolve() == root_cmake.resolve():
+                        continue
+                    if cmake_file.parent.resolve() in referenced_dirs:
+                        continue
+                    try:
+                        head_text = cmake_file.read_text(encoding="utf-8", errors="ignore")[:4000]
+                    except OSError:
+                        continue
+                    if re.search(r"(?im)^\s*cmake_minimum_required\s*\(", head_text) and re.search(r"(?im)^\s*project\s*\(", head_text):
+                        standalone_excluded.append(cmake_file)
+            if standalone_excluded:
+                cmake_files = [cf for cf in cmake_files if cf not in standalone_excluded]
             # user-defined function vocabulary — googletest's cxx_library
             # lives in cmake/internal_utils.cmake and every target in the
             # tree is created through it. definitions collect across both
