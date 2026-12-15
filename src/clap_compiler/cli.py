@@ -5503,6 +5503,88 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         all_target_names.add(target["name"])
                 except OSError:
                     continue
+            # echo-only custom commands are fixed-vocabulary codegen: curl's
+            # perl-less fallback writes tool_hugehelp.c as a sequence of
+            # cmake -E echo lines into a redirection, and the output unit is
+            # ordinary source the target list names explicitly. any command
+            # in the block that is not an echo (perl/python/shell) is real
+            # codegen clap does not execute, and the output stays unwritten —
+            # the define gating it upstream is the tree's own honest answer.
+            for cmake_file in depth_ordered:
+                try:
+                    cc_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for cc_match in re.finditer(r"(?is)add_custom_command\s*\(", cc_text):
+                    depth_cc = 0
+                    scan_pos = cc_match.end() - 1
+                    block_end = None
+                    in_quotes_cc = False
+                    pos = scan_pos
+                    while pos < len(cc_text):
+                        ch = cc_text[pos]
+                        if ch == "\\":
+                            pos += 2
+                            continue
+                        if ch == '"':
+                            in_quotes_cc = not in_quotes_cc
+                        elif not in_quotes_cc:
+                            if ch == "(":
+                                depth_cc += 1
+                            elif ch == ")":
+                                depth_cc -= 1
+                                if depth_cc == 0:
+                                    block_end = pos
+                                    break
+                        pos += 1
+                    if block_end is None:
+                        continue
+                    block = cc_text[cc_match.end():block_end]
+                    output_match = re.match(r'\s*(?i:OUTPUT)\s+"?([A-Za-z0-9_./+@-]+)"?', block)
+                    if not output_match:
+                        continue
+                    output_name = output_match.group(1)
+                    if "/" in output_name or output_name.startswith("."):
+                        continue
+                    echo_steps = []
+                    echo_only = True
+                    for cmd_match in re.finditer(r'(?is)\bCOMMAND\s+(.*?)(?=\bCOMMAND\s+|\bDEPENDS\s+|\bVERBATIM|\bWORKING_DIRECTORY|\bMAIN_DEPENDENCY|$)', block):
+                        cmd_text = cmd_match.group(1).strip()
+                        echo_match = re.match(
+                            r'^"?\$\{CMAKE_COMMAND\}"?\s+-E\s+echo\s+((?:[^>]|>(?!>))*)(>>?)\s*"?([A-Za-z0-9_./+@-]+)"?\s*$',
+                            cmd_text,
+                        )
+                        if not echo_match:
+                            echo_only = False
+                            break
+                        payload_raw = echo_match.group(1).strip()
+                        redirect = echo_match.group(2)
+                        target_name = echo_match.group(3)
+                        if target_name != output_name:
+                            echo_only = False
+                            break
+                        payload_parts = re.findall(r'"((?:[^"\\]|\\.)*)"', payload_raw)
+                        if payload_parts:
+                            payload = " ".join(payload_parts)
+                        else:
+                            payload = payload_raw.strip()
+                        payload = payload.replace('\\"', '"').replace("\\n", "\n").replace("\\\\", "\\")
+                        echo_steps.append((redirect, payload))
+                    if not echo_only or not echo_steps:
+                        continue
+                    content = ""
+                    for redirect, payload in echo_steps:
+                        if redirect == ">":
+                            content = payload + "\n"
+                        else:
+                            content += payload + "\n"
+                    try:
+                        out_path = cmake_file.parent / output_name
+                        if not out_path.exists():
+                            out_path.write_text(content, encoding="utf-8")
+                    except OSError:
+                        continue
+
             cmake_targets = []
             dir_defines_map = {}
             for cmake_file in depth_ordered:
@@ -5554,7 +5636,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # over-include — xz's tuklib_add_definition_if chain
                     # emitted HAVE_OPTRESET (a BSD-only symbol) into every
                     # linux target because the evaluation ran blind.
-                    own_defines = parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preserve_unknown=True, probe_facts=probe_facts))
+                    own_defines = parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
                     if own_defines:
                         bucket = dir_defines_map.setdefault(cmake_file.parent, [])
                         for define in own_defines:
