@@ -6676,10 +6676,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     item for item in derived_checks
                     if item[0] != "function" or item[2] not in linked_vars
                 ]
-                template_var_names = {var for _, _, var in derived_checks}
+                # configure.ac's literal probes are the authored truth — the
+                # template-derived reconstruction guesses subject spellings
+                # (HAVE_NCURSESW_CURSES_H unmangles to ncursesw_curses.h
+                # while autoconf means ncursesw/curses.h), so a var configure
+                # probes explicitly must never be suppressed by the template
+                # guessing the same name worse.
                 for probe in ac_result["checks"]:
-                    if probe["var"] in template_var_names:
-                        continue
                     autoconf_checks.append(probe)
             except OSError:
                 pass
@@ -6913,7 +6916,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     var_lines = "\n".join(f"{name} = " + _toml_basic_string(ac_subst_vars[name]) for name in entry_vars)
                     chunk += f"\n[configure.vars]\n{var_lines}"
                 chunks.append(chunk + "\n")
+            configure_probe_vars = {probe["var"] for probe in autoconf_checks}
             for kind, subject, var in derived_checks[:128]:
+                if var in configure_probe_vars:
+                    continue
                 chunks.append(f'[[check]]\n{kind} = "{subject}"\nvar = "{var}"\n')
             # the cap is noise control, not architecture: probe compiles are
             # cheap and cached, and per-file gates convict honestly whatever
@@ -7056,9 +7062,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # conditional region are conditional sources.
                 indirect = re.match(r"^[A-Za-z0-9_]+\s*[:+]?=\s*(.+)$", stripped_line)
                 if indirect and cond_stack and cond_stack[-1][1] > 0:
+                    # += is append in makefile semantics: htop defines
+                    # linux_platform_sources unconditionally and EXTENDS it
+                    # inside if HAVE_DELAYACCT — overwriting the base with
+                    # the extension resolves the variable to one unit and
+                    # every real platform unit stays invisible.
                     am_assignments_here = {}
-                    for assign in re.finditer(r"(?m)^([A-Za-z0-9_]+)\s*[:+]?=\s*(.+)$", am_raw):
-                        am_assignments_here[assign.group(1)] = assign.group(2).strip()
+                    for assign in re.finditer(r"(?m)^([A-Za-z0-9_]+)\s*([:+]?)=\s*(.+)$", am_raw):
+                        if assign.group(2) == "+" and assign.group(1) in am_assignments_here:
+                            am_assignments_here[assign.group(1)] += " " + assign.group(3).strip()
+                        else:
+                            am_assignments_here[assign.group(1)] = assign.group(3).strip()
                     def _cond_resolve(value, depth=0):
                         if depth > 6:
                             return value
