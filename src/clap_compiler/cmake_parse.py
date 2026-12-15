@@ -1146,10 +1146,14 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
         if not _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name):
             return
         if not pieces:
-            # valueless cache declaration — set(KNOB CACHE PATH "doc") declares
-            # an empty cache variable, and empty is false in cmake truthiness.
-            if cache_cut:
-                facts[name] = ""
+            # an empty value is still a VALUE: set(X "") defines X as the
+            # empty string in cmake truth — if(X) false, X STREQUAL "" true —
+            # exactly like the valueless cache declaration. dropping the
+            # assignment left the variable undefined, and the comparison
+            # fallback then misread it as the literal name — curl's
+            # empty-default cache strings (CURL_CA_EMBED) convicted every
+            # emptiness gate backwards exactly here.
+            facts[name] = ""
             return
         def _expand(piece):
             def _sub(m):
@@ -4290,7 +4294,12 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             host_system_name = "Windows"
         else:
             host_system_name = None
-        cmp_match = _re.match(r'^(\$\{)?([A-Za-z0-9_]+)\}?\s+(STREQUAL|MATCHES)\s+"?([^"\s]+)"?$', expr)
+        # operands quote optionally on both sides and the right side may be
+        # EMPTY — curl's if(NOT CURL_CA_EMBED STREQUAL "") is the canonical
+        # shape, an empty-string comparison is ordinary cmake vocabulary,
+        # and a match requiring a non-empty pattern left the whole expression
+        # unevaluated: every empty-default cache string convicted truthy.
+        cmp_match = _re.match(r'^"?(\$\{)?([A-Za-z0-9_]+)\}?"?\s+(STREQUAL|MATCHES)\s+"?([^"\s]*)"?$', expr)
         if cmp_match and host_system_name is not None:
             is_ref = cmp_match.group(1) is not None
             var, op, pattern = cmp_match.group(2), cmp_match.group(3), cmp_match.group(4)
