@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.183.0
+
+### cmake extraction correctness — the libevent wave
+
+- cmake comments strip BEFORE multiline joining (comments end at the physical newline even inside one command; joining first glued comment text inline and jammed every following command onto one mega-line) — libevent probe extraction 80 → 133
+- the comment stripper is bracket-argument aware — probe sources ride in `[[ ]]` literals and stripping inside them corrupted structure into a minutes-long join pathology
+- probe header-compile filtering answers through the cached oracle in both loops — adoption of accumulation-heavy trees drops from minutes to seconds
+- string(TOUPPER) execution skips variable-referenced input in substitution AND capture — uppercasing a reference spelling stored the reference itself, collapsing every derive-a-name probe to a lowercase name nothing consumes (libevent's entire foreach-over-list probe surface)
+- the union scan reads self-referential `set(X ${X} item)` accumulation, and substitution expands text-assigned variables empty before their first assignment — cmake's own bootstrap truth for the idiom; probe headers now carry the real accumulated list
+- libevent core library validated end to end: event-config.h carries real host truth, backend units compose through probe-conditioned gates, and `event_base_get_method()` answers epoll at runtime
+- CTest literal test filter applies the same case-sensitive substring rule as the direct path (#1538)
+
 ## 0.182.1
 
 hotfix: `clap --version` reports the release version again — the 0.182.0
