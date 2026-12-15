@@ -2489,6 +2489,18 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             return resolved[0]
         return None
 
+    # tree-declared target names are never system libraries: an
+    # add_library(x INTERFACE) flags shell — simdjson-internal-flags —
+    # legitimately extracts as no artifact, but a consumer's link edge to it
+    # is an in-tree reference, and emitting it as a system -l makes the link
+    # hunt a library that exists nowhere. imported targets are the exception:
+    # add_library(z STATIC IMPORTED) is precisely a system library wearing a
+    # target name, and those still translate.
+    tree_target_names = set()
+    for decl in _re.finditer(r"add_(?:library|executable)\s*\(\s*([^\s)]+)([^)]*)", stripped, _re.S | _re.I):
+        decl_name = decl.group(1).strip().strip('"')
+        if "IMPORTED" not in decl.group(2).upper():
+            tree_target_names.add(decl_name)
     for match in _re.finditer(r"target_link_libraries\s*\((.*?)\)", stripped, _re.S | _re.I):
         tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
         if not tokens:
@@ -2573,6 +2585,8 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # paths) stays invisible.
                 candidates = resolve(tok) if tok.startswith("$") else [tok.strip().strip('"')]
                 for candidate in candidates:
+                    if candidate in tree_target_names:
+                        continue
                     # well-known namespaced imported targets are cmake's own
                     # spelling for system libraries — ZLIB::ZLIB is by
                     # definition the system zlib find_package located, so the
