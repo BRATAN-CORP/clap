@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.181.0
+
+### cmake evaluator correctness wave
+
+- escape-aware quote lexing in the multiline joiner: `\"` inside C probe bodies is string content, not a delimiter — wedged quote state no longer jams following commands into scan-invisible mega-lines
+- probe facts thread into configure extraction capture, and region-discriminated capture skips assignments inside unevaluated if/endif chains — the shim contract becomes structural rather than accidental
+- probe-vocabulary discrimination: HAVE_/_FOUND-shaped names are exempt from undefined-is-false conviction only when genuinely probe vocabulary; in a probe-answering world a probe-shaped name absent from the probe set is ordinary derived state
+- position-correct conviction: the assigned_names shield no longer protects assignments inside regions evaluation already proved dead — libzip's crypto backend chain resolves on the actual host (only zip_crypto_openssl.c compiles, zipmerge/ziptool link)
+
+### adoption truths
+
+- harness cmake directories (ossfuzz/fuzz/benchmark/demo/testing) never declare product targets — libzip's fuzzer targets stop extracting as phantom build failures
+- automake conditionals whose test rides an AC_ARG_ENABLE variable gate on the feature, not a dangling probe spelling
+- namespaced imported targets learn BZip2::BZip2, LibLZMA::LibLZMA and zstd spellings — compression backends link the system libraries find_package located
+- amalgamation detection generalizes beyond the tree root — duktape's four spellings of one library collapse correctly
+
+### autoconf extraction truths
+
+- configure.ac literal probes beat template-derived reconstruction (ncursesw/curses.h slash spellings probe correctly)
+- AC_DEFINE quoting is part of the value — CONFIGDIR-style string literal defines parse as expressions again
+- makefile += appends instead of overwriting — htop's linux platform routing becomes visible
+- AC_ARG_WITH/AC_ARG_ENABLE default-action assignments extracted from macro arguments — htop compiles with zero errors end-to-end
+
 ## 0.180.0
 
 ### Fixed
