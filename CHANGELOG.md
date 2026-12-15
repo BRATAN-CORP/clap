@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.182.0
+
+### cmake evaluator correctness
+
+- undefined variable references expand to empty, not their literal — the self-referential shy-set cache idiom `set(V "${V}" CACHE ...)` no longer reads truthy on the second pass and resurrects regions already decided dead (#1520)
+
+### adoption extraction truths
+
+- COMPILE_FLAGS surfaces yield only macro-shaped tokens as defines — `-fPIC` no longer renders as `-D-fPIC` and breaks the command line; sqlitecpp validated end-to-end (#1521)
+- cmake-declared harness targets drop when stem-named and framework-evidenced; C++20 module implementation units (first token `module;`) are never part of a traditional-library build; inclusion-amalgamation harnesses (a unit textually `#include`-ing a sibling .c) exclude by main evidence — snappy, semver build end-to-end (#1522)
+- tree-declared non-imported target names veto system-library translation — a consumer's edge to an interface flags shell (simdjson-internal-flags) no longer sends the linker hunting a library that exists nowhere; the framework tree itself is exempt from harness filtering; unity-build products (gtest-all.cc) stay canonical — simdjson validated end-to-end, googletest restored (#1523)
+
+### autoconf extraction truths
+
+- the AC_DEFINE/AC_LIBOBJ couple gates compat units on the real probe variable — tmux's base64 compat unit binds to HAVE_B64_NTOP, not a stem-derived guess no probe declares (#1524)
+
+### Validation
+
+- simdjson: libsimdjson.a parses real JSON correctly end-to-end
+- sqlitecpp: in-memory database insert/select roundtrips correctly
+- semver, utf8proc, snappy: zero-error builds restored or newly validated
+
 ## 0.181.0
 
 ### cmake evaluator correctness wave
