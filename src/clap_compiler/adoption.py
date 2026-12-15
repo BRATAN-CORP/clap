@@ -17,7 +17,7 @@ _SOURCE_SKIP = {
     "test", "tests", "testing", "example", "examples", "samples", "contrib", "bench", "benchmarks",
     "ossfuzz", "fuzz", "fuzzing", "doc", "docs", ".github", "cmake", "scripts", "tools", "reference-projects", "demo",
 }
-_CMAKE_SKIP = {"test", "tests", "examples", "contrib", "doc", "docs", ".github", "scripts"}
+_CMAKE_SKIP = {"test", "tests", "testing", "example", "examples", "bench", "benchmark", "benchmarks", "ossfuzz", "fuzz", "fuzzing", "demo", "demos", "contrib", "doc", "docs", ".github", "scripts"}
 
 
 @dataclass

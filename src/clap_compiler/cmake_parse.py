@@ -2579,6 +2579,11 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                         "OpenSSL::Crypto": "crypto",
                         "CURL::libcurl": "curl",
                         "LibXml2::LibXml2": "xml2",
+                        "BZip2::BZip2": "bz2",
+                        "LibLZMA::LibLZMA": "lzma",
+                        "zstd::libzstd": "zstd",
+                        "zstd::libzstd_static": "zstd",
+                        "zstd::libzstd_shared": "zstd",
                     }
                     # Iconv::Iconv is host-conditional: glibc carries iconv
                     # inside libc and no separate libiconv exists to link —
