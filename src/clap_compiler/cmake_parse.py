@@ -2033,6 +2033,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # every region after the first multiline command (pcre2's library targets
     # vanished through exactly this). unparseable multiline conditions still
     # evaluate unknown and over-include, which is the honest direction.
+    original_text = text
     text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True))
     stripped = _strip_cmake_comments(text)
     variables = {}
@@ -2516,13 +2517,27 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
 
     dir_defines = []
     dir_define_names = set()
+    # directory defines carry conditional provenance the flat extraction text
+    # destroys: the drop_dead evaluation strips every if/endif structural line
+    # and floats the content for extraction, so a define inside a provably dead
+    # arm scans exactly like a live one — expat's XML_UNICODE family leaked
+    # onto linux targets through precisely this, because the ushort/wchar_t
+    # arms of the EXPAT_CHAR_TYPE chain are dead when the shy-set default is
+    # char but their add_definitions float in the flat form. cmake's own truth
+    # is the sequential probe-aware evaluation: the same text evaluated without
+    # the extraction-driven flattening, where dead arms drop their content.
+    dir_scan_text = _strip_cmake_comments(
+        unroll_cmake_foreach(
+            evaluate_cmake_fixpoint(original_text, preset=eval_preset, probe_facts=probe_facts, preserve_unknown=True, join_multiline=True)
+        )
+    )
     # set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS "X") — the
     # directory-scoped spelling of add_definitions; curl opts its whole tree
     # into HAVE_CONFIG_H exactly this way, and without it every unit compiles
     # against the fallback path with no probe outcomes at all.
     for dir_prop in _re.finditer(
         r"set_property\s*\(\s*DIRECTORY\s+(?:APPEND\s+)?PROPERTY\s+COMPILE_DEFINITIONS\s+([^\)]+)\)",
-        stripped, _re.S | _re.I,
+        dir_scan_text, _re.S | _re.I,
     ):
         for tok in _re.split(r"[;\s]+", dir_prop.group(1).strip()):
             tok = tok.strip().strip('"')
@@ -2532,7 +2547,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and define_name not in dir_define_names:
                 dir_define_names.add(define_name)
                 dir_defines.append(tok)
-    for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
+    for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", dir_scan_text, _re.S):
         for tok in _re.split(r"\s+", match.group(1).strip()):
             tok = tok.strip().strip('"')
             if tok.startswith("-D"):
