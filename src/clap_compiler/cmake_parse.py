@@ -1447,7 +1447,7 @@ def _cmake_unescape(text: str) -> str:
     return "".join(out)
 
 
-def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_facts=None) -> dict:
+def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_facts=None, skip_unknown_regions=False) -> dict:
     """the ordered assignment vocabulary of a cmake file: set(), list(APPEND)
     and file(GLOB) in file order, because cmake is imperative and the
     ordering IS the semantics. exposed for directory-scope inheritance:
@@ -1471,7 +1471,23 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
     # onto one mega-line — invisible to this scanner, which is line-anchored.
     # libzip's set(HAVE_OPENSSL 1) vanished from the inheritance capture
     # exactly that way.
-    stripped = _strip_cmake_comments(evaluate_cmake_fixpoint(text, probe_facts=probe_facts, convict_undefined=probe_facts is not None))
+    # join_multiline=False: the incoming text has already been through one
+    # evaluation pass whose joiner collapsed the genuine multiline commands
+    # into logical lines — nothing legitimate remains for a second joiner.
+    # what it CAN do is re-jam: probe bodies are C source in multiline
+    # quoted strings, evaluation can cut a region through one, and the
+    # orphaned fragment's unbalanced quotes wedge the joining machine into
+    # gluing every later command onto one mega-line — invisible to the
+    # line-anchored scan. libzip's set(HAVE_OPENSSL 1) vanished from the
+    # inheritance capture exactly that way. the conditional-shim contract
+    # no longer depends on the gluing accident either: the region-aware
+    # scan below discriminates unknown-chain assignments structurally.
+    # preserve_unknown only when the caller asked for region
+    # discrimination: the flattened over-include is the inheritance
+    # contract (libxml2's MATCHES-chain version sets capture exactly
+    # through it), while substitution capture must see the markers to
+    # know what cmake never promised.
+    stripped = _strip_cmake_comments(evaluate_cmake_fixpoint(text, probe_facts=probe_facts, convict_undefined=probe_facts is not None, preserve_unknown=skip_unknown_regions))
     variables = {}
     if base_dir is not None:
         # CMAKE_CURRENT_SOURCE_DIR is per-directory by definition — but the
@@ -1629,7 +1645,45 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         except (OSError, ValueError):
             pass
 
+    # region-discriminated scanning: a chain whose condition evaluated true
+    # inlines markerless, so its assignments sit at top level here — but a
+    # chain that survived UNKNOWN keeps its if/endif markers verbatim, and
+    # the assignments inside it are not the default-build truth. expat's
+    # if(NOT HAVE_OFF_T) set(off_t long) is the canonical shim: whether the
+    # branch runs is the probe's build-time answer, and substituting the
+    # shim value unconditionally corrupts exactly the hosts the probe would
+    # have answered true for. inheritance of the same shape over-includes
+    # safely by design — what is wrong for substitution is merely
+    # conservative there — so the skip applies to the capture uniformly:
+    # a value cmake itself cannot promise is no value at all.
+    def _unknown_region_spans(text_scan):
+        spans = []
+        depth = 0
+        region_start = None
+        offset = 0
+        for scan_line in text_scan.splitlines(True):
+            stripped_scan = scan_line.strip()
+            scan_head = stripped_scan.split("(", 1)[0].strip().lower() if "(" in stripped_scan else (stripped_scan.split()[0].lower() if stripped_scan.split() else "")
+            if scan_head == "if":
+                if depth == 0:
+                    region_start = offset
+                depth += 1
+            elif scan_head == "endif" and depth:
+                depth -= 1
+                if depth == 0 and region_start is not None:
+                    spans.append((region_start, offset + len(scan_line)))
+                    region_start = None
+            offset += len(scan_line)
+        return spans
+
+    region_spans = _unknown_region_spans(stripped)
+
+    def _inside_unknown_region(position):
+        return any(start <= position < end for start, end in region_spans)
+
     for match in assignment_pattern.finditer(stripped):
+        if skip_unknown_regions and _inside_unknown_region(match.start()):
+            continue
         if match.group(10) is not None:
             # file(READ path var) — the tree's own version file is static
             # truth at adoption time; libxml2's version chain starts here.
@@ -3507,7 +3561,7 @@ def strip_dead_host_regions(text: str, host_constants: dict) -> str:
     return "".join(out)
 
 
-def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False, external_assigned=None, convict_undefined=False, join_multiline=True, known_big_endian=None) -> str:
+def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unknown=False, external_assigned=None, convict_undefined=False, join_multiline=True, known_big_endian=None, probe_var_names=None) -> str:
     """preprocessing pass: option() declarations are cmake's static boolean
     vocabulary, and if(<option>)/if(NOT <option>) blocks gated on them are
     statically evaluable — a false-gated block's targets do not exist in the
@@ -3835,11 +3889,17 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                 value = raw_upper not in ("OFF", "FALSE", "NO", "0", "", "N", "IGNORE") and not raw_upper.endswith("-NOTFOUND")
             if value is None and name in empty_cache_vars:
                 value = False
-            # probe-shaped HAVE_ names never convict: the probe answers at
-            # build time, not adoption time, and extraction can never prove
-            # itself complete (module-resident and generated probes exist).
-            # a backend-select chain resolves through the genuine probe
-            # answers in the facts — never through conviction.
+            # probe-shaped HAVE_ names stay exempt exactly to the extent
+            # they are genuine probe vocabulary: the probe answers at build
+            # time, and a name the extraction actually captured carries its
+            # answer in the facts. but a HAVE_ name that is NO probe's
+            # result variable is ordinary derived state — libzip's
+            # HAVE_COMMONCRYPTO family is set() conditionally in the parent
+            # and never probed anywhere, so in a probe-answering world its
+            # absence from the facts is cmake's own undefined-is-false.
+            # when no probes executed at all the world is genuinely
+            # unknown and every HAVE_ name keeps the conservative exemption
+            # — the compat-shim contract depends on exactly that case.
             if value is None and (convict_undefined and not name.startswith("HAVE_") and "_HAVE_" not in name
                     and not name.endswith("_FOUND") and name not in assigned_names):
                 # cmake truth: an undefined variable in if() is false by
