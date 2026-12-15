@@ -8,6 +8,12 @@ version, target list and any remaining steps before reusing a recipe.
 
 - **qlibc** (cmake) — zero-edit adoption: `file(GLOB)` source construction extracts natively, four targets build with zero errors, containers API verified correct (qlisttbl lookup).
 
+- **c-ares** (cmake) — zero-edit adoption: `libc-ares` builds, `adig`/`ahost` link and perform real DNS resolution with correct NOERROR answers.
+
+- **google benchmark** (cmake) — zero-edit adoption: `libbenchmark.a`/`libbenchmark_main.a` build with zero errors through `file(GLOB)` source extraction with `list(REMOVE_ITEM)` separation; a consumer benchmark runs with real timings.
+
+- **googletest** (cmake) — zero-edit adoption: gtest/gmock libraries build with zero errors; a consumer test binary runs suites to PASSED.
+
 ## googletest, mbedtls, zstd — the macro wall falls
 
 The hardest cmake trees hide every target behind wrapper macros, glob their sources, or keep cmake itself in a subdirectory. googletest was the documented passthrough case: `cxx_library` lives in `cmake/internal_utils.cmake` and nothing spells `add_library` directly. The extraction now inlines user-defined functions (positional parameters and `ARGN`, nested calls), expands `file(GLOB)` at adoption time, threads parent-scope variables into `add_subdirectory` children, and understands unity-include trees.
