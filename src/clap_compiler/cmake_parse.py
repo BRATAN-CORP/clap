@@ -939,10 +939,16 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
             return
         def _expand(piece):
             def _sub(m):
-                # list-valued variables splice whole: accumulation idioms
-                # set(X ${X} more) depend on every element surviving, and
-                # the join below re-encodes the list structure exactly.
-                return facts.get(m.group(1), m.group(0))
+                # cmake truth: an undefined variable reference expands to the
+                # empty string, and the sequential walk is position-correct —
+                # a variable unset AT THIS POINT is empty here whatever a
+                # later assignment says. the literal-preserving fallback made
+                # self-referential cache idiom set(V "${V}" CACHE ...) — the
+                # shape of every shy-set/option hybrid macro — read truthy
+                # and resurrected already-decided regions on the next pass.
+                # list-valued variables still splice whole: accumulation
+                # idioms set(X ${X} more) depend on every element surviving.
+                return facts.get(m.group(1), "")
             return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _sub, piece)
         facts[name] = ";".join(_expand(piece) for piece in pieces)
 
