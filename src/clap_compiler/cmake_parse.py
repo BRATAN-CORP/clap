@@ -873,7 +873,7 @@ def cmake_sequential_facts(text: str, preset=None, probe_facts=None, external_as
             continue
         head = stripped.split("(", 1)[0].strip().lower() if "(" in stripped else stripped.split()[0].lower() if stripped.split() else ""
         if head == "if":
-            if ")" not in stripped:
+            if "(" not in stripped or ")" not in stripped:
                 continue
             cond = stripped[stripped.index("(") + 1:stripped.rindex(")")]
             verdict = _cond_verdict(cond) if _active(stack) or not stack else (False if not _active(stack) else _cond_verdict(cond))
@@ -894,7 +894,7 @@ def cmake_sequential_facts(text: str, preset=None, probe_facts=None, external_as
             if not level["parent"] or level["matched"]:
                 level["active"] = False
             else:
-                if ")" not in stripped:
+                if "(" not in stripped or ")" not in stripped:
                     continue
                 cond = stripped[stripped.index("(") + 1:stripped.rindex(")")]
                 verdict = _cond_verdict(cond)
