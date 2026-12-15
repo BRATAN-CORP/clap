@@ -428,7 +428,32 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     if pending is not None:
         logical_lines.append(pending)
 
+    # rolled foreach bodies are loop templates, not straight-line cmake:
+    # the loop variable is unbound until iteration, and every other reference
+    # inside reads the iteration-time value, not the pre-loop one. expanding
+    # either backwards bakes the pre-loop state into every copy the unroller
+    # later replays — c-ares's CARES_TYPE_EXISTS accumulation lost exactly
+    # this way, each iteration starting from the same baked base so the
+    # probe translation unit never accumulated its headers. the body passes
+    # through unsubstituted and unassigned; the post-unroll pass sees the
+    # replayed copies with literal loop variables and threads them in
+    # program order, which is cmake's own execution exactly.
+    foreach_depth = 0
+    foreach_open = _re.compile(r"^\s*foreach\s*\(", _re.I)
+    foreach_close = _re.compile(r"^\s*endforeach\s*\(", _re.I)
+
     for raw_line in logical_lines:
+        if foreach_open.match(raw_line):
+            foreach_depth += 1
+            out_lines.append(raw_line)
+            continue
+        if foreach_close.match(raw_line):
+            foreach_depth = max(0, foreach_depth - 1)
+            out_lines.append(raw_line)
+            continue
+        if foreach_depth:
+            out_lines.append(raw_line)
+            continue
         line = subst(raw_line)
         match = assign_re.match(line)
         if match:
