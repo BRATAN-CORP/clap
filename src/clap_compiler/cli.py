@@ -5409,6 +5409,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         _inh_uncond,
                         base_dir=cmake_file.parent,
                         preset_vars=preset,
+                        probe_facts=probe_facts,
                     )
                     # the sequential harvest for inheritance: accumulation
                     # chains compute only under ordered evaluation, and the
