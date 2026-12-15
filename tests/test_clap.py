@@ -17424,3 +17424,34 @@ def test_adoption_static_library_keeps_units_with_only_conditional_mains(tmp_pat
         sys.argv = argv
     manifest = (tmp_path / "clap.toml").read_text()
     assert '"core.c"' in manifest
+
+
+def test_cmake_dir_defines_respect_probe_negative_answers(tmp_path):
+    """a directory-scoped define gated on if(PROBE_RESULT) must strip when
+    the probe answered false on this host — xz's tuklib_add_definition_if
+    chain emitted BSD-only HAVE_OPTRESET into linux targets because the
+    dir-define evaluation ran without probe facts."""
+    (tmp_path / "core.c").write_text("int core_fn(void) { return 1; }\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(probeproj C)\n"
+        "include(CheckSymbolExists)\n"
+        "check_symbol_exists(definitely_not_a_real_symbol_xyz nonexistent_header_xyz.h HAVE_DEFINITELY_NOT)\n"
+        "if(HAVE_DEFINITELY_NOT)\n"
+        "    add_compile_definitions(HAVE_DEFINITELY_NOT)\n"
+        "endif()\n"
+        "add_library(core STATIC core.c)\n"
+    )
+    from clap_compiler.cli import main as cli_main
+    import sys
+    argv = sys.argv
+    sys.argv = ["clap", "init", "--adopt", str(tmp_path)]
+    try:
+        cli_main()
+    except SystemExit:
+        pass
+    finally:
+        sys.argv = argv
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "HAVE_DEFINITELY_NOT]" not in manifest
+    assert 'defines = ["HAVE_DEFINITELY_NOT"' not in manifest
