@@ -5450,7 +5450,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # the scan runs on conditionally-evaluated text, same as
                     # target extraction itself — windows-only definitions
                     # inside if(WIN32) arms must never reach a linux target.
-                    own_defines = parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preserve_unknown=True))
+                    # probe answers are configure-time host truth exactly
+                    # here: a define gated on if(PROBE_RESULT) must strip
+                    # when the probe answered false on this host, not
+                    # over-include — xz's tuklib_add_definition_if chain
+                    # emitted HAVE_OPTRESET (a BSD-only symbol) into every
+                    # linux target because the evaluation ran blind.
+                    own_defines = parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preserve_unknown=True, probe_facts=probe_facts))
                     if own_defines:
                         bucket = dir_defines_map.setdefault(cmake_file.parent, [])
                         for define in own_defines:
