@@ -4262,6 +4262,41 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         """statically evaluate the simple conditional forms, or None when
         the expression is beyond the static vocabulary."""
         expr = strip_outer_parens(expr.strip())
+        # nested variable indirection IS cmake truth: if(NOT ${${AML_IF}})
+        # expands the inner reference first, and the expansion is the name
+        # of the variable the outer reference reads — fmt's module-library
+        # wrapper dispatches its entire source selection through exactly
+        # this shape. iterative innermost-first expansion reproduces it:
+        # the name pattern cannot match across a nested $, so the first
+        # match is always the innermost reference. only simple literal
+        # values substitute — a multi-token expansion is beyond the static
+        # vocabulary and stays unknown honestly.
+        # only true nesting triggers the expansion: a flat ${VERSION} is a
+        # reference the downstream comparison machinery deliberately reads
+        # by NAME (the MATCHES lookup needs the variable, not its value),
+        # and expanding it would destroy the form.
+        for _nest_round in range(4):
+            if not _re.search(r"\$\{\$\{", expr):
+                break
+            nest_match = _re.search(r"\$\{([A-Za-z0-9_]+)\}", expr)
+            if not nest_match:
+                break
+            nest_name = nest_match.group(1)
+            nest_value = None
+            if extra_vars and nest_name in extra_vars:
+                nest_value = extra_vars[nest_name]
+            elif nest_name in options:
+                nest_value = options[nest_name]
+            if nest_value is None:
+                break
+            if isinstance(nest_value, bool):
+                nest_text = "ON" if nest_value else "OFF"
+            else:
+                nest_text = str(nest_value).split(";")[0]
+            if not _re.match(r"^[A-Za-z0-9_.+-]+$", nest_text):
+                break
+            expr = expr[:nest_match.start()] + nest_text + expr[nest_match.end():]
+            expr = strip_outer_parens(expr.strip())
         # compound dispatch is top-level only: an OR nested inside
         # parentheses is one operand of the outer expression, and splitting
         # on it strands the NOT/grouping structure — NOT (A OR B) evaluates
