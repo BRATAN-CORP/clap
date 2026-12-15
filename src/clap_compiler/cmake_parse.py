@@ -812,7 +812,7 @@ def _cmake_paren_balance(line: str) -> tuple:
         i += 1
     return opens, closes
 
-def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external_assigned=None, convict_undefined=False, join_multiline=True, _facts=None, base_dir=None) -> str:
+def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external_assigned=None, convict_undefined=False, join_multiline=True, _facts=None, base_dir=None, probe_vocabulary=None) -> str:
     """single-pass program-order conditional evaluation — cmake's actual
     execution model applied to the text itself. arm conditions evaluate in
     order against the facts accumulated from the lines ABOVE them, so a
@@ -892,7 +892,7 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
 
     def _cond_verdict(cond: str):
         probe_text = f"if({cond})\nset(CLAP_SEQ_PROBE 1)\nendif()\n"
-        probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, known_big_endian=file_big_endian)
+        probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, known_big_endian=file_big_endian, probe_var_names=probe_vocabulary)
         if "CLAP_SEQ_PROBE" not in probe_out:
             return False
         if "if(" not in probe_out:
@@ -1236,7 +1236,7 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
     return "\n".join(out_lines) + "\n"
 
 
-def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False, join_multiline=True, base_dir=None) -> str:
+def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False, join_multiline=True, base_dir=None, probe_vocabulary=None) -> str:
     """iterative conditional evaluation: assignments inside branches that
     evaluate true become facts enabling further branch evaluation — cmake
     executes this way naturally, and expat's unicode chain (the STREQUAL
@@ -1266,7 +1266,7 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
     # own enclosing gate, because the gate already evaluated with the
     # pre-mutation state. what survives unknown here still gets the fixpoint
     # rounds below, where scan-discovered facts keep resolving it.
-    evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=probe_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, base_dir=base_dir)
+    evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=probe_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, base_dir=base_dir, probe_vocabulary=probe_vocabulary)
     # rounds seed only from probe facts: anything the text itself assigns is
     # position-bound — feeding it back as a position-zero fact re-poisons the
     # gates the sequential pass already evaluated with pre-mutation state
@@ -1308,7 +1308,7 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
         # base — never flat-fact evaluation of the original text, because
         # position-correctness is the whole point: a mutation must not
         # reach back above its own line into the enclosing gate.
-        re_evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=round_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, base_dir=base_dir)
+        re_evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=round_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, base_dir=base_dir, probe_vocabulary=probe_vocabulary)
         if re_evaluated == evaluated:
             break
         evaluated = re_evaluated
@@ -1487,7 +1487,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
     # contract (libxml2's MATCHES-chain version sets capture exactly
     # through it), while substitution capture must see the markers to
     # know what cmake never promised.
-    stripped = _strip_cmake_comments(evaluate_cmake_fixpoint(text, probe_facts=probe_facts, convict_undefined=probe_facts is not None, preserve_unknown=skip_unknown_regions))
+    stripped = _strip_cmake_comments(evaluate_cmake_fixpoint(text, probe_facts=probe_facts, convict_undefined=probe_facts is not None, preserve_unknown=skip_unknown_regions, join_multiline=False))
     variables = {}
     if base_dir is not None:
         # CMAKE_CURRENT_SOURCE_DIR is per-directory by definition — but the
@@ -2322,14 +2322,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # vanished through exactly this). unparseable multiline conditions still
     # evaluate unknown and over-include, which is the honest direction.
     original_text = text
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir))
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
     # second program-order pass over the unrolled text: foreach bodies that
     # build file(GLOB pattern lists execute only after unrolling, so the glob
     # expansion the first pass carried cannot see them. the re-evaluation of
     # already-resolved regions is idempotent by construction — conditions
     # evaluate against the same facts in the same order.
     if base_dir is not None:
-        text = evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir)
+        text = evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts else None)
     stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:
@@ -3900,8 +3900,48 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             # when no probes executed at all the world is genuinely
             # unknown and every HAVE_ name keeps the conservative exemption
             # — the compat-shim contract depends on exactly that case.
-            if value is None and (convict_undefined and not name.startswith("HAVE_") and "_HAVE_" not in name
-                    and not name.endswith("_FOUND") and name not in assigned_names):
+            # probe-shaped HAVE_ names stay exempt exactly to the extent
+            # they are genuine probe vocabulary: extraction can never prove
+            # itself complete, but a tree that probes NOTHING is honestly
+            # undecided everywhere, while a tree with a real probe vocabulary
+            # answers what it probes — and a HAVE_ name outside that
+            # vocabulary is ordinary derived state whose absence from the
+            # facts is cmake's own undefined-is-false. libzip's
+            # HAVE_COMMONCRYPTO family (set() conditionally in the parent,
+            # never any probe's result variable) convicts exactly here;
+            # expat's if(NOT HAVE_OFF_T) shim, in a tree probing nothing,
+            # keeps the conservative unknown the substitution contract needs.
+            probe_shaped = name.startswith("HAVE_") or "_HAVE_" in name
+            if probe_var_names is not None and len(probe_var_names) > 0:
+                have_exempt = probe_shaped and name in probe_var_names
+            else:
+                have_exempt = probe_shaped
+            # the _FOUND shape discriminates identically: scan_find_packages
+            # seeds an answer for every find_package() the tree calls, so in
+            # an answering world the vocabulary is exact — a _FOUND name
+            # outside it was never even requested. libzip's
+            # WINDOWS_CRYPTO_FOUND is the canonical case: not a find_package
+            # result at all, just a literal set() inside if(WIN32) — on
+            # linux it is undefined in the real configure, and the unknown
+            # arm before the true one is what jammed the whole backend
+            # chain open.
+            found_shaped = name.endswith("_FOUND")
+            if probe_var_names is not None and len(probe_var_names) > 0:
+                found_exempt = found_shaped and name in probe_var_names
+            else:
+                found_exempt = found_shaped
+            # the assigned_names shield exists for scan-order evaluation,
+            # where a set() below the condition has not executed yet. in a
+            # probe-answering world the sequential walk IS position-correct
+            # — a later assignment threads forward before the region
+            # evaluates — so the shield only protects the stale static
+            # evidence: libzip's HAVE_WINDOWS_CRYPTO is set() inside the
+            # parent's if(WIN32), dead on this host, and the static presence
+            # of that assignment is exactly what kept every backend arm
+            # undecided.
+            facts_complete = probe_var_names is not None and len(probe_var_names) > 0
+            if value is None and (convict_undefined and not have_exempt
+                    and not found_exempt and (facts_complete or name not in assigned_names)):
                 # cmake truth: an undefined variable in if() is false by
                 # definition, and a name the entire text never assigns is
                 # undefined everywhere in it — libxml2's if(LIBXML2_WITH_X)
