@@ -4634,6 +4634,17 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
     # without its includes answers false for the wrong reason.
     for match in _re.finditer(r'(?ims)^\s*check_(c|cxx)_source_compiles\s*\(\s*"((?:[^"\\]|\\.)*)"\s+([A-Za-z0-9_]+)', text):
         source = match.group(2).replace('\\n', '\n').replace('\\"', '"').replace("${CMAKE_REQUIRED_FLAGS}", "")
+        # a variable-held source is not a probe: the extraction fixed-point
+        # re-scans with probe facts in hand, and the accumulate-then-probe
+        # idiom (c-ares's CARES_TYPE_EXISTS building its translation unit
+        # through a foreach over the header accumulation) only literalizes
+        # on those later passes. emitting the variable-held spelling first
+        # is worse than emitting nothing — the cross-pass dedup keys on the
+        # variable name, so the garbage version would win forever and the
+        # probe would compile the literal text "${_CARES_C_SOURCE}" into a
+        # guaranteed-false answer for the wrong reason.
+        if "$" in source:
+            continue
         # emit() would strip() the translation unit — whitespace is load-
         # bearing inside a source snippet, so the probe appends directly.
         if match.group(3) and source.strip() and ("source", match.group(3)) not in seen:
