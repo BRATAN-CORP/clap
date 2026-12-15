@@ -380,14 +380,33 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     # newline inside the value is literal cmake content, preserved as \n.
     logical_lines = []
     pending = None
+
+    def _unescaped_quote_count(raw_text):
+        # escaped quotes (\") are string content, not delimiters — probe
+        # epilogues and regex strings carry them constantly, and counting
+        # them as delimiters flips the parity state for every line after:
+        # the derive-a-name TOUPPER chains then sit inside a mega-line the
+        # line-anchored matchers never see (libevent's SYMNAME_UPPER chain
+        # lowercase-corrupted exactly this way).
+        count = 0
+        index = 0
+        while index < len(raw_text):
+            if raw_text[index] == "\\":
+                index += 2
+                continue
+            if raw_text[index] == '"':
+                count += 1
+            index += 1
+        return count
+
     for raw in text.splitlines():
         if pending is not None:
             pending += "\n" + raw
-            if raw.count('"') % 2 == 1:
+            if _unescaped_quote_count(raw) % 2 == 1:
                 logical_lines.append(pending)
                 pending = None
             continue
-        if raw.count('"') % 2 == 1:
+        if _unescaped_quote_count(raw) % 2 == 1:
             pending = raw
             continue
         logical_lines.append(raw)
@@ -436,7 +455,16 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
             continue
         match = toupper_re.match(line)
         if match:
-            variables[match.group(2)] = [match.group(1).strip().strip('"').upper()]
+            toupper_input = match.group(1).strip().strip('"')
+            # a variable-referenced input is not static text: uppercasing the
+            # literal spelling ${SYMNAME} is a no-op that stores the reference
+            # itself as the value, and every downstream expansion then reads
+            # the loop variable RAW where cmake reads it uppercased — the
+            # derive-a-name chain (libevent's SYMNAME_UPPER) lowercase-corrupts
+            # exactly this way. skipping keeps the reference intact for the
+            # post-unroll pass, where the input is a literal per iteration.
+            if not toupper_input.startswith("$"):
+                variables[match.group(2)] = [toupper_input.upper()]
             out_lines.append(line)
             continue
         match = regex_re.match(line)
@@ -1789,9 +1817,13 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             continue
         if match.group(16) is not None:
             # string(TOUPPER x out) — fixed vocabulary of the derive-a-name
-            # idiom (libevent's probe macros).
+            # idiom (libevent's probe macros). a variable-referenced input
+            # skips exactly like the sequential substitution: uppercasing the
+            # reference spelling stores the reference itself, and the capture
+            # feeds the unroll vocabulary where the corruption compounds.
             upper_src = expand_embedded(match.group(16).strip().strip('"'))
-            variables[match.group(17)] = [upper_src.upper()]
+            if not upper_src.startswith("$"):
+                variables[match.group(17)] = [upper_src.upper()]
             continue
         if match.group(18) is not None:
             # string(REGEX REPLACE pattern replacement out input...) — static
