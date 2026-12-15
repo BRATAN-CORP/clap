@@ -3159,9 +3159,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # char but their add_definitions float in the flat form. cmake's own truth
     # is the sequential probe-aware evaluation: the same text evaluated without
     # the extraction-driven flattening, where dead arms drop their content.
+    # the dir scan evaluates with the same conviction the main text pass
+    # received: a directory define gated on derived state the host never
+    # produces (curl's USE_MANUAL chain through HAVE_MANUAL_TOOLS with perl
+    # absent) is dead in cmake truth exactly like a target-level one, and
+    # the blind scan leaked it into every compile line of the tree.
     dir_scan_text = _strip_cmake_comments(
         unroll_cmake_foreach(
-            evaluate_cmake_fixpoint(original_text, preset=eval_preset, probe_facts=probe_facts, preserve_unknown=True, join_multiline=True)
+            evaluate_cmake_fixpoint(original_text, preset=eval_preset, probe_facts=probe_facts, preserve_unknown=True, join_multiline=True, external_assigned=external_assigned, convict_undefined=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts else None)
         )
     )
     # set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS "X") — the
