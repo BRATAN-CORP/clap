@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.185.0
+
+### program-order cmake truth — options, codegen, and the libzip closure
+
+**libzip closes**: ziptool creates real zip archives python's zipfile reads back,
+zipcmp and ziptool link and run. **fmt adopts natively**: the fmt static library
+extracts with exactly the cmake-truth source set of the default non-modular build.
+
+The general mechanisms, each one a class across all cmake trees:
+
+- `add_custom_command` invoking cmake itself in script mode is exact-vocabulary
+  codegen: the interpreter of the script is cmake, no approximation exists, and
+  adoption IS the configure step — libzip's zip_err_str.c error-table generation
+  is the canonical shape. gated on a host cmake binary: without one the output
+  honestly stays unwritten
+- `${CMAKE_CURRENT_BINARY_DIR}` seeds in configure capture — clap configures
+  in-tree, so generated-source references spelling the anchor resolve into
+  target unit lists exactly
+- program-order option resolution: `option()` inside conditional branches was
+  read region-blind and last-wins, so the arm cmake never executes decided the
+  polarity. the sequential walk judges region conditions against the facts
+  accumulated above them — libzmq's `if(EXISTS .git)` drafts cascade resolves
+  to the exact truth of a git checkout
+- preset precedence flips to cmake truth: `option()` is a no-op when the
+  variable already exists — the first executed declaration creates the cache
+  entry and later declarations cannot move it
+- options seed configure-capture evaluation facts: `option()` is not an
+  assignment shape so the capture scan never sees it, and every `if(<option>)`
+  compound convicted dead there even where the target-source evaluation kept
+  the region live
+- nested variable indirection in condition evaluation: `if(NOT ${${AML_IF}})`
+  expands the inner reference first and the expansion names the variable the
+  outer reference reads — cmake_parse_arguments-style wrappers dispatch through
+  exactly this shape. fires only on true nesting: a flat `${VERSION}` stays a
+  reference the comparison machinery reads by name
+- C++20 module units exclude from the confidence vote denominator: a module
+  unit is never part of the default-build product (the pinned toolchain does
+  not compile modules, and cmake truth agrees — fmt's module unit only builds
+  with FMT_MODULE=ON)
+
+Breadth validation against the wave: msgpack-c, pigz, rabbitmq-c, libucl, htop,
+htslib, libpng, libsodium, snappy, utf8proc, libyaml, zopfli all adopt and build
+clean — the catalog of validated cmake trees keeps growing.
+
 ## 0.184.0
 
 ### the curl and libarchive closures — cmake probe-truth parity
