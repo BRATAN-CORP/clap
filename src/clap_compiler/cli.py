@@ -11702,6 +11702,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             flags.extend(["-Wall", "-Wextra"])
         if warnings_as_errors:
             flags.append("-Werror")
+        dialect_leniency_flags = []
         if project is not None and project.adopted_with:
             # Adopted trees are written against their own toolchain dialect:
             # the cmake/autotools ecosystem assumes gcc semantics, where
@@ -11718,12 +11719,13 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # defines — every gcc build in history implicit-declared them
             # and linked fine, and clang 16+ hard-errors the unit. the
             # leniency is upstream-fidelity exactly like the pointer set.
-            flags.extend([
+            dialect_leniency_flags = [
                 "-Wno-incompatible-function-pointer-types",
                 "-Wno-incompatible-pointer-types",
                 "-Wno-int-conversion",
                 "-Wno-implicit-function-declaration",
-            ])
+            ]
+            flags.extend(dialect_leniency_flags)
         if release_enabled:
             flags.extend(["-O2", "-DNDEBUG"])
         if debug_enabled:
@@ -12058,10 +12060,17 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 _, check_values, probe_meta = cached
                 configure_already_written = True
             else:
+                # probes answer questions about the toolchain, not about the
+                # source dialect: -Wno-implicit-function-declaration leniency
+                # would convict undeclared functions into existence (expat's
+                # arc4random_buf under zig glibc) and contradict the strict
+                # answers the adoption scan already recorded — units and
+                # defines must read one consistent truth.
+                probe_flags = [f for f in flags if f not in dialect_leniency_flags]
                 check_values = run_checks(
                     project.checks,
                     compiler_command,
-                    list(flags),
+                    probe_flags,
                     object_dir_for_cache / "configure-cache.json",
                     target=target,
                     probe_meta=probe_meta,
