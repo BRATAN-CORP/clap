@@ -5054,6 +5054,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     probe_text = _eval_fix(probe_text, probe_facts=facts or None)
                     probe_vars = _union_append_scan(probe_text, _capture_vars(probe_text, base_dir=probe_source.parent))
                     probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
+                    # project-defined check_function_exists_* macros —
+                    # libarchive's CHECK_FUNCTION_EXISTS_GLIBC family — expand
+                    # to try_compile machinery the probe grammar does not
+                    # speak, so inlining erases the question entirely. the
+                    # naming contract is the extraction: first positional is
+                    # the function, second the result variable, exactly like
+                    # the cmake builtin they wrap. the glibc-stub nuance they
+                    # add — answering false for functions that are merely
+                    # stubs — is a legacy-glibc concern modern hosts do not
+                    # carry, so the plain function-probe reading is the honest
+                    # approximation. scanned pre-inline because the inliner
+                    # replaces the call with the body.
+                    import re as _re_cfe
+                    for cfe_match in _re_cfe.finditer(r'(?im)^\s*check_function_exists_[a-z0-9_]+\s*\(\s*"?([A-Za-z0-9_]+)"?\s+([A-Za-z0-9_]+)', probe_text):
+                        if cfe_match.group(2) not in seen:
+                            seen.add(cfe_match.group(2))
+                            probes.append({"kind": "function", "subject": cfe_match.group(1), "var": cfe_match.group(2)})
                     probe_text = inline_cmake_functions(probe_text, cmake_functions)
                     # scan once right after inlining, before the second
                     # evaluation pass: evaluation joins multiline commands
@@ -6448,7 +6465,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         template_consumed_vars.update(cmakedefine_pattern.findall(template_body))
                     except OSError:
                         pass
-                for probe in cmake_probes[:256]:
+                for probe in cmake_probes[:1024]:
                     if not re.match(r"^[A-Z][A-Z0-9_]*$", probe["var"]) and probe["var"] not in template_consumed_vars:
                         continue  # project-validation shape — underscore-led internals stay unwritten unless a template consumes them
                     if not probe["subject"].strip().strip('"'):
@@ -12630,7 +12647,23 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 # arc4random_buf under zig glibc) and contradict the strict
                 # answers the adoption scan already recorded — units and
                 # defines must read one consistent truth.
-                probe_flags = [f for f in flags if f not in dialect_leniency_flags]
+                # feature-test defines (-D_XOPEN_SOURCE, -D_GNU_SOURCE family)
+                # belong to the compile line, never the probe line: cmake
+                # truth compiles probes against CMAKE_REQUIRED_FLAGS alone,
+                # which is why upstream answers measure the default header-
+                # exposure environment. libarchive's struct tm probes are the
+                # canonical disproof — under strict -D_XOPEN_SOURCE=500 glibc
+                # exposes __tm_gmtoff instead of tm_gmtoff, the probe answered
+                # for the strict world, and the units (compiling with the
+                # generated config.h's _GNU_SOURCE) live in the default one:
+                # both answers inverted, iso9660 uncompilable. ABI-affecting
+                # defines like -D_FILE_OFFSET_BITS stay — they change what the
+                # type is, not what the header exposes.
+                import re as _re_ftm
+                _feature_test_define = _re_ftm.compile(
+                    r"^-D(__EXTENSIONS__|_ATFILE_SOURCE|_BSD_SOURCE|_DARWIN_C_SOURCE|_DEFAULT_SOURCE|_GNU_SOURCE|_POSIX_C_SOURCE|_POSIX_SOURCE|_SVID_SOURCE|_XOPEN_SOURCE)(=\S*)?$"
+                )
+                probe_flags = [f for f in flags if f not in dialect_leniency_flags and not _feature_test_define.match(f)]
                 check_values = run_checks(
                     project.checks,
                     compiler_command,
