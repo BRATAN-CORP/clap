@@ -5155,11 +5155,27 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         # here, leaving the generated event-config.h full of
                         # false undefs.
                         if reprobes:
-                            known = {p["var"] for p in cmake_probes}
+                            known = {p["var"]: i for i, p in enumerate(cmake_probes)}
+                            replaced = False
                             for rp in reprobes:
                                 if rp["var"] not in known:
                                     cmake_probes.append(rp)
-                                    known.add(rp["var"])
+                                    known[rp["var"]] = len(cmake_probes) - 1
+                                elif rp.get("subject") != cmake_probes[known[rp["var"]]].get("subject"):
+                                    # facts-informed re-extraction is strictly
+                                    # better informed than the facts-less first
+                                    # pass: conditional accumulation gates only
+                                    # convict once earlier answers exist, so a
+                                    # same-var probe whose body grew (c-ares's
+                                    # type-exists sources gaining the header
+                                    # accumulation) must replace the stunted
+                                    # first-pass spelling — unioning the var
+                                    # alone would freeze the wrong probe and
+                                    # lock its false answer into the loop.
+                                    cmake_probes[known[rp["var"]]] = rp
+                                    replaced = True
+                            if replaced:
+                                probe_facts = {}
             except Exception:
                 probe_facts = {}
             # derive-a-value probe loops are fixed cmake vocabulary in
