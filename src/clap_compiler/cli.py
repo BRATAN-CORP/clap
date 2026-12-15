@@ -5067,8 +5067,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # vocabulary, and execution answers it honestly either way.
                     # substitute BEFORE scanning: the derive-a-name idiom
                     # leaves the probe variable itself variable-held
-                    # (${HAVE_FILE_DEF} in libevent's concat macro) until
-                    # the sequential substitution literalizes the
+                    # (${HAVE_FILE_DEF} in libevent's concat macro) until the
+                    # sequential substitution literalizes the
                     # string(REGEX REPLACE/TOUPPER) chain, and the probe
                     # scanner honestly rejects variable-held names.
                     probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
@@ -5161,8 +5161,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                 if rp["var"] not in known:
                                     cmake_probes.append(rp)
                                     known[rp["var"]] = len(cmake_probes) - 1
-                                elif rp.get("subject") != cmake_probes[known[rp["var"]]].get("subject"):
-                                    # facts-informed re-extraction is strictly
+                                elif rp != cmake_probes[known[rp["var"]]]:
+                                    # whole-dict comparison: an include-kind
+                                    # probe's subject is the header name alone
+                                    # and the accumulation chain lives in the
+                                    # headers list — subject-only comparison
+                                    # never fires for exactly the probes the
+                                    # fixed-point exists to correct. facts-
+                                    # informed re-extraction is strictly
                                     # better informed than the facts-less first
                                     # pass: conditional accumulation gates only
                                     # convict once earlier answers exist, so a
