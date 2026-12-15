@@ -977,8 +977,14 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 candidate = pending + glue + (physical_content if in_quotes else stripped_physical)
             else:
                 candidate = physical_content
-            for ch in physical_content if not pending else (glue + (physical_content if in_quotes else stripped_physical)):
-                if ch == '"':
+            scan_chars = physical_content if not pending else (glue + (physical_content if in_quotes else stripped_physical))
+            for ch_index, ch in enumerate(scan_chars):
+                if ch == '"' and (ch_index == 0 or scan_chars[ch_index - 1] != "\\"):
+                    # a backslash-escaped quote is string content, not a
+                    # delimiter — probe bodies are C source bristling with
+                    # \" and each false toggle wedges in_quotes open, which
+                    # is exactly how libzip's already-correct evaluation
+                    # jammed into one mega-line on the second pass.
                     in_quotes = not in_quotes
                 elif not in_quotes:
                     if ch == "#":
@@ -1441,14 +1447,31 @@ def _cmake_unescape(text: str) -> str:
     return "".join(out)
 
 
-def capture_cmake_variables(text: str, base_dir=None, preset_vars=None) -> dict:
+def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_facts=None) -> dict:
     """the ordered assignment vocabulary of a cmake file: set(), list(APPEND)
     and file(GLOB) in file order, because cmake is imperative and the
     ordering IS the semantics. exposed for directory-scope inheritance:
     a parent CMakeLists' variables flow into add_subdirectory children."""
     import re as _re
     text = unroll_cmake_foreach(text)
-    stripped = _strip_cmake_comments(evaluate_cmake_fixpoint(text))
+    # the capture's own evaluation pass must see the same truth the
+    # extraction saw: re-evaluating bare, a region gated on a probe or
+    # found-package answer reads unknown and either survives to poison the
+    # scan or swallows the conditional assignments whole — libzip's
+    # set(HAVE_OPENSSL 1) inside elseif(OPENSSL_FOUND) vanished from the
+    # inheritance capture exactly this way, and every crypto backend
+    # compiled at once.
+    # join_multiline=False on purpose: the incoming text has already been
+    # through one evaluation pass whose own joiner collapsed the genuine
+    # multiline commands into logical lines — nothing remains for a second
+    # joiner to legitimately glue. what it CAN do is re-jam: probe bodies
+    # are C source in quoted multiline strings, evaluation can cut a region
+    # through one, and the orphaned fragment carries unbalanced quotes that
+    # wedge the joining state machine into gluing every following command
+    # onto one mega-line — invisible to this scanner, which is line-anchored.
+    # libzip's set(HAVE_OPENSSL 1) vanished from the inheritance capture
+    # exactly that way.
+    stripped = _strip_cmake_comments(evaluate_cmake_fixpoint(text, probe_facts=probe_facts, convict_undefined=probe_facts is not None))
     variables = {}
     if base_dir is not None:
         # CMAKE_CURRENT_SOURCE_DIR is per-directory by definition — but the
@@ -3812,6 +3835,11 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
                 value = raw_upper not in ("OFF", "FALSE", "NO", "0", "", "N", "IGNORE") and not raw_upper.endswith("-NOTFOUND")
             if value is None and name in empty_cache_vars:
                 value = False
+            # probe-shaped HAVE_ names never convict: the probe answers at
+            # build time, not adoption time, and extraction can never prove
+            # itself complete (module-resident and generated probes exist).
+            # a backend-select chain resolves through the genuine probe
+            # answers in the facts — never through conviction.
             if value is None and (convict_undefined and not name.startswith("HAVE_") and "_HAVE_" not in name
                     and not name.endswith("_FOUND") and name not in assigned_names):
                 # cmake truth: an undefined variable in if() is false by
