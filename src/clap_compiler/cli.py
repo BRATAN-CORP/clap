@@ -6756,6 +6756,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             try:
                 from .configure import scan_generated_headers
                 am_files = list(directory.glob("Makefile.am")) + sorted(directory.glob("*/Makefile.am"))
+                # plain makefiles carry the same generated-header rules —
+                # htslib's version.h is an echo of PACKAGE_VERSION in the
+                # top-level Makefile, and the platform-spelling chain
+                # applies exactly like the flag extraction above.
+                if (directory / "Makefile").is_file():
+                    am_files.append(directory / "Makefile")
+                else:
+                    import platform as _plat_gen
+                    host_mk = {"Linux": "linux", "Darwin": "macos"}.get(_plat_gen.system())
+                    if host_mk and (directory / f"Makefile.{host_mk}").is_file():
+                        am_files.append(directory / f"Makefile.{host_mk}")
                 for am_file in am_files[:4]:
                     try:
                         am_text = am_file.read_text(encoding="utf-8", errors="ignore")
@@ -6852,6 +6863,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                 body += "// from the distribution version; the git-describe path is the\n"
                                 body += "// upstream primary, this sed fallback is what release tarballs ship.\n"
                                 body += "#define " + info["define"] + " \"" + version_value + "\"\n"
+                            elif info["kind"] == "buildflags":
+                                body = "// synthesized by clap adoption: the makefile printf-records the\n"
+                                body += "// build flags into this header — version-reporting evidence whose\n"
+                                body += "// honest adoption content is the same defines with empty flags.\n"
+                                for flag_define in info["defines"]:
+                                    body += "#define " + flag_define + ' ""\n'
                             elif info["kind"] == "fallback":
                                 body = "// synthesized by clap adoption: the makefile pipes a probe result\n"
                                 body += "// through sed into this file, and the probe's absent-branch is a\n"

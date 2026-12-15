@@ -1271,6 +1271,17 @@ def scan_generated_headers(makefile_text: str) -> dict:
         if define_match and ("VERSION" in combined or "$(VERSION)" in combined):
             generated[target] = {"kind": "version", "define": define_match.group(1)}
             continue
+        # the build-flags record shape: htslib's config_vars.h printf emits
+        # #define lines capturing the compiler and its flags — content that
+        # is a build-time record consumers read only for version reporting.
+        # the honest adoption answer is the same defines with the values
+        # the makefile evidence supports: empty flags, since no configure
+        # ran and the compile line belongs to clap's own build either way.
+        if define_match and "printf" in combined:
+            all_defines = re.findall(r"#define\\?\s+([A-Z_][A-Z0-9_]*)", combined)
+            if all_defines:
+                generated[target] = {"kind": "buildflags", "defines": all_defines}
+                continue
         # the static-fallback shape: the recipe pipes a probe result through
         # sed, and the probe's failure branch is a literal echo — jq's
         # config_opts.inc is `else echo "(unknown)"` dressed as #define
