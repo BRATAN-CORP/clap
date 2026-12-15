@@ -6178,6 +6178,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             lines = ["[[check]]", f'source = """{snippet}"""', f'var = "{probe["var"]}"']
                     else:
                         lines = ["[[check]]", f'{probe["kind"]} = "{probe["subject"]}"', f'var = "{probe["var"]}"']
+                    if probe["kind"] == "struct_member" and probe.get("struct_type"):
+                        lines.append(f'struct_type = "{probe["struct_type"]}"')
                     if probe.get("headers") and probe["kind"] != "include":
                         lines.append("headers = [" + ", ".join(f'"{h}"' for h in probe["headers"]) + "]")
                     elif probe.get("headers") and len(probe["headers"]) > 1:

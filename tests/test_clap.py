@@ -17486,3 +17486,44 @@ def test_cmake_struct_member_probes_extract_and_answer_host_truth():
         answers = run_checks(struct_probes, [zig, "cc"], [], cache)
         assert answers.get("HAVE_TIM_NSEC") == "1"
         assert answers.get("HAVE_TIMESPEC_NSEC") == "0"
+
+
+def test_cmake_sequential_evaluation_knows_test_big_endian_false():
+    """test_big_endian's variable is host truth for the whole file: cmake
+    defines it once and every later if() reads that answer. the sequential
+    evaluator's per-condition probe text never carries the call itself, so
+    extraction inside evaluate_cmake_options could never fire — xz's
+    if(WORDS_BIGENDIAN) guards survived unknown and the big-endian define
+    family leaked onto little-endian hosts."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = (
+        "test_big_endian(WORDS_BIGENDIAN)\n"
+        "if(WORDS_BIGENDIAN)\n"
+        "    add_definitions(-DBIG)\n"
+        "endif()\n"
+        "if(NOT DEFINED WORDS_BIGENDIAN)\n"
+        "    message(FATAL_ERROR \"endianness unknown\")\n"
+        "endif()\n"
+    )
+    evaluated = evaluate_cmake_fixpoint(text, preserve_unknown=True)
+    assert "-DBIG" not in evaluated
+    assert "FATAL_ERROR" not in evaluated
+    assert "if(WORDS_BIGENDIAN)" not in evaluated
+
+
+def test_cmake_multiline_option_declaration_seeds_valueless_default_off():
+    """xz spells option(ENABLE_SMALL "docstring \\
+    spanning two lines") — the quote never closes on the first line, so a
+    single-line seed scan never matched and the valueless option went
+    unknown: if(ENABLE_SMALL) over-included BOTH arms, emitting -DHAVE_SMALL
+    while still compiling the full-size tables the small build replaces."""
+    from clap_compiler.cmake_parse import cmake_sequential_evaluate
+    text = (
+        'option(ENABLE_SMALL "Reduce code size at expense of speed. \\\n'
+        'This may be useful together with MinSizeRel.")\n'
+        "if(ENABLE_SMALL)\n"
+        "    add_compile_definitions(HAVE_SMALL)\n"
+        "endif()\n"
+    )
+    evaluated = cmake_sequential_evaluate(text)
+    assert "HAVE_SMALL" not in evaluated
