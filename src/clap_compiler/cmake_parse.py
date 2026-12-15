@@ -764,7 +764,15 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
             # would double them ("${default}" → ""char"") and break every
             # downstream scan.
             args = []
-            for piece in _re.finditer(r'"([^"]*)"|(\S+)', raw_args.strip()):
+            # the quoted-argument alternative is escape-aware: [^"]* would
+            # stop at the first backslash-escaped quote and truncate the
+            # argument mid-string — libarchive's TRY_MACRO_FOR_LIBRARY probe
+            # sources embed \" escapes (regcomp(&r, \"\", 0)), and the
+            # truncated substitution injected an unterminated string whose
+            # orphaned opening quote wedged every downstream quote scanner,
+            # eating the rest of the file in evaluation. cmake truth: a quote
+            # preceded by an odd number of backslashes never terminates.
+            for piece in _re.finditer(r'"((?:\\.|[^"\\])*)"|(\S+)', raw_args.strip()):
                 args.append(piece.group(1) if piece.group(1) is not None else piece.group(2))
             result = body
             for index, param in enumerate(params):
