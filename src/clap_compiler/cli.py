@@ -5605,7 +5605,43 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     if _re_fw.search(r'include\s*[<"](?:gtest|benchmark|cmocka|check|criterion|catch2?|doctest)', unit_text):
                         return True
                 return False
-            cmake_targets = [target for target in cmake_targets if not _is_harness_target(target)]
+            # the framework tree itself is the exception to harness
+            # filtering: googletest's own gtest/gmock targets are stem-named
+            # and framework-included because they ARE the framework — the
+            # evidence that convicts a consumer's harness is the tree's own
+            # product here. when the tree declares any framework-named target
+            # of its own, harness filtering does not apply at all.
+            tree_is_framework = bool({target["name"].lower() for target in cmake_targets} & framework_edges)
+            if not tree_is_framework:
+                cmake_targets = [target for target in cmake_targets if not _is_harness_target(target)]
+            # tree-declared target names are never system libraries, however
+            # the declaration is spelled: an add_library(x INTERFACE) flags
+            # shell — simdjson-internal-flags, declared inside an include()ed
+            # developer-options module the per-file parse never reads —
+            # legitimately extracts as no artifact, and a consumer's edge to
+            # it is an in-tree reference. emitting it as a system -l sends
+            # the linker hunting a library that exists nowhere. imported
+            # targets are the exception: add_library(z STATIC IMPORTED) is
+            # precisely a system library wearing a target name.
+            tree_declared_names = set()
+            import re as _re_decl
+            for cmake_source in list(inputs.cmake_files) + list(inputs.cmake_modules):
+                try:
+                    decl_text = cmake_source.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for decl in _re_decl.finditer(r"add_(?:library|executable)\s*\(\s*([^\s)]+)([^)]*)", decl_text, _re_decl.S | _re_decl.I):
+                    if "IMPORTED" not in decl.group(2).upper()[:200]:
+                        tree_declared_names.add(decl.group(1).strip().strip('"'))
+            if tree_declared_names:
+                kept_target_names = {target["name"] for target in cmake_targets}
+                for target in cmake_targets:
+                    libs = target.get("libraries", [])
+                    if libs:
+                        target["libraries"] = [
+                            lib for lib in libs
+                            if lib not in tree_declared_names or lib in kept_target_names
+                        ]
             # link edges naming targets the extraction did not keep are
             # dangling — nghttp2's neverbleed lives behind a conditional the
             # evaluation cannot prove, and a written manifest referencing a

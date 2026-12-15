@@ -40,7 +40,14 @@ def _includes_compilation_unit(path: Path) -> bool:
     except OSError:
         return False
     import re as _re_inc
-    return bool(_re_inc.search(r'(?m)^\s*#\s*include\s*"[^"]+\.(?:c|cc|cpp|cxx|m|mm)"', text))
+    if not _re_inc.search(r'(?m)^\s*#\s*include\s*"[^"]+\.(?:c|cc|cpp|cxx|m|mm)"', text):
+        return False
+    # the discrimination is main: a unit including sibling units AND carrying
+    # main is a test runner reaching for static internals (semver_unit.c).
+    # a mainless including unit is the unity-build product itself —
+    # googletest's gtest-all.cc is the canonical compilation unit BECAUSE it
+    # includes the parts — and dropping it starves the library.
+    return bool(_re_inc.search(r"(?m)^\s*(?:int|auto)\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+)*main\s*\(", text))
 
 
 def scan_adoption_tree(root: Path) -> AdoptionFiles:
