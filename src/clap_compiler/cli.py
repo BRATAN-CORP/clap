@@ -4951,7 +4951,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             }
             for source_file in function_sources:
                 try:
-                    for fname, fdef in extract_cmake_functions(source_file.read_text(encoding="utf-8", errors="ignore")).items():
+                    # the spliced stream for CMakeLists files exactly like
+                    # the probe scan: macros defined in include()d modules
+                    # execute inline at the include position in cmake, and
+                    # a raw read never contains them — libevent's
+                    # CHECK_INCLUDE_FILE_CONCAT lives in cmake/Macros.cmake
+                    # pulled in by include(Macros), and every header probe
+                    # in the tree is spelled through it.
+                    fn_text = spliced_cmake_text(source_file) if source_file.name == "CMakeLists.txt" else source_file.read_text(encoding="utf-8", errors="ignore")
+                    for fname, fdef in extract_cmake_functions(fn_text).items():
                         if fname.lower() in probe_builtin_names:
                             continue
                         cmake_functions.setdefault(fname, fdef)
