@@ -3599,6 +3599,10 @@ def find_package_stem_overrides() -> dict:
         # never the package spelling, and the header carries the zlib-style
         # compression-level API pcre2grep compresses through.
         "bzip2": ("bz2", "bzlib.h"),
+        # FindLibLZMA is standard cmake vocabulary: the library stem is
+        # lzma, the header xz's liblzma API — libarchive wires its xz
+        # filter composition through LIBLZMA_LIBRARIES exactly.
+        "liblzma": ("lzma", "lzma.h"),
         "readline": ("readline", "readline/readline.h"),
         "ncurses": ("ncurses", "ncurses.h"),
         # FindIntl is standard cmake vocabulary: the internationalization

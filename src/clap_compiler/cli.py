@@ -5443,7 +5443,18 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             # OpenSSL seeds ssl+crypto, single-library
                             # modules seed their stem alone.
                             from .cmake_parse import find_package_library_stems as _find_stems
-                            inherited_vars.setdefault(f"{upper}_LIBRARIES", _find_stems(package) or [stem])
+                            stems = _find_stems(package) or [stem]
+                            inherited_vars.setdefault(f"{upper}_LIBRARIES", stems)
+                            # multi-library modules also seed per-library
+                            # variables — FindOpenSSL sets OPENSSL_SSL_LIBRARY
+                            # and OPENSSL_CRYPTO_LIBRARY alongside the plural,
+                            # and libarchive's crypto composition reads exactly
+                            # the per-library spelling. cmake truth assigns the
+                            # library path; the stem is the portable truth for
+                            # the host system search space exactly as above.
+                            if len(stems) > 1:
+                                for per_stem in stems:
+                                    inherited_vars.setdefault(f"{upper}_{per_stem.upper()}_LIBRARY", [per_stem])
                 except OSError:
                     continue
             # include() is textual inclusion in cmake: assignments made in a
