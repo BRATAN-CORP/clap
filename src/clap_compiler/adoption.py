@@ -106,13 +106,33 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
     # upstream ships for exactly this consumption shape.
     flat_sources = [path for group in sources.values() for path in sorted(group)]
     root = Path(str(root))
+    # the amalgamation does not always live at the root: duktape's
+    # distribution tarball ships src/duktape.c (the amalgamation) beside
+    # src-separate/ (the same library as split units), src-noline/ (the
+    # amalgamation without line directives) and src-input/ (the generator
+    # inputs) — four spellings of one library in one tree, and globbing
+    # them all both duplicates every symbol and compiles units that were
+    # never meant to compile standalone (the inputs reference generated
+    # headers that do not exist). the name evidence is the same wherever
+    # the file lives: the tree's own name starting with the unit's stem —
+    # duktape-2.7.0/duktape.c — is upstream naming its canonical artifact
+    # after itself.
     root_amalgams = [
         path for path in flat_sources
-        if path.parent == root and (path.stem == root.name or root.name.endswith("-" + path.stem) or root.name.endswith(path.stem)) and path.stat().st_size > 100_000
+        if (path.stem == root.name or root.name.endswith("-" + path.stem) or root.name.endswith(path.stem)
+            or root.name.startswith(path.stem + "-") or root.name.startswith(path.stem + "_")) and path.stat().st_size > 100_000
     ]
     if root_amalgams:
         import re as _re_overlap
-        src_units = [path for path in flat_sources if path.parent != root]
+        # several candidates are the same amalgamation in variant spellings
+        # — duktape ships src/duktape.c AND src-noline/duktape.c, differing
+        # only in line directives. linking both duplicates every symbol the
+        # overlap pass cannot see (neither is scanned as a unit), so exactly
+        # one survives: the shallowest, shortest-path spelling is upstream's
+        # canonical layout name.
+        root_amalgams.sort(key=lambda p: (len(p.relative_to(root).parts), len(str(p))))
+        root_amalgams = root_amalgams[:1]
+        src_units = [path for path in flat_sources if path not in root_amalgams]
         for amalgam in root_amalgams:
             try:
                 amalgam_text = amalgam.read_text(encoding="utf-8", errors="ignore")
@@ -129,7 +149,21 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
                 if len(witnesses) >= 2:
                     overlapping.append(unit)
             if overlapping:
+                # directory-level conviction: the survivors of the witness
+                # pass are the units whose first definitions happen to be
+                # static helpers or pure data tables (duk_unicode_tables.c
+                # carries zero functions) — the witness scan can never
+                # convict them individually. but a directory whose units
+                # mostly overlap the amalgamation IS the same library
+                # spelled as split units: duktape's src-separate/ and
+                # src-input/ are exactly the amalgamation's parts, and the
+                # odd data-table unit travels with its siblings.
+                from collections import Counter as _Ctr
+                dir_totals = _Ctr(os.path.normcase(str(u.parent)) for u in src_units)
+                dir_dropped = _Ctr(os.path.normcase(str(u.parent)) for u in overlapping)
+                convicted_dirs = {d for d, n in dir_dropped.items() if n >= 2 and n / dir_totals[d] >= 0.5}
                 drop = {os.path.normcase(str(path)) for path in overlapping}
+                drop |= {os.path.normcase(str(u)) for u in src_units if os.path.normcase(str(u.parent)) in convicted_dirs}
                 for key in sources:
                     sources[key] = [path for path in sources[key] if os.path.normcase(str(path)) not in drop]
 
