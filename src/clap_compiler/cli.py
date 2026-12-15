@@ -5047,6 +5047,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # vanish exactly this way. unioning both scans is safe:
                     # a probe that survives either pass is real cmake
                     # vocabulary, and execution answers it honestly either way.
+                    # substitute BEFORE scanning: the derive-a-name idiom
+                    # leaves the probe variable itself variable-held
+                    # (${HAVE_FILE_DEF} in libevent's concat macro) until
+                    # the sequential substitution literalizes the
+                    # string(REGEX REPLACE/TOUPPER) chain, and the probe
+                    # scanner honestly rejects variable-held names.
+                    probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
                     for probe in parse_cmake_checks(probe_text, base_dir=probe_source.parent):
                         if probe["var"] not in seen:
                             seen.add(probe["var"])
