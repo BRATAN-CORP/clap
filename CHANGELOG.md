@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **cmake: `file(GLOB)` evaluates against the tree** — projects computing source lists through glob patterns built in nested foreach loops (qlibc canonical) extracted nothing; the loops now unroll depth-aware, list accumulation splices whole, and the glob executes with cmake's own recursion semantics. **qlibc validates end-to-end**: four targets, zero errors, containers API correct.
+
 
 - **probes: dialect leniency no longer leaks into probe compilation** — adopted-tree leniency flags (`-Wno-implicit-function-declaration` and friends) were reaching probe compilations, where they contradict the strict answers the adoption scan recorded: expat's `HAVE_ARC4RANDOM_BUF` answered one way at adoption and the other at build, so `xmlparse.c` compiled a call to a wrapper unit that had never entered the target. Probes now compile strict everywhere — one question, one truth. **expat validates end-to-end**: `libexpat.a` builds, `xmlwf` links and validates real XML documents.
 
