@@ -396,6 +396,10 @@ clap test . -j 8 --ctest-arg=-R --ctest-arg=mytest
 clap clean        # remove CLAP build directories
 ```
 
+For CMake tests, `clap test . -k 'smoke.v2'` selects registered test names
+containing the literal, case-sensitive text `smoke.v2`. No matches is an
+error. For a regular expression, use `--ctest-arg=-R` without `-k`.
+
 For CMake projects, `clap run . --timeout 5` limits the program to five
 seconds, not the configure or build steps. `clap test . --timeout 5` sets
 CTest's default per test. It takes precedence over `CLAP_TEST_TIMEOUT`.
