@@ -16,6 +16,10 @@ _SOURCE_SKIP = {
     "build", "out", ".clap-ninja", "__pycache__", "node_modules",
     "test", "tests", "testing", "example", "examples", "samples", "contrib", "bench", "benchmarks",
     "ossfuzz", "fuzz", "fuzzing", "doc", "docs", ".github", "cmake", "scripts", "tools", "reference-projects", "demo",
+    # deprecated code is by definition not the build — stb keeps the retired
+    # image-resize generation under deprecated/, windows-only harness units
+    # and all, and globbing it in is pure breakage.
+    "deprecated",
 }
 _CMAKE_SKIP = {"test", "tests", "testing", "example", "examples", "bench", "benchmark", "benchmarks", "ossfuzz", "fuzz", "fuzzing", "demo", "demos", "contrib", "doc", "docs", ".github", "scripts"}
 
