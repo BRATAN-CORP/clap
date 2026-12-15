@@ -1766,6 +1766,12 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         # misresolve one level deep.
         variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
         variables.setdefault("CMAKE_CURRENT_LIST_DIR", [str(base_dir)])
+        # clap configures in-tree, so the binary dir IS the source dir of the
+        # declaring file — the same rooting configure_file outputs follow.
+        # generated-source references spell exactly this anchor:
+        # ${CMAKE_CURRENT_BINARY_DIR}/zip_err_str.c is libzip's error-string
+        # table unit, and without the seed the token never resolves.
+        variables.setdefault("CMAKE_CURRENT_BINARY_DIR", [str(base_dir)])
     if preset_vars:
         for key, value in preset_vars.items():
             variables.setdefault(key, list(value))

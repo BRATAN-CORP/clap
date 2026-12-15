@@ -5604,11 +5604,18 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     if block_end is None:
                         continue
                     block = cc_text[cc_match.end():block_end]
-                    output_match = re.match(r'\s*(?i:OUTPUT)\s+"?([A-Za-z0-9_./+@-]+)"?', block)
+                    output_match = re.match(r'\s*(?i:OUTPUT)\s+"?((?:\$\{[A-Za-z0-9_]+\}/)?[A-Za-z0-9_./+@-]+)"?', block)
                     if not output_match:
                         continue
                     output_name = output_match.group(1)
-                    if "/" in output_name or output_name.startswith("."):
+                    # binary-dir anchored outputs land next to the declaring
+                    # file in clap's in-tree configure truth — the same
+                    # rooting configure_file outputs already follow.
+                    for anchor_prefix in ("${CMAKE_CURRENT_BINARY_DIR}/", "${CMAKE_CURRENT_SOURCE_DIR}/", "${PROJECT_BINARY_DIR}/"):
+                        if output_name.startswith(anchor_prefix):
+                            output_name = output_name[len(anchor_prefix):]
+                            break
+                    if "/" in output_name or output_name.startswith(".") or "$" in output_name:
                         continue
                     echo_steps = []
                     echo_only = True
@@ -5635,6 +5642,81 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         payload = payload.replace('\\"', '"').replace("\\n", "\n").replace("\\\\", "\\")
                         echo_steps.append((redirect, payload))
                     if not echo_only or not echo_steps:
+                        # cmake -P script codegen: the custom command invokes
+                        # cmake itself in script mode — zip_err_str.c is the
+                        # canonical shape (libzip parses its own headers into
+                        # the error-string table). cmake IS the exact
+                        # interpreter of that script, and adoption is the
+                        # configure step: running it reproduces the truth
+                        # with zero approximation. the trust contract is the
+                        # same one adoption already holds — the tree's probe
+                        # translation units compile and link here, and cmake
+                        # configure of this tree would execute the script
+                        # verbatim. gated on a host cmake binary: without one
+                        # the output honestly stays unwritten.
+                        pcs_defines = []
+                        pcs_script = None
+                        pcs_only = True
+                        for cmd_match in re.finditer(r'(?is)\bCOMMAND\s+(.*?)(?=\bCOMMAND\s+|\bDEPENDS\s+|\bVERBATIM|\bWORKING_DIRECTORY|\bMAIN_DEPENDENCY|$)', block):
+                            cmd_text = cmd_match.group(1).strip()
+                            normalized_cmd = re.sub(r"\s+", " ", cmd_text)
+                            pcs_match = re.match(
+                                r'^"?\$\{CMAKE_COMMAND\}"?\s+((?:"?-D[^"\s]+"?\s+)*)"?-P"?\s+"?([^"\s]+\.cmake)"?\s*$',
+                                normalized_cmd,
+                            )
+                            if not pcs_match:
+                                pcs_only = False
+                                break
+                            for def_match in re.finditer(r'"?(-D[^"\s]+)"?', pcs_match.group(1) or ""):
+                                pcs_defines.append(def_match.group(1)[2:])
+                            pcs_script = pcs_match.group(2)
+                        if pcs_only and pcs_script:
+                            import shutil as _shutil
+                            cmake_bin = _shutil.which("cmake")
+                            if cmake_bin:
+                                try:
+                                    out_path = cmake_file.parent / output_name
+                                    if not out_path.exists():
+                                        script_path = pcs_script
+                                        for prefix in ("${PROJECT_SOURCE_DIR}/", "${CMAKE_SOURCE_DIR}/", "${CMAKE_CURRENT_SOURCE_DIR}/"):
+                                            if script_path.startswith(prefix):
+                                                script_path = script_path[len(prefix):]
+                                                break
+                                        resolved_script = (directory / script_path).resolve() if not script_path.startswith("/") else Path(script_path)
+                                        if not resolved_script.is_file():
+                                            resolved_script = (cmake_file.parent / script_path).resolve()
+                                        if resolved_script.is_file():
+                                            env_args = [cmake_bin]
+                                            for define in pcs_defines:
+                                                define = define.strip('"')
+                                                # the tree spells its own
+                                                # anchors as variable
+                                                # references — libzip passes
+                                                # -DPROJECT_SOURCE_DIR=
+                                                # ${PROJECT_SOURCE_DIR} — and
+                                                # the script mode interpreter
+                                                # reads them as cmake
+                                                # variables, not environment.
+                                                # adoption's anchor truth is
+                                                # the tree root exactly.
+                                                define = define.replace("${PROJECT_SOURCE_DIR}", str(directory))
+                                                define = define.replace("${CMAKE_SOURCE_DIR}", str(directory))
+                                                define = define.replace("${CMAKE_CURRENT_BINARY_DIR}", str(cmake_file.parent))
+                                                define = define.replace("${CMAKE_CURRENT_SOURCE_DIR}", str(cmake_file.parent))
+                                                if "=" in define and "$" not in define:
+                                                    env_args.append("-D" + define)
+                                            env_args.extend(["-P", str(resolved_script)])
+                                            subprocess.run(
+                                                env_args,
+                                                cwd=str(cmake_file.parent),
+                                                capture_output=True,
+                                                timeout=120,
+                                                env={**__import__("os").environ,
+                                                     "PROJECT_SOURCE_DIR": str(directory),
+                                                     "CMAKE_CURRENT_BINARY_DIR": str(cmake_file.parent)},
+                                            )
+                                except (OSError, subprocess.SubprocessError):
+                                    pass
                         continue
                     content = ""
                     for redirect, payload in echo_steps:
