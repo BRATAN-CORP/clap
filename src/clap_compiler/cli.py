@@ -6591,16 +6591,82 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # strip comments, join continuations
                 text = re.sub(r"#[^\n]*", "", text)
                 text = re.sub(r"\\\n", " ", text)
+                # include chains are make semantics exactly — and the
+                # generated-forwarder shape with them: htslib's `include
+                # htscodecs.mk` names a file configure generates whose
+                # default content the Makefile's own rule spells out
+                # (`include htscodecs_bundled.mk`). when the include target
+                # is absent and a rule generating it exists, the echo lines
+                # of that rule ARE the included content — the makefile
+                # itself is the evidence.
+                include_texts = []
+                seen_inc = set()
+                inc_queue = list(re.finditer(r"(?m)^\s*-?include\s+([A-Za-z0-9_./+-]+)", text))
+                while inc_queue and len(seen_inc) < 5:
+                    inc_match = inc_queue.pop(0)
+                    inc_name = inc_match.group(1)
+                    if inc_name in seen_inc:
+                        continue
+                    seen_inc.add(inc_name)
+                    inc_path = root / inc_name
+                    inc_text = None
+                    if inc_path.is_file():
+                        try:
+                            inc_text = inc_path.read_text(encoding="utf-8", errors="ignore")
+                        except OSError:
+                            inc_text = None
+                    if inc_text is None:
+                        # the generation-rule fallback: a rule named exactly
+                        # the include target whose recipe echo/printf lines
+                        # carry literal `include other.mk` content forwards
+                        # the chain — htslib's htscodecs.mk is this shape.
+                        gen_rule = re.search(r"(?m)^" + re.escape(inc_name) + r"\s*:.*$", text)
+                        if gen_rule:
+                            rule_start = gen_rule.end()
+                            recipe_lines = []
+                            for after_line in text[rule_start:].splitlines()[1:12]:
+                                if after_line.startswith("\t") or after_line.startswith("    "):
+                                    recipe_lines.append(after_line.strip())
+                                elif after_line.strip() and not after_line.startswith(("\t", " ")):
+                                    break
+                            forward = []
+                            for recipe in recipe_lines:
+                                for echo_match in re.finditer(r"echo\s+'([^']*include[^']*)'", recipe):
+                                    forward.append(echo_match.group(1))
+                            for fwd in forward:
+                                fwd_match = re.search(r"include\s+\S*?([A-Za-z0-9_./+-]+\.mk)", fwd)
+                                if fwd_match:
+                                    fwd_path = root / fwd_match.group(1)
+                                    if fwd_path.is_file():
+                                        try:
+                                            inc_text = fwd_path.read_text(encoding="utf-8", errors="ignore")
+                                        except OSError:
+                                            inc_text = None
+                                        break
+                    if inc_text:
+                        inc_text = re.sub(r"#[^\n]*", "", inc_text)
+                        inc_text = re.sub(r"\\\n", " ", inc_text)
+                        include_texts.append(inc_text)
+                        for nested in re.finditer(r"(?m)^\s*-?include\s+([A-Za-z0-9_./+-]+)", inc_text):
+                            inc_queue.append(nested)
+                for inc_text in include_texts:
+                    text = text + "\n" + inc_text
                 assignments = {}
                 for match in re.finditer(r"(?m)^([A-Za-z_][A-Za-z0-9_]*)[ \t]*[:+]?=[ \t]*(.+)$", text):
-                    assignments[match.group(1)] = match.group(2).strip()
-                # resolve $(VAR)/${VAR} indirection, bounded passes
+                    assignments.setdefault(match.group(1), match.group(2).strip())
+                # resolve $(VAR)/${VAR} indirection, bounded passes.
+                # substitution references are make's own vocabulary:
+                # $(HTSCODECS_SOURCES:.c=.o) rewrites every element's suffix
+                # exactly, and htslib's object list exists nowhere else.
                 def _resolve(value, depth=0):
                     if depth > 10:
                         return value
                     def _sub(m):
                         return assignments.get(m.group(1) or m.group(2), m.group(0))
-                    expanded = re.sub(r"\$\(([A-Za-z0-9_]+)\)|\$\{([A-Za-z0-9_]+)\}", _sub, value)
+                    expanded = re.sub(r"\$\(([A-Za-z0-9_]+):\.([A-Za-z0-9_]+)=\.([A-Za-z0-9_]+)\)", lambda m: " ".join(
+                        (el[:-(len(m.group(2)) + 1)] + "." + m.group(3)) if el.endswith("." + m.group(2)) else el
+                        for el in assignments.get(m.group(1), m.group(0)).split()), value)
+                    expanded = re.sub(r"\$\(([A-Za-z0-9_]+)\)|\$\{([A-Za-z0-9_]+)\}", _sub, expanded)
                     return _resolve(expanded, depth + 1) if expanded != value else value
                 stems = set()
                 for var, raw in assignments.items():
@@ -6959,6 +7025,36 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                 body = "// synthesized by clap adoption: the makefile generates this header\n"
                                 body += "// from the distribution version; the git-describe path is the\n"
                                 body += "// upstream primary, this sed fallback is what release tarballs ship.\n"
+                                body += "#define " + info["define"] + " \"" + version_value + "\"\n"
+                            elif info["kind"] == "version-acinit":
+                                # the makefile's own documented fallback:
+                                # awk-extracting the AC_INIT version out of
+                                # the component's configure.ac. in an adoption
+                                # tree the submodule carries no git metadata,
+                                # so the fallback is not second-best truth —
+                                # it is the only truth upstream ships.
+                                version_value = ""
+                                target_dir = (directory / info.get("target_dir", ".")) if info.get("target_dir") else directory
+                                search_dir = (directory / rel_output).parent
+                                for _up in range(4):
+                                    candidate_ac = search_dir / "configure.ac"
+                                    if candidate_ac.is_file():
+                                        try:
+                                            ac_text = candidate_ac.read_text(encoding="utf-8", errors="ignore")
+                                        except OSError:
+                                            ac_text = ""
+                                        acinit = re.search(r"AC_INIT\(\s*\[?[A-Za-z0-9_.+-]+\]?\s*,\s*\[?([0-9][A-Za-z0-9.+-]*)", ac_text)
+                                        if acinit:
+                                            version_value = acinit.group(1)
+                                            break
+                                    if search_dir == directory or search_dir.parent == search_dir:
+                                        break
+                                    search_dir = search_dir.parent
+                                if not version_value:
+                                    continue
+                                body = "// synthesized by clap adoption: the makefile's own fallback for this\n"
+                                body += "// header is the AC_INIT version awk-extracted from configure.ac —\n"
+                                body += "// in an adoption tree the git-describe primary cannot answer.\n"
                                 body += "#define " + info["define"] + " \"" + version_value + "\"\n"
                             elif info["kind"] == "buildflags":
                                 body = "// synthesized by clap adoption: the makefile printf-records the\n"
