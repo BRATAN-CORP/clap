@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.182.1
+
+hotfix: `clap --version` reports the release version again — the 0.182.0
+bump updated pyproject but not `__init__.__version__`, the exact drift the
+sync test exists to catch. plus the extraction wave below.
+
+### extraction wave
+
+- generator-expression wrappers capture as literal cmake text — `$<BUILD_INTERFACE:...>` include surfaces (rabbitmq-c's PUBLIC_INCLUDE_DIRS) no longer capture empty
+- CMAKE_CURRENT_BINARY_DIR/CMAKE_BINARY_DIR/PROJECT_BINARY_DIR seed to the in-tree source root — build-interface spellings resolve
+- generate_export_header honours BASE_NAME — rabbitmq-c's AMQP_EXPORT macros generate under the name consumers guard on — and emits the composite DEPRECATED_EXPORT/DEPRECATED_NO_EXPORT fixed vocabulary
+- rabbitmq-c validated end-to-end: connection create/destroy roundtrips correctly
+
 ## 0.182.0
 
 ### cmake evaluator correctness

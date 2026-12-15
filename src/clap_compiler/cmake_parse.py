@@ -113,6 +113,15 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
         # time so downstream resolution sees ordinary cmake-relative paths.
         variables["CMAKE_CURRENT_SOURCE_DIR"] = [str(base_dir)]
         variables.setdefault("CMAKE_CURRENT_LIST_DIR", [str(base_dir)])
+        # the binary dir mirrors the source dir in clap's in-tree build
+        # shape — $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/../include>
+        # spellings (rabbitmq-c's public surface) resolve to the same root
+        # the source-dir spelling does, which is what an in-tree build
+        # means. generated headers that genuinely live under a build root
+        # land in the generated-header pipeline instead.
+        variables.setdefault("CMAKE_CURRENT_BINARY_DIR", [str(base_dir)])
+        variables.setdefault("CMAKE_BINARY_DIR", [str(base_dir)])
+        variables.setdefault("PROJECT_BINARY_DIR", [str(base_dir)])
         variables["CMAKE_SOURCE_DIR"] = [str(base_dir)]
         variables["PROJECT_SOURCE_DIR"] = [str(base_dir)]
 
@@ -1849,11 +1858,21 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                 token = expand_embedded(token)
                 if not token:
                     continue
-                if token.startswith("$"):
+                if token.startswith("$") and not token.startswith("$<"):
                     continue
                 if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
                     continue  # set() keywords, never values
                 if literal_quoted:
+                    items.append(token)
+                elif token.startswith("$<") and token.endswith(">"):
+                    # generator-expression wrappers are literal cmake text,
+                    # not indirection junk: $<BUILD_INTERFACE:path> carries
+                    # the in-tree include surface of every modern
+                    # target_include_directories spelling (rabbitmq-c's
+                    # PUBLIC_INCLUDE_DIRS captures empty without them), and
+                    # the downstream normalization unwraps the build side
+                    # exactly. variables embedded inside the wrapper
+                    # already expanded through expand_embedded above.
                     items.append(token)
                 elif _re.match(r"^[A-Za-z0-9_./+=*? -]+$", token) and token.strip():
                     items.append(token)
