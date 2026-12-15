@@ -5161,6 +5161,42 @@ def test_cmake_test_command_runs_ctest(tmp_path, monkeypatch, capsys):
     assert "100% tests passed" in result["stdout"]
 
 
+@pytest.mark.parametrize(
+    ("selection", "expected"),
+    [
+        ([], {"api.v2+ case", "apiXv2+ case", "API.v2+ case", "edge-flag"}),
+        (["-k", "pi.v2+ c"], {"api.v2+ case"}),
+        (["--filter", "PI.v2+"], {"API.v2+ case"}),
+        (["--filter=-flag"], {"edge-flag"}),
+        (["--ctest-arg=-R", "--ctest-arg=api.v2"], {"api.v2+ case", "apiXv2+ case"}),
+        (["--ctest-arg=-R", "--ctest-arg=edge", "-k", "api."], {"api.v2+ case"}),
+        (["-k", "no match"], set()),
+    ],
+)
+def test_cmake_test_filter_is_literal(tmp_path, monkeypatch, capsys, selection, expected):
+    require_compilers("gcc")
+    pytest.importorskip("cmake")
+    pytest.importorskip("ninja")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        "project(filter_demo C)\n"
+        "enable_testing()\n"
+        'add_test(NAME "api.v2+ case" COMMAND ${CMAKE_COMMAND} -E true)\n'
+        'add_test(NAME "apiXv2+ case" COMMAND ${CMAKE_COMMAND} -E true)\n'
+        'add_test(NAME "API.v2+ case" COMMAND ${CMAKE_COMMAND} -E true)\n'
+        'add_test(NAME "edge-flag" COMMAND ${CMAKE_COMMAND} -E true)\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    rc = main(["test", ".", "--system", "--offline", "--json", "--junit-xml", "reports/test.xml", *selection])
+    result = json.loads(capsys.readouterr().out)
+    assert result["success"] is bool(expected)
+    assert (rc == 0) is bool(expected)
+    if expected:
+        junit = ET.parse(result["junit_xml"]).getroot()
+        assert {case.attrib["name"] for case in junit.findall("testcase")} == expected
+
+
 def test_clean_removes_clap_build_directories(tmp_path, monkeypatch, capsys):
     ninja_dir = tmp_path / ".clap-ninja"
     tests_dir = tmp_path / ".clap-tests"

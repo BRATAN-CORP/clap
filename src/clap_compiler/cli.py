@@ -1269,7 +1269,7 @@ def _parser() -> argparse.ArgumentParser:
         "--filter",
         dest="test_filter",
         metavar="PATTERN",
-        help="run only test files whose names contain PATTERN (substring match, like pytest -k)",
+        help="run test files or CTest tests whose names contain PATTERN (literal, case-sensitive substring)",
     )
     test.add_argument(
         "--build-dir",
@@ -8710,6 +8710,14 @@ def _cmake(args, source: Optional[Path], program_args=None) -> int:
         timeout = _execution_timeout_seconds(args, test_default=None)
         if timeout:
             ctest_args.extend(["--timeout", str(timeout)])
+    test_filter = getattr(args, "test_filter", None)
+    if args.action == "test" and test_filter:
+        # CTest's -R takes a regex, but CLAP's -k is a literal substring.
+        # Use CTest's regex metacharacters, not Python's re.escape rules.
+        pattern = "".join(
+            "\\" + ch if ch in r"\.^$*+?()[]|" else ch for ch in test_filter
+        )
+        ctest_args.extend(["-R", f"({pattern})"])
     if getattr(args, "fail_fast", False):
         ctest_args.append("--stop-on-failure")
     junit_destination = None
