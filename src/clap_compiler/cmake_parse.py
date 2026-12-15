@@ -1857,7 +1857,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         r"|file\s*\(\s*(GLOB(?:_RECURSE)?)\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|file\s*\(\s*READ\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
-        r"|file\s*\(\s*STRINGS\s+\"([^\"]+)\"\s+([A-Za-z0-9_+-]+)\s+REGEX\s+\"([^\"]+)\"\s*\)"
+        r"|file\s*\(\s*STRINGS\s+\"?([^\)\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?(?:\s+REGEX\s+\"([^\"]+)\")?\s*\)"
         r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*TOUPPER\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*REGEX\s+REPLACE\s+\"([^\"]+)\"\s+\"([^\"]*)\"\s+\"?([A-Za-z0-9_+-]+)\"?\s+(\"[^\"]*\"|\S+)\s*\)"
@@ -1985,6 +1985,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             # file(READ path var) — the tree's own version file is static
             # truth at adoption time; libxml2's version chain starts here.
             read_path, read_var = match.group(10), match.group(11)
+            read_path = expand_embedded(read_path.strip('"'))
             if not read_path.startswith("$"):
                 candidate = read_path
                 if base_dir is not None and not read_path.startswith("/"):
@@ -1998,14 +1999,22 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             # file(STRINGS path var REGEX pattern) — the version-extraction
             # idiom of xxhash/pcre2: lines matching the regex, exactly the
             # lines cmake would hand to the string(REGEX REPLACE) chain below.
+            # the REGEX clause is optional in cmake truth — libarchive reads
+            # its whole version file with plain file(STRINGS path var) — and
+            # the path is a variable reference as often as a literal, exactly
+            # like file(READ above.
             s_path, s_var, s_regex = match.group(12), match.group(13), match.group(14)
+            s_path = expand_embedded(s_path.strip('"'))
             if not s_path.startswith("$"):
                 candidate = s_path
                 if base_dir is not None and not s_path.startswith("/"):
                     candidate = str(base_dir) + "/" + s_path
                 try:
                     lines = open(candidate, encoding="utf-8", errors="ignore").read().splitlines()
-                    variables[s_var] = [line for line in lines if _re.search(s_regex, line)]
+                    if s_regex:
+                        variables[s_var] = [line for line in lines if _re.search(s_regex, line)]
+                    else:
+                        variables[s_var] = lines
                 except (OSError, _re.error):
                     pass
             continue
