@@ -73,9 +73,29 @@ def _strip_cmake_comments(text: str) -> str:
     eats the closing quote with them, unbalancing every line after."""
     out = []
     in_quotes = False
+    bracket_depth = 0
     i = 0
     while i < len(text):
         ch = text[i]
+        # bracket arguments ([[ ... ]] and their =-padded spellings) carry
+        # literal text — probe sources ride in them, and their preprocessor
+        # lines are content, never comments.
+        if bracket_depth == 0 and ch == "[" and i + 1 < len(text) and text[i + 1] == "[":
+            bracket_depth = 1
+            out.append(ch)
+            out.append(text[i + 1])
+            i += 2
+            continue
+        if bracket_depth and ch == "]" and i + 1 < len(text) and text[i + 1] == "]":
+            bracket_depth = 0
+            out.append(ch)
+            out.append(text[i + 1])
+            i += 2
+            continue
+        if bracket_depth:
+            out.append(ch)
+            i += 1
+            continue
         if ch == "\\" and in_quotes and i + 1 < len(text):
             out.append(ch)
             out.append(text[i + 1])
@@ -838,6 +858,18 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
     which arm runs, and later rounds with richer facts still can.
     """
     import re as _re
+
+    # comment stripping must precede every multiline join: cmake ends a
+    # comment at the PHYSICAL newline even inside a multiline command, so a
+    # comment line inside list(APPEND ...) comments out only the rest of its
+    # own line. joining first glues the comment text inline, where the #
+    # then swallows the remainder of the logical line — closing paren and
+    # all — and every following command jams onto one mega-line. libevent's
+    # add_compiler_flags block (per-flag comment lines inside the append)
+    # jammed the entire probe surface exactly this way. the stripper is
+    # quote-aware and newline-preserving, so probe epilogues carrying
+    # literal preprocessor lines inside quotes survive untouched.
+    text = _strip_cmake_comments(text)
 
     facts = _facts if _facts is not None else dict(probe_facts or {})
     if _facts is None:
