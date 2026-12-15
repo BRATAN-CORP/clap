@@ -709,6 +709,11 @@ def load_project(start: Path) -> Optional[Project]:
             # Without search, the entire link list is required together.
             "search": bool(entry.get("search", False)),
         })
+        check_defines = entry.get("defines", [])
+        if isinstance(check_defines, str):
+            check_defines = [check_defines]
+        if isinstance(check_defines, list) and check_defines and all(isinstance(d, str) for d in check_defines):
+            validated_checks[-1]["defines"] = check_defines
         if kind == "struct_member":
             struct_type = entry.get("struct_type", "")
             if not isinstance(struct_type, str) or not struct_type.strip():
