@@ -9,23 +9,23 @@ CLAP release artifacts are ordinary PyPI source/wheel files mirrored as GitHub r
 
 ## Verify a downloaded artifact
 
-Download the desired wheel or source archive from either PyPI or the matching GitHub release, then compare SHA-256 hashes. For `0.179.0`, the published hashes are:
+Download the desired wheel or source archive from either PyPI or the matching GitHub release, then compare SHA-256 hashes. For `0.180.0`, the published hashes are:
 
 ```text
-b2272676eb6a4dbd69e5a0f7cba38aeed6b6e602de9cfea959aebdd60dfb81c1  clap_compiler-0.179.0-py3-none-any.whl
-d00822d437839e8e6884159ece18e0116a43f583ac207c8bfce46c3e6cf8cc0d  clap_compiler-0.179.0.tar.gz
+e797801e76a346989aba1f7e1547ca6afd4386af4c596e2884c7957431927581  clap_compiler-0.180.0-py3-none-any.whl
+20bf56267f7116cd847964a5a018024bfd401727fb5b074d6e861b23b9a040f9  clap_compiler-0.180.0.tar.gz
 ```
 
 On Linux/macOS:
 
 ```bash
-sha256sum clap_compiler-0.179.0-py3-none-any.whl
+sha256sum clap_compiler-0.180.0-py3-none-any.whl
 ```
 
 On Windows PowerShell:
 
 ```powershell
-Get-FileHash .\clap_compiler-0.179.0-py3-none-any.whl -Algorithm SHA256
+Get-FileHash .\clap_compiler-0.180.0-py3-none-any.whl -Algorithm SHA256
 ```
 
 The GitHub release workflow downloads the exact PyPI artifacts and uploads those same files as release assets, so a valid GitHub asset hash must match the PyPI hash. For releases with GitHub artifact attestations, `gh attestation verify <file> --repo BRATAN-CORP/clap` can additionally verify provenance when the user trusts GitHub's attestation infrastructure.
