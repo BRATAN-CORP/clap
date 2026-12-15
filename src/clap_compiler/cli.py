@@ -7190,6 +7190,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             probe["subject"]: probe["var"]
             for probe in autoconf_checks if probe.get("replace")
         }
+        # the AC_DEFINE/AC_LIBOBJ couple: tmux's b64_ntop ladder ends with
+        # AC_DEFINE(HAVE_B64_NTOP) in the yes-arm and AC_LIBOBJ(base64) in
+        # the no-arm — the compat unit gates on the ladder probe's variable,
+        # not on a stem-derived guess no probe declares (HAVE_BASE64).
+        # extraction records the coupling exactly and the gate is the
+        # couple's truth.
+        if ac_result and ac_result.get("libobj_gate_vars"):
+            for stem, coupled in ac_result["libobj_gate_vars"].items():
+                replace_vars[stem] = coupled
         # the LIBOBJ dedupe interplay: AC_SEARCH_LIBS(fdforkpty, util) plants
         # HAVE_FDFORKPTY first, the conditional AC_LIBOBJ(fdforkpty) dedupes
         # away — but the compile-the-fallback contract is exactly the same.

@@ -977,10 +977,41 @@ def parse_configure_ac(text: str) -> dict:
             elif token == "fi" or token.startswith("fi "):
                 depth = max(0, depth - 1)
         return depth == 0
+    replace_gate_vars = {}
     unconditional_libobjs = []
     for match in re.finditer(r"AC_LIBOBJ\(\s*([A-Za-z0-9_-]+)\s*\)", text):
         if _is_unconditional_invocation(match.start()):
             unconditional_libobjs.append(match.group(1))
+            continue
+        func = match.group(1)
+        # the AC_DEFINE/AC_LIBOBJ couple: tmux's ladder ends
+        #   if test "x$found_b64_ntop" = xyes; then
+        #       AC_DEFINE(HAVE_B64_NTOP)
+        #   else
+        #       AC_LIBOBJ(base64)
+        #   fi
+        # — the compat unit gates on the DEFINE's variable, not on a
+        # probe-shaped guess derived from the unit stem (HAVE_BASE64 names
+        # no probe anything declares). the nearest preceding AC_DEFINE in a
+        # small window is the couple's other half; the probe with that var
+        # already exists from the ladder extraction, so the libobj only
+        # rebinds the replace wiring and no bogus probe is created.
+        window_start = max(0, match.start() - 700)
+        preceding = text[window_start:match.start()]
+        define_candidates = []
+        for define_match in re.finditer(r"AC_DEFINE\(\s*\[?(HAVE_[A-Z0-9_]+)", preceding):
+            # the couple is one shell conditional: the define sits in the
+            # yes-arm, the libobj in the else-arm, and an else (or the
+            # arm-flipping if without else, whose negation is the same
+            # couple) separates them. a define outside the construct —
+            # the previous probe's, still inside the scan window — is not
+            # evidence.
+            between = preceding[define_match.end():]
+            if re.search(r"\belse\b", between) and "fi" not in between.split("else", 1)[0]:
+                define_candidates.append(define_match.group(1))
+        coupled_var = define_candidates[-1] if define_candidates else None
+        if coupled_var and coupled_var in seen:
+            replace_gate_vars[func] = coupled_var
             continue
         func = match.group(1)
         var = _func_var(func)
@@ -1208,7 +1239,7 @@ def parse_configure_ac(text: str) -> dict:
                 continue
             for define_match in re.finditer(r"AC_DEFINE\(\s*\[?([A-Za-z][A-Za-z0-9_]*)", branches[branch_index]):
                 checks.append({"kind": kind, "subject": kind, "var": define_match.group(1)})
-    return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features, "vars": subst_vars, "unconditional_libobjs": unconditional_libobjs, "literal_defines": literal_defines}
+    return {"checks": checks, "config_headers": headers_out, "packages": packages, "features": features, "vars": subst_vars, "unconditional_libobjs": unconditional_libobjs, "literal_defines": literal_defines, "libobj_gate_vars": replace_gate_vars}
 
 
 def synthesize_config_template(checks: list) -> str:
