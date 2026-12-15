@@ -29,6 +29,20 @@ class AdoptionFiles:
     cmake_modules: list[Path]
 
 
+def _includes_compilation_unit(path: Path) -> bool:
+    """a unit that textually #includes a sibling compilation unit — semver's
+    semver_unit.c carrying #include "semver.c" — is an inclusion-amalgamation
+    harness, never a translation unit meant to compile beside its inclusion:
+    both in the same link duplicates every symbol. test harnesses use the
+    idiom to reach static internals; the inclusion itself is the evidence."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore")[:8000]
+    except OSError:
+        return False
+    import re as _re_inc
+    return bool(_re_inc.search(r'(?m)^\s*#\s*include\s*"[^"]+\.(?:c|cc|cpp|cxx|m|mm)"', text))
+
+
 def scan_adoption_tree(root: Path) -> AdoptionFiles:
     # Preserve the old pattern order and sort within each source/template
     # group. On Windows .s and .S refer to the same group.
@@ -87,6 +101,8 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
                     continue
             suffix = os.path.splitext(key)[1]
             if suffix in sources:
+                if _includes_compilation_unit(directory / name):
+                    continue
                 sources[suffix].append(directory / name)
             elif suffix in _HEADER_SUFFIXES:
                 headers.setdefault(name, relative.as_posix())

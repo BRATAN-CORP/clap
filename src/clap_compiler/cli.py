@@ -5540,6 +5540,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             import os as _os
                             rel = _os.path.relpath(str(candidate), str(directory.resolve())).replace(_os.sep, "/")
                         if rel and (directory / rel).is_file():
+                            # a C++20 module implementation unit — first
+                            # non-comment token `module;` — is the alternative
+                            # compilation surface of a modules build (fmt's
+                            # src/fmt.cc behind FMT_MODULE=OFF), never part of
+                            # the traditional-library build clap adopts, and
+                            # the units cannot compile as plain translation
+                            # units at all.
+                            try:
+                                unit_head = (directory / rel).read_text(encoding="utf-8", errors="ignore")[:4000]
+                            except OSError:
+                                unit_head = ""
+                            import re as _re_module
+                            head_stripped = _re_module.sub(r"//[^\n]*|/\*.*?\*/", "", unit_head, flags=_re_module.S)
+                            if _re_module.match(r"\s*module\s*;", head_stripped):
+                                continue
                             rooted.append(rel)
                     if rooted or target.get("object_refs"):
                         # pure object-composition targets root no literal
@@ -5560,6 +5575,37 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 seen_target_names.add(target["name"])
                 deduped.append(target)
             cmake_targets = deduped
+            # harness targets upstream declares in its own cmake — snappy's
+            # snappy_unittest/snappy_benchmark link gtest/gmock/benchmark the
+            # tree does not vendor as a buildable sibling — are never product
+            # artifacts, exactly the discrimination the flat scan already
+            # applies to harness stems. the cmake-path evidence is the link
+            # edge: a harness-stemmed target linking a test framework is a
+            # harness regardless of where upstream declared it.
+            framework_edges = {"gtest", "gtest_main", "gmock", "gmock_main", "gmock_main_a", "benchmark", "benchmark_main", "check", "cmocka", "criterion", "catch2", "catch2withmain", "doctest"}
+            def _is_harness_target(target):
+                normalized = target["name"].replace("-", "_").lower()
+                stemmed = (normalized.endswith(("_test", "_unittest", "_benchmark", "_bench"))
+                           or normalized.startswith("test_")
+                           or normalized in ("bench", "example", "demo", "test", "tests", "unittest"))
+                if not stemmed:
+                    return False
+                edges = {edge.lower() for edge in target.get("link", [])}
+                if edges & framework_edges:
+                    return True
+                # framework evidence in the units themselves: the unittest
+                # translation unit includes gtest even when the link edge
+                # naming differs (gmock_main vs gmock_main_a variants).
+                import re as _re_fw
+                for unit in target.get("sources", []):
+                    try:
+                        unit_text = (directory / unit).read_text(encoding="utf-8", errors="ignore")[:6000]
+                    except OSError:
+                        continue
+                    if _re_fw.search(r'include\s*[<"](?:gtest|benchmark|cmocka|check|criterion|catch2?|doctest)', unit_text):
+                        return True
+                return False
+            cmake_targets = [target for target in cmake_targets if not _is_harness_target(target)]
             # link edges naming targets the extraction did not keep are
             # dangling — nghttp2's neverbleed lives behind a conditional the
             # evaluation cannot prove, and a written manifest referencing a
