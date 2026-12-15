@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.179.0
+
+### adoption — file(GLOB) evaluation, lexer fidelity, probe strictness consistency: pcre2/expat/qlibc/c-ares/libwebp validate
+
+The cmake evaluation layer closes three independent correctness classes, and the validated-tree catalog crosses eighty: **pcre2** builds succeed end-to-end (`pcre2test` matches capture groups correctly), **expat** validates (`xmlwf` validates real XML), **qlibc** and **google benchmark** extract through nested-foreach glob construction, **c-ares** resolves real DNS through `adig`, **googletest** runs consumer suites to PASSED, **libwebp** round-trips encode/decode.
 
 - **cmake: paren-in-comment lexing + case-insensitive option seeding** — comments carry no command structure and cmake is case-insensitive; the joiners honored neither, and pcre2's commented open paren plus uppercase `OPTION` spelling left every feature default unseeded. Width co-gating is consistent now: `SUPPORT_PCRE2_16/32` defines and width libraries read one truth. **pcre2 builds succeed end-to-end** — `pcre2test` links and matches capture groups correctly.
 
