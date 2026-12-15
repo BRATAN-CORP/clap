@@ -355,9 +355,24 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     )
     var_ref = _re.compile(r"\$\{([A-Za-z0-9_+-]+)\}")
 
+    # names the text itself assigns are position-bound cmake state: before
+    # their first assignment they are undefined, and cmake expands undefined
+    # variables to EMPTY — never to the literal reference spelling. the
+    # self-referential accumulation idiom (set(EVENT_INCLUDES
+    # ${EVENT_INCLUDES} fcntl.h)) bootstraps exactly on that truth: the first
+    # expansion is empty and the chain accumulates cleanly, while preserving
+    # the reference poisons the variable's own state forever. names the text
+    # never assigns stay preserved — they are external vocabulary (toolchain
+    # or environment) the substitution honestly cannot know.
+    text_assigned_names = set()
+    for _assign_scan in _re.finditer(r'(?im)^\s*(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)"?', text):
+        text_assigned_names.add(_assign_scan.group(1))
+
     def subst(line):
         def repl(match):
             if match.group(1) not in variables:
+                if match.group(1) in text_assigned_names:
+                    return ""
                 return match.group(0)
             value = variables[match.group(1)]
             # cmake expands a list semicolon-joined inside quotes and as
