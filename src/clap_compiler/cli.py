@@ -5630,7 +5630,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # counting them in the denominator convicts honest extractions.
             # simdjson's tree is the canonical shape: a handful of product
             # units under src/ against hundreds under tests/ and benchmark/.
-            aux_dirs = {"test", "tests", "testing", "example", "examples", "benchmark", "benchmarks", "fuzz", "fuzzing", "doc", "docs", "demo", "demos"}
+            aux_dirs = {"test", "tests", "testing", "example", "examples", "benchmark", "benchmarks", "fuzz", "fuzzing", "ossfuzz", "doc", "docs", "demo", "demos"}
             non_main_units = [
                 path for path in non_main_units
                 if not any(part.lower() in aux_dirs for part in path.parts)
@@ -7111,7 +7111,27 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # automake condition names normalize onto the vocabulary the
             # manifest already carries: ENABLE_<feature>/WITH_<feature> name
             # AC_ARG_ENABLE features, HAVE_<x> names a probe outcome exactly.
+            # a HAVE_-spelled automake conditional can still be a feature in
+            # disguise: htop writes AM_CONDITIONAL([HAVE_BACKTRACE_SCREEN],
+            # [test "$enable_backtrace" != no]) — the conditional's own test
+            # rides an AC_ARG_ENABLE variable, so the honest gate is the
+            # feature, not a probe no configure check ever declares.
+            am_enable_tests = {}
+            for configure_name in ("configure.ac", "configure.in"):
+                configure_path = directory / configure_name
+                if configure_path.is_file():
+                    try:
+                        configure_src = configure_path.read_text(encoding="utf-8", errors="ignore")
+                    except OSError:
+                        continue
+                    for amc in re.finditer(r"AM_CONDITIONAL\(\[?([A-Z][A-Z0-9_]*)\]?\s*,\s*\[?([^\]\n]+)", configure_src):
+                        enable_ref = re.search(r"enable_([A-Za-z0-9_]+)", amc.group(2))
+                        if enable_ref:
+                            am_enable_tests[amc.group(1)] = enable_ref.group(1).lower().replace("_", "-")
+                    break
             def _cond_gate(cond):
+                if cond in am_enable_tests and am_enable_tests[cond] in feature_gates:
+                    return ("feature", am_enable_tests[cond])
                 for prefix in ("ENABLE_", "WITH_", "BUILD_", "USE_"):
                     if cond.startswith(prefix):
                         candidate = cond[len(prefix):].lower()
