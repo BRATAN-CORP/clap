@@ -5771,6 +5771,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         cmake_unconditional_text(evaluated_file_text),
                         base_dir=cmake_file.parent,
                         preset_vars=inherited or None,
+                        # substitution is the strict contract: a value that
+                        # only exists inside a chain evaluation could not
+                        # convict is the compat shim, never the default-build
+                        # truth — expat's if(NOT HAVE_OFF_T) set(off_t long)
+                        # must not reach the generated header.
+                        skip_unknown_regions=True,
                     )
                     for key, values in captured.items():
                         configure_assigned.update(captured)
