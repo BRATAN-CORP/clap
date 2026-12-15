@@ -422,16 +422,41 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
             index += 1
         return count
 
+    def _line_scan_state(raw_text, in_quotes, depth):
+        index = 0
+        while index < len(raw_text):
+            ch = raw_text[index]
+            if ch == "\\":
+                index += 2
+                continue
+            if ch == '"':
+                in_quotes = not in_quotes
+            elif not in_quotes:
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+            index += 1
+        return in_quotes, depth
+
+    import re as _re_cmdshape
+    in_quotes = False
+    depth = 0
     for raw in text.splitlines():
         if pending is not None:
             pending += "\n" + raw
-            if _unescaped_quote_count(raw) % 2 == 1:
+            in_quotes, depth = _line_scan_state(raw, in_quotes, depth)
+            if (not in_quotes and depth <= 0) or pending.count("\n") > 24:
                 logical_lines.append(pending)
                 pending = None
+                depth = 0
             continue
-        if _unescaped_quote_count(raw) % 2 == 1:
+        in_quotes, depth = _line_scan_state(raw, False, 0)
+        opens_command = _re_cmdshape.match(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*\(", raw) is not None
+        if in_quotes or (depth > 0 and opens_command):
             pending = raw
             continue
+        depth = 0
         logical_lines.append(raw)
     if pending is not None:
         logical_lines.append(pending)
@@ -999,14 +1024,55 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
         # the small build replaces. joining is paren-depth exact.
         joined_seed_lines = []
         pending_seed = ""
+        # incremental balance tracking: rescanning the whole accumulated
+        # candidate per line is quadratic, and probe-source mega-lines
+        # (embedded C inside quotes) make the accumulation huge — the seed
+        # join hung the whole adoption exactly this way. the scan state
+        # carries forward line by line instead: quote parity and the
+        # paren counts are both continuations, never rescans. the cap is
+        # the same honesty as the substitution joiner: corrupted fragments
+        # carry unbalanced parens by design, and past two dozen physical
+        # lines the accumulation is never a real command.
+        seed_opens = 0
+        seed_closes = 0
+        seed_in_quotes = False
+        seed_pending_lines = 0
+
         for raw_seed_line in text.splitlines():
-            candidate = (pending_seed + " " + raw_seed_line.strip()) if pending_seed else raw_seed_line
-            opens, closes = _cmake_paren_balance(candidate)
-            if pending_seed or opens > closes:
-                if opens > closes:
-                    pending_seed = candidate
+            joining = bool(pending_seed)
+            piece = raw_seed_line.strip() if joining else raw_seed_line
+            # scan only this line's piece with the carried quote state —
+            # the balance of the accumulation is already accounted in
+            # seed_opens/seed_closes from the lines that built it.
+            i = 0
+            while i < len(piece):
+                ch = piece[i]
+                if ch == '\\':
+                    i += 2
                     continue
-                pending_seed = ""
+                if ch == '"':
+                    seed_in_quotes = not seed_in_quotes
+                elif not seed_in_quotes:
+                    if ch == '#':
+                        break
+                    if ch == '(':
+                        seed_opens += 1
+                    elif ch == ')':
+                        seed_closes += 1
+                i += 1
+            candidate = (pending_seed + " " + piece) if joining else raw_seed_line
+            if seed_opens > seed_closes and seed_pending_lines < 24:
+                pending_seed = candidate
+                seed_pending_lines += 1
+                continue
+            pending_seed = ""
+            seed_pending_lines = 0
+            if seed_opens > seed_closes:
+                # forced close past the cap: the balance resets honestly —
+                # the fragment is not a command however many parens it lost.
+                seed_opens = 0
+                seed_closes = 0
+                seed_in_quotes = False
             joined_seed_lines.append(candidate)
         if pending_seed:
             joined_seed_lines.append(pending_seed)
