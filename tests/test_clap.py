@@ -17148,7 +17148,9 @@ def test_autotools_synthesizes_config_header_even_with_zero_probes(tmp_path):
     )
     (tmp_path / "Makefile.am").write_text("lib_LTLIBRARIES = libdemo.la\nlibdemo_la_SOURCES = zeroprobe.c\n")
     (tmp_path / "zeroprobe.c").write_text('#include "config.h"\nint zeroprobe(void) { return 0; }\n')
-    import subprocess, sys, os
+    import subprocess
+    import sys
+    import os
     env = dict(os.environ)
     env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
     result = subprocess.run(
@@ -17172,7 +17174,10 @@ def test_adoption_skips_harness_stem_units(tmp_path):
     (tmp_path / "bench.c").write_text("int main(void){return 0;}\n")
     scanned = scan_adoption_tree(tmp_path)
     names = sorted(p.name for p in scanned.sources)
-    assert names == ["core.c"]
+    # test_helper.c carries no main and no framework include — the jq_test.c
+    # support shape, kept as a harmless compilable unit. the harnesses with
+    # real mains still drop: they need nothing but compile to nothing useful.
+    assert names == ["core.c", "test_helper.c"]
 
 
 def test_adoption_skips_demo_directory(tmp_path):
@@ -17195,7 +17200,9 @@ def test_adoption_warns_about_empty_submodules(tmp_path):
     (tmp_path / ".gitmodules").write_text('[submodule "htscodecs"]\n\tpath = htscodecs\n\turl = https://x\n')
     (tmp_path / "htscodecs").mkdir()
     (tmp_path / "core.c").write_text("int core(void){return 0;}\n")
-    import subprocess, sys, os
+    import subprocess
+    import sys
+    import os
     env = dict(os.environ)
     src = __import__("pathlib").Path(__file__).resolve().parent.parent / "src"
     env["PYTHONPATH"] = str(src)
@@ -17221,7 +17228,6 @@ def test_adopted_leniency_includes_implicit_function_declaration():
     feature macro the upstream build never actually defines — every gcc
     build in history implicit-declared them and linked fine, and clang 16+
     hard-errors the unit. adopted-tree leniency is upstream-fidelity."""
-    import subprocess, sys
     from pathlib import Path
     src = Path(__file__).resolve().parent.parent / "src"
     text = (src / "clap_compiler" / "cli.py").read_text()
@@ -17262,10 +17268,12 @@ def test_makefile_rule_line_object_votes_and_libs_extraction(tmp_path):
         (tmp_path / f"{stem}.c").write_text("int main(void) { return 0; }\n" if stem == "pigz" else f"int {stem}_unit(void) {{ return 0; }}\n")
     (tmp_path / "deflate.c").write_text("int deflate_unit(void) { return 0; }\n")
     (tmp_path / "harness.c").write_text("int harness_noise(void) { return 0; }\n")
-    import subprocess, sys, os
+    import subprocess
+    import sys
+    import os
     env = dict(os.environ)
     env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
-    result = subprocess.run(
+    subprocess.run(
         [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", str(tmp_path)],
         capture_output=True, text=True, env=env, cwd=str(tmp_path),
     )
@@ -17289,7 +17297,9 @@ def test_makefile_empty_assignments_do_not_absorb_the_following_line(tmp_path):
     (tmp_path / "alpha.c").write_text("int main(void) { return 0; }\n")
     (tmp_path / "beta.c").write_text("int beta_unit(void) { return 0; }\n")
     (tmp_path / "gamma.c").write_text("int gamma_unit(void) { return 0; }\n")
-    import subprocess, sys, os
+    import subprocess
+    import sys
+    import os
     env = dict(os.environ)
     env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
     subprocess.run(
@@ -17307,7 +17317,9 @@ def test_adoption_angled_intree_includes_earn_host_directory(tmp_path):
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "whereami.c").write_text('#include <whereami.h>\nint wai(void) { return 0; }\n')
     (tmp_path / "src" / "whereami.h").write_text("int wai(void);\n")
-    import subprocess, sys, os
+    import subprocess
+    import sys
+    import os
     env = dict(os.environ)
     env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
     subprocess.run(
@@ -17326,7 +17338,9 @@ def test_adoption_subdir_angled_includes_resolve_against_parent(tmp_path):
     (tmp_path / "librabbitmq" / "rabbitmq-c").mkdir(parents=True)
     (tmp_path / "src" / "impl.c").write_text('#include <rabbitmq-c/amqp.h>\nint impl(void) { return 0; }\n')
     (tmp_path / "librabbitmq" / "rabbitmq-c" / "amqp.h").write_text("int impl(void);\n")
-    import subprocess, sys, os
+    import subprocess
+    import sys
+    import os
     env = dict(os.environ)
     env["PYTHONPATH"] = str((__file__ and __import__("pathlib").Path(__file__).resolve().parent.parent / "src"))
     subprocess.run(
@@ -17527,3 +17541,23 @@ def test_cmake_multiline_option_declaration_seeds_valueless_default_off():
     )
     evaluated = cmake_sequential_evaluate(text)
     assert "HAVE_SMALL" not in evaluated
+
+
+def test_adoption_harness_stem_without_main_is_support_unit(tmp_path):
+    """jq's jq_test.c carries jq_testsuite as a library function the main
+    program calls — no main of its own, no test framework. dropping it by
+    stem alone starves the link of a symbol upstream's own source list
+    votes for. units with a real main or a harness-framework include still
+    drop exactly as before."""
+    (tmp_path / "core.c").write_text("int core_fn(void) { return 1; }\n")
+    (tmp_path / "support_test.c").write_text("int jq_testsuite(void) { return 42; }\n")
+    (tmp_path / "real_test.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "fw_test.cc").write_text('#include <gtest/gtest.h>\nint x;\n')
+    from clap_compiler.adoption import scan_adoption_tree
+    inputs = scan_adoption_tree(tmp_path)
+    names = sorted(p.name for p in inputs.sources if p.suffix == ".c")
+    assert "core.c" in names
+    assert "support_test.c" in names
+    assert "real_test.c" not in names
+    cxx_names = sorted(p.name for p in inputs.sources if p.suffix == ".cc")
+    assert "fw_test.cc" not in cxx_names

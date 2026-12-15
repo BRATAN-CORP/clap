@@ -3016,7 +3016,6 @@ def rewrite_codegen_accumulator_calls(text: str) -> str:
             return match.group(0)
         return "\n" + command + "(" + args + ")\n"
 
-    pattern = r'(?im)^\s*(' + "|".join(_re.escape(w) for w in sorted(wrappers)) + r')\s*\(([^)]*)\)'
     # the call sites carry the original case — rebuild pattern per-wrapper
     out = text
     for wrapper in wrappers:
