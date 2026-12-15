@@ -934,7 +934,7 @@ def cmake_sequential_facts(text: str, preset=None, probe_facts=None, external_as
             # cascade is the canonical shape: if(EXISTS .git) decides which
             # option(ENABLE_DRAFTS) arm executes, and the region-blind scan
             # read both arms last-wins into the wrong polarity.
-            if ")" in stripped:
+            if "(" in stripped and ")" in stripped:
                 body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
                 tokens = body.split()
                 if tokens:
@@ -946,7 +946,7 @@ def cmake_sequential_facts(text: str, preset=None, probe_facts=None, external_as
                         facts[name] = value
             continue
         if head == "set" and _active(stack):
-            if ")" not in stripped:
+            if "(" not in stripped or ")" not in stripped:
                 # multiline set(...) — the value list spans lines and a
                 # line-wise walk cannot pair it; skipping is the honest
                 # direction since partial values corrupt facts worse.
