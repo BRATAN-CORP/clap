@@ -69,7 +69,22 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
                 or normalized_stem.startswith("test_")
                 or normalized_stem in ("bench", "example", "demo", "test", "tests", "unittest")
             ):
-                continue
+                # a harness stem is not proof of harness content: jq's
+                # jq_test.c carries jq_testsuite as a LIBRARY function the
+                # main program calls — no main of its own, no test framework
+                # — and dropping it starves the link of a symbol upstream's
+                # own LIBJQ_SRC votes for. the discrimination is exact: a
+                # unit with no main function and no harness-framework include
+                # is support code wearing a misleading name, and stays.
+                try:
+                    unit_text = (directory / name).read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    unit_text = ""
+                import re as _re_harness
+                has_main = bool(_re_harness.search(r"(?m)^\s*(?:int|auto)\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+)*main\s*\(", unit_text))
+                has_framework = bool(_re_harness.search(r'include\s*[<"](?:gtest|benchmark|cmocka|check|criterion|catch2?|doctest)', unit_text))
+                if has_main or has_framework:
+                    continue
             suffix = os.path.splitext(key)[1]
             if suffix in sources:
                 sources[suffix].append(directory / name)
