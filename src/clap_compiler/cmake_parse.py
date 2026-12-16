@@ -3686,7 +3686,11 @@ def scan_find_packages(text: str) -> list:
     modifiers."""
     import re as _re
     names = []
-    for match in _re.finditer(r'(?im)^\s*find_package\s*\(\s*([A-Za-z0-9_+-]+)', _strip_cmake_comments(text)):
+    # the quoted spelling is cmake-standard too — zmq writes
+    # find_package("GnuTLS" 3.6.7), and missing the quote meant the host
+    # answer never seeded: the gnutls-absence truth that drives the whole
+    # builtin-sha1 cascade depends on exactly this scan seeing the call.
+    for match in _re.finditer(r'(?im)^\s*find_package\s*\(\s*"?([A-Za-z0-9_+-]+)', _strip_cmake_comments(text)):
         name = match.group(1)
         if name not in names:
             names.append(name)
