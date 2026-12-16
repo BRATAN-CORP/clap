@@ -11999,7 +11999,6 @@ def _link_shared_composition(target_project, materialized_by_name, toolchain):
     empty of sources and its entire substance is the objects target.
     libraries and link flags of the composition target ride the final line
     exactly as they would in a unit-bearing link."""
-    import tempfile as _tempfile
     output = getattr(target_project, "output", None)
     if output is None:
         return
