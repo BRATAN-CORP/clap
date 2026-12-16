@@ -3886,7 +3886,7 @@ def rewrite_codegen_accumulator_calls(text: str) -> str:
     return out
 
 
-def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None) -> str:
+def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None, tree_root=None) -> str:
     """include() is textual inclusion in cmake: the module's statements
     execute inline at the include position. tree-local modules carry the
     variable and option vocabulary the including file dispatches on —
@@ -3905,9 +3905,29 @@ def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None) -> str
         base = _Path(base_dir)
     except (TypeError, ValueError):
         return text
+    if tree_root is None:
+        # the root anchor must be absolute: nested modules re-anchor
+        # resolution at their own directory, and a relative root like '.'
+        # would silently re-root at every recursion level — protobuf's
+        # cmake/libprotobuf.cmake includes
+        # ${protobuf_SOURCE_DIR}/src/file_lists.cmake, which only resolves
+        # when the anchor survives the nesting.
+        tree_root = base.resolve()
 
     def resolve(name):
         name = name.strip().strip('"').strip("'")
+        # source-dir variables in include paths are the conventional spelling
+        # for tree-local modules — protobuf includes
+        # ${protobuf_SOURCE_DIR}/cmake/libprotobuf.cmake, and the module it
+        # names carries the entire target vocabulary. the generic truth is
+        # that *_SOURCE_DIR anchors at the configuring tree's root for every
+        # project() the root file drives, and CMAKE_CURRENT_LIST_DIR anchors
+        # at the including file's own directory.
+        if "${" in name:
+            root_str = str(tree_root)
+            name = _re.sub(r'\$\{(?:[A-Za-z0-9_]+_)?SOURCE_DIR\}', root_str, name)
+            name = name.replace("${CMAKE_CURRENT_LIST_DIR}", str(base))
+            name = name.replace("${CMAKE_CURRENT_SOURCE_DIR}", root_str)
         if not name or name.startswith("$") or "${" in name:
             return None
         candidates = []
@@ -3957,7 +3977,7 @@ def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None) -> str
             module_text = target.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             return match.group(0)
-        spliced = splice_cmake_includes(module_text, target.parent, depth=depth + 1, seen=seen)
+        spliced = splice_cmake_includes(module_text, target.parent, depth=depth + 1, seen=seen, tree_root=tree_root)
         return "\n" + spliced + "\n"
 
     return _re.sub(r'(?im)^(\s*)include\s*\(\s*([^)\s]+)[^)]*\)', subst, text)
