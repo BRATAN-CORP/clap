@@ -5391,6 +5391,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 key=lambda cf: len(cf.parent.relative_to(directory).parts),
             )
             inherited_vars = {}
+            # the decided options are configure-time truth for every file in
+            # the tree: if(NOT LWS_ONLY_SSPC) only convicts when the option's
+            # decided value is visible, and the capture that feeds both
+            # inheritance and the upward export overlay dies unknown-region
+            # without it — libwebsockets' entire SOURCES accumulation lived
+            # behind exactly such gates.
+            for opt_key, opt_value in merged_options.items():
+                inherited_vars.setdefault(opt_key, ["1" if opt_value else "0"])
             # project() names the project for the whole tree — c-ares spells
             # every library target ${PROJECT_NAME}, and without the seed the
             # variable-named-target resolution drops them wholesale. cmake
@@ -5495,6 +5503,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 except OSError:
                     continue
             file_vars = {}
+            file_captures = {}
             for cmake_file in depth_ordered:
                 file_vars[cmake_file] = dict(inherited_vars)
                 try:
@@ -5534,7 +5543,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # constants into every configure entry exactly this way.
                     # same contract as configure capture: convict what the
                     # tree never assigns, then drop what stays unknown.
-                    _inh_uncond = _uncond_inh(_eval_fix_inh(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
+                    _inh_uncond = _uncond_inh(_eval_fix_inh(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), preset=preset, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
                     captured = capture_cmake_variables(
                         _inh_uncond,
                         base_dir=cmake_file.parent,
@@ -5570,8 +5579,66 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                 captured[seq_key] = seq_values
                     for key, value in captured.items():
                         inherited_vars.setdefault(key, value)
+                    file_captures[cmake_file] = captured
                 except OSError:
                     continue
+            # upward export flow: cmake executes add_subdirectory children in
+            # a child scope and mutations escape only through explicit
+            # set(X ... PARENT_SCOPE) exports — libwebsockets accumulates its
+            # whole SOURCES list in lib/core+misc+system children and consumes
+            # it in lib/CMakeLists.txt's add_library, libjpeg-turbo gates
+            # SIMD in a child the same way. the flat per-file scan never ran
+            # the child stream, so the parent's ${SOURCES} read empty and the
+            # target harvest dropped the library wholesale. overlay every
+            # descendant capture into the ancestor's preset: setdefault keeps
+            # the file's own anchors dominant, lists concatenate across
+            # siblings in scan order — the over-include direction the rest of
+            # the inheritance contract already chose deliberately.
+            for cmake_file in depth_ordered:
+                try:
+                    ancestor_parts = len(cmake_file.parent.relative_to(directory).parts)
+                except ValueError:
+                    continue
+                descendants = [
+                    other for other in depth_ordered
+                    if other != cmake_file
+                    and len(other.parent.relative_to(directory).parts) > ancestor_parts
+                    and cmake_file.parent in other.parent.parents
+                ]
+                if not descendants:
+                    continue
+                overlay = file_vars.get(cmake_file)
+                if overlay is None:
+                    continue
+                upward = {}
+                for desc in descendants:
+                    for key, value in (file_captures.get(desc) or {}).items():
+                        if key.startswith("CMAKE_") or key.startswith("PROJECT"):
+                            continue
+                        if key in upward:
+                            merged = list(upward[key])
+                            for piece in value:
+                                if piece not in merged:
+                                    merged.append(piece)
+                            upward[key] = merged
+                        else:
+                            upward[key] = list(value)
+                for key, value in upward.items():
+                    # accumulation lists merge — the parent's own appends and
+                    # every descendant export are the same list in cmake's
+                    # execution order, and setdefault would strand the child
+                    # pieces behind the parent's partial first-seed. scalars
+                    # keep the parent's own reading (setdefault semantics):
+                    # a same-named scalar in parent scope is the nearer truth.
+                    existing = overlay.get(key)
+                    if existing is None:
+                        overlay[key] = list(value)
+                    elif len(value) > 1 or len(existing) > 1:
+                        merged = list(existing)
+                        for piece in value:
+                            if piece not in merged:
+                                merged.append(piece)
+                        overlay[key] = merged
             all_target_names = set()
             for cmake_file in depth_ordered:
                 try:
