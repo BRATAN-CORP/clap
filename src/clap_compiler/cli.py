@@ -5586,6 +5586,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     file_exports[cmake_file] = export_names
                 except OSError:
                     continue
+            tree_exported = {}
             # upward export flow: cmake executes add_subdirectory children in
             # a child scope and mutations escape only through explicit
             # set(X ... PARENT_SCOPE) exports — libwebsockets accumulates its
@@ -5639,6 +5640,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         else:
                             upward[key] = list(value)
                 for key, value in upward.items():
+                    tree_exported.setdefault(key, value)
                     # accumulation lists merge — the parent's own appends and
                     # every descendant export are the same list in cmake's
                     # execution order, and setdefault would strand the child
@@ -6261,6 +6263,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # set(ZMQ_USE_BUILTIN_SHA1 1) is the canonical loss.
                     for opt_key, opt_value in merged_options.items():
                         evaluation_facts.setdefault(opt_key, "1" if opt_value else "0")
+                    # child-scope exports are the execution's final answer and
+                    # override every seed: jpeg-turbo's simd/ child kills
+                    # WITH_SIMD through set(WITH_SIMD 0 PARENT_SCOPE) when nasm
+                    # is absent, and the parent's configure_file(jconfigint.h)
+                    # runs after the add_subdirectory returns — the flat scan
+                    # cannot sequence the mutation mid-stream, but every
+                    # consumer that matters reads the post-subdir state.
+                    for export_key, export_values in tree_exported.items():
+                        if len(export_values) == 1:
+                            evaluation_facts[export_key] = export_values[0]
                     # the seed presets ONLY the match-group family: everything
                     # else it carries is raw-scan truth including exactly the
                     # shim pollution the evaluation above convicts, and the
