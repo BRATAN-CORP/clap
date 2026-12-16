@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.186.0
+
+### conviction truth — the libzmq closure
+
+**libzmq closes end-to-end**: libzmq.so, libzmq-static.a, libobjects.a and
+benchmark_radix_tree all build — rc=0 tree-wide. platform.hpp carries exact
+host truth: ZMQ_USE_BUILTIN_SHA1 defined, ZMQ_USE_GNUTLS correctly undefined on
+a host without gnutls headers, sha1.c in the source list, wss_engine correctly
+absent.
+
+The general mechanisms, each one a class across all cmake trees:
+
+- convergent conviction: a variable the text assigns but whose every assignment
+  vanishes from the converged evaluation output is undefined in the real
+  configure — yet the unknown-chain over-include fed those dead assignments
+  into the fact stream, inverting cascades (zmq's `set(ZMQ_USE_GNUTLS 1)`
+  inside the never-taken `if(GNUTLS_FOUND)` became fact and killed the
+  builtin-sha1 chain). dead names are pinned as defined-empty plain facts —
+  the evidence is the converged output itself
+- quoted find_package scanning: `find_package("GnuTLS" 3.6.7)` is cmake-standard
+  spelling, and missing the quote meant the host-absence answer never seeded
+- evaluation facts seed only from unconditional assignments: a scalar the tree
+  only ever assigns inside a conditional is a proposition the region evaluation
+  itself must decide, not a configure-time constant
+- harness directory exclusion is consistent: unittests/ escaped the skip while
+  tests/ did not, so zmq's unit-test executables extracted while their
+  testutil-static/unity link targets (declared in the skipped directory) fell
+  through to bogus system-library flags
+
+Regression-validated across the catalog: c-ares, curl, xz, libevent,
+libarchive, libjpeg-turbo, libwebp all hold.
+
 ## 0.185.0
 
 ### program-order cmake truth — options, codegen, and the libzip closure
