@@ -1712,7 +1712,7 @@ def _cmake_unescape(text: str) -> str:
     return "".join(out)
 
 
-def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_facts=None, skip_unknown_regions=False) -> dict:
+def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_facts=None, skip_unknown_regions=False, export_names=None) -> dict:
     """the ordered assignment vocabulary of a cmake file: set(), list(APPEND)
     and file(GLOB) in file order, because cmake is imperative and the
     ordering IS the semantics. exposed for directory-scope inheritance:
@@ -2143,6 +2143,18 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                 var_name = expand_embedded(var_name)
                 if "${" in var_name or not var_name:
                     continue
+            if export_names is not None and _re.search(r"(?:^|\s)PARENT_SCOPE(?:\s|\)|$)", match.group(2)):
+                # scope metadata is cmake's own export marker: the variable
+                # the child set with PARENT_SCOPE is exactly the vocabulary
+                # that may escape upward — nothing else in the child scope
+                # is visible to the parent after the add_subdirectory
+                # returns. recording it here lets the inheritance overlay
+                # discriminate exports from child-local noise instead of
+                # flooding the parent preset with every helper variable.
+                # the check must precede every skip path below: the preset
+                # guard correctly refuses the overwrite, but the export
+                # fact is true regardless of who wins the value.
+                export_names.add(var_name)
             if preset_vars is not None and var_name in preset_vars:
                 # emulation presets are the resolved truth of executing the
                 # very computation this assignment belongs to — the emulated
