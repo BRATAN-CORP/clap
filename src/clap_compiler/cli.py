@@ -5010,6 +5010,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 "check_function_exists", "check_library_exists", "check_type_size",
                 "check_c_source_compiles", "check_cxx_source_compiles",
                 "check_struct_has_member", "check_c_source_runs",
+                # parse_makefile_am is an emulated contract exactly like the
+                # probe builtins: clap reads the Makefile.am truth directly
+                # through emulate_parse_makefile_am, and inlining the macro
+                # body — ten thousand characters of regex string surgery per
+                # call site — corrupts the target scan wholesale (libwebp
+                # extracted 2 of 28 targets until the body was excluded).
+                "parse_makefile_am",
             }
             for source_file in function_sources:
                 try:
