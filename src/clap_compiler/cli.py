@@ -6256,8 +6256,31 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # every answer the fixed-point probe passes computed.
                     for probe_key, probe_answer in probe_facts.items():
                         evaluation_facts.setdefault(probe_key, probe_answer)
+                    # region blindness is capture's contract for the unroll
+                    # vocabulary but poison for conviction truth: a scalar the
+                    # tree only ever assigns inside a conditional is not a
+                    # fact — zmq's set(ZMQ_USE_GNUTLS 1) lives inside
+                    # if(GNUTLS_FOUND), and seeding it made NOT ZMQ_USE_GNUTLS
+                    # convict false on a host where gnutls headers do not
+                    # exist, killing the builtin-sha1 cascade that is the
+                    # real answer. static depth is the honest discriminator:
+                    # unconditional assignments are configure-time constants,
+                    # conditional ones are propositions the region evaluation
+                    # itself must decide.
+                    unconditional_assigns = set()
+                    _depth = 0
+                    for seed_line in inlined_text.split("\n"):
+                        head = seed_line.strip().lower()
+                        if head.startswith(("if", "if ")) and "(" in head:
+                            _depth += 1
+                        elif head.startswith(("endif",)):
+                            _depth = max(0, _depth - 1)
+                        elif _depth == 0:
+                            assign_match = re.match(r'(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)', head)
+                            if assign_match:
+                                unconditional_assigns.add(assign_match.group(1))
                     for seed_key, seed_values in seed_capture.items():
-                        if len(seed_values) == 1:
+                        if len(seed_values) == 1 and seed_key in unconditional_assigns:
                             evaluation_facts.setdefault(seed_key, seed_values[0])
                     # option() declarations are configure-time static truth
                     # exactly like probe answers — and the capture scan never
