@@ -1706,15 +1706,7 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
             # extraction (expat's _EXPAT_C_SOURCES base list) — the correct
             # design needs the sequential substitution to thread unknown-region
             # accumulation first. documented in the frontier notes.
-            # the convergent-conviction pins already carry dead-assignment
-            # truth inside the position-correct sequential walk — re-reading
-            # the original text through the flat evaluator here discarded
-            # every conviction the rounds reached and re-inflated the very
-            # regions the pins had killed (expat's fuzzer family returned
-            # through exactly this). the pins made this re-eval redundant:
-            # what it convicts, they convict first, and what it preserves,
-            # the walk preserves honestly.
-            pass
+            evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dead_facts, preserve_unknown=True)
     if preserve_unknown:
         return evaluated if evaluated.endswith("\n") else evaluated + "\n"
     # the flat over-include form: structural lines drop, conditional content
