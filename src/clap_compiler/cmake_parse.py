@@ -2232,8 +2232,14 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             variables[var_name] = items
         elif match.group(3) is not None:
             lname = match.group(3)
-            if preset_vars is not None and lname in preset_vars:
-                continue
+            # list(APPEND) is a mutation, never a re-derivation: the preset
+            # seeds the inherited starting value and the file's appends land
+            # on top exactly as cmake's own scoping performs them — the
+            # emulation-preset protection that correctly guards set() would
+            # amputate accumulation here, because add_subdirectory children
+            # receive the parent's list through precisely this preset and
+            # their appends are the build's source truth (libwebsockets'
+            # entire SOURCES list accumulates this way).
             for token in _re.split(r"\s+", match.group(4).strip()):
                 token = token.strip().strip('"').strip("'")
                 if token == "${" + lname + "}":
