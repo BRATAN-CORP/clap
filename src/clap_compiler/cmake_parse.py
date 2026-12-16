@@ -2143,7 +2143,8 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                 var_name = expand_embedded(var_name)
                 if "${" in var_name or not var_name:
                     continue
-            if export_names is not None and _re.search(r"(?:^|\s)PARENT_SCOPE(?:\s|\)|$)", match.group(2)):
+            is_parent_export = bool(_re.search(r"(?:^|\s)PARENT_SCOPE(?:\s|\)|$)", match.group(2)))
+            if export_names is not None and is_parent_export:
                 # scope metadata is cmake's own export marker: the variable
                 # the child set with PARENT_SCOPE is exactly the vocabulary
                 # that may escape upward — nothing else in the child scope
@@ -2155,14 +2156,28 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                 # guard correctly refuses the overwrite, but the export
                 # fact is true regardless of who wins the value.
                 export_names.add(var_name)
-            if preset_vars is not None and var_name in preset_vars:
+            preset_protected = preset_vars is not None and var_name in preset_vars
+            if preset_protected and not is_parent_export:
                 # emulation presets are the resolved truth of executing the
                 # very computation this assignment belongs to — the emulated
                 # contract (parse_makefile_am reads the real Makefile.am
                 # through the probe-side emulation) already IS the final
                 # value. the inlined body's re-derivation is strictly weaker
                 # (foreach-loop appends over file(READ) data are opaque to
-                # capture) and must not overwrite it.
+                # capture) and must not overwrite it. a PARENT_SCOPE export
+                # is exempt exactly inverts the relationship: it is the
+                # execution's own output write, the one assignment whose
+                # whole purpose is replacing the inherited value —
+                # jpeg-turbo's simd_fail writes set(WITH_SIMD 0 PARENT_SCOPE)
+                # over the option default, and skipping it freezes the
+                # pre-execution seed as the answer. the exemption is
+                # value-conditional though: an export spelling an
+                # emulation-internal reference (libwebp's
+                # set(WEBP_DEC_SRCS ${SRCS__clap1} PARENT_SCOPE)) expands to
+                # nothing the capture can see, and overwriting the preset
+                # with emptiness destroys the truth instead of sequencing
+                # it — so the overwrite below only lands when the expanded
+                # items are non-empty.
                 continue
             items = []
             # cmake quoting is element semantics: "a b" is ONE element even
@@ -2241,6 +2256,25 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                     items.append(token)
                 elif _re.match(r"^[A-Za-z0-9_./+=*? -]+$", token) and token.strip():
                     items.append(token)
+            if preset_protected:
+                # the export referenced computation the capture cannot see —
+                # the preset IS that computation's truth; emptiness is
+                # capture blindness, never the execution's answer. the test
+                # looks through indirection: a bare ${X} token is only
+                # evidence when X itself captured something concrete.
+                concrete = False
+                for item in items:
+                    ref = _re.match(r"^\$\{([A-Za-z0-9_]+)\}$", item) if isinstance(item, str) else None
+                    if ref:
+                        target = variables.get(ref.group(1))
+                        if target and any(not str(x).startswith("$") for x in target):
+                            concrete = True
+                            break
+                    elif isinstance(item, str) and item:
+                        concrete = True
+                        break
+                if not concrete:
+                    continue
             variables[var_name] = items
         elif match.group(3) is not None:
             lname = match.group(3)
