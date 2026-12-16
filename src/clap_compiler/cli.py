@@ -6159,6 +6159,18 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     encoding="utf-8",
                 )
                 print(f"Created {toml_path} for the existing CMake project (CMakeLists.txt drives the build)")
+                if cmake_files:
+                    # zero extracted targets means the heuristic fallback
+                    # would compile harness and bench units as product code —
+                    # wiredtiger's tree is exactly this shape. loud beats
+                    # silently wrong.
+                    print(
+                        "warning: no CMake targets could be extracted from this tree — "
+                        "the project file carries no target truth, and a plain "
+                        "`clap build` would guess at sources. `clap cmake` is the "
+                        "honest path for this tree.",
+                        file=sys.stderr,
+                    )
                 if cmake_hint:
                     print(f"Next{shell_label}: {cmake_hint}")
                 else:
