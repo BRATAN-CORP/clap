@@ -5504,6 +5504,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     continue
             file_vars = {}
             file_captures = {}
+            file_exports = {}
             for cmake_file in depth_ordered:
                 file_vars[cmake_file] = dict(inherited_vars)
                 try:
@@ -5544,11 +5545,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # same contract as configure capture: convict what the
                     # tree never assigns, then drop what stays unknown.
                     _inh_uncond = _uncond_inh(_eval_fix_inh(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), preset=preset, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
+                    export_names = set()
                     captured = capture_cmake_variables(
                         _inh_uncond,
                         base_dir=cmake_file.parent,
                         preset_vars=preset,
                         probe_facts=probe_facts,
+                        export_names=export_names,
                     )
                     # the sequential harvest for inheritance: accumulation
                     # chains compute only under ordered evaluation, and the
@@ -5580,6 +5583,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     for key, value in captured.items():
                         inherited_vars.setdefault(key, value)
                     file_captures[cmake_file] = captured
+                    file_exports[cmake_file] = export_names
                 except OSError:
                     continue
             # upward export flow: cmake executes add_subdirectory children in
@@ -5612,8 +5616,19 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     continue
                 upward = {}
                 for desc in descendants:
+                    desc_exports = file_exports.get(desc) or set()
                     for key, value in (file_captures.get(desc) or {}).items():
                         if key.startswith("CMAKE_") or key.startswith("PROJECT"):
+                            continue
+                        if key not in desc_exports:
+                            # cmake truth is exact here: a child-scope
+                            # mutation escapes upward only through an
+                            # explicit set(X ... PARENT_SCOPE) — everything
+                            # else dies with the child scope when the
+                            # add_subdirectory returns. flooding the parent
+                            # with child-local helpers corrupts same-named
+                            # parent variables (jpeg-turbo's WITH_SIMD reads
+                            # the export, not the child's scratch).
                             continue
                         if key in upward:
                             merged = list(upward[key])
@@ -5639,6 +5654,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             if piece not in merged:
                                 merged.append(piece)
                         overlay[key] = merged
+                    else:
+                        # scalar exports override: everything in the preset
+                        # is inherited seed or option default, never the
+                        # parent file's own truth (that lives in its text),
+                        # and the export is the execution's final answer —
+                        # jpeg-turbo's set(WITH_SIMD 0 PARENT_SCOPE) must
+                        # defeat the option default TRUE exactly here.
+                        overlay[key] = list(value)
             all_target_names = set()
             for cmake_file in depth_ordered:
                 try:
