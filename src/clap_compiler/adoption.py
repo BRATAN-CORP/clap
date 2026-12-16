@@ -21,7 +21,14 @@ _SOURCE_SKIP = {
     # and all, and globbing it in is pure breakage.
     "deprecated",
 }
-_CMAKE_SKIP = {"test", "tests", "testing", "example", "examples", "bench", "benchmark", "benchmarks", "ossfuzz", "fuzz", "fuzzing", "demo", "demos", "contrib", "doc", "docs", ".github", "scripts"}
+# harness directories are not the product, and partial inclusion is worse
+# than either consistent answer: zmq's unittests/ escaped the skip while
+# tests/ did not, so the unit-test executables extracted but their
+# testutil-static/unity link targets (declared in the skipped directory)
+# fell through to bogus system-library flags. whatever the harness
+# directory calls itself, the adoption philosophy is the same — the
+# library is the product.
+_CMAKE_SKIP = {"test", "tests", "testing", "unittest", "unittests", "example", "examples", "bench", "benchmark", "benchmarks", "ossfuzz", "fuzz", "fuzzing", "demo", "demos", "contrib", "doc", "docs", ".github", "scripts"}
 
 
 @dataclass

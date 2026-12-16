@@ -1578,6 +1578,37 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
             break
         evaluated = re_evaluated
         facts = round_facts
+    # convergent conviction: a variable the text assigns but whose every
+    # assignment vanished from the converged output is undefined in the real
+    # configure — each of its set()s lived and died inside branches the
+    # evaluation itself convicted false. yet the unknown-chain over-include
+    # already fed those dead assignments into the fact stream (the walk
+    # honestly cannot know a branch is dead until the facts it feeds convict
+    # it), and that poison inverts cascades: zmq's set(ZMQ_USE_GNUTLS 1)
+    # inside the never-taken if(GNUTLS_FOUND) made NOT ZMQ_USE_GNUTLS convict
+    # false on a host without gnutls, killing the builtin-sha1 chain that is
+    # the true configure answer. pinning the dead name as defined-empty is
+    # not conviction — it is a plain fact, so the conviction exemptions
+    # (tree-assigned names stay potentially-true) do not even apply: the
+    # evidence is the converged output itself. two rounds because the first
+    # pin can expose further deaths downstream of the newly-dead gates.
+    for _convict_round in range(2):
+        dead_pins = {}
+        for dead_match in _re.finditer(r'(?im)^\s*(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)', text):
+            dead_name = dead_match.group(1)
+            if dead_name in facts or dead_name in dead_pins:
+                continue
+            if not _re.search(r'(?im)^\s*(?:set|option)\s*\(\s*"?' + _re.escape(dead_name) + r'(?![A-Za-z0-9_+-])', evaluated):
+                dead_pins[dead_name] = ""
+        if not dead_pins:
+            break
+        pinned_facts = dict(facts)
+        pinned_facts.update(dead_pins)
+        re_evaluated = cmake_sequential_evaluate(text, preset=preset, probe_facts=pinned_facts, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, base_dir=base_dir, probe_vocabulary=probe_vocabulary)
+        if re_evaluated == evaluated:
+            break
+        evaluated = re_evaluated
+        facts = pinned_facts
     if drop_dead:
         # platform-dead assignments: a variable whose every set() lives inside
         # a NON-NESTED branch provably false on the host (libevent's
