@@ -17667,6 +17667,59 @@ def test_cmake_sequential_evaluation_defined_is_positional_for_list_mutations():
     # set() has not run yet, so DEFINED reads false and the body lives.
     assert "set(SHY_VAR fallback)" in shy_evaluated
 
+def test_cmake_sequential_evaluation_option_variable_default_resolves_positionally():
+    """option() executes positionally in cmake truth: a variable-held
+    default expands through the fact stream at the option's own point.
+    libwebsockets declares option(LWS_WITH_MBEDTLS ... ${LWS_MBEDTLS_DEFAULT})
+    where the default variable is set unconditionally OFF above — an
+    unresolved unknown verdict verbatim-keeps the dead mbedtls sibling whose
+    interior set(chose_ssl 1) poisons the fact stream and kills the openssl
+    composition that actually executes on the host."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = (
+        "set(TLS_DEFAULT OFF)\n"
+        "option(WITH_ALT_TLS \"doc\" ${TLS_DEFAULT})\n"
+        "if(WITH_ALT_TLS)\n"
+        "    set(chose_tls 1)\n"
+        "endif()\n"
+        "if(NOT chose_tls)\n"
+        "    set(MAINLINE_TLS 1)\n"
+        "endif()\n"
+    )
+    evaluated = evaluate_cmake_fixpoint(
+        text,
+        external_assigned={"TLS_DEFAULT", "WITH_ALT_TLS", "chose_tls", "MAINLINE_TLS"},
+        convict_undefined=True,
+    )
+    assert "set(chose_tls 1)" not in evaluated
+    assert "set(MAINLINE_TLS 1)" in evaluated
+
+def test_adoption_option_scan_reads_variable_defaults_through_sequential_facts():
+    """variable-held option defaults resolve through the program-order walk:
+    option() declarations whose default is a variable reference never scan
+    blindly, but cmake's execution expands the default variable at the
+    option's own position. libwebsockets declares
+    option(LWS_WITH_MBEDTLS ... ${LWS_MBEDTLS_DEFAULT}) where the default is
+    unconditionally OFF on a linux host — and the answer must be false, or
+    the dead mbedtls sibling feeds set(chose_ssl 1) into the fact stream and
+    kills the openssl composition that actually executes."""
+    from clap_compiler.cmake_parse import cmake_sequential_facts, scan_cmake_assigned_names
+    text = (
+        "set(TLS_DEFAULT OFF)\n"
+        "if(EXOTIC_PLATFORM)\n"
+        "    set(TLS_DEFAULT ON)\n"
+        "endif()\n"
+        "option(WITH_ALT_TLS \"doc\" ${TLS_DEFAULT})\n"
+    )
+    facts = cmake_sequential_facts(
+        text,
+        convict_undefined=True,
+        external_assigned=scan_cmake_assigned_names(text),
+    )
+    assert str(facts.get("WITH_ALT_TLS")).upper() in ("0", "OFF", "FALSE", "")
+    assert "WITH_ALT_TLS" in facts
+
+
 
 
 def test_cmake_multiline_option_declaration_seeds_valueless_default_off():

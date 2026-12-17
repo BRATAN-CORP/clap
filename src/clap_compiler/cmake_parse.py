@@ -1455,6 +1455,36 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 continue
             if head == "set" and stripped:
                 _record_set(stripped)
+            elif head == "option" and ")" in stripped:
+                # option() executes positionally in cmake truth: a no-op when
+                # the variable already exists, otherwise it defines the name
+                # to the expanded default. a variable-held default —
+                # option(LWS_WITH_MBEDTLS "..." ${LWS_MBEDTLS_DEFAULT}) —
+                # expands through the same facts stream, so the option reads
+                # the host-configure answer instead of staying unknown: the
+                # unknown verdict verbatim-keeps dead sibling branches whose
+                # interior sets then poison the fact stream (lws's mbedtls
+                # arm feeding set(chose_ssl 1) and killing the openssl
+                # composition that actually executes).
+                option_body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+                option_match = _re.match(r'\s*"?([A-Za-z0-9_]+)"?\s+"[^"]*"\s*(\S+)', option_body)
+                if option_match:
+                    opt_name, opt_default = option_match.group(1), option_match.group(2)
+                    if opt_name not in defined_names and opt_name not in facts:
+                        def _opt_expand(m):
+                            ref = m.group(1)
+                            if ref in facts:
+                                return facts[ref]
+                            if preset and ref in preset:
+                                preset_value = preset[ref]
+                                if isinstance(preset_value, bool):
+                                    return "1" if preset_value else ""
+                                if isinstance(preset_value, (list, tuple)):
+                                    return ";".join(str(piece) for piece in preset_value)
+                                return str(preset_value)
+                            return ""
+                        facts[opt_name] = _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _opt_expand, opt_default.strip('"'))
+                        defined_names.add(opt_name)
             elif head == "list" and ")" in stripped:
                 # any mutation — APPEND/INSERT/REMOVE/etc — executes against
                 # the variable in cmake truth, so a DEFINED test below reads
