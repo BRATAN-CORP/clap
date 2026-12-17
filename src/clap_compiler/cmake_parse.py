@@ -3111,7 +3111,7 @@ def _replay_items_at(events, var, pos, strip_item):
     return items
 
 
-def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None) -> list:
+def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None, external_aliases=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
     (defaulting static when the keyword is absent or variable-dependent —
@@ -3272,7 +3272,11 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
 
     targets = []
     by_name = {}
-    alias_map = {}
+    # cross-file alias truth: the declaration and the consumer rarely share
+    # a file — wiredtiger declares wt::sqlite3 in cmake/third_party while
+    # palite consumes it in ext/page_log — the tree-wide harvest seeds the
+    # file-local scan exactly the way external_names carries target truth.
+    alias_map = dict(external_aliases or {})
     for macro in ("add_executable", "add_library"):
         for match in _re.finditer(macro + r"\s*\((.*?)\)", stripped, _re.S | _re.I):
             tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
@@ -3318,8 +3322,12 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         aliases resolve before everything: the namespace-base heuristic is
         a guess, the ALIAS declaration is the tree's own spelling."""
         token = token.strip().strip('"')
-        if token in alias_map and alias_map[token] in by_name:
-            return alias_map[token]
+        if token in alias_map:
+            # the alias base may live in another file exactly like the alias
+            # itself — by_name covers the file-local case, external_names
+            # the tree-wide one.
+            if alias_map[token] in by_name or (external_names and alias_map[token] in external_names):
+                return alias_map[token]
         if token in by_name:
             return token
         resolved = resolve(token)
