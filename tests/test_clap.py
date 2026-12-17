@@ -17626,6 +17626,48 @@ def test_cmake_sequential_evaluation_knows_test_big_endian_false():
     assert "FATAL_ERROR" not in evaluated
     assert "if(WORDS_BIGENDIAN)" not in evaluated
 
+def test_cmake_sequential_evaluation_defined_is_positional_for_list_mutations():
+    """if(DEFINED X) is a positional question in cmake truth: X is defined
+    exactly when an assignment or list mutation executed above the test. a
+    variable accumulated only through list(INSERT) — never set() — must read
+    DEFINED true below the mutation, or libwebsockets' entire probe library
+    composition drops: tls/CMakeLists.txt gates
+    set(CMAKE_REQUIRED_LIBRARIES ${LIB_LIST}) behind if(DEFINED LIB_LIST)
+    where LIB_LIST only ever accumulates through list(INSERT LIB_LIST 0 ...)
+    inside conditional regions."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = (
+        "if(OPENSSL_LIBRARIES)\n"
+        "    list(INSERT LIB_LIST 0 ${OPENSSL_LIBRARIES})\n"
+        "endif()\n"
+        "if(DEFINED LIB_LIST)\n"
+        "    set(CMAKE_REQUIRED_LIBRARIES ${LIB_LIST})\n"
+        "endif()\n"
+    )
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+    preset = {"OPENSSL_LIBRARIES": "ssl;crypto"}
+    evaluated = evaluate_cmake_fixpoint(
+        text,
+        preset=preset,
+        external_assigned={"LIB_LIST", "CMAKE_REQUIRED_LIBRARIES"},
+        convict_undefined=True,
+    )
+    # the DEFINED gate reads true positionally — the composition survives.
+    assert "CMAKE_REQUIRED_LIBRARIES" in evaluated
+    substituted = substitute_cmake_sequential(evaluated, preset=preset)
+    assert "ssl" in substituted
+
+    shy_text = (
+        "if(NOT DEFINED SHY_VAR)\n"
+        "    set(SHY_VAR fallback)\n"
+        "endif()\n"
+    )
+    shy_evaluated = evaluate_cmake_fixpoint(shy_text, convict_undefined=True)
+    # the shy-set idiom must still execute: at its own gate the guarding
+    # set() has not run yet, so DEFINED reads false and the body lives.
+    assert "set(SHY_VAR fallback)" in shy_evaluated
+
+
 
 def test_cmake_multiline_option_declaration_seeds_valueless_default_off():
     """xz spells option(ENABLE_SMALL "docstring \\
