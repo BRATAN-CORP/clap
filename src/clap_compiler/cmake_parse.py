@@ -1169,6 +1169,27 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
         facts.setdefault("PROJECT_SOURCE_DIR", str(base_dir))
 
     def _cond_verdict(cond: str):
+        # DEFINED is positional cmake truth: a name is defined exactly when
+        # an assignment executed above this point — or when it carries
+        # external pre-configure truth (preset/probe facts), which is the
+        # user-override vocabulary the shy-set idiom interrogates. resolving
+        # the token here replaces the static always-false verdict that
+        # dropped lws's if(DEFINED LIB_LIST) probe-library composition —
+        # LIB_LIST only ever accumulates through list(INSERT), a mutation
+        # the options/host-constants vocabulary cannot see.
+        def _defined_sub(m):
+            name = m.group(1)
+            if name in defined_names or name in facts:
+                return "1"
+            if preset and name in preset:
+                return "1"
+            if name in file_big_endian:
+                # test_big_endian's variable is host truth defined once for
+                # the whole file — cmake answers DEFINED true for it at every
+                # later test regardless of the answer's polarity.
+                return "1"
+            return "0"
+        cond = _re.sub(r'(?i)DEFINED\s+"?(?:CACHE\{)?([A-Za-z0-9_]+)\}?"?', _defined_sub, cond)
         probe_text = f"if({cond})\nset(CLAP_SEQ_PROBE 1)\nendif()\n"
         probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, known_big_endian=file_big_endian, probe_var_names=probe_vocabulary)
         if "CLAP_SEQ_PROBE" not in probe_out:
@@ -1184,6 +1205,8 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
             return stripped.split("(", 1)[0].strip().lower()
         parts = stripped.split()
         return parts[0].lower() if parts else ""
+
+    defined_names = set()
 
     def _record_set(stripped: str):
         if ")" not in stripped or "(" not in stripped:
@@ -1218,6 +1241,7 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
             # empty-default cache strings (CURL_CA_EMBED) convicted every
             # emptiness gate backwards exactly here.
             facts[name] = ""
+            defined_names.add(name)
             return
         def _expand(piece):
             def _sub(m):
@@ -1248,6 +1272,7 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 return ""
             return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _sub, piece)
         facts[name] = ";".join(_expand(piece) for piece in pieces)
+        defined_names.add(name)
 
     joined = join_multiline_if_conditions(text) if join_multiline else text
     # paren-balance joining: a cmake command ends when its parens balance,
@@ -1430,6 +1455,17 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 continue
             if head == "set" and stripped:
                 _record_set(stripped)
+            elif head == "list" and ")" in stripped:
+                # any mutation — APPEND/INSERT/REMOVE/etc — executes against
+                # the variable in cmake truth, so a DEFINED test below reads
+                # it as existing: lws gates its entire probe library
+                # composition behind if(DEFINED LIB_LIST) where LIB_LIST only
+                # ever accumulates through list(INSERT).
+                list_body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+                list_tokens = list_body.split()
+                if len(list_tokens) >= 2 and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", list_tokens[1]):
+                    defined_names.add(list_tokens[1])
+                    facts.setdefault(list_tokens[1], "")
             elif head == "project" and ")" in stripped and base_dir is not None:
                 proj_body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
                 proj_tokens = proj_body.split()
