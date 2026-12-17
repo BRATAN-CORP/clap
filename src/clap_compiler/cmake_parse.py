@@ -815,7 +815,15 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
             for index, param in enumerate(params):
                 actual = args[index] if index < len(args) else ""
                 result = result.replace("${" + param + "}", actual)
-                result = _re.sub(r"(?<![A-Za-z0-9_+-])" + _re.escape(param) + r"(?![A-Za-z0-9_+-])", lambda _m, _a=actual: _a, result)
+                # the bare-token pass exists for cmake's if() auto-deref
+                # idiom — but a token touching / or . is path text in every
+                # cmake reading, never an auto-deref position: wiredtiger's
+                # parse_filelist_source(filelist ...) cascaded exactly here,
+                # the legitimate ${filelist} expansion produced
+                # dist/filelist, and the bare pass then substituted the
+                # filename segment inside that path a second time, doubling
+                # the prefix into a path that can never exist.
+                result = _re.sub(r"(?<![A-Za-z0-9_+./-])" + _re.escape(param) + r"(?![A-Za-z0-9_+./-])", lambda _m, _a=actual: _a, result)
             rest = " ".join(args[len(params):])
             result = result.replace("${ARGN}", rest)
             result = _re.sub(r"(?<![A-Za-z0-9_+-])ARGN(?![A-Za-z0-9_+-])", lambda _m, _r=rest: _r, result)
