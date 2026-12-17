@@ -14929,6 +14929,30 @@ def test_cmake_set_property_compile_definitions_extract():
     assert targets[0]["defines"] == ["ZSTD_NOBENCH", "ZSTD_NODICT"]
 
 
+def test_cmake_sequential_facts_option_variable_default_expands_through_facts():
+    # option(X "doc" ${DEFAULT_VAR}) — the default reference expands through
+    # the facts accumulated above the option exactly as cmake's execution
+    # reads it: libwebsockets gates HTTP/3 behind
+    # option(LWS_WITH_HTTP3 "..." ${LWS_QUIC_DEFAULT}) where the variable is
+    # the answer of the DEFINED chain twenty lines up, and testing the
+    # unexpanded reference against the polarity table convicted every such
+    # option to false — inverting the tree's entire QUIC/HTTP3 truth.
+    from clap_compiler.cmake_parse import cmake_sequential_facts
+
+    facts = cmake_sequential_facts(
+        "set(CHAIN_DEFAULT ON)\n"
+        'option(FEATURE_X "compile with x" ${CHAIN_DEFAULT})\n',
+        convict_undefined=True,
+    )
+    assert facts.get("FEATURE_X") == "1"
+    facts_off = cmake_sequential_facts(
+        "set(CHAIN_DEFAULT OFF)\n"
+        'option(FEATURE_X "compile with x" ${CHAIN_DEFAULT})\n',
+        convict_undefined=True,
+    )
+    assert facts_off.get("FEATURE_X") == "0"
+
+
 def test_cmake_set_property_compile_definitions_expand_embedded_var(tmp_path):
     """INSTALL_DATADIR="${CMAKE_INSTALL_PREFIX}/share" — the value reference
     resolves through the captured vocabulary instead of dropping the define,
