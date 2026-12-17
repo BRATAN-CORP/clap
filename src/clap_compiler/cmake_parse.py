@@ -976,9 +976,32 @@ def cmake_sequential_facts(text: str, preset=None, probe_facts=None, external_as
                 tokens = body.split()
                 if tokens:
                     name = tokens[0].strip('"')
-                    default = tokens[-1].strip('"').upper() if len(tokens) >= 2 else "OFF"
+                    default = tokens[-1].strip('"') if len(tokens) >= 2 else "OFF"
+                    # a variable-held default expands through the facts
+                    # accumulated above the option, exactly as cmake's own
+                    # execution reads it — libwebsockets gates HTTP/3 behind
+                    # option(LWS_WITH_HTTP3 "..." ${LWS_QUIC_DEFAULT}) where
+                    # the default variable is the answer of the DEFINED
+                    # chain twenty lines up, and testing the unexpanded
+                    # reference text against the polarity table convicts
+                    # every such option to false.
+                    if "$" in default:
+                        def _opt_default_sub(m):
+                            ref = m.group(1)
+                            if ref in out_facts:
+                                return str(out_facts[ref]).split(";")[0]
+                            if ref in facts:
+                                return str(facts[ref]).split(";")[0]
+                            if preset and ref in preset:
+                                preset_value = preset[ref]
+                                if isinstance(preset_value, bool):
+                                    return "1" if preset_value else "0"
+                                return str(preset_value)
+                            return ""
+                        default = _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _opt_default_sub, default)
+                    default_upper = default.strip('"').upper()
                     if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", name) and name not in out_facts:
-                        value = "1" if default in ("ON", "TRUE", "YES", "1") else "0"
+                        value = "1" if default_upper in ("ON", "TRUE", "YES", "1") else "0"
                         out_facts[name] = value
                         facts[name] = value
             continue
