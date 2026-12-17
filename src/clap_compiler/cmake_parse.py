@@ -2063,7 +2063,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         r"|list\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|file\s*\(\s*(GLOB(?:_RECURSE)?)\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
         r"|string\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
-        r"|file\s*\(\s*READ\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
+        r"|file\s*\(\s*READ\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?(?:\s+(?:NEWLINE_CONSUME|HEX|OFFSET\s+\d+|LIMIT\s+\d+))*\s*\)"
         r"|file\s*\(\s*STRINGS\s+\"?([^\)\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?(?:\s+REGEX\s+\"([^\"]+)\")?\s*\)"
         r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*TOUPPER\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
