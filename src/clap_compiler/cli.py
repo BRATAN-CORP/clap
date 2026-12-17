@@ -4887,6 +4887,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # not reach (inside macro bodies, multiline shapes).
             from .cmake_parse import cmake_sequential_facts
             merged_options = {}
+            # conviction vocabulary for the program-order walk: a variable no
+            # assignment anywhere in the tree ever names is certainly
+            # undefined at every point, and cmake reads undefined as false —
+            # libwebsockets gates its entire ESP32 chain on ESP_PLATFORM,
+            # which the tree never assigns on a linux host; feeding the
+            # then-arm anyway poisoned LWS_WITH_ESP32 and the platform
+            # cascade downstream of it. names the tree does assign keep the
+            # conservative both-arms feeding the chain resolution needs.
+            from .cmake_parse import scan_cmake_assigned_names as _scan_assigned_opt
+            _options_tree_assigned = set()
+            for cmake_file in cmake_files:
+                try:
+                    _options_tree_assigned.update(_scan_assigned_opt(spliced_cmake_text(cmake_file)))
+                except OSError:
+                    continue
             for cmake_file in cmake_files:
                 try:
                     file_text = spliced_cmake_text(cmake_file)
@@ -4894,7 +4909,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     continue
                 blind = parse_cmake_options(file_text)
                 try:
-                    seq = cmake_sequential_facts(file_text, preset=merged_options)
+                    seq = cmake_sequential_facts(file_text, preset=merged_options, external_assigned=_options_tree_assigned, convict_undefined=True)
                 except OSError:
                     seq = {}
                 for key, blind_value in blind.items():
@@ -4914,12 +4929,53 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # the add_subdirectory vocabulary before and after evaluation;
             # directories that drop out exclude their CMakeLists from the scan.
             excluded_subdirs = set()
+            from .cmake_parse import extract_cmake_functions as _extract_fns, inline_cmake_functions as _inline_fns
+            _evaluated_cache = {}
             for cmake_file in cmake_files:
                 try:
                     raw_text = spliced_cmake_text(cmake_file)
                 except OSError:
                     continue
-                evaluated = evaluate_cmake_options(raw_text, preset=merged_options)
+                # macro-indirect descent is how real trees gate platform
+                # subtrees: libwebsockets writes
+                # if(LWS_PLAT_FREERTOS) add_subdir_include_dirs(plat/freertos)
+                # where the macro body holds the literal add_subdirectory —
+                # the literal scan sees nothing to drop and the dead
+                # platform's units flood the extraction. inlining first
+                # surfaces the descent inside its conditional region, and
+                # the evaluation drops it exactly. macros travel downward
+                # through the tree, so the vocabulary is the file's own plus
+                # every ancestor's up to the root.
+                macro_vocab = {}
+                try:
+                    dir_resolved = directory.resolve()
+                    ancestors = []
+                    for p in [cmake_file.parent] + list(cmake_file.parent.parents):
+                        try:
+                            p_resolved = p.resolve()
+                        except OSError:
+                            continue
+                        if p_resolved != dir_resolved and dir_resolved not in p_resolved.parents:
+                            continue
+                        candidate = p / "CMakeLists.txt"
+                        if candidate.is_file() and candidate != cmake_file:
+                            ancestors.append(candidate)
+                        if p_resolved == dir_resolved:
+                            break
+                    lineage = [cmake_file] + ancestors
+                except OSError:
+                    lineage = [cmake_file]
+                for source in lineage:
+                    try:
+                        if source.is_file():
+                            for fname, fdef in _extract_fns(spliced_cmake_text(source) if source.name == "CMakeLists.txt" else source.read_text(encoding="utf-8", errors="ignore")).items():
+                                macro_vocab.setdefault(fname, fdef)
+                    except OSError:
+                        continue
+                if macro_vocab:
+                    raw_text = _inline_fns(raw_text, macro_vocab)
+                evaluated = evaluate_cmake_options(raw_text, preset=merged_options, external_assigned=_options_tree_assigned, convict_undefined=True)
+                _evaluated_cache[cmake_file] = (raw_text, evaluated)
                 sub_pattern = re.compile(r"(?im)^\s*add_subdirectory\s*\(\s*([A-Za-z0-9_./+-]+)")
                 raw_subs = {m.group(1) for m in sub_pattern.finditer(raw_text)}
                 live_subs = {m.group(1) for m in sub_pattern.finditer(evaluated)}
@@ -4930,17 +4986,40 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # through googlemock's variable-indirect add_subdirectory.
                     # scanning a dead dir over-includes honestly; dropping a
                     # live one loses real targets silently.
-                    # word-boundary reference: ../googletest cites the
-                    # directory, cmark-fuzz merely shares letters with it.
-                    boundary = re.compile(r"(?<![A-Za-z0-9_+-])" + re.escape(dropped) + r"(?![A-Za-z0-9_+-])")
                     referenced_elsewhere = False
                     for other_file in cmake_files:
                         if other_file == cmake_file:
                             continue
                         try:
-                            if boundary.search(other_file.read_text(encoding="utf-8", errors="ignore")):
-                                referenced_elsewhere = True
-                                break
+                            # the reference must be LIVE to count: a mention
+                            # inside the other file's own dead regions is the
+                            # same corpse — libwebsockets names plat/freertos
+                            # in sibling files exclusively inside the
+                            # platform-dead conditionals that gate the descent
+                            # itself. googletest's protection survives exactly
+                            # because googlemock's reference is live text.
+                            other_texts = _evaluated_cache.get(other_file)
+                            if other_texts is None:
+                                other_raw = spliced_cmake_text(other_file)
+                                other_evaluated = evaluate_cmake_options(other_raw, preset=merged_options, external_assigned=_options_tree_assigned, convict_undefined=True)
+                                other_texts = (other_raw, other_evaluated)
+                                _evaluated_cache[other_file] = other_texts
+                            # only a live descent resurrects the directory:
+                            # the exclusion decides whether the directory's
+                            # own CMakeLists participates in the build, and a
+                            # file that merely spells the path in include
+                            # directories or source lists never executes the
+                            # directory's cmake file — secure-streams carries
+                            # a stale plat/freertos include path exactly this
+                            # way. googletest's protection is unchanged
+                            # because googlemock's reference IS a descent.
+                            for live_match in sub_pattern.finditer(other_texts[1]):
+                                try:
+                                    if (other_file.parent / live_match.group(1)).resolve() == (cmake_file.parent / dropped).resolve():
+                                        referenced_elsewhere = True
+                                        break
+                                except OSError:
+                                    continue
                         except OSError:
                             continue
                     if not referenced_elsewhere:
