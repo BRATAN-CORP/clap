@@ -2787,7 +2787,12 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
                             values = replayed
                 if not values and not variables:
                     return match.group(0)  # unresolvable indirection stays rolled
-                items.extend(v for v in values if v)
+                # a cmake variable IS a semicolon-joined list — the join is
+                # representation, not content: wiredtiger's filelist chain
+                # reads 260 sources into one string and string(REPLACE)s the
+                # newlines into semicolons, so iterating it must yield every
+                # element, not the whole blob once.
+                items.extend(piece for v in values if v for piece in str(v).split(";") if piece)
             elif "$" in token:
                 return match.group(0)
             else:
