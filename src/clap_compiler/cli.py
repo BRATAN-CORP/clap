@@ -5199,7 +5199,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # past the first — curl's epilogue accumulation decides
                     # probe contents conditionally on other probes' answers.
                     from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix
-                    probe_text = _eval_fix(probe_text, preset=merged_options, probe_facts=facts or None, external_assigned=_options_tree_assigned, convict_undefined=True)
+                    probe_text = _eval_fix(probe_text, preset={**merged_options, **_probe_lib_preset}, probe_facts=facts or None, external_assigned=_options_tree_assigned, convict_undefined=True)
                     probe_vars = _union_append_scan(probe_text, _capture_vars(probe_text, base_dir=probe_source.parent))
                     probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
                     # project-defined check_function_exists_* macros —
@@ -5236,7 +5236,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # sequential substitution literalizes the
                     # string(REGEX REPLACE/TOUPPER) chain, and the probe
                     # scanner honestly rejects variable-held names.
-                    probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
+                    probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent, preset={**merged_options, **_probe_lib_preset})
                     for probe in parse_cmake_checks(probe_text, base_dir=probe_source.parent):
                         if probe["var"] not in seen:
                             seen.add(probe["var"])
@@ -5247,7 +5247,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # branches never saw the first evaluation pass. convicting
                     # them here (with the same probe facts) is what grows the
                     # probe include accumulation on iteration passes.
-                    probe_text = _eval_fix(probe_text, preset=merged_options, probe_facts=facts or None, external_assigned=_options_tree_assigned, convict_undefined=True)
+                    probe_text = _eval_fix(probe_text, preset={**merged_options, **_probe_lib_preset}, probe_facts=facts or None, external_assigned=_options_tree_assigned, convict_undefined=True)
                     probe_vars = _union_append_scan(probe_text, _capture_vars(probe_text, base_dir=probe_source.parent))
                     # inlining exposes loops that lived INSIDE macro bodies —
                     # libevent's CHECK_SYMBOLS_EXIST iterates its own parameter,
@@ -5260,12 +5260,33 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # would mislabel every reassigned loop variable backwards
                     # (libevent's HAVE_FILE_DEF chain), so the sequential
                     # evaluator is the only substitution this text sees.
-                    probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent)
+                    probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent, preset={**merged_options, **_probe_lib_preset})
                     for probe in parse_cmake_checks(probe_text, base_dir=probe_source.parent):
                         if probe["var"] not in seen:
                             seen.add(probe["var"])
                             probes.append(probe)
                 return probes
+
+            # find_package library results are host truth the probe pipeline's
+            # branch decisions read exactly like the target scan does: the
+            # OpenSSL-found composition (LIB_LIST insertion inside
+            # if(OPENSSL_LIBRARIES)) convicts away entirely when the variable
+            # is unknown, and every downstream probe dies with it. seeding the
+            # stem vocabulary here mirrors the inherited_vars seeding the
+            # target scan already carries — same host filesystem truth.
+            from .cmake_parse import find_package_library_stem as _probe_find_stem, find_package_library_stems as _probe_find_stems, scan_find_packages
+            _probe_lib_preset = {}
+            for cmake_file in cmake_files:
+                try:
+                    for package in scan_find_packages(spliced_cmake_text(cmake_file)):
+                        stem = _probe_find_stem(package)
+                        if not stem:
+                            continue
+                        upper = package.upper()
+                        _probe_lib_preset.setdefault(f"{upper}_LIBRARY", stem)
+                        _probe_lib_preset.setdefault(f"{upper}_LIBRARIES", ";".join(_probe_find_stems(package) or [stem]))
+                except OSError:
+                    continue
 
             cmake_probes = _extract_probes(None)
             seen_probe_vars = {p["var"] for p in cmake_probes}
