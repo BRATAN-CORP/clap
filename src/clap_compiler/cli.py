@@ -4907,6 +4907,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     file_text = spliced_cmake_text(cmake_file)
                 except OSError:
                     continue
+                # wrapper-declared configuration only exists inside function
+                # bodies: wiredtiger's config_bool() spells its option truth
+                # as set(NAME default CACHE BOOL) in the body, and the scan
+                # below can only see it once the callsites inline. the splice
+                # already carries the definitions; the extraction scan does
+                # exactly this inlining for its own vocabulary.
+                from .cmake_parse import extract_cmake_functions as _opt_extract_fns, inline_cmake_functions as _opt_inline_fns
+                _opt_fns = _opt_extract_fns(file_text)
+                if _opt_fns:
+                    file_text = _opt_inline_fns(file_text, _opt_fns)
                 blind = parse_cmake_options(file_text)
                 try:
                     seq = cmake_sequential_facts(file_text, preset=merged_options, external_assigned=_options_tree_assigned, convict_undefined=True)
@@ -4940,7 +4950,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # exactly the extractions that should keep it.
                 if re.search(r'(?im)^\s*include\s*\(\s*"?CTest"?\s*\)', file_text):
                     merged_options.setdefault("BUILD_TESTING", True)
-                for decl_match in re.finditer(r'(?im)^\s*option\s*\(\s*"?([A-Za-z0-9_]+)"?', file_text):
+                # a CACHE BOOL set() is cmake's option truth spelled without
+                # the option() keyword — wiredtiger's whole configuration is
+                # declared this way through its config_bool() wrapper, whose
+                # inlined body is literally
+                # set(WITH_PIC ON CACHE BOOL "..."). treating only literal
+                # option() as a declaration convicts every such variable
+                # unknown and drops the regions they gate (wt_objs and with
+                # it the entire target family).
+                decl_spans = list(re.finditer(r'(?im)^\s*option\s*\(\s*"?([A-Za-z0-9_]+)"?', file_text))
+                decl_spans += list(re.finditer(r'(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+[^)\n]*\sCACHE\s+BOOL\s', file_text))
+                for decl_match in decl_spans:
                     decl_name = decl_match.group(1)
                     if decl_name in merged_options:
                         continue
