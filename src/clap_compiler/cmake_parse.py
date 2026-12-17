@@ -796,6 +796,32 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
                 break
             out.append(source[pos:match.start()])
             raw_args = source[match.end():close]
+            # comments are legal inside a multi-line invocation and never
+            # reach the arguments — cmake strips them before parsing. the
+            # splice keeps comments for readability, so the strip must happen
+            # here: wiredtiger's config_mode writes its linker flags with an
+            # inline `# Disable Coverage on MSVC compilers (unsupported).`
+            # whose words otherwise become list elements of the kw-value,
+            # and the substituted `#` later truncates the line during
+            # evaluation stripping — an unclosed paren that desyncs region
+            # depth for the rest of the file.
+            if "#" in raw_args:
+                _ra_out = []
+                _ra_quotes = False
+                _ra_pos = 0
+                while _ra_pos < len(raw_args):
+                    _ra_ch = raw_args[_ra_pos]
+                    if _ra_ch == chr(34) and (_ra_pos == 0 or raw_args[_ra_pos - 1] != chr(92)):
+                        _ra_quotes = not _ra_quotes
+                        _ra_out.append(_ra_ch)
+                    elif _ra_ch == "#" and not _ra_quotes:
+                        while _ra_pos < len(raw_args) and raw_args[_ra_pos] != "\n":
+                            _ra_pos += 1
+                        continue
+                    else:
+                        _ra_out.append(_ra_ch)
+                    _ra_pos += 1
+                raw_args = "".join(_ra_out)
             # cmake argument parsing strips exactly one layer of quotes —
             # substituting the raw spelling into a quoted body position
             # would double them ("${default}" → ""char"") and break every
@@ -827,6 +853,16 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
             rest = " ".join(args[len(params):])
             result = result.replace("${ARGN}", rest)
             result = _re.sub(r"(?<![A-Za-z0-9_+-])ARGN(?![A-Za-z0-9_+-])", lambda _m, _r=rest: _r, result)
+            # PARENT_SCOPE is unrepresentable once scopes flatten: the body's
+            # set(X v PARENT_SCOPE) intends "visible to the caller", and in
+            # inlined text the caller IS the same stream — dropping the
+            # keyword is the exact semantics. keeping it is strictly worse:
+            # the assignment then vanishes entirely, and wiredtiger's
+            # eval_dependency answering set(enabled ON PARENT_SCOPE) inside
+            # config_bool convicts every dependent option into its dead
+            # else-branch (set(WITH_PIC OFF CACHE BOOL FORCE) feeding as
+            # fact). unset() loses the keyword for the same reason.
+            result = _re.sub(r"(?im)(^\s*(?:set|unset)\s*\([^)\n]*?)\s+PARENT_SCOPE(\s*\))", r"\1\2", result)
             # cmake_parse_arguments(PARSE_ARGV ...) reads the enclosing
             # function's own arguments — which exist only here, at inline
             # time, as the callsite's literal tokens. the post-pass eval
