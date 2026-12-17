@@ -284,7 +284,7 @@ def extract_cmake_functions(text: str) -> dict:
 
 
 
-def substitute_cmake_sequential(text: str, base_dir=None) -> str:
+def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
     """cmake is imperative: a variable's value at a use site is whatever the
     assignments ABOVE it produced. flat capture + global substitution gets
     loop-derived chains wrong — every unrolled iteration reassigns FILE_UL
@@ -297,6 +297,17 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     import re as _re
 
     variables = {}
+    if preset:
+        for preset_key, preset_value in preset.items():
+            # cmake lists are ;-joined strings in scalar context — the walk
+            # keeps list shape internally, so split the seeding the same way
+            # a set() would parse it.
+            if isinstance(preset_value, list):
+                variables[preset_key] = list(preset_value)
+            elif isinstance(preset_value, bool):
+                variables[preset_key] = ["1" if preset_value else ""]
+            else:
+                variables[preset_key] = str(preset_value).split(";") if ";" in str(preset_value) else str(preset_value)
     if base_dir is not None:
         # the tree's own anchors are static truth at adoption time — curl's
         # try_compile paths spell ${PROJECT_SOURCE_DIR}/CMake/CurlTests.c.
@@ -352,6 +363,9 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
     )
     append_re = _re.compile(
         r'^\s*list\s*\(\s*APPEND\s+"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)\s*$', _re.I
+    )
+    insert_re = _re.compile(
+        r'^\s*list\s*\(\s*INSERT\s+"?([A-Za-z0-9_+-]+)"?\s+(\S+)\s+([^)]*?)\)\s*$', _re.I
     )
     var_ref = _re.compile(r"\$\{([A-Za-z0-9_+-]+)\}")
 
@@ -553,6 +567,29 @@ def substitute_cmake_sequential(text: str, base_dir=None) -> str:
                 current = [current] if current else []
             for piece in pieces:
                 if piece not in current:
+                    current.append(piece)
+            variables[match.group(1)] = current
+            out_lines.append(line)
+            continue
+        match = insert_re.match(line)
+        if match:
+            # list(INSERT var pos pieces...) — the position is almost always
+            # 0 in practice (dependency ordering); the honest reading inserts
+            # there, and an out-of-range position appends exactly like cmake.
+            try:
+                pos = int(match.group(2))
+            except ValueError:
+                pos = 0
+            pieces = [p for p in match.group(3).strip().strip('"').split() if p]
+            current = variables.get(match.group(1), [])
+            if not isinstance(current, list):
+                current = [current] if current else []
+            for piece in reversed(pieces):
+                if piece in current:
+                    continue
+                if 0 <= pos <= len(current):
+                    current.insert(pos, piece)
+                else:
                     current.append(piece)
             variables[match.group(1)] = current
             out_lines.append(line)
@@ -5180,7 +5217,37 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
         headers = [h.strip() for h in (match.group(1) or match.group(2) or "").split(";") if h.strip() and "$" not in h]
         if headers:
             emit("include", headers[0], match.group(3), headers=headers)
-    for match in _re.finditer(r'(?im)^\s*check_function_exists\s*\(\s*"?(\$\{[A-Za-z0-9_]+\})?([A-Za-z0-9_]+)"?\s+([A-Za-z0-9_]+)', stripped):
+    # CMAKE_REQUIRED_LIBRARIES is positional probe state exactly like
+    # CMAKE_REQUIRED_INCLUDES: cmake's check macros link every probe after
+    # the set against what it holds, and the answers invert without it —
+    # openssl's HMAC_CTX_new is not in libc, so a probe that links nothing
+    # reports every openssl feature absent on a host with the full dev
+    # stack. the scan walks set/list(APPEND/INSERT) events in text order
+    # and each probe carries the libraries in effect at its own position.
+    # variable pieces that survived substitution (${CMAKE_DL_LIBS}) are
+    # genuinely dynamic and drop; bare library names pass as -l vocabulary.
+    req_libs = []
+    positional_events = []
+    for event in _re.finditer(
+        r'(?im)^\s*(?:set\s*\(\s*CMAKE_REQUIRED_LIBRARIES\s+([^)\n]+?)\s*\)|list\s*\(\s*APPEND\s+CMAKE_REQUIRED_LIBRARIES\s+([^)\n]+?)\s*\)|list\s*\(\s*INSERT\s+CMAKE_REQUIRED_LIBRARIES\s+\S+\s+([^)\n]+?)\s*\)|check_function_exists\s*\(\s*"?(\$\{[A-Za-z0-9_]+\})?([A-Za-z0-9_]+)"?\s+([A-Za-z0-9_]+))',
+        stripped,
+    ):
+        positional_events.append(event)
+    for event in positional_events:
+        if event.group(1) is not None or event.group(2) is not None or event.group(3) is not None:
+            pieces = [
+                p.strip().strip('"')
+                for p in (event.group(1) or event.group(2) or event.group(3)).replace(";", " ").split()
+                if p.strip()
+            ]
+            libs = [p for p in pieces if p and "$" not in p and "/" not in p and not p.endswith((".so", ".a"))]
+            if event.group(1) is not None:
+                req_libs = libs
+            else:
+                for lib in libs:
+                    if lib not in req_libs:
+                        req_libs.append(lib)
+            continue
         # libwebsockets spells its whole openssl feature-detection battery as
         # CHECK_FUNCTION_EXISTS(${VARIA}HMAC_CTX_new ...) — VARIA is the
         # wolfssl-branch prefix, empty in every other configuration, so the
@@ -5188,7 +5255,7 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
         # actually executes. the interpolation prefix drops: probing the
         # suffixed name is cmake-truth for every non-wolfssl tree, and the
         # wolfssl branch is conditional-dead there anyway.
-        emit("function", match.group(2), match.group(3))
+        emit("function", event.group(5), event.group(6), link=list(req_libs) or None)
     for match in _re.finditer(r'(?im)^\s*check_symbol_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
         # the header argument is quoted when it carries a ;-list and bare
         # when it is one file — libzip spells strcasecmp the unquoted way
