@@ -14929,6 +14929,23 @@ def test_cmake_set_property_compile_definitions_extract():
     assert targets[0]["defines"] == ["ZSTD_NOBENCH", "ZSTD_NODICT"]
 
 
+def test_cmake_foreach_unroll_splits_semicolon_joined_values():
+    # a cmake variable IS a semicolon-joined list — the join is
+    # representation, never content. wiredtiger reads its 260-entry filelist
+    # into one string and string(REPLACE)s newlines into semicolons;
+    # iterating that variable must yield every element, not the blob once.
+    from clap_compiler.cmake_parse import unroll_cmake_foreach
+
+    text = (
+        "foreach(file ${contents})\n"
+        "list(APPEND out ${file})\n"
+        "endforeach()\n"
+    )
+    unrolled = unroll_cmake_foreach(text, variables={"contents": ["src/a.c;src/b.c"]})
+    assert unrolled.count("list(APPEND out src/") == 2
+    assert "src/a.c" in unrolled and "src/b.c" in unrolled
+
+
 def test_cmake_inline_param_substitution_does_not_cascade_into_paths():
     # wiredtiger's parse_filelist_source(filelist) — the ${filelist}
     # expansion correctly produces dist/filelist, but the bare-token pass
