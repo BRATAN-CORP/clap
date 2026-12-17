@@ -366,10 +366,27 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
         if include_lines:
             kept_lines = list(lines)
             dropped = False
+            # the subject-header exemption: when the probe's own variable
+            # names a header in the snippet — LWS_HAVE_NET_IF_ETHER_H asking
+            # about net/if_ether.h — that header IS the question, and the
+            # tolerant reading inverts the answer: dropping it compiles the
+            # remainder trivially and reports the NetBSD header present on a
+            # linux host. accumulation passengers still drop; the named
+            # subject never does.
+            import re as _re_subj
+            var_flat = _re_subj.sub(r"[^a-z0-9]+", "_", (check.get("var") or "").lower()).strip("_")
+            def is_subject_header(header):
+                stem = header.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower()
+                stem_flat = _re_subj.sub(r"[^a-z0-9]+", "_", stem).strip("_")
+                if not stem_flat or len(stem_flat) < 3:
+                    return False
+                return stem_flat in var_flat
             for index, header in include_lines:
                 if "${" in header:
                     kept_lines[index] = ""
                     dropped = True
+                    continue
+                if is_subject_header(header):
                     continue
                 if _source_probe_header_compiles(header, compiler_command, compile_flags, probe_dir, key):
                     continue
