@@ -5199,7 +5199,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # past the first — curl's epilogue accumulation decides
                     # probe contents conditionally on other probes' answers.
                     from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix
-                    probe_text = _eval_fix(probe_text, probe_facts=facts or None)
+                    probe_text = _eval_fix(probe_text, preset=merged_options, probe_facts=facts or None, external_assigned=_options_tree_assigned, convict_undefined=True)
                     probe_vars = _union_append_scan(probe_text, _capture_vars(probe_text, base_dir=probe_source.parent))
                     probe_text = unroll_cmake_foreach(probe_text, variables={k: v for k, v in probe_vars.items() if v})
                     # project-defined check_function_exists_* macros —
@@ -5247,7 +5247,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # branches never saw the first evaluation pass. convicting
                     # them here (with the same probe facts) is what grows the
                     # probe include accumulation on iteration passes.
-                    probe_text = _eval_fix(probe_text, probe_facts=facts or None)
+                    probe_text = _eval_fix(probe_text, preset=merged_options, probe_facts=facts or None, external_assigned=_options_tree_assigned, convict_undefined=True)
                     probe_vars = _union_append_scan(probe_text, _capture_vars(probe_text, base_dir=probe_source.parent))
                     # inlining exposes loops that lived INSIDE macro bodies —
                     # libevent's CHECK_SYMBOLS_EXIST iterates its own parameter,
