@@ -4932,6 +4932,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # consumer, and the dead sibling branch's interior sets
                 # poison the fact stream (lws's mbedtls arm feeding
                 # set(chose_ssl 1) and killing the openssl composition).
+                # include(CTest) is module truth: cmake's CTest module defines
+                # BUILD_TESTING ON at the point of inclusion, and every
+                # if(BUILD_TESTING) below it — xz's entire tests/tests.cmake
+                # target family — reads live. the tree never declares the
+                # name itself, so conviction otherwise kills the region in
+                # exactly the extractions that should keep it.
+                if re.search(r'(?im)^\s*include\s*\(\s*"?CTest"?\s*\)', file_text):
+                    merged_options.setdefault("BUILD_TESTING", True)
                 for decl_match in re.finditer(r'(?im)^\s*option\s*\(\s*"?([A-Za-z0-9_]+)"?', file_text):
                     decl_name = decl_match.group(1)
                     if decl_name in merged_options:
@@ -7045,7 +7053,24 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             declared_includes = []
             for cmake_file in cmake_files:
                 try:
-                    for inc in parse_cmake_include_dirs(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file)):
+                    # region truth first: include_directories inside dead
+                    # platform regions — libwebsockets' win32port helpers
+                    # behind if(WIN32) — must never reach a linux compile
+                    # line, exactly like the sources they shadow. and
+                    # foreach-held declarations only exist after unrolling:
+                    # xz's tests spell target_include_directories inside
+                    # foreach(TEST IN LISTS ...) — the derive-a-name idiom.
+                    from .cmake_parse import evaluate_cmake_fixpoint as _eval_inc
+                    inc_text = _eval_inc(
+                        inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions),
+                        preset={**merged_options, **_probe_lib_preset},
+                        probe_facts=probe_facts or None,
+                        external_assigned=tree_assigned,
+                        convict_undefined=True,
+                    )
+                    inc_vars = _union_append_scan(inc_text, _capture_vars(inc_text, base_dir=cmake_file.parent))
+                    inc_text = unroll_cmake_foreach(inc_text, variables={k: v for k, v in inc_vars.items() if v})
+                    for inc in parse_cmake_include_dirs(inc_text, base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file)):
                         # relative spellings are anchored at the declaring
                         # file's directory in cmake — include_directories(../test)
                         # inside bin/CMakeLists.txt names <root>/test, and a
