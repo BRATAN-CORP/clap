@@ -17626,6 +17626,28 @@ def test_cmake_sequential_evaluation_knows_test_big_endian_false():
     assert "FATAL_ERROR" not in evaluated
     assert "if(WORDS_BIGENDIAN)" not in evaluated
 
+def test_capture_empty_preset_does_not_protect_against_real_assignment():
+    # an empty inherited value is capture blindness, never truth: the file's
+    # own unconditional set() must capture regardless — libwebsockets'
+    # plat/unix re-exports set(LWS_PLAT_UNIX ${LWS_PLAT_UNIX} PARENT_SCOPE)
+    # where the overlay carried the name as an empty list, and protecting it
+    # skipped the real set(LWS_PLAT_UNIX 1) so the self-referential re-export
+    # expanded against nothing and confirmed the empty — inverting cmake's
+    # scoping truth backwards on every unix configure.
+    from clap_compiler.cmake_parse import capture_cmake_variables
+
+    text = (
+        "set(LWS_PLAT_UNIX 1)\n"
+        "set(LWS_PLAT_UNIX ${LWS_PLAT_UNIX} PARENT_SCOPE)\n"
+    )
+    captured = capture_cmake_variables(text, preset_vars={"LWS_PLAT_UNIX": []})
+    assert captured.get("LWS_PLAT_UNIX") == ["1"]
+    # a NON-empty preset keeps its protection: the emulated contract is the
+    # resolved truth of the computation and re-derivation must not clobber it.
+    protected = capture_cmake_variables(text, preset_vars={"LWS_PLAT_UNIX": ["0"]})
+    assert protected.get("LWS_PLAT_UNIX") == ["0"]
+
+
 def test_cmake_sequential_evaluation_defined_is_positional_for_list_mutations():
     """if(DEFINED X) is a positional question in cmake truth: X is defined
     exactly when an assignment or list mutation executed above the test. a

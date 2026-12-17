@@ -2317,6 +2317,26 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                 export_names.add(var_name)
             preset_protected = preset_vars is not None and var_name in preset_vars
             if preset_protected and not is_parent_export:
+                # an EMPTY preset is capture blindness, never truth: cmake's
+                # execution is that the file's own set() always runs and
+                # overrides whatever the scope inherited — protecting an
+                # empty inherited value inverts that exactly backwards.
+                # libwebsockets' plat/unix capture died on precisely this:
+                # the overlay carried LWS_PLAT_UNIX as an empty list (itself
+                # an artifact of the self-referential re-export expanding
+                # against nothing), the protection skipped the file's real
+                # unconditional set(LWS_PLAT_UNIX 1), and the re-export then
+                # expanded against the missing capture into a confirmed
+                # empty — poisoning configure substitution on every unix
+                # build. only a non-empty preset earns the protection below.
+                _preset_value = preset_vars.get(var_name)
+                if isinstance(_preset_value, (list, tuple)):
+                    _preset_empty = not any(str(v).strip() for v in _preset_value)
+                else:
+                    _preset_empty = not str(_preset_value or "").strip()
+                if _preset_empty:
+                    preset_protected = False
+            if preset_protected and not is_parent_export:
                 # emulation presets are the resolved truth of executing the
                 # very computation this assignment belongs to — the emulated
                 # contract (parse_makefile_am reads the real Makefile.am
