@@ -14929,6 +14929,29 @@ def test_cmake_set_property_compile_definitions_extract():
     assert targets[0]["defines"] == ["ZSTD_NOBENCH", "ZSTD_NODICT"]
 
 
+def test_cmake_inline_param_substitution_does_not_cascade_into_paths():
+    # wiredtiger's parse_filelist_source(filelist) — the ${filelist}
+    # expansion correctly produces dist/filelist, but the bare-token pass
+    # then substituted the param NAME inside that path text (a slash is not
+    # in the token-boundary class), doubling the prefix into
+    # dist/${...}/dist/filelist — a path that can never exist. tokens
+    # touching / or . are path text in every cmake reading, never the if()
+    # auto-deref position the bare pass exists for.
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions
+
+    text = (
+        "function(parse_filelist_source filelist output_var)\n"
+        '    file(READ "${filelist}" contents NEWLINE_CONSUME)\n'
+        "endfunction()\n"
+        "parse_filelist_source(${CMAKE_CURRENT_LIST_DIR}/dist/filelist wt_sources)\n"
+    )
+    fns = extract_cmake_functions(text)
+    inlined = inline_cmake_functions(text, fns)
+    assert "dist/filelist" in inlined
+    assert "dist/${" not in inlined
+    assert inlined.count("CMAKE_CURRENT_LIST_DIR") == 1
+
+
 def test_cmake_file_read_with_trailing_options_captures(tmp_path):
     # file(READ path var NEWLINE_CONSUME) — the trailing option keywords are
     # part of cmake's signature, and wiredtiger's filelist chain reads its
