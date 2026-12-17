@@ -5159,7 +5159,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 unions = {}
                 for am in _re_union.finditer(r'(?im)^\s*list\s*\(\s*append\s+([A-Za-z0-9_]+)\s+([^)]+?)\s*\)', text):
                     uname, uvals = am.group(1), am.group(2)
-                    additions = [v.strip().strip('"') for v in uvals.split() if v.strip() and not v.strip().startswith("$")]
+                    additions = [v.strip().strip('"') for v in uvals.split() if v.strip() and not v.strip().startswith("$") and v.strip().upper() not in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL")]
                     if additions:
                         bucket = unions.setdefault(uname, [])
                         for a in additions:
@@ -5177,7 +5177,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     sname, svals = sm.group(1), sm.group(2)
                     if "${" + sname + "}" not in svals:
                         continue
-                    additions = [v.strip().strip('"') for v in svals.replace(";", " ").split() if v.strip() and not v.strip().startswith("$")]
+                    additions = [v.strip().strip('"') for v in svals.replace(";", " ").split() if v.strip() and not v.strip().startswith("$") and v.strip().upper() not in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL")]
                     if additions:
                         bucket = unions.setdefault(sname, [])
                         for a in additions:
@@ -5844,7 +5844,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     cc_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
                     continue
-                for cc_match in re.finditer(r"(?is)add_custom_command\s*\(", cc_text):
+                for cc_match in re.finditer(r"(?is)add_custom_(?:command|target)\s*\(", cc_text):
                     depth_cc = 0
                     scan_pos = cc_match.end() - 1
                     block_end = None
@@ -5871,8 +5871,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     block = cc_text[cc_match.end():block_end]
                     output_match = re.match(r'\s*(?i:OUTPUT)\s+"?((?:\$\{[A-Za-z0-9_]+\}/)?[A-Za-z0-9_./+@-]+)"?', block)
                     if not output_match:
-                        continue
-                    output_name = output_match.group(1)
+                        # add_custom_target carries no OUTPUT token — the
+                        # script-mode codegen shape names its artifact in the
+                        # -DOUT define or the BYPRODUCTS list instead:
+                        # libwebsockets' lws_build_hash.h is the canonical
+                        # shape, a custom target rerunning git describe at
+                        # build time.
+                        out_define = re.search(r'"?-DOUT=\$\{(?:PROJECT|CMAKE_CURRENT)_BINARY_DIR\}/([A-Za-z0-9_.+@-]+)"?', block)
+                        byproducts = re.search(r'(?is)\bBYPRODUCTS\s+"?\$\{(?:PROJECT|CMAKE_CURRENT)_BINARY_DIR\}/([A-Za-z0-9_.+@-]+)"?', block)
+                        derived = (out_define or byproducts)
+                        if not derived:
+                            continue
+                        output_name = derived.group(1)
+                    else:
+                        output_name = output_match.group(1)
                     # binary-dir anchored outputs land next to the declaring
                     # file in clap's in-tree configure truth — the same
                     # rooting configure_file outputs already follow.
@@ -5884,7 +5896,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         continue
                     echo_steps = []
                     echo_only = True
-                    for cmd_match in re.finditer(r'(?is)\bCOMMAND\s+(.*?)(?=\bCOMMAND\s+|\bDEPENDS\s+|\bVERBATIM|\bWORKING_DIRECTORY|\bMAIN_DEPENDENCY|$)', block):
+                    for cmd_match in re.finditer(r'(?is)\bCOMMAND\s+(.*?)(?=\bCOMMAND\s+|\bDEPENDS\s+|\bVERBATIM|\bWORKING_DIRECTORY|\bMAIN_DEPENDENCY|\bBYPRODUCTS|\bCOMMENT|\bALL\b|$)', block):
                         cmd_text = cmd_match.group(1).strip()
                         echo_match = re.match(
                             r'^"?\$\{CMAKE_COMMAND\}"?\s+-E\s+echo\s+((?:[^>]|>(?!>))*)(>>?)\s*"?([A-Za-z0-9_./+@-]+)"?\s*$',
@@ -5922,7 +5934,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         pcs_defines = []
                         pcs_script = None
                         pcs_only = True
-                        for cmd_match in re.finditer(r'(?is)\bCOMMAND\s+(.*?)(?=\bCOMMAND\s+|\bDEPENDS\s+|\bVERBATIM|\bWORKING_DIRECTORY|\bMAIN_DEPENDENCY|$)', block):
+                        for cmd_match in re.finditer(r'(?is)\bCOMMAND\s+(.*?)(?=\bCOMMAND\s+|\bDEPENDS\s+|\bVERBATIM|\bWORKING_DIRECTORY|\bMAIN_DEPENDENCY|\bBYPRODUCTS|\bCOMMENT|\bALL\b|$)', block):
                             cmd_text = cmd_match.group(1).strip()
                             normalized_cmd = re.sub(r"\s+", " ", cmd_text)
                             pcs_match = re.match(
@@ -5966,6 +5978,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                                 # the tree root exactly.
                                                 define = define.replace("${PROJECT_SOURCE_DIR}", str(directory))
                                                 define = define.replace("${CMAKE_SOURCE_DIR}", str(directory))
+                                                define = define.replace("${PROJECT_BINARY_DIR}", str(cmake_file.parent))
                                                 define = define.replace("${CMAKE_CURRENT_BINARY_DIR}", str(cmake_file.parent))
                                                 define = define.replace("${CMAKE_CURRENT_SOURCE_DIR}", str(cmake_file.parent))
                                                 if "=" in define and "$" not in define:
