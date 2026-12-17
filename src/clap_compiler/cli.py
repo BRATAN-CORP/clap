@@ -7090,7 +7090,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         # manifest that carries the literal ../test either
                         # escapes the tree or misses the headers entirely
                         # (lsqpack's interop binaries died exactly here).
-                        if not inc.startswith("/") and (inc.startswith("../") or inc == ".."):
+                        if not inc.startswith("/") and not inc.startswith("$"):
+                            # EVERY relative spelling anchors at the declaring
+                            # file's directory in cmake truth — not only the
+                            # parenthesized ../ shapes: libwebsockets writes
+                            # include_directories(./async-dns) inside
+                            # lib/system/CMakeLists.txt meaning
+                            # lib/system/async-dns, and a verbatim passthrough
+                            # compiles -I<root>/async-dns, a directory that
+                            # does not exist, while the private headers sit
+                            # exactly where cmake anchored them.
                             try:
                                 rel_dir = cmake_file.parent.resolve().relative_to(directory.resolve()).as_posix()
                             except ValueError:
