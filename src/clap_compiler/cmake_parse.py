@@ -827,6 +827,52 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
             rest = " ".join(args[len(params):])
             result = result.replace("${ARGN}", rest)
             result = _re.sub(r"(?<![A-Za-z0-9_+-])ARGN(?![A-Za-z0-9_+-])", lambda _m, _r=rest: _r, result)
+            # cmake_parse_arguments(PARSE_ARGV ...) reads the enclosing
+            # function's own arguments — which exist only here, at inline
+            # time, as the callsite's literal tokens. the post-pass eval
+            # handles the literal-args form; the PARSE_ARGV form must bind
+            # now or the body's ${PREFIX_KEY} references never resolve:
+            # wiredtiger's config_bool declares its entire option surface
+            # through exactly this command, and its set(...CACHE BOOL)
+            # truth lives behind the bindings.
+            for pa in _re.finditer(
+                r'(?is)cmake_parse_arguments\s*\(\s*PARSE_ARGV\s+(\d+)\s+"?([A-Za-z0-9_]+)"?\s+"([^"]*)"\s+"([^"]*)"\s+"([^"]*)"',
+                result,
+            ):
+                start_index = int(pa.group(1))
+                prefix = pa.group(2)
+                pa_options = [p for p in _re.split(r"[;\s]+", pa.group(3)) if p]
+                pa_one = [p for p in _re.split(r"[;\s]+", pa.group(4)) if p]
+                pa_multi = [p for p in _re.split(r"[;\s]+", pa.group(5)) if p]
+                pa_keywords = set(pa_options) | set(pa_one) | set(pa_multi)
+                pa_tail = args[start_index:] if len(args) > start_index else []
+                bound = {}
+                idx = 0
+                while idx < len(pa_tail):
+                    token = pa_tail[idx]
+                    if token in pa_options:
+                        bound[token] = "TRUE"
+                        idx += 1
+                    elif token in pa_one:
+                        bound[token] = pa_tail[idx + 1] if idx + 1 < len(pa_tail) else ""
+                        idx += 2
+                    elif token in pa_multi:
+                        values = []
+                        idx += 1
+                        while idx < len(pa_tail) and pa_tail[idx] not in pa_keywords:
+                            values.append(pa_tail[idx])
+                            idx += 1
+                        bound[token] = ";".join(values)
+                    else:
+                        idx += 1
+                for key in pa_options:
+                    value = bound.get(key, "FALSE")
+                    result = result.replace("${" + prefix + "_" + key + "}", value)
+                    result = _re.sub(r"(?<![A-Za-z0-9_+./-])" + _re.escape(prefix + "_" + key) + r"(?![A-Za-z0-9_+./-])", lambda _m, _v=value: _v, result)
+                for key in pa_one + pa_multi:
+                    value = bound.get(key, "")
+                    result = result.replace("${" + prefix + "_" + key + "}", value)
+                    result = _re.sub(r"(?<![A-Za-z0-9_+./-])" + _re.escape(prefix + "_" + key) + r"(?![A-Za-z0-9_+./-])", lambda _m, _v=value: _v, result)
             changed = True
             out.append("\n" + result + "\n")
             pos = close + 1
