@@ -14929,6 +14929,22 @@ def test_cmake_set_property_compile_definitions_extract():
     assert targets[0]["defines"] == ["ZSTD_NOBENCH", "ZSTD_NODICT"]
 
 
+def test_cmake_file_read_with_trailing_options_captures(tmp_path):
+    # file(READ path var NEWLINE_CONSUME) — the trailing option keywords are
+    # part of cmake's signature, and wiredtiger's filelist chain reads its
+    # 260-entry source manifest exactly this way. the scan used to require
+    # the closing paren immediately after the variable name and missed every
+    # such read.
+    (tmp_path / "filelist").write_text("# comment\nsrc/a.c\nsrc/b.c\n")
+    from clap_compiler.cmake_parse import capture_cmake_variables
+
+    captured = capture_cmake_variables(
+        'file(READ "filelist" contents NEWLINE_CONSUME)\n',
+        base_dir=tmp_path,
+    )
+    assert captured.get("contents") == ["# comment\nsrc/a.c\nsrc/b.c\n"]
+
+
 def test_cmake_sequential_facts_option_variable_default_expands_through_facts():
     # option(X "doc" ${DEFAULT_VAR}) — the default reference expands through
     # the facts accumulated above the option exactly as cmake's execution
