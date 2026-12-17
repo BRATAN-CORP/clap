@@ -17969,3 +17969,19 @@ def test_cmake_parse_arguments_quoted_prefix_binds_clean_names():
     inlined = inline_cmake_functions(text, extract_cmake_functions(text))
     assert "set(DEFINE_WT_SOURCES a.c b.c)" in inlined
     assert '\"DEFINE_WT\"' not in inlined
+
+
+def test_cmake_alias_declaration_resolves_ahead_of_namespace_heuristic():
+    """wiredtiger spells add_library(wt::sqlite3 ALIAS sqlite3_lib) where the
+    namespace base names a DIFFERENT real target (the sqlite3 shell exe) —
+    only the declared alias resolves the consumer's edge to the library."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(sqlite3_lib STATIC a.c)\n"
+        "add_executable(sqlite3 shell.c)\n"
+        "add_library(wt::sqlite3 ALIAS sqlite3_lib)\n"
+        "add_library(palite MODULE p.cpp)\n"
+        "target_link_libraries(palite PRIVATE wt::sqlite3)\n"
+    )
+    targets = {t["name"]: t for t in parse_cmake_targets(text)}
+    assert targets["palite"]["link"] == ["sqlite3_lib"]

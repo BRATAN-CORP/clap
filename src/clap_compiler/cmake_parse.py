@@ -3272,6 +3272,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
 
     targets = []
     by_name = {}
+    alias_map = {}
     for macro in ("add_executable", "add_library"):
         for match in _re.finditer(macro + r"\s*\((.*?)\)", stripped, _re.S | _re.I):
             tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
@@ -3296,6 +3297,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             if "alias" in lowered:
                 # an ALIAS declaration names its base target — registering it
                 # as a real target would shadow the alias resolution below.
+                # the mapping itself is link truth: wiredtiger spells
+                # add_library(wt::sqlite3 ALIAS sqlite3_lib) where the
+                # namespace base names a DIFFERENT real target (the sqlite3
+                # shell executable), and only the declared alias resolves
+                # the consumer's edge to the library cmake actually links.
+                if len(tokens) >= 3:
+                    _alias_base = tokens[2].strip().strip('"')
+                    alias_map[name] = _alias_base
                 continue
             srcs = sources_of(rest, pos=match.start())
             # zero-source declarations register too — modern cmake appends
@@ -3305,8 +3314,12 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             by_name[name] = targets[-1]
     def resolve_name(token):
         """a target reference is a literal name or a one-token set()
-        indirection — the same spelling targets themselves use."""
+        indirection — the same spelling targets themselves use. declared
+        aliases resolve before everything: the namespace-base heuristic is
+        a guess, the ALIAS declaration is the tree's own spelling."""
         token = token.strip().strip('"')
+        if token in alias_map and alias_map[token] in by_name:
+            return alias_map[token]
         if token in by_name:
             return token
         resolved = resolve(token)
