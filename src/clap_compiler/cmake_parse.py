@@ -3642,11 +3642,24 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
             continue
         src, out = tokens[0], tokens[1]
         # the input is in-tree by definition — source-dir prefixes strip,
-        # anything still variable stays invisible.
-        for prefix in ("${CMAKE_CURRENT_SOURCE_DIR}/", "${CMAKE_CURRENT_LIST_DIR}/", "${CMAKE_SOURCE_DIR}/", "${PROJECT_SOURCE_DIR}/"):
+        # anything still variable stays invisible. the anchors differ in
+        # WHERE they root exactly like the output side: CURRENT anchors at
+        # the declaring file's directory and stripping is correct, but
+        # CMAKE_SOURCE_DIR/PROJECT_SOURCE_DIR anchor at the tree root —
+        # libwebsockets declares its private config from lib/CMakeLists.txt
+        # against ${PROJECT_SOURCE_DIR}/cmake/lws_config_private.h.in, and a
+        # strip that forgets the root anchor re-resolves one level deep and
+        # the template never existed. the sentinel round-trips through the
+        # same contract the outputs already use.
+        for prefix in ("${CMAKE_CURRENT_SOURCE_DIR}/", "${CMAKE_CURRENT_LIST_DIR}/"):
             if src.startswith(prefix):
                 src = src[len(prefix):]
                 break
+        else:
+            for prefix in ("${CMAKE_SOURCE_DIR}/", "${PROJECT_SOURCE_DIR}/"):
+                if src.startswith(prefix):
+                    src = "__clap_root__/" + src[len(prefix):]
+                    break
         # cmake writes configure_file outputs into the build tree —
         # ${CMAKE_CURRENT_BINARY_DIR}/x.h is the canonical spelling. clap
         # configures in-tree, so the honest translation drops the
@@ -3963,7 +3976,12 @@ def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None, tree_r
         # path (cmake/simdjson-props.cmake) is tree-local by construction,
         # and cmake/... prefixes must not collide with the CMAKE* builtin
         # family — simdjson's cmake/simdjson-props.cmake is exactly this shape.
-        is_path = "/" in stripped_name or stripped_name.endswith(".cmake")
+        # an explicitly-spelled extension is a path by construction: builtin
+        # modules are always referenced bare, and libwebsockets includes its
+        # option vocabulary as CMakeLists-implied-options.txt — the CMAKE
+        # prefix filter below would otherwise eat a tree-local file whose
+        # name merely starts with the letters CMAKE.
+        is_path = "/" in stripped_name or stripped_name.endswith(".cmake") or "." in stripped_name.split("/")[-1]
         if not is_path and upper.startswith(("CHECK", "FIND", "GNU", "CMAKE", "FETCHCONTENT", "EXTERNALPROJECT", "TESTBIGENDIAN", "CPACK")):
             return match.group(0)
         target = resolve(name)
