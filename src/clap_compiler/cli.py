@@ -5276,10 +5276,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # target scan already carries — same host filesystem truth.
             from .cmake_parse import find_package_library_stem as _probe_find_stem, find_package_library_stems as _probe_find_stems, scan_find_packages
             _probe_lib_preset = {}
+            # find_package presence is host truth the FIRST extraction pass
+            # already needs: lws gates its openssl composition behind
+            # if(NOT OPENSSL_FOUND) convicting the wrong shape when the
+            # answer only arrives on re-probe passes — the region structure
+            # ossifies around the first pass's ignorance. the scan is cheap
+            # (filesystem probes against a handful of module stems) and the
+            # facts merge with probe answers on later passes identically.
+            from .cmake_parse import resolve_find_package_host as _probe_find_host
+            _find_facts_early = {}
             for cmake_file in cmake_files:
                 try:
                     for package in scan_find_packages(spliced_cmake_text(cmake_file)):
                         stem = _probe_find_stem(package)
+                        found = _probe_find_host(package)
+                        answer = "1" if found else "0"
+                        _find_facts_early[f"{package.upper()}_FOUND"] = answer
+                        _find_facts_early[f"{package}_FOUND"] = answer
                         if not stem:
                             continue
                         upper = package.upper()
@@ -5288,7 +5301,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 except OSError:
                     continue
 
-            cmake_probes = _extract_probes(None)
+            cmake_probes = _extract_probes(_find_facts_early)
             seen_probe_vars = {p["var"] for p in cmake_probes}
 
             # the fixed-point probe evaluator: probe answers decide source
