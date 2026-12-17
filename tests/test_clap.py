@@ -17942,3 +17942,30 @@ def test_inline_parent_scope_degrades_to_plain_set():
     inlined = inline_cmake_functions(text, extract_cmake_functions(text))
     assert "set(enabled ON)" in inlined
     assert "PARENT_SCOPE" not in inlined
+
+
+def test_cmake_parse_arguments_quoted_prefix_binds_clean_names():
+    """the prefix may itself be quoted — cmake strips exactly one layer like
+    any argument, and set(\"PFX\"_KEY) is a name nothing ever references.
+    wiredtiger's define_wiredtiger_library spells the standard form with a
+    quoted prefix and every binding vanished into quoted garbage."""
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions
+    text = (
+        "macro(dwl target type)\n"
+        "    cmake_parse_arguments(\n"
+        "        \"DEFINE_WT\"\n"
+        "        \"\"\n"
+        "        \"\"\n"
+        "        \"SOURCES;PUBLIC_INCLUDES\"\n"
+        "        ${ARGN}\n"
+        "    )\n"
+        "    add_library(${target} ${type} ${DEFINE_WT_SOURCES})\n"
+        "endmacro()\n"
+        "dwl(wiredtiger_static STATIC\n"
+        "    SOURCES a.c b.c\n"
+        "    PUBLIC_INCLUDES inc\n"
+        ")\n"
+    )
+    inlined = inline_cmake_functions(text, extract_cmake_functions(text))
+    assert "set(DEFINE_WT_SOURCES a.c b.c)" in inlined
+    assert '\"DEFINE_WT\"' not in inlined

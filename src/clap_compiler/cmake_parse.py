@@ -682,7 +682,12 @@ def eval_cmake_parse_arguments(text: str) -> str:
         tokens = [piece for piece in _re.split(r"\s+", args_text.strip()) if piece]
         if len(tokens) < 4:
             return match.group(0)
-        prefix = tokens[0]
+        # the prefix may itself be quoted — cmake strips exactly one layer
+        # like any argument, and set("PFX"_KEY) is a name nothing ever
+        # references: wiredtiger's define_wiredtiger_library spells
+        # cmake_parse_arguments("DEFINE_WT" ...) and every binding vanished
+        # into quoted garbage until the layer came off.
+        prefix = tokens[0].strip().strip('"')
         def unquote(token):
             return token.strip().strip('"')
         options = [unquote(t) for t in tokens[1].split()] if tokens[1] else []
