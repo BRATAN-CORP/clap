@@ -17901,3 +17901,44 @@ def test_capture_filelist_manifest_idiom_reads_host_filtered_entries(tmp_path):
     assert "src/block/block_addr.c" in entries
     assert "src/os_posix/os_fs.c" in entries
     assert "src/os_win/os_fs.c" not in entries
+
+
+def test_inline_strips_comments_inside_multiline_invocations():
+    """cmake strips comments before parsing — a `#` inside a multi-line
+    invocation never reaches the arguments. wiredtiger's config_mode writes
+    linker flags with an inline comment whose words otherwise become list
+    elements, and the substituted `#` truncates lines during evaluation
+    stripping — an unclosed paren desyncing region depth file-wide."""
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions
+    text = (
+        "function(wt_mode)\n"
+        "    if(${ARGN})\n"
+        "        set(hit 1)\n"
+        "    endif()\n"
+        "endfunction()\n"
+        "wt_mode(\n"
+        "    --coverage\n"
+        "    # Disable Coverage on MSVC compilers (unsupported).\n"
+        "    DEPENDS\n"
+        ")\n"
+    )
+    fns = extract_cmake_functions(text)
+    inlined = inline_cmake_functions(text, fns)
+    assert "#" not in inlined.split("wt_mode")[0] or "Disable" not in inlined
+    assert "Disable" not in inlined
+
+
+def test_inline_parent_scope_degrades_to_plain_set():
+    """PARENT_SCOPE is unrepresentable once scopes flatten: the body's
+    set(X v PARENT_SCOPE) intends visibility beyond the body, which in
+    inlined text the same stream already means."""
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions
+    text = (
+        "function(inner)\n"
+        "    set(enabled ON PARENT_SCOPE)\n"
+        "endfunction()\n"
+        "inner()\n"
+    )
+    inlined = inline_cmake_functions(text, extract_cmake_functions(text))
+    assert "set(enabled ON)" in inlined
+    assert "PARENT_SCOPE" not in inlined
