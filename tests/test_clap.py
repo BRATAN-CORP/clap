@@ -14929,6 +14929,20 @@ def test_cmake_set_property_compile_definitions_extract():
     assert targets[0]["defines"] == ["ZSTD_NOBENCH", "ZSTD_NODICT"]
 
 
+def test_cmake_set_property_compile_definitions_expand_embedded_var(tmp_path):
+    """INSTALL_DATADIR="${CMAKE_INSTALL_PREFIX}/share" — the value reference
+    resolves through the captured vocabulary instead of dropping the define,
+    and the value quotes survive as payload because the C macro must stay a
+    string literal (libwebsockets' test-apps)."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_executable(ts a.c)\n"
+        'set_property(TARGET ts APPEND PROPERTY COMPILE_DEFINITIONS INSTALL_DATADIR="${CMAKE_INSTALL_PREFIX}/share")\n'
+    )
+    targets = parse_cmake_targets(text, base_dir=tmp_path)
+    assert targets[0]["defines"] == ['INSTALL_DATADIR="/usr/local/share"']
+
+
 def test_cmake_compile_definitions_strip_dash_d_prefix():
     """cmake strips a leading -D; expat writes -DXML_TESTING."""
     from clap_compiler.cmake_parse import parse_cmake_targets

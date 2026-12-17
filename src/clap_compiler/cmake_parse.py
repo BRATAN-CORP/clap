@@ -3290,9 +3290,36 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             continue
         entries = []
         for piece in _re.split(r"[;\s]+", match.group(2).strip()):
-            piece = piece.strip().strip('"')
+            piece = piece.strip()
+            # quotes that follow the = are value payload and never strip —
+            # INSTALL_DATADIR="${PREFIX}/share" must keep them or the C
+            # macro stops being a string literal. every other quote is
+            # grouping: the semicolon-list spelling "A;B" splits into
+            # pieces carrying stray half-quotes at the boundaries, and
+            # those strip exactly as cmake's own tokenization consumes
+            # them.
+            if '="' not in piece:
+                piece = piece.strip('"')
             if piece.startswith("-D"):
                 piece = piece[2:]
+            # embedded ${VAR} inside the define value resolves through the
+            # same sequential vocabulary the compile-definitions scan uses —
+            # libwebsockets spells its test-app data path as
+            # INSTALL_DATADIR="${CMAKE_INSTALL_PREFIX}/share", and the
+            # install prefix is capture-seeded builtin truth, so rejecting
+            # the piece for carrying a reference drops a define the
+            # execution resolves exactly.
+            if "$" in piece and "<" not in piece:
+                expanded_piece = piece
+                for _hop in range(5):
+                    ref = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", expanded_piece)
+                    if not ref:
+                        break
+                    ref_values = variables.get(ref.group(1))
+                    if not ref_values or len(ref_values) != 1:
+                        break
+                    expanded_piece = expanded_piece[:ref.start()] + ref_values[0] + expanded_piece[ref.end():]
+                piece = expanded_piece
             # COMPILE_FLAGS is a flag surface, not a define surface:
             # set_target_properties(... COMPILE_FLAGS "-fPIC") is a compile
             # flag riding the same channel as -DBITS_IN_JSAMPLE=12, and only
