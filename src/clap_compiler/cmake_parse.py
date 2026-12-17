@@ -2606,13 +2606,48 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                     items.extend(variables.get(var_name, []))
                     continue
                 if _re.match(r"^\$\{[A-Za-z0-9_]+\}$", token):
-                    # whole-token references are indirection, not text: the
-                    # late-resolution pass owns them. expanding now would
-                    # either freeze the value too early or — for a variable
-                    # the scan has not reached yet, like CMAKE_MATCH_1
-                    # feeding libxml2's version chain — expand to the empty
-                    # string and destroy the indirection entirely.
-                    items.append(token)
+                    # whole-token references are indirection, but cmake's
+                    # execution copies the value AT THE POSITION of the
+                    # assignment — set(A ${B}) reads the B of that moment,
+                    # never a later re-assignment. the scan is ordered, so
+                    # a target already defined freezes positionally here,
+                    # exactly like the self-reference case above. the
+                    # flattened-inline world depends on it: helper-function
+                    # inlining reuses local temporaries across invocations
+                    # (wiredtiger's config_string assigns default_value once
+                    # per call), and late resolution would bind every
+                    # consumer to the LAST invocation's value — positional
+                    # contamination the function scope prevents in cmake.
+                    # only a target the scan has not reached yet keeps the
+                    # indirection for the late pass — CMAKE_MATCH_1 feeding
+                    # libxml2's version chain is set by a regex side effect
+                    # the ordered scan cannot see at the use position.
+                    ref_name = token[2:-1]
+                    ref_items = variables.get(ref_name)
+                    # the freeze is for scalar indirection — the function-local
+                    # temporaries helper inlining reuses are single values.
+                    # copying a large accumulation list per reference is both
+                    # wasteful and explosive downstream: chains of copies
+                    # inflate the evaluated text the regex scan walks, and
+                    # c-ares' adopt quadrupled in time exactly that way. a
+                    # list-valued target keeps the lazy indirection — source
+                    # accumulations are append-only in practice, so late
+                    # resolution is already their positional truth.
+                    if (
+                        ref_items is not None
+                        and len(ref_items) <= 8
+                        and sum(len(str(x)) for x in ref_items) <= 512
+                        # characters hostile to the downstream scanner stay
+                        # lazy: a frozen value carrying quotes or parens
+                        # re-enters the text the assignment regex walks, and
+                        # the contamination this freeze exists for is scalar
+                        # vocabulary — versions, paths, names — which never
+                        # carries them.
+                        and all(_re.match(r"^[A-Za-z0-9_./+=*? -]+$", str(x)) for x in ref_items)
+                    ):
+                        items.extend(ref_items)
+                    else:
+                        items.append(token)
                     continue
                 token = expand_embedded(token)
                 if not token:

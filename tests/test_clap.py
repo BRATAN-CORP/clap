@@ -17876,6 +17876,30 @@ def test_adoption_harness_stem_without_main_is_support_unit(tmp_path):
     assert "fw_test.cc" not in cxx_names
 
 
+def test_capture_whole_token_reference_freezes_positionally():
+    # cmake copies the value AT the assignment position — set(A ${B}) reads
+    # the B of that moment. helper-function inlining reuses local temporaries
+    # across invocations (wiredtiger's config_string assigns default_value
+    # once per call), and late resolution bound every consumer to the LAST
+    # invocation's value — contamination the function scope prevents in cmake.
+    from clap_compiler.cmake_parse import capture_cmake_variables
+
+    text = (
+        "set(WT_VERSION_MAJOR 12)\n"
+        "set(default_value \"${WT_VERSION_MAJOR}\")\n"
+        "set(VERSION_MAJOR ${default_value} CACHE STRING \"doc\")\n"
+        "set(default_value \"big-string-value\")\n"
+        "set(VERSION_STRING ${default_value} CACHE STRING \"doc\")\n"
+    )
+    captured = capture_cmake_variables(text)
+    assert captured["VERSION_MAJOR"] == ["12"]
+    assert captured["VERSION_STRING"] == ["big-string-value"]
+    # forward references keep the lazy pass: a target the scan has not
+    # reached yet still resolves once it is captured.
+    forward = "set(PACKAGE_VERSION ${PROJECT_VERSION})\nset(PROJECT_VERSION \"2.9.0\")\n"
+    assert capture_cmake_variables(forward)["PACKAGE_VERSION"] == ["2.9.0"]
+
+
 def test_capture_filelist_manifest_idiom_reads_host_filtered_entries(tmp_path):
     """wiredtiger's parse_filelist_source shape: file(READ) of a plain-text
     manifest feeding a foreach that discriminates plain entries from
