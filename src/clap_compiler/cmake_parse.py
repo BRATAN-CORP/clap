@@ -1230,7 +1230,22 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 # and resurrected already-decided regions on the next pass.
                 # list-valued variables still splice whole: accumulation
                 # idioms set(X ${X} more) depend on every element surviving.
-                return facts.get(m.group(1), "")
+                if m.group(1) in facts:
+                    return facts[m.group(1)]
+                # configure-time truth (decided options, host-seeded library
+                # variables) exists before the first line executes: reading
+                # it here keeps set(X ${X} PARENT_SCOPE) — lws's OPENSSL_
+                # LIBRARIES export — idempotent instead of erasing the value
+                # into an empty expansion. branch verdicts keep their own
+                # conviction machinery; this is value expansion only.
+                if preset and m.group(1) in preset:
+                    pv = preset[m.group(1)]
+                    if isinstance(pv, bool):
+                        return "1" if pv else ""
+                    if isinstance(pv, list):
+                        return ";".join(str(piece) for piece in pv)
+                    return str(pv)
+                return ""
             return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _sub, piece)
         facts[name] = ";".join(_expand(piece) for piece in pieces)
 
