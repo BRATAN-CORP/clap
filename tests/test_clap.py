@@ -17874,3 +17874,30 @@ def test_adoption_harness_stem_without_main_is_support_unit(tmp_path):
     assert "real_test.c" not in names
     cxx_names = sorted(p.name for p in inputs.sources if p.suffix == ".cc")
     assert "fw_test.cc" not in cxx_names
+
+
+def test_capture_filelist_manifest_idiom_reads_host_filtered_entries(tmp_path):
+    """wiredtiger's parse_filelist_source shape: file(READ) of a plain-text
+    manifest feeding a foreach that discriminates plain entries from
+    host-tagged ones — the capture reads the manifest's own semantics."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    manifest = tmp_path / "dist" / "filelist"
+    manifest.parent.mkdir()
+    manifest.write_text(
+        "# comment line\n"
+        "src/block/block_addr.c\n"
+        "src/os_win/os_fs.c WINDOWS_HOST\n"
+        "src/os_posix/os_fs.c POSIX_HOST\n"
+    )
+    text = (
+        'file(READ "dist/filelist" contents NEWLINE_CONSUME)\n'
+        'foreach(file ${contents})\n'
+        '  list(APPEND output_files ${file})\n'
+        'endforeach()\n'
+        'set(wt_sources ${output_files} PARENT_SCOPE)\n'
+    )
+    cap = capture_cmake_variables(text, base_dir=str(tmp_path))
+    entries = cap.get("wt_sources") or []
+    assert "src/block/block_addr.c" in entries
+    assert "src/os_posix/os_fs.c" in entries
+    assert "src/os_win/os_fs.c" not in entries
