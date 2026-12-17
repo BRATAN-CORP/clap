@@ -6120,9 +6120,37 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # simdjson's tree is the canonical shape: a handful of product
             # units under src/ against hundreds under tests/ and benchmark/.
             aux_dirs = {"test", "tests", "testing", "example", "examples", "benchmark", "benchmarks", "fuzz", "fuzzing", "ossfuzz", "doc", "docs", "demo", "demos"}
+            # compound names carry the same harness meaning through a
+            # separator — libwebsockets keeps ~500 example units under
+            # minimal-examples/ and minimal-examples-lowlevel/, and exact
+            # matching reads them as product denominator. word-split the
+            # component: a part is harness when any of its dash/underscore/dot
+            # words is an aux word, so testutil or contest never convict.
+            def is_aux_part(part):
+                lowered = part.lower()
+                if lowered in aux_dirs:
+                    return True
+                words = re.split(r"[-_.]", lowered)
+                return any(word in aux_dirs for word in words)
+            def is_aux_unit(path):
+                # the harness verdict belongs to the tree's own layout only:
+                # parts above the project root are the host's directory names
+                # (pytest's tmp lives under test_* exactly), never the
+                # project's harness.
+                try:
+                    rel_parts = path.resolve().relative_to(directory.resolve()).parts
+                except (ValueError, OSError):
+                    rel_parts = path.parts
+                # exact matches keep the historical contract on every part
+                # (a unit literally named test.c was always harness); the
+                # word-split extension applies to directory components only,
+                # where the compound spellings live.
+                if any(part.lower() in aux_dirs for part in rel_parts):
+                    return True
+                return any(is_aux_part(part) for part in rel_parts[:-1])
             non_main_units = [
                 path for path in non_main_units
-                if not any(part.lower() in aux_dirs for part in path.parts)
+                if not is_aux_unit(path)
             ]
             # C++20 module units are never part of the default-build product
             # the extraction writes: the pinned toolchain does not compile
