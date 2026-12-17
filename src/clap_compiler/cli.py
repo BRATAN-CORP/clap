@@ -5858,8 +5858,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
 
             cmake_targets = []
             dir_defines_map = {}
+            live_cmake_texts = []
+            raw_cmake_texts = []
             for cmake_file in depth_ordered:
                 try:
+                    raw_cmake_texts.append(spliced_cmake_text(cmake_file))
                     file_text_inlined = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
                     file_targets = parse_cmake_targets(
                         file_text_inlined,
@@ -5913,7 +5916,9 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # host-dead arms never happened (curl's HAVE_MANUAL_TOOLS
                     # when perl is absent), and the child file's gates convict
                     # against exactly that world.
-                    own_defines = parse_cmake_dir_defines(evaluate_cmake_fixpoint(file_text_inlined, preset=file_vars.get(cmake_file), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
+                    _ev_text = evaluate_cmake_fixpoint(file_text_inlined, preset=file_vars.get(cmake_file), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None)
+                    live_cmake_texts.append(_ev_text)
+                    own_defines = parse_cmake_dir_defines(_ev_text)
                     if own_defines:
                         bucket = dir_defines_map.setdefault(cmake_file.parent, [])
                         for define in own_defines:
@@ -6167,6 +6172,22 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     return False
                 return bool(_re_modunit.search(r"(?m)^\s*(?:export\s+)?module\s+[A-Za-z0-9_.]+\s*;", head))
             non_main_units = [path for path in non_main_units if not is_module_unit(path)]
+            # the host-truth denominator: a unit whose name appears in the
+            # tree's raw cmake text but survives only inside host-dead
+            # regions is conditional compilation that real cmake would never
+            # compile on this host — libwebsockets carries mbedtls/schannel/
+            # gnutls/windows alternatives exactly this way, and counting the
+            # dead alternatives convicts correct extractions. a unit absent
+            # from the raw text entirely is the opposite evidence — globbing
+            # or scripting the scan cannot see, exactly the blindness the
+            # vote exists to catch — so it stays in the denominator.
+            if live_cmake_texts or raw_cmake_texts:
+                live_blob = "\n".join(live_cmake_texts)
+                raw_blob = "\n".join(raw_cmake_texts)
+                non_main_units = [
+                    path for path in non_main_units
+                    if path.name in live_blob or path.name not in raw_blob
+                ]
             voted = sum(
                 1 for path in non_main_units
                 if any(Path(path).stem == Path(unit).stem for target in cmake_targets for unit in target["sources"])
