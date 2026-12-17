@@ -5860,6 +5860,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         # defeat the option default TRUE exactly here.
                         overlay[key] = list(value)
             all_target_names = set()
+            # tree-wide alias truth: add_library(x ALIAS y) declarations resolve
+            # cross-file consumer edges — the namespace heuristic is a guess,
+            # the declaration is the tree's own spelling.
+            tree_aliases = {}
+            for _alias_file in cmake_files:
+                try:
+                    for _am in re.finditer(r'(?im)^\s*add_library\s*\(\s*([A-Za-z0-9_:+.-]+)\s+ALIAS\s+([A-Za-z0-9_:+.-]+)', spliced_cmake_text(_alias_file)):
+                        # over-include order-of-text: mutually exclusive
+                        # if/else alias branches both match, and cmake's
+                        # execution picks exactly one — wiredtiger's
+                        # if(TARGET) guard falls to the else branch whose
+                        # spelling is the LATER one, so last-writer-wins is
+                        # the honest approximation where setdefault would
+                        # take the dead branch.
+                        tree_aliases[_am.group(1)] = _am.group(2)
+                except OSError:
+                    continue
             for cmake_file in depth_ordered:
                 try:
                     for target in parse_cmake_targets(
@@ -6069,6 +6086,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         file_text_inlined,
                         external_names=all_target_names,
                         external_options=merged_options,
+                        external_aliases=tree_aliases,
                         base_dir=cmake_file.parent,
                         preset_vars=file_vars.get(cmake_file),
                         probe_facts=probe_facts,
