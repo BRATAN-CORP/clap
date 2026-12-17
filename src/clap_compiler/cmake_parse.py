@@ -5180,8 +5180,15 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
         headers = [h.strip() for h in (match.group(1) or match.group(2) or "").split(";") if h.strip() and "$" not in h]
         if headers:
             emit("include", headers[0], match.group(3), headers=headers)
-    for match in _re.finditer(r'(?im)^\s*check_function_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+([A-Za-z0-9_]+)', stripped):
-        emit("function", match.group(1), match.group(2))
+    for match in _re.finditer(r'(?im)^\s*check_function_exists\s*\(\s*"?(\$\{[A-Za-z0-9_]+\})?([A-Za-z0-9_]+)"?\s+([A-Za-z0-9_]+)', stripped):
+        # libwebsockets spells its whole openssl feature-detection battery as
+        # CHECK_FUNCTION_EXISTS(${VARIA}HMAC_CTX_new ...) — VARIA is the
+        # wolfssl-branch prefix, empty in every other configuration, so the
+        # probed name is the plain suffix in the configuration the host
+        # actually executes. the interpolation prefix drops: probing the
+        # suffixed name is cmake-truth for every non-wolfssl tree, and the
+        # wolfssl branch is conditional-dead there anyway.
+        emit("function", match.group(2), match.group(3))
     for match in _re.finditer(r'(?im)^\s*check_symbol_exists\s*\(\s*"?([A-Za-z0-9_]+)"?\s+(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
         # the header argument is quoted when it carries a ;-list and bare
         # when it is one file — libzip spells strcasecmp the unquoted way
