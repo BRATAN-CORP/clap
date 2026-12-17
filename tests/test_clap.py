@@ -14602,13 +14602,33 @@ def test_parse_makefile_inc_continuation_vocabulary():
 
 
 def test_cmake_probe_without_template_consumer_gets_compile_line_define(tmp_path, monkeypatch):
-    """a probe no cmakedefine template consumes carries its answer on the
-    compile line — xz's tuklib shape, the cmake echo of autoconf's @DEFS@."""
+    """cmake never puts a probe answer on the compile line by itself: the
+    define exists only when the tree spells it in a compile-definition
+    position — a bare probe used nowhere stays off the compile line, and
+    one the tree declares through add_compile_definitions carries it."""
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.10)\n"
         "project(x VERSION 1.0)\n"
         "add_library(core core.c)\n"
         "check_include_file(\"unistd.h\" HAVE_UNISTD_H)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "HAVE_UNISTD_H" in manifest
+    assert "define = true" not in manifest
+
+
+def test_cmake_probe_in_compile_definition_position_gets_compile_line_define(tmp_path, monkeypatch):
+    """the tree spelling the probe variable in a compile-definition position
+    is the only cmake truth that puts it on the compile line."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(core core.c)\n"
+        "check_include_file(\"unistd.h\" HAVE_UNISTD_H)\n"
+        "add_compile_definitions(HAVE_UNISTD_H)\n"
     )
     (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
     monkeypatch.chdir(tmp_path)

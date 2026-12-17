@@ -6946,6 +6946,24 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # references earn their place — scanning every *.cmake in
                 # the tree would otherwise carry dead module probes along.
                 probe_chunks = []
+                # compile-definition positions across the tree: the only way
+                # a probe variable becomes a -D in real cmake. scanned loose —
+                # the spelling family is small and fixed-vocabulary.
+                import re as _re_cdef
+                compile_definition_vars = set()
+                for cmake_file in cmake_files:
+                    try:
+                        cdef_text = spliced_cmake_text(cmake_file) if cmake_file.name == "CMakeLists.txt" else cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    except OSError:
+                        continue
+                    for cdef_match in _re_cdef.finditer(r'(?im)^\s*(?:add_definitions|add_compile_definitions|target_compile_definitions)\s*\(([^)\n]+)', cdef_text):
+                        for token in cdef_match.group(1).split():
+                            token = token.strip().strip('"')
+                            if token.startswith("-D"):
+                                token = token[2:]
+                            token = token.split("=")[0]
+                            if token and _re_cdef.match(r"^[A-Z][A-Z0-9_]+$", token):
+                                compile_definition_vars.add(token)
                 template_consumed_vars = set()
                 cmakedefine_pattern = re.compile(r"(?im)^\s*#\s*cmakedefine[01 ]+([A-Za-z0-9_]+)")
                 for in_rel, _ in written_pairs:
@@ -6986,10 +7004,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         lines.append("defines = [" + ", ".join(f'"{d}"' for d in probe["defines"]) + "]")
                     if probe.get("lang") == "cxx":
                         lines.append('lang = "cxx"')
-                    if probe["var"] not in template_consumed_vars:
-                        # a probe no cmakedefine template consumes carries
-                        # its answer on the compile line — xz's tuklib shape,
-                        # the cmake echo of autoconf's @DEFS@ idiom.
+                    if probe["var"] not in template_consumed_vars and probe["var"] in compile_definition_vars:
+                        # cmake never puts a probe answer on the compile line
+                        # by itself: the define exists only when the tree
+                        # spells it in a compile-definition position, exactly
+                        # like a template consume. libwebsockets/libzip shape
+                        # the counterproof — HAVE_GETOPT read only in if()
+                        # source-selection must never reach the compile line:
+                        # zipmerge.c's #ifndef guard expects the macro
+                        # undefined in every real cmake build and includes
+                        # the compatible local header exactly then.
                         lines.append("define = true")
                     probe_chunks.append("\n".join(lines))
                 configure_block += "\n" + "\n\n".join(probe_chunks) + "\n"
