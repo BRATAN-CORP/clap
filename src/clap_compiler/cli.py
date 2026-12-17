@@ -4923,6 +4923,25 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         merged_options[key] = False
                     else:
                         merged_options[key] = blind_value
+                # variable-held option defaults never scan blindly —
+                # option(LWS_WITH_MBEDTLS "..." ${LWS_MBEDTLS_DEFAULT}) has
+                # no literal polarity — but the program-order walk resolves
+                # the default variable exactly the way cmake's execution
+                # does. a declaration the walk answered belongs in the
+                # vocabulary: without it the name convicts unknown in every
+                # consumer, and the dead sibling branch's interior sets
+                # poison the fact stream (lws's mbedtls arm feeding
+                # set(chose_ssl 1) and killing the openssl composition).
+                for decl_match in re.finditer(r'(?im)^\s*option\s*\(\s*"?([A-Za-z0-9_]+)"?', file_text):
+                    decl_name = decl_match.group(1)
+                    if decl_name in merged_options:
+                        continue
+                    seq_value = seq.get(decl_name)
+                    seq_upper = str(seq_value).upper() if seq_value is not None else None
+                    if seq_upper in ("1", "ON", "TRUE", "YES"):
+                        merged_options[decl_name] = True
+                    elif seq_upper in ("0", "OFF", "FALSE", "NO"):
+                        merged_options[decl_name] = False
             # option-gated subtrees: if(CMARK_LIB_FUZZER) add_subdirectory(fuzz)
             # is how cmake trees gate entire target families — a false-gated
             # subdirectory's targets do not exist in the default build. diff
