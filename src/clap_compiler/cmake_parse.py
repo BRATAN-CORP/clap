@@ -1989,6 +1989,88 @@ def _cmake_unescape(text: str) -> str:
     return "".join(out)
 
 
+def capture_cmake_filelist_manifests(text, base_dir=None, variables=None):
+    """the filelist-manifest idiom: a file(READ) of a plain-text source
+    manifest feeding a foreach whose body discriminates plain entries from
+    host-tagged ones — wiredtiger's parse_filelist_source reads its
+    260-entry dist/filelist exactly this way, and the full emulation of
+    the loop (list(LENGTH) facts driving region truth) is strictly the
+    same computation as evaluating the manifest's own semantics: lines
+    are entries, #-lines are comments, a two-field entry is path + host
+    tag included exactly when the tag names this host. the recognition
+    only fires on the complete structural shape; anything partial keeps
+    the usual invisibility. evaluation-independent static truth: the
+    manifest file and the host tags are fixed, so the answer is the same
+    on the raw and the evaluated stream."""
+    import re as _re
+    out = {}
+    variables = variables or {}
+    for fr in _re.finditer(r'(?im)^\s*file\s*\(\s*READ\s+"?([^")\s]+)"?\s+([A-Za-z0-9_+-]+)[^)]*\)', text):
+        manifest_path, manifest_var = fr.group(1), fr.group(2)
+        expanded_path = manifest_path
+        for _hop in range(4):
+            refm = _re.search(r"\$\{([A-Za-z0-9_]+)\}", expanded_path)
+            if not refm:
+                break
+            refvals = variables.get(refm.group(1))
+            if not refvals or len(refvals) != 1:
+                break
+            expanded_path = expanded_path[:refm.start()] + refvals[0] + expanded_path[refm.end():]
+        if "$" in expanded_path:
+            continue
+        candidate = expanded_path.strip('"')
+        if base_dir is not None and not candidate.startswith("/"):
+            candidate = str(base_dir) + "/" + candidate
+        fe = _re.search(
+            r"(?ims)^\s*foreach\s*\(\s*([A-Za-z0-9_]+)\s+\$\{" + _re.escape(manifest_var) + r"\}\s*\)(.*?)^\s*endforeach",
+            text,
+        )
+        if not fe or "list" not in fe.group(2) or "APPEND" not in fe.group(2).upper():
+            continue
+        acc_match = _re.search(r"list\s*\(\s*APPEND\s+([A-Za-z0-9_+-]+)", fe.group(2), _re.I)
+        if not acc_match:
+            continue
+        acc_var = acc_match.group(1)
+        try:
+            raw_lines = open(candidate, encoding="utf-8", errors="ignore").read().splitlines()
+        except OSError:
+            continue
+        import platform as _platform
+        host_tags = set()
+        if not _platform.system().startswith("Windows"):
+            host_tags.add("POSIX_HOST")
+            if _platform.system() == "Linux":
+                host_tags.add("LINUX_HOST")
+            elif _platform.system() == "Darwin":
+                host_tags.add("DARWIN_HOST")
+        machine = _platform.machine().lower()
+        if machine in ("x86_64", "amd64"):
+            host_tags.add("X86_HOST")
+        elif machine in ("aarch64", "arm64"):
+            host_tags.add("ARM64_HOST")
+        entries = []
+        for raw_line in raw_lines:
+            line = raw_line.strip()
+            if not line or line.startswith("#"):
+                continue
+            fields = line.split()
+            if len(fields) == 1:
+                entries.append(fields[0])
+            elif len(fields) >= 2 and fields[-1] in host_tags:
+                entries.append(fields[0])
+        if entries:
+            out[acc_var] = entries
+            # the accumulation hands off through set(outvar ${acc}) — carry
+            # it so the consumer reads the manifest truth under its own name.
+            handoff = _re.search(
+                r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+\$\{" + _re.escape(acc_var) + r"\}",
+                text,
+            )
+            if handoff:
+                out.setdefault(handoff.group(1), list(entries))
+    return out
+
+
 def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_facts=None, skip_unknown_regions=False, export_names=None) -> dict:
     """the ordered assignment vocabulary of a cmake file: set(), list(APPEND)
     and file(GLOB) in file order, because cmake is imperative and the
@@ -2705,84 +2787,14 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         except _re.error:
             continue
 
-    # the filelist-manifest idiom: a file(READ) of a plain-text source
-    # manifest feeding a foreach whose body discriminates plain entries
-    # from host-tagged ones — wiredtiger's parse_filelist_source reads its
-    # 260-entry dist/filelist exactly this way, and the full emulation of
-    # the loop (list(LENGTH) facts driving region truth) is strictly the
-    # same computation as evaluating the manifest's own semantics: lines
-    # are entries, #-lines are comments, a two-field entry is path + host
-    # tag included exactly when the tag names this host. the recognition
-    # only fires on the complete structural shape; anything partial keeps
-    # the usual invisibility.
-    for fr in _re.finditer(r'(?im)^\s*file\s*\(\s*READ\s+"?([^")\s]+)"?\s+([A-Za-z0-9_+-]+)[^)]*\)', text):
-        manifest_path, manifest_var = fr.group(1), fr.group(2)
-        expanded_path = manifest_path
-        for _hop in range(4):
-            refm = _re.search(r"\$\{([A-Za-z0-9_]+)\}", expanded_path)
-            if not refm:
-                break
-            refvals = variables.get(refm.group(1))
-            if not refvals or len(refvals) != 1:
-                break
-            expanded_path = expanded_path[:refm.start()] + refvals[0] + expanded_path[refm.end():]
-        if "$" in expanded_path:
-            continue
-        candidate = expanded_path.strip('"')
-        if base_dir is not None and not candidate.startswith("/"):
-            candidate = str(base_dir) + "/" + candidate
-        fe = _re.search(
-            r"(?ims)^\s*foreach\s*\(\s*([A-Za-z0-9_]+)\s+\$\{" + _re.escape(manifest_var) + r"\}\s*\)(.*?)^\s*endforeach",
-            text,
-        )
-        if not fe or "list" not in fe.group(2) or "APPEND" not in fe.group(2).upper():
-            continue
-        acc_match = _re.search(r"list\s*\(\s*APPEND\s+([A-Za-z0-9_+-]+)", fe.group(2), _re.I)
-        if not acc_match:
-            continue
-        acc_var = acc_match.group(1)
-        try:
-            raw_lines = open(candidate, encoding="utf-8", errors="ignore").read().splitlines()
-        except OSError:
-            continue
-        import platform as _platform
-        host_tags = set()
-        if not _platform.system().startswith("Windows"):
-            host_tags.add("POSIX_HOST")
-            if _platform.system() == "Linux":
-                host_tags.add("LINUX_HOST")
-            elif _platform.system() == "Darwin":
-                host_tags.add("DARWIN_HOST")
-        machine = _platform.machine().lower()
-        if machine in ("x86_64", "amd64"):
-            host_tags.add("X86_HOST")
-        elif machine in ("aarch64", "arm64"):
-            host_tags.add("ARM64_HOST")
-        entries = []
-        for raw_line in raw_lines:
-            line = raw_line.strip()
-            if not line or line.startswith("#"):
-                continue
-            fields = line.split()
-            if len(fields) == 1:
-                entries.append(fields[0])
-            elif len(fields) >= 2 and fields[-1] in host_tags:
-                entries.append(fields[0])
-        if entries:
-            variables[acc_var] = entries
-            # the accumulation hands off through set(outvar ${acc}) — carry
-            # it so the consumer reads the manifest truth under its own name.
-            handoff = _re.search(
-                r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+-]+)\s+\$\{" + _re.escape(acc_var) + r"\}",
-                text,
-            )
-            if handoff:
-                # the same set() line captures empty through the normal scan
-                # (the reference expands against nothing) — the manifest
-                # truth overrides exactly that artifact, never a real value.
-                existing = variables.get(handoff.group(1))
-                if not existing or not any(str(v).strip() for v in existing):
-                    variables[handoff.group(1)] = list(entries)
+    # the filelist-manifest idiom is evaluation-independent static truth —
+    # the manifest file and the host tags fixed — so the recognition runs
+    # on whatever text the capture receives, and the inheritance path
+    # supplements it separately from the pre-evaluation stream.
+    for _fl_key, _fl_entries in capture_cmake_filelist_manifests(text, base_dir, variables).items():
+        existing = variables.get(_fl_key)
+        if not existing or not any(str(v).strip() for v in existing):
+            variables[_fl_key] = _fl_entries
 
     return variables
 

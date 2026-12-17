@@ -5711,7 +5711,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # constants into every configure entry exactly this way.
                     # same contract as configure capture: convict what the
                     # tree never assigns, then drop what stays unknown.
-                    _inh_uncond = _uncond_inh(_eval_fix_inh(inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions), preset=preset, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
+                    _inh_inlined = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
+                    _inh_uncond = _uncond_inh(_eval_fix_inh(_inh_inlined, preset=preset, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
                     export_names = set()
                     captured = capture_cmake_variables(
                         _inh_uncond,
@@ -5720,6 +5721,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         probe_facts=probe_facts,
                         export_names=export_names,
                     )
+                    # the filelist-manifest truth is evaluation-independent —
+                    # the manifest file and the host tags are fixed — but the
+                    # evaluation consumes the very foreach shape the
+                    # recognition reads, so it must be harvested from the
+                    # pre-evaluation stream: wiredtiger's wt_sources exists
+                    # only here, and every target spelled through it is
+                    # hollow without the supplement.
+                    from .cmake_parse import capture_cmake_filelist_manifests as _fl_inh
+                    _fl_vars = dict(captured)
+                    _fl_vars.setdefault("CMAKE_CURRENT_LIST_DIR", [str(cmake_file.parent)])
+                    _fl_vars.setdefault("CMAKE_CURRENT_SOURCE_DIR", [str(cmake_file.parent)])
+                    for _fl_key, _fl_entries in _fl_inh(_inh_inlined, base_dir=cmake_file.parent, variables=_fl_vars).items():
+                        _fl_existing = captured.get(_fl_key)
+                        if not _fl_existing or not any(str(v).strip() for v in _fl_existing):
+                            captured[_fl_key] = _fl_entries
                     # the sequential harvest for inheritance: accumulation
                     # chains compute only under ordered evaluation, and the
                     # variables they produce travel exactly through the
@@ -5749,6 +5765,18 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                 captured[seq_key] = seq_values
                     for key, value in captured.items():
                         inherited_vars.setdefault(key, value)
+                    # the file's own capture belongs in its own scan preset:
+                    # file_vars was snapshotted from the parent inheritance
+                    # before this file executed, and while most variable-held
+                    # source lists resolve through the scan's internal
+                    # capture, evaluation-independent harvested truth — the
+                    # filelist manifests — exists in no text the scan ever
+                    # reads. setdefault keeps the parent's nearer truth for
+                    # same-named scalars, matching the inheritance contract.
+                    _own_scan = file_vars.get(cmake_file)
+                    if _own_scan is not None:
+                        for key, value in captured.items():
+                            _own_scan.setdefault(key, value)
                     file_captures[cmake_file] = captured
                     file_exports[cmake_file] = export_names
                 except OSError:
