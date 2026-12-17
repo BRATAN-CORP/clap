@@ -1650,6 +1650,16 @@ def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, prob
             dead_name = dead_match.group(1)
             if dead_name in facts or dead_name in dead_pins:
                 continue
+            if preset and dead_name in preset:
+                # externally-seeded truth is not the text's to kill: the
+                # find-module result variables (OPENSSL_LIBRARIES and its
+                # family) assign ONLY inside branches that are dead once the
+                # package is found — the lookup succeeded before the text
+                # ran — so pinning them empty convicts the host truth the
+                # seeding itself established, and every downstream
+                # if(OPENSSL_LIBRARIES) composition dies with it. lws's
+                # LIB_LIST insertion vanished exactly here.
+                continue
             if not _re.search(r'(?im)^\s*(?:set|option)\s*\(\s*"?' + _re.escape(dead_name) + r'(?![A-Za-z0-9_+-])', evaluated):
                 dead_pins[dead_name] = ""
         if not dead_pins:
