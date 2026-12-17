@@ -6431,7 +6431,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 except OSError:
                     continue
                 for inp, out in parsed["files"]:
-                    in_path = (cmake_file.parent / inp).resolve()
+                    if inp.startswith("__clap_root__/"):
+                        in_path = (directory / inp[len("__clap_root__/"):]).resolve()
+                    else:
+                        in_path = (cmake_file.parent / inp).resolve()
                     try:
                         in_rel = in_path.relative_to(directory.resolve()).as_posix()
                     except ValueError:
