@@ -4372,6 +4372,42 @@ def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None, tree_r
         # when the anchor survives the nesting.
         tree_root = base.resolve()
 
+    # shallow scalar vocabulary for variable-held include paths: cmake
+    # computes include(${X}) targets through ordinary assignments, and the
+    # platform-file idiom (wiredtiger's WT_OS_FILE chain selecting
+    # cmake/platform/os/linux.cmake) resolves exactly through a lowercase
+    # of the host system name. full capture is too expensive for the
+    # splice hot path; simple scalars and case derivations cover the
+    # idiom family. built lazily — only a variable-held include pays.
+    shallow_vars = None
+
+    def shallow_variable_map():
+        nonlocal shallow_vars
+        if shallow_vars is not None:
+            return shallow_vars
+        import sys as _sys2
+        host = "Windows" if _sys2.platform.startswith("win") else ("Darwin" if _sys2.platform == "darwin" else "Linux")
+        vmap = {"CMAKE_SYSTEM_NAME": host}
+        for sm in _re.finditer(r'(?im)^\s*set\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([A-Za-z0-9_./+${}-]{1,200})"?\s*\)', text):
+            vmap[sm.group(1)] = sm.group(2)
+        for tm in _re.finditer(r'(?im)^\s*string\s*\(\s*(TOUPPER|TOLOWER)\s+"?\$\{([A-Za-z0-9_+-]+)\}"?\s+([A-Za-z0-9_+-]+)\s*\)', text):
+            src = vmap.get(tm.group(2))
+            if src:
+                vmap[tm.group(3)] = src.upper() if tm.group(1) == "TOUPPER" else src.lower()
+        # embedded references resolve inside the values themselves —
+        # WT_OS_FILE spells "cmake/platform/os/${WT_OS}.cmake".
+        for _round in range(4):
+            changed = False
+            for key, val in list(vmap.items()):
+                new = _re.sub(r'\$\{([A-Za-z0-9_+-]+)\}', lambda m: vmap.get(m.group(1), m.group(0)), val)
+                if new != val:
+                    vmap[key] = new
+                    changed = True
+            if not changed:
+                break
+        shallow_vars = vmap
+        return vmap
+
     def resolve(name):
         name = name.strip().strip('"').strip("'")
         # source-dir variables in include paths are the conventional spelling
@@ -4386,6 +4422,9 @@ def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None, tree_r
             name = _re.sub(r'\$\{(?:[A-Za-z0-9_]+_)?SOURCE_DIR\}', root_str, name)
             name = name.replace("${CMAKE_CURRENT_LIST_DIR}", str(base))
             name = name.replace("${CMAKE_CURRENT_SOURCE_DIR}", root_str)
+        if "${" in name:
+            vmap = shallow_variable_map()
+            name = _re.sub(r'\$\{([A-Za-z0-9_+-]+)\}', lambda m: vmap.get(m.group(1), m.group(0)), name)
         if not name or name.startswith("$") or "${" in name:
             return None
         candidates = []

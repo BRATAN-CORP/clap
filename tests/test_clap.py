@@ -17876,6 +17876,28 @@ def test_adoption_harness_stem_without_main_is_support_unit(tmp_path):
     assert "fw_test.cc" not in cxx_names
 
 
+def test_splice_resolves_variable_held_include_paths(tmp_path):
+    # cmake computes include(${X}) targets through ordinary assignments —
+    # wiredtiger's platform-file idiom lowercases the host system name into
+    # WT_OS, embeds it in WT_OS_FILE, and includes the result. the splice
+    # must resolve the chain or the platform file's vocabulary (compile
+    # definitions, options) never enters the stream.
+    from clap_compiler.cmake_parse import splice_cmake_includes
+
+    plat = tmp_path / "cmake" / "platform" / "os"
+    plat.mkdir(parents=True)
+    (plat / "linux.cmake").write_text("add_compile_definitions(_GNU_SOURCE)\n")
+    root_text = (
+        "if(NOT WT_OS)\n"
+        "    string(TOLOWER \"${CMAKE_SYSTEM_NAME}\" WT_OS)\n"
+        "endif()\n"
+        'set(WT_OS_FILE "cmake/platform/os/${WT_OS}.cmake")\n'
+        "include(${WT_OS_FILE})\n"
+    )
+    spliced = splice_cmake_includes(root_text, tmp_path)
+    assert "add_compile_definitions(_GNU_SOURCE)" in spliced
+
+
 def test_capture_whole_token_reference_freezes_positionally():
     # cmake copies the value AT the assignment position — set(A ${B}) reads
     # the B of that moment. helper-function inlining reuses local temporaries
