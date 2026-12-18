@@ -5815,8 +5815,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             fossil = len(existing_flat) == 1 and existing_flat[0] in ("0x", "")
                             if existing is None or fossil or any("$" in v for v in existing_flat):
                                 captured[seq_key] = seq_values
+                    # plain set() variables never escape their directory
+                    # scope sideways — only the descent-chain rebuild below
+                    # propagates them, exactly the way cmake scopes nested
+                    # directories. the shared pool keeps probe seeds and
+                    # option truth plus explicit PARENT_SCOPE exports.
                     for key, value in captured.items():
-                        inherited_vars.setdefault(key, value)
+                        if key in export_names:
+                            inherited_vars.setdefault(key, value)
                     # the file's own capture belongs in its own scan preset:
                     # file_vars was snapshotted from the parent inheritance
                     # before this file executed, and while most variable-held
@@ -5833,6 +5839,46 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     file_exports[cmake_file] = export_names
                 except OSError:
                     continue
+            # cmake scoping truth: a subdirectory inherits its PARENT chain's
+            # scope at descent time — never a sibling's. the flat
+            # inherited_vars accumulation above leaks every captured variable
+            # sideways into unrelated directories (src/utilities' sources
+            # list landed in test/utility and wiredtiger's test_util target
+            # rooted zero real files), so the per-file baseline is rebuilt
+            # along the actual descent chain: probe seeds first, then each
+            # ancestor's capture root-downward, the nearest scope winning.
+            _base_seeds = {}
+            for _seed_key, _seed_value in inherited_vars.items():
+                _base_seeds[_seed_key] = list(_seed_value) if isinstance(_seed_value, list) else _seed_value
+            _dir_captures = {}
+            for _cf, _cap in file_captures.items():
+                _dir_captures[_cf.parent.resolve()] = _cap
+            for cmake_file in depth_ordered:
+                try:
+                    ancestors = []
+                    cursor = cmake_file.parent.resolve()
+                    while True:
+                        parent = cursor.parent
+                        if parent == cursor:
+                            break
+                        ancestors.append(parent)
+                        cursor = parent
+                        if parent == directory.resolve():
+                            break
+                except OSError:
+                    continue
+                baseline = {key: (list(value) if isinstance(value, list) else value) for key, value in _base_seeds.items()}
+                chain = [anc for anc in reversed(ancestors) if anc in _dir_captures]
+                for anc in chain:
+                    for key, value in _dir_captures[anc].items():
+                        baseline[key] = list(value) if isinstance(value, list) else value
+                own = file_captures.get(cmake_file) or {}
+                for key, value in own.items():
+                    baseline.setdefault(key, list(value) if isinstance(value, list) else value)
+                overlay = file_vars.get(cmake_file)
+                if overlay is not None:
+                    for key, value in baseline.items():
+                        overlay.setdefault(key, value)
             tree_exported = {}
             # upward export flow: cmake executes add_subdirectory children in
             # a child scope and mutations escape only through explicit
