@@ -30,3 +30,8 @@ examples/multitarget/bin/
 !docs/public/**/*.wasm
 .coverage
 .coverage.*
+
+# smoke-build outputs that land inside the examples tree itself
+examples/answer
+examples/library/answer
+examples/*/bin/
