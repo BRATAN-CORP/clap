@@ -4688,6 +4688,26 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
         var = match.group(1)
         if var in variables:
             variables[var] = variables[var].strip()
+    # if(X MATCHES pattern) carries CMAKE_MATCH_n side effects exactly like
+    # string(REGEX MATCH) — libxml2 derives its entire version triple this
+    # way, and the set(LIBXML_MAJOR_VERSION ${CMAKE_MATCH_1}) chain inside
+    # the region reads the capture verbatim when the side effects never
+    # land. scanned before the set() fixpoint so the references resolve.
+    for match in _re.finditer(r'(?ims)^\s*if\s*\(\s*(?:\$\{([A-Za-z0-9_+-]+)\}|([A-Za-z0-9_+-]+))\s+MATCHES\s+(?:\[\[(.*?)\]\]|"([^"]+)")', stripped):
+        input_var = match.group(1) or match.group(2)
+        pattern = match.group(3) if match.group(3) is not None else match.group(4)
+        val = variables.get(input_var)
+        if val is None or "$" in str(val):
+            continue
+        try:
+            m = _re.search(pattern, str(val))
+        except _re.error:
+            continue
+        if m:
+            variables["CMAKE_MATCH_0"] = m.group(0)
+            for idx, group in enumerate(m.groups(), start=1):
+                if group is not None:
+                    variables["CMAKE_MATCH_" + str(idx)] = group
     # the derive-a-name capture runs as a small fixpoint: set() scalars,
     # string(TOUPPER/TOLOWER) derivations and interpolated assignment names
     # feed each other — libzmq's poller selection is the canonical chain:
