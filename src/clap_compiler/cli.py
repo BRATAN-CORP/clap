@@ -5585,6 +5585,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # outputs already land in-tree.
                     inherited_vars.setdefault("PROJECT_BINARY_DIR", ["."])
                     inherited_vars.setdefault("CMAKE_BINARY_DIR", ["."])
+                    # PROJECT_SOURCE_DIR is the project() directory — the
+                    # tree root here — for every file in the descent chain.
+                    # without the seed the file-local approximation anchored
+                    # public include surfaces at src/lib, and c-ares' entire
+                    # interface (include/ares.h) vanished from extraction.
+                    inherited_vars.setdefault("PROJECT_SOURCE_DIR", [str(directory)])
+                    inherited_vars.setdefault("CMAKE_SOURCE_DIR", [str(directory)])
                     break
             # the configure.ac version vocabulary: cmake trees that also
             # ship autotools read their version truth out of configure.ac's
@@ -7377,6 +7384,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         continue
                     own_rooted = _root_scoped_includes(scoped_entry["private"] + scoped_entry["interface"])
                     consumer_rooted = _root_scoped_includes(scoped_entry["interface"])
+                    # the project-level set is directory-global truth in cmake
+                    # (include_directories applies to every target in scope)
+                    # plus the generated-configure output dirs — clap target
+                    # keys replace rather than append, so the scoped override
+                    # must carry the union or the target loses ares_config.h
+                    # and its siblings the moment any scoped dir exists.
+                    for proj_inc in cmake_include_dirs or []:
+                        if proj_inc not in own_rooted:
+                            own_rooted.append(proj_inc)
                     # own-compile truth is PRIVATE+PUBLIC — the target reads its
                     # whole declared surface; consumer truth is PUBLIC+INTERFACE
                     # alone, and serialization keeps the channels separate so
