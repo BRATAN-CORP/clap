@@ -1916,7 +1916,51 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
     return "\n".join(out_lines) + "\n"
 
 
+_FIXPOINT_CACHE: dict = {}
+_FIXPOINT_CACHE_CAP = 128
+
+
+def _freeze_eval_arg(value):
+    if isinstance(value, dict):
+        return tuple(sorted((str(k), _freeze_eval_arg(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_eval_arg(v) for v in value)
+    if isinstance(value, (set, frozenset)):
+        return frozenset(str(v) for v in value)
+    return value
+
+
 def evaluate_cmake_fixpoint(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False, join_multiline=True, base_dir=None, probe_vocabulary=None) -> str:
+    """memoized facade — the adoption pipeline re-evaluates the same file
+    text through several passes (probe scan, inheritance scan, extraction
+    scan, target scan), each costing up to four sequential rounds. exact
+    duplicate calls collapse to one evaluation; the key freezes every input
+    because the result is a pure function of all of them."""
+    try:
+        key = (
+            hash(text),
+            hash(repr(_freeze_eval_arg(preset))),
+            hash(repr(_freeze_eval_arg(probe_facts))),
+            hash(repr(_freeze_eval_arg(external_assigned))),
+            hash(repr(_freeze_eval_arg(probe_vocabulary))),
+            bool(preserve_unknown), bool(drop_dead), bool(convict_undefined), bool(join_multiline),
+            str(base_dir) if base_dir is not None else "",
+        )
+    except (TypeError, ValueError):
+        key = None
+    if key is not None:
+        cached = _FIXPOINT_CACHE.get(key)
+        if cached is not None and cached[0] == hash(text):
+            return cached[1]
+    result = _evaluate_cmake_fixpoint_uncached(text, preset=preset, preserve_unknown=preserve_unknown, probe_facts=probe_facts, drop_dead=drop_dead, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, base_dir=base_dir, probe_vocabulary=probe_vocabulary)
+    if key is not None:
+        if len(_FIXPOINT_CACHE) >= _FIXPOINT_CACHE_CAP:
+            _FIXPOINT_CACHE.clear()
+        _FIXPOINT_CACHE[key] = (hash(text), result)
+    return result
+
+
+def _evaluate_cmake_fixpoint_uncached(text: str, preset=None, preserve_unknown=False, probe_facts=None, drop_dead=False, external_assigned=None, convict_undefined=False, join_multiline=True, base_dir=None, probe_vocabulary=None) -> str:
     """iterative conditional evaluation: assignments inside branches that
     evaluate true become facts enabling further branch evaluation — cmake
     executes this way naturally, and expat's unicode chain (the STREQUAL
