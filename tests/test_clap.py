@@ -14458,6 +14458,20 @@ def test_cmake_glob_anchor_derived_patterns_resolve():
     assert any("lz4.c" in entry for entry in sources), variables
 
 
+def test_cmake_big_literal_source_list_captures():
+    """libzip's ZIP_SOURCES spans 115 lines one token per line — the
+    quote-corruption guard must not read cmake house style as corruption."""
+    from clap_compiler import cmake_parse
+
+    files = [f"zip_file_{i:03d}.c" for i in range(120)]
+    text = "set(ZIP_SOURCES\n" + "\n".join("  " + f for f in files) + "\n)\nadd_library(zip ${ZIP_SOURCES})"
+    caps = cmake_parse.capture_cmake_variables(text)
+    assert len(caps.get("ZIP_SOURCES", [])) == 120
+    targets = cmake_parse.parse_cmake_targets(text)
+    zip_target = [t for t in targets if t.get("name") == "zip"]
+    assert zip_target and len(zip_target[0].get("sources", [])) == 120
+
+
 def test_cmake_defined_empty_expands_empty_in_embedded_scalar():
     """set(X "" CACHE ...) captures as the empty list because cmake's empty
     string IS the empty list — but the embedded expansion of a target name
