@@ -3657,7 +3657,19 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # already-resolved regions is idempotent by construction — conditions
     # evaluate against the same facts in the same order.
     if base_dir is not None:
+        pre_dead_text = text
         text = evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None)
+        # dead-region elimination is only trustworthy when its verdict is
+        # proportionate. wiredtiger's evaluated text is 400k of mostly
+        # unconditional top-level statements, and the drop-dead pass
+        # truncates it at the first unresolvable foreach — depth-zero text
+        # can never be dead, so a pass that destroys it is broken for the
+        # file, not thorough. the honest direction the project documents is
+        # over-include: when elimination massacres the file, the scan reads
+        # the preserved truth instead and keeps the host-dead poison risk
+        # over losing the tree's entire target vocabulary.
+        if len(text) < len(pre_dead_text) // 3:
+            text = pre_dead_text
     stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:
