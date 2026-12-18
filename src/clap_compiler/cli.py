@@ -7595,7 +7595,6 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             )
             return 2
         main_pattern = re.compile(r"(?m)^\s*(?:int|auto)\s+main\s*\(")
-        ifdef_open = re.compile(r"^\s*#\s*if")
         ifdef_close = re.compile(r"^\s*#\s*endif")
 
         def _main_is_unconditional(text: str, main_start: int) -> bool:
@@ -7607,13 +7606,155 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # and the failure only surfaces at first use. a main inside an
             # unclosed preprocessor conditional is conditional code, and
             # conditional mains do not disqualify library units.
-            depth = 0
+            #
+            # the scan is a bounded preprocessor: sqlite's shell.c gates its
+            # entry point on #if SQLITE_SHELL_IS_UTF8, a macro the file itself
+            # defines to 1 on every non-windows host — textually conditional,
+            # statically decidable. frames evaluate positionally: defined()
+            # over macros seen so far, host truth for platform macros, boolean
+            # algebra over both. anything undecidable stays conditional — the
+            # honest direction, since a maybe-conditional main never convicts
+            # library code.
+            host_defined = {"__linux__", "__unix__", "__GNUC__", "__clang__", "__posix__"}
+            if os.name == "nt":
+                host_defined = {"_WIN32", "WIN32"}
+            defines = {}
+
+            def _eval_expr(expr):
+                # recursive descent over the preprocessor boolean grammar:
+                # defined(X), bare identifiers, integer literals, ! && || and
+                # parentheses. answers True, False, or None when anything is
+                # not statically decidable.
+                tokens = re.findall(r"defined\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*\)|[A-Za-z_][A-Za-z0-9_]*|\d+|&&|\|\||[()!]", expr)
+                pos = [0]
+
+                def peek():
+                    return tokens[pos[0]] if pos[0] < len(tokens) else None
+
+                def take():
+                    token = peek()
+                    pos[0] += 1
+                    return token
+
+                def parse_primary():
+                    token = take()
+                    if token is None:
+                        return None
+                    if token == "!":
+                        value = parse_primary()
+                        return None if value is None else (not value)
+                    if token == "(":
+                        value = parse_or()
+                        if take() != ")":
+                            return None
+                        return value
+                    defined_match = re.match(r"defined\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)", token)
+                    if defined_match:
+                        name = defined_match.group(1)
+                        return name in defines or name in host_defined
+                    if token.isdigit():
+                        return int(token) != 0
+                    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", token):
+                        if token in defines:
+                            return bool(defines[token])
+                        if token in host_defined:
+                            return True
+                        # an undefined identifier in #if arithmetic is 0 by
+                        # the preprocessor's own rules, not unknown — sqlite
+                        # gates entry points on #if !SQLITE_OS_WINRT, true on
+                        # every host exactly because the macro is absent.
+                        return False
+                    return None
+
+                def parse_and():
+                    left = parse_primary()
+                    while peek() == "&&":
+                        take()
+                        right = parse_primary()
+                        if left is False or right is False:
+                            left = False
+                        elif left is None or right is None:
+                            left = None
+                        else:
+                            left = left and right
+                    return left
+
+                def parse_or():
+                    left = parse_and()
+                    while peek() == "||":
+                        take()
+                        right = parse_and()
+                        if left is True or right is True:
+                            left = True
+                        elif left is None or right is None:
+                            left = None
+                        else:
+                            left = left or right
+                    return left
+
+                if not tokens:
+                    return None
+                return parse_or()
+
+            # frames: (parent_live, branch_live, condition) — live values are
+            # True, False, or None when the condition cannot be decided.
+            frames = []
+            define_match = re.compile(r"^\s*#\s*define\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(?\s*(-?\d+)\s*\)?)?\s*$")
+            undef_match = re.compile(r"^\s*#\s*undef\s+([A-Za-z_][A-Za-z0-9_]*)")
+            if_match = re.compile(r"^\s*#\s*if\s+(.+)$")
+            ifdef_match = re.compile(r"^\s*#\s*ifdef\s+([A-Za-z_][A-Za-z0-9_]*)")
+            ifndef_match = re.compile(r"^\s*#\s*ifndef\s+([A-Za-z_][A-Za-z0-9_]*)")
+            else_match = re.compile(r"^\s*#\s*else\b")
+            elif_match = re.compile(r"^\s*#\s*elif\b")
+
+            def fully_live():
+                return all(frame[1] is True for frame in frames)
+
             for line in text[:main_start].splitlines():
-                if ifdef_open.match(line):
-                    depth += 1
-                elif ifdef_close.match(line):
-                    depth = max(0, depth - 1)
-            return depth == 0
+                innermost = frames[-1][1] if frames else True
+                parent_live = innermost if innermost is not None else None
+                hit = ifndef_match.match(line) or ifdef_match.match(line)
+                if hit:
+                    name = hit.group(1)
+                    present = name in defines or name in host_defined
+                    cond = present if ifdef_match.match(line) else (not present)
+                    if parent_live is True:
+                        live = cond
+                    elif parent_live is False:
+                        live = False
+                    else:
+                        live = None if cond else False
+                    frames.append([parent_live, live, cond])
+                    continue
+                hit = if_match.match(line)
+                if hit and not else_match.match(line) and not elif_match.match(line):
+                    cond = _eval_expr(hit.group(1))
+                    if parent_live is True:
+                        live = cond
+                    elif parent_live is False:
+                        live = False
+                    else:
+                        live = None if cond is not False else False
+                    frames.append([parent_live, live, cond])
+                    continue
+                if elif_match.match(line) or else_match.match(line):
+                    if frames:
+                        frame = frames[-1]
+                        cond = frame[2]
+                        flipped = None if cond is None else (not cond)
+                        frame[1] = None if flipped is None else (flipped if frame[0] else False)
+                    continue
+                if ifdef_close.match(line):
+                    if frames:
+                        frames.pop()
+                    continue
+                if fully_live():
+                    hit = define_match.match(line)
+                    if hit:
+                        defines[hit.group(1)] = int(hit.group(2)) if hit.group(2) is not None else 1
+                    elif undef_match.match(line):
+                        defines.pop(undef_match.match(line).group(1), None)
+            return not frames or all(frame[1] is True for frame in frames)
 
         main_carriers = []
         for path in discovered:
