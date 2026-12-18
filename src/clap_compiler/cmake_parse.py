@@ -3537,12 +3537,42 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     stripped = _strip_cmake_comments(text)
 
     assignment_events = _positional_assignment_events(stripped)
+    seed_keys = set(probe_facts or ()) | set(external_options or ())
     for preset_key in (preset_vars or {}):
-        # presets are the resolved truth of executing the very computation
-        # these mutations belong to — replaying the text's weaker
-        # re-derivation over them reintroduces exactly the contamination the
-        # preset authority exists to exclude (libwebp's shared scratch).
-        assignment_events.pop(preset_key, None)
+        # probe and option seeds are the resolved truth of executing the
+        # very computation these mutations belong to — replaying the text's
+        # weaker re-derivation over them reintroduces exactly the
+        # contamination the preset authority exists to exclude (libwebp's
+        # shared scratch). ordinary inheritance is the opposite shape: a
+        # sibling file's positional write flattened into the preset is
+        # stale-by-construction for this file's consumption, and cmake's
+        # imperative truth is that the text's own mutations govern —
+        # protobuf reuses bootstrap_sources across include()d files with a
+        # fresh positional meaning in each, and protecting the flat preset
+        # there welds every consumer onto the last write.
+        if preset_key in seed_keys:
+            assignment_events.pop(preset_key, None)
+
+    def expand_embedded_positional(token, pos, depth=0):
+        """embedded ${VAR} inside a larger token, resolved against the
+        mutation stream at the consumption position wherever the stream
+        writes the variable — the flat final-state variables answer only
+        what the stream never touches."""
+        if depth > 5:
+            return token
+        match = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", token)
+        if not match:
+            return token
+        values = None
+        if pos is not None and match.group(1) in assignment_events:
+            replayed = _replay_items_at(assignment_events, match.group(1), pos, None)
+            if replayed is not None:
+                values = replayed
+        if values is None:
+            values = variables.get(match.group(1), [])
+        if not values or len(values) != 1:
+            return token
+        return expand_embedded_positional(token[:match.start()] + values[0] + token[match.end():], pos, depth + 1)
 
     def resolve(token, depth=0, pos=None):
         if depth > 5:
@@ -3559,8 +3589,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         if not ref:
             # embedded expansion first — add_library(core ${LIBRARY_DIR}/core.c)
             # is the canonical spelling, and a partly-variable token is neither
-            # a literal nor a whole-token reference until expanded.
-            expanded = expand_embedded(token) if "$" in token else token
+            # a literal nor a whole-token reference until expanded. expansion
+            # is position-aware exactly like the whole-token path: a replayed
+            # list item carries its references literally (protobuf's
+            # ${bootstrap_cmake_dir}/google/protobuf/descriptor.upb_minitable.c
+            # inside bootstrap_sources), and expanding them against the final
+            # state welds the first mutation's item list onto the last
+            # mutation's directory — a frankenstein path that exists nowhere.
+            expanded = expand_embedded_positional(token, pos) if "$" in token else token
             if expanded != token:
                 return resolve(expanded, depth + 1, pos)
         if ref:
