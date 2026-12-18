@@ -3180,7 +3180,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # vanished through exactly this). unparseable multiline conditions still
     # evaluate unknown and over-include, which is the honest direction.
     original_text = text
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None))
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None))
     # second program-order pass over the unrolled text: foreach bodies that
     # build file(GLOB pattern lists execute only after unrolling, so the glob
     # expansion the first pass carried cannot see them. the re-evaluation of

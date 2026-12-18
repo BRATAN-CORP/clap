@@ -17901,6 +17901,32 @@ def test_splice_resolves_variable_held_include_paths(tmp_path):
     assert "add_compile_definitions(_GNU_SOURCE)" in spliced
 
 
+def test_dead_region_drop_preserves_conviction_chain_order():
+    # the conviction fixpoint needs the very assignments the dead-region
+    # drop removes: wiredtiger's config_bool inlines into
+    # set(HAVE_BUILTIN_EXTENSION_IAA OFF ...) inside a guard the first
+    # walk cannot yet answer, and dropping that region before the facts
+    # converge strands the guard unevaluable — the phantom target the
+    # false assignment exists to kill survives. the first pass must
+    # preserve unknown regions so convergence sees every assignment;
+    # only the final walk may drop what never convicted.
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+
+    text = (
+        "if(enabled)\n"
+        "    set(HAVE_THING OFF CACHE BOOL \"doc\" FORCE)\n"
+        "endif()\n"
+        "if(HAVE_THING OR ENABLE_THING)\n"
+        "    add_library(phantom STATIC x.cpp)\n"
+        "endif()\n"
+    )
+    preserved = evaluate_cmake_fixpoint(
+        text, preserve_unknown=True, convict_undefined=True,
+        probe_facts={"HAVE_X": "1"}, probe_vocabulary=frozenset({"HAVE_X"}),
+    )
+    assert "add_library(phantom" not in preserved
+
+
 def test_empty_probe_vocabulary_convicts_never_probed_have_vars():
     # the HAVE_ prefix exemption exists because probe answers arrive at
     # build time — but it is only honest when the tree actually probes the
