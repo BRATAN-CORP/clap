@@ -66,7 +66,28 @@ def _unquote(token: str) -> str:
     return token.strip().strip('"').strip("'")
 
 
+_strip_cache = {}
+
+
 def _strip_cmake_comments(text: str) -> str:
+    # the probe-extraction pipeline re-evaluates the same spliced text across
+    # fixpoint rounds and per-file passes — the character loop is O(n) in
+    # python-speed while the texts are megabyte-scale on big trees (wt splice
+    # is the canonical case), so repeated strips dominated whole adoptions.
+    # keyed by content hash: big trees re-strip never, small trees pay one
+    # hash they would have paid in stripping anyway.
+    key = hash(text)
+    cached = _strip_cache.get(key)
+    if cached is not None and cached[0] == text:
+        return cached[1]
+    result = _strip_cmake_comments_uncached(text)
+    if len(_strip_cache) > 64:
+        _strip_cache.clear()
+    _strip_cache[key] = (text, result)
+    return result
+
+
+def _strip_cmake_comments_uncached(text: str) -> str:
     """quote-aware comment stripping: # opens a cmake comment only outside
     quotes — probe epilogue values carry literal preprocessor lines
     (curl's set(_source_epilogue "#undef inline")) and a naive stripper

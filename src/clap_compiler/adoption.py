@@ -250,31 +250,47 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
                     edges.append(edge.group(1))
         return edges
 
-    include_dirs = {cf.parent.resolve() for cf in cmake_files}
+    # edge targets precomputed once per live dir — resurrection only adds
+    # dirs, and a dir's own edges are evaluated the single time it goes live
+    edge_targets = {}
+    pending_dirs = []
+    for cf in cmake_files:
+        live_dir = cf.parent.resolve()
+        if live_dir not in edge_targets:
+            targets = set()
+            for edge in unconditional_edges(live_dir / "CMakeLists.txt"):
+                try:
+                    targets.add((live_dir / edge).resolve())
+                except OSError:
+                    continue
+            edge_targets[live_dir] = targets
+            pending_dirs.append(live_dir)
     for _round in range(8):
         unskipped = []
-        for candidate in skipped_cmake:
+        for candidate in list(skipped_cmake):
             candidate_dir = candidate.parent.resolve()
-            hit = False
-            for live_dir in list(include_dirs):
-                live_file = live_dir / "CMakeLists.txt"
-                for edge in unconditional_edges(live_file):
-                    try:
-                        if (live_dir / edge).resolve() == candidate_dir:
-                            hit = True
-                            break
-                    except OSError:
-                        continue
-                if hit:
-                    break
+            hit = any(candidate_dir in edge_targets[d] for d in pending_dirs)
             if hit:
                 unskipped.append(candidate)
         if not unskipped:
             break
+        pending_dirs = []
         for candidate in unskipped:
             skipped_cmake.remove(candidate)
             cmake_files.append(candidate)
-            include_dirs.add(candidate.parent.resolve())
+            new_dir = candidate.parent.resolve()
+            if new_dir in edge_targets:
+                continue
+            targets = set()
+            for edge in unconditional_edges(new_dir / "CMakeLists.txt"):
+                try:
+                    targets.add((new_dir / edge).resolve())
+                except OSError:
+                    continue
+            edge_targets[new_dir] = targets
+            pending_dirs.append(new_dir)
+        if not pending_dirs:
+            break
 
     return AdoptionFiles(
         sources=[path for group in sources.values() for path in sorted(group)],
