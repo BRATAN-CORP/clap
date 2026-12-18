@@ -18102,3 +18102,32 @@ def test_substitute_tracks_cache_form_value_without_docstring_prose():
     substituted = substitute_cmake_sequential(text)
     captured = capture_cmake_variables(substituted)
     assert captured["default_enable_iaa"] == ["OFF"], captured
+
+
+def test_inline_namespaces_function_locals_per_invocation():
+    # cmake function scope is per-invocation: repeated inlines of the same
+    # helper must not share temporaries. wiredtiger inlines wt_find_library
+    # once per third-party library, and the first probe's `_imported`
+    # verdict leaked into every later probe's terminal guard.
+    from clap_compiler.cmake_parse import inline_cmake_functions
+    text = '''function(probe)
+    set(found "")
+    set(found "yes")
+endfunction()
+probe()
+probe()
+'''
+    out = inline_cmake_functions(text, {"probe": ([], 'set(found "")\nset(found "yes")')})
+    assert "found__in" in out
+    # two invocations carry distinct suffixes
+    import re as _re
+    suffixes = set(_re.findall(r"found__(in\d+)", out))
+    assert len(suffixes) == 2, suffixes
+    # macros are exempt — cmake macros execute in the caller's scope
+    macro_text = '''macro(mprobe)
+    set(mfound "yes")
+endmacro()
+mprobe()
+'''
+    out_m = inline_cmake_functions(macro_text, {"mprobe": ([], 'set(mfound "yes")')})
+    assert "mfound__in" not in out_m
