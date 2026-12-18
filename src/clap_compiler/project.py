@@ -82,6 +82,7 @@ TARGET_ALLOWED_KEYS = {
     "flags",
     "link_flags",
     "includes",
+    "interface_includes",
     "defines",
     "libraries",
     "library_paths",
@@ -189,6 +190,15 @@ def materialize_targets(project: Project) -> List[Project]:
         for key in ("flags", "link_flags", "includes", "defines", "libraries", "library_paths", "packages", "sanitizers"):
             if key in target_table:
                 updates[key] = _string_list(target_table[key], f"targets.{target_name}.{key}")
+        if "interface_includes" in target_table:
+            updates["interface_includes"] = _string_list(target_table["interface_includes"], f"targets.{target_name}.interface_includes")
+        else:
+            # None is the absence marker: a target whose table never mentions
+            # interface_includes carries no scope information, and consumers
+            # fall back to the legacy everything-propagates contract. an
+            # explicit empty list means the opposite — extraction knew the
+            # scopes and nothing propagates.
+            updates["interface_includes"] = None
         for key in ("std", "c_std", "cpp_std", "target"):
             if key in target_table:
                 updates[key] = _string(target_table[key], f"targets.{target_name}.{key}")

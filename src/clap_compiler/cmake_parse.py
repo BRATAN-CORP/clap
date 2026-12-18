@@ -5731,7 +5731,7 @@ def parse_cmake_options(text: str) -> dict:
             break
     return options
 
-def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list:
+def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None, include_target_scoped=True) -> list:
     """target_include_directories/include_directories extraction — the
     authoritative include vocabulary. cmake spells in-tree paths through
     generator-expression wrappers and source-dir variables:
@@ -5824,11 +5824,12 @@ def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list
                 if normalized and normalized not in out:
                     out.append(normalized)
 
-    for match in _re.finditer(r"target_include_directories\s*\((.*?)\)", stripped, _re.S | _re.I):
-        # the first token is the target name — never a directory.
-        body = match.group(1).strip()
-        first_ws = _re.search(r"\s", body)
-        collect(body[first_ws.end():] if first_ws else "")
+    if include_target_scoped:
+        for match in _re.finditer(r"target_include_directories\s*\((.*?)\)", stripped, _re.S | _re.I):
+            # the first token is the target name — never a directory.
+            body = match.group(1).strip()
+            first_ws = _re.search(r"\s", body)
+            collect(body[first_ws.end():] if first_ws else "")
     for match in _re.finditer(r"(?im)^\s*include_directories\s*\((.*?)\)", stripped, _re.S):
         collect(match.group(1))
     # set_property(DIRECTORY APPEND PROPERTY INCLUDE_DIRECTORIES ...) — the
@@ -5836,6 +5837,98 @@ def parse_cmake_include_dirs(text: str, base_dir=None, preset_vars=None) -> list
     # target includes its own src/ root exactly this way.
     for match in _re.finditer(r"(?ims)^\s*set_property\s*\(\s*DIRECTORY\s+(?:APPEND\s+)?PROPERTY\s+INCLUDE_DIRECTORIES\s+(.*?)\)", stripped):
         collect(match.group(1))
+    return out
+
+
+def parse_cmake_target_include_dirs(text: str, base_dir=None, preset_vars=None) -> dict:
+    """per-target include truth: target_include_directories(<name> ...)
+    belongs to the named target alone in cmake — never to its siblings.
+    returns {target_name: [dirs]} with the same normalization the flat
+    scan applies, so project-wide serialization can stop leaking one
+    target's private surface into every compile line (ninja's bundled
+    getopt.h shadowing the system header for the whole tree is the
+    canonical casualty)."""
+    import re as _re
+
+    stripped = _strip_cmake_comments(text)
+    inc_variables = capture_cmake_variables(text, base_dir=base_dir, preset_vars=preset_vars)
+
+    def expand_inc(token, depth=0):
+        if depth > 5:
+            return []
+        match = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)
+        if match:
+            items = inc_variables.get(match.group(1), [])
+            out_items = []
+            for item in items:
+                out_items.extend(expand_inc(item, depth + 1))
+            return out_items
+        return [token]
+
+    out = {}
+    for match in _re.finditer(r"target_include_directories\s*\((.*?)\)", stripped, _re.S | _re.I):
+        body = match.group(1).strip()
+        first_ws = _re.search(r"\s", body)
+        if not first_ws:
+            continue
+        target_name = body[:first_ws.start()].strip().strip('"')
+        if not target_name or target_name.startswith("$"):
+            continue
+        # scope is cmake's propagation contract: PRIVATE compiles into the
+        # target alone, PUBLIC and INTERFACE flow to consumers. ninja's
+        # libninja-re2c PRIVATE src must never reach the ninja executable's
+        # compile line — its bundled getopt.h shadowing the system header
+        # there is exactly what scope exists to prevent.
+        private_dirs = []
+        interface_dirs = []
+        scope = "private"
+        seen_scope_keyword = False
+        for token in _re.split(r"\s+", body[first_ws.end():]):
+            token = token.strip().strip('"')
+            upper = token.upper()
+            if upper in ("PUBLIC", "PRIVATE", "INTERFACE"):
+                seen_scope_keyword = True
+                scope = "private" if upper == "PRIVATE" else "interface"
+                continue
+            if upper in ("SYSTEM", "BEFORE", "AFTER"):
+                continue
+            if not token or upper == "NONE" or upper.endswith("-NOTFOUND"):
+                continue
+            for expanded in expand_inc(token):
+                wrap = _re.match(r"^\$<BUILD_INTERFACE:(.*)>$", expanded)
+                if wrap:
+                    expanded = wrap.group(1)
+                elif expanded.startswith("$<"):
+                    continue
+                for _pass in range(3):
+                    embedded = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", expanded)
+                    if not embedded:
+                        break
+                    values = inc_variables.get(embedded.group(1))
+                    if values and len(values) == 1:
+                        expanded = expanded[:embedded.start()] + values[0] + expanded[embedded.end():]
+                    else:
+                        break
+                if not expanded or expanded.startswith("$"):
+                    continue
+                if not _re.match(r"^[A-Za-z0-9_./+-]+$", expanded) and not expanded.startswith("/"):
+                    continue
+                bucket = interface_dirs if scope == "interface" else private_dirs
+                if expanded not in bucket:
+                    bucket.append(expanded)
+                # no scope keyword at all is cmake's legacy spelling — the
+                # dirs apply both ways exactly like PUBLIC.
+                if not seen_scope_keyword and scope == "private":
+                    if expanded not in interface_dirs:
+                        interface_dirs.append(expanded)
+        if private_dirs or interface_dirs:
+            entry = out.setdefault(target_name, {"private": [], "interface": []})
+            for d in private_dirs:
+                if d not in entry["private"]:
+                    entry["private"].append(d)
+            for d in interface_dirs:
+                if d not in entry["interface"]:
+                    entry["interface"].append(d)
     return out
 
 
