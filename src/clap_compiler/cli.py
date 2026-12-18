@@ -6792,6 +6792,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         cmake_rel = cmake_file.parent.relative_to(directory).as_posix()
                     except ValueError:
                         continue
+                    out_path = Path(out.replace("\\", "/"))
+                    if out_path.is_absolute():
+                        # preset substitution can resolve binary-dir anchors
+                        # into real absolute host paths (protobuf's
+                        # ${protobuf_BINARY_DIR}/cmake/... chain) — the output
+                        # still means the in-project binary location, so root-
+                        # anchor it when it lands inside the project.
+                        try:
+                            out = "__clap_root__/" + out_path.resolve().relative_to(directory.resolve()).as_posix()
+                        except ValueError:
+                            continue
                     if out.startswith("__clap_root__/"):
                         # PROJECT_BINARY_DIR-anchored outputs root at the project root
                         # regardless of which child file declares them.
