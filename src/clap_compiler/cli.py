@@ -11988,6 +11988,22 @@ def _derive_include_dirs(directory: Path, sources, header_index):
     include_dirs = []
     if (directory / "include").is_dir():
         include_dirs.append("include")
+
+    def _is_system_header(spelling):
+        # multiarch layout: ubuntu keeps sys/time.h under
+        # /usr/include/x86_64-linux-gnu/sys/, and a flat /usr/include probe
+        # misses it — mutex.cc's <sys/time.h> then read as an in-tree
+        # spelling and dragged abseil's absl/time onto every compile line
+        # through the basename collision with time.h. the toolchain's own
+        # bundled libc carries these headers too; the host probe is the
+        # adoption-time approximation of exactly that fixed vocabulary.
+        if Path("/usr/include", spelling).is_file() or Path("/usr/local/include", spelling).is_file():
+            return True
+        for multiarch in Path("/usr/include").glob("*-linux-gnu"):
+            if (multiarch / spelling).is_file():
+                return True
+        return False
+
     include_pattern = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.M)
     # angled includes naming in-tree headers are the install-shaped spelling
     # building in-tree: whereami.c spells <whereami.h> with the header
@@ -12010,7 +12026,7 @@ def _derive_include_dirs(directory: Path, sources, header_index):
         # this way, and earning its directory put the shim ahead of the
         # system header on every compile line in the tree.
         for angled in angled_pattern.findall(text):
-            if Path("/usr/include", angled).is_file() or Path("/usr/local/include", angled).is_file():
+            if _is_system_header(angled):
                 continue
             if (source_path.parent / angled).is_file() and not (directory / angled).is_file():
                 host = str((source_path.parent / angled).parent.relative_to(directory).as_posix())
@@ -12029,7 +12045,18 @@ def _derive_include_dirs(directory: Path, sources, header_index):
                     needed.add(root_dir)
         for name in include_pattern.findall(text) + [
             angled for angled in angled_pattern.findall(text)
-            if (directory / angled).is_file() or header_index.get(Path(angled).name)
+            # the shadow exemption binds here exactly like the first pass:
+            # <time.h> is a system spelling the host resolves, and a tree
+            # carrying a same-named header (abseil's absl/time/time.h) must
+            # never earn its directory from it — the -I would shadow the
+            # system header for every libcxx consumer in the compile.
+            if not _is_system_header(angled)
+            # a dir-shaped angled spelling (<sys/time.h>) names exactly that
+            # path — matching it by bare basename against any time.h in the
+            # tree is the collision that put abseil's shim directory ahead
+            # of the system header. only the root-relative existence test
+            # and — for basename-only spellings — the index apply.
+            and ((directory / angled).is_file() or (Path(angled).parent.as_posix() == "." and header_index.get(Path(angled).name)))
         ]:
             base = Path(name).name
             if (source_path.parent / name).is_file():
