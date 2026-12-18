@@ -86,7 +86,7 @@ archives every codec unit (lzma/lzma2/delta both directions), the xz CLI
 roundtrips byte-exact, and python's lzma module decodes clap-built xz output
 — format interoperability, not just self-consistency.
 
-**zstd**, **quickjs** (qjs executes real JavaScript), **libwebp** (23
+**lz4** (zero-edit, the CLI roundtrips compression byte-exact — variable-held option defaults convict), **zstd**, **quickjs** (qjs executes real JavaScript), **libwebp** (23
 artifacts, cwebp compresses PNG to valid RIFF/WEBP), **lua 5.4** (lua + luac
 compose as separate tools over the shared library — multi-carrier composition),
 **re2** (composes against the abseil dependency added declaratively —

@@ -69,7 +69,7 @@ WiredTiger  WiredTiger.basecfg  WiredTiger.lock  WiredTiger.turtle  ...
 байт-в-байт, и python-lzma декодирует вывод собранного clap'ом xz —
 интероперабельность формата, не самосогласованность.
 
-**zstd**, **quickjs** (qjs исполняет настоящий JavaScript), **libwebp** (23
+**lz4** (ноль правок, CLI roundtrip байт-в-байт — variable-held option defaults convictтся), **zstd**, **quickjs** (qjs исполняет настоящий JavaScript), **libwebp** (23
 артефакта, cwebp жмёт PNG в валидный RIFF/WEBP), **lua 5.4** (lua + luac
 композятся раздельными инструментами), **re2** (композиция против abseil через
 `clap add --git`), **htslib** с htscodecs, **libevent**, **pcre2**, **libcbor**,

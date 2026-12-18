@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.193.0
 
 ### cmake truth — anchor-derived glob patterns resolve
 
