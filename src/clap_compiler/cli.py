@@ -5949,6 +5949,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         all_target_names.add(target["name"])
                 except OSError:
                     continue
+            # tree-wide raw declaration vocabulary: the names the tree
+            # declares as targets anywhere, dead regions included — a
+            # consumer's guarded reference to one of them is never a
+            # system library, and the classification needs the raw scan
+            # because the live extraction correctly omits the dead ones.
+            tree_declared_names = set()
+            for _decl_file in cmake_files:
+                try:
+                    _decl_text = spliced_cmake_text(_decl_file)
+                except OSError:
+                    continue
+                for _dm in re.finditer(r"(?im)^\s*add_(?:library|executable)\s*\(\s*([A-Za-z0-9_+.-]+)([^)]*)", _decl_text):
+                    if "IMPORTED" not in _dm.group(2).upper():
+                        tree_declared_names.add(_dm.group(1))
             # echo-only custom commands are fixed-vocabulary codegen: curl's
             # perl-less fallback writes tool_hugehelp.c as a sequence of
             # cmake -E echo lines into a redirection, and the output unit is
@@ -6139,6 +6153,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         external_names=all_target_names,
                         external_options=merged_options,
                         external_aliases=tree_aliases,
+                        external_declared=tree_declared_names,
                         base_dir=cmake_file.parent,
                         preset_vars=file_vars.get(cmake_file),
                         probe_facts=probe_facts,

@@ -3338,7 +3338,7 @@ def _replay_items_at(events, var, pos, strip_item):
     return items
 
 
-def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None, external_aliases=None) -> list:
+def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None, external_aliases=None, external_declared=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
     (defaulting static when the keyword is absent or variable-dependent —
@@ -3574,6 +3574,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         decl_name = decl.group(1).strip().strip('"')
         if "IMPORTED" not in decl.group(2).upper():
             tree_target_names.add(decl_name)
+    if external_declared:
+        # tree-wide declaration vocabulary: a name the tree declares as a
+        # target anywhere — even inside a host region dead on this machine —
+        # is never a system library. wiredtiger's windows_shim is exactly
+        # this shape: declared in test/windows under if(WT_WIN), referenced
+        # under the same guard in consumers, and on linux the -l emission
+        # could only ever hunt a library that exists nowhere.
+        tree_target_names |= {str(n) for n in external_declared}
     for match in _re.finditer(r"target_link_libraries\s*\((.*?)\)", stripped, _re.S | _re.I):
         tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
         if not tokens:
