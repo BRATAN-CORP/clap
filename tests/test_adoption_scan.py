@@ -234,3 +234,18 @@ def test_foreign_dependent_carrier_does_not_compose(tmp_path):
     assert "tool" in targets
     assert "altflavour" not in targets
 
+def test_carrier_only_include_dir_is_derived(tmp_path):
+    """redis-cli.c is the canonical shape: the only consumer of deps/linenoise
+    is the carrier itself, and composition excludes carriers from the library
+    sources. the include set is project-global, so carrier includes must feed
+    derivation exactly like library units do."""
+    (tmp_path / "deps" / "linenoise").mkdir(parents=True)
+    (tmp_path / "deps" / "linenoise" / "linenoise.h").write_text("void ln(void);\n")
+    (tmp_path / "deps" / "linenoise" / "linenoise.c").write_text("void ln(void) {}\n")
+    (tmp_path / "lib.c").write_text("int answer(void) { return 42; }\n")
+    (tmp_path / "server.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "cli.c").write_text('#include "linenoise.h"\nint main(void) { return 0; }\n')
+    doc = adopt(tmp_path)
+    includes = doc.get("includes") or doc.get("project", {}).get("includes") or []
+    assert any("linenoise" in entry for entry in includes), doc
+

@@ -8126,7 +8126,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     voted.add(rel)
             makefile_voted = voted
         quoted = ", ".join(f'"{name}"' for name in sources)
-        include_dirs = _derive_include_dirs(directory, sources, inputs.headers)
+        # carriers compose as their own executables but share the project's
+        # include set — a header only a carrier names (redis-cli's linenoise.h)
+        # still must resolve or the composed tool never compiles. scanning the
+        # carriers beside the library units is exact here: the emitted includes
+        # are project-global either way.
+        include_dirs = _derive_include_dirs(directory, list(sources) + list(main_carriers), inputs.headers)
         includes = ""
         if include_dirs:
             includes = "includes = [" + ", ".join(f'"{d}"' for d in include_dirs) + "]\n"
