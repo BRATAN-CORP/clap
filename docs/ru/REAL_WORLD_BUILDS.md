@@ -27,6 +27,55 @@ $ ./tests
 
 Доказано end-to-end: **googletest 1.15** (четыре библиотеки, ассерты проходят), **mbedtls 3.6.2** (три крипто-библиотеки, SHA-256("abc") хешируется корректно), **zstd 1.5.6** (дерево у которого cmake целиком в `build/cmake` — CLI сжимает и разжимает байт-в-байт), **yaml-cpp 0.8.0** (29 C++ юнитов, бинарник парсинга ходит YAML туда-обратно), **pugixml** (библиотека собирается, атрибуты парсятся), **libuv 1.49** (все четыре тестовых бинаря — uv_run_tests, uv_run_tests_a, uv_run_benchmarks_a — линкуются и запускаются, раннер перечисляет полный TAP-план из 440 тестов), **brotli 1.1** (CLI сжимает и распаковывает байт-в-байт, а архивы библиотеки ходят туда-обратно байт-точно через encode/decode API).
 
+
+## protobuf, WiredTiger, xz — каскад cmake-правды
+
+Самые глубокие cmake-деревья экосистемы сочетают сразу три механизма:
+пользовательские макросы, генерирующие таргеты, платформенно-условную правду
+хоста и кросс-файловое скопирование переменных. protobuf + abseil-cpp + upb —
+самая тяжёлая проверенная форма: `protoc` — компилятор protobuf, бинарь на
+130MB — собирается из адопции без правок и компилирует настоящие `.proto`:
+
+```console
+$ clap init --adopt .
+Created clap.toml translating 103 cmake target(s) natively — review, then: clap build .
+$ clap build   # 206+ артефактов: libprotobuf.a, libprotoc.a, protoc-gen-upb, ...
+$ ./bin/protoc --version
+protoc 39.0-dev
+$ ./bin/protoc --cpp_out=. example.proto && ls example.pb.cc
+example.pb.cc
+```
+
+Слои, упавшие по пути — каждый общая семантика cmake: связывание
+`cmake_parse_arguments` на каждый вызов (200 тел `absl_cc_library` больше не
+делят одно глобальное состояние), colon-правда в захвате (`absl::strings`),
+interface-библиотеки, форвардящие транзитивные usage-требования, пустой `if()`,
+convict'ящийся false (проверено живым cmake), кросс-файловое расширение,
+позиционное встроенное расширение и recognition вендоренных зависимостей.
+
+**WiredTiger** — storage engine MongoDB — закрыт: 187 артефактов,
+`wt` CLI создаёт настоящие базы, примеры читают и пишут данные, 46 конфигураций
+csuite зелёные:
+
+```console
+$ ./bin/wt -V
+WiredTiger 12.0.0: (November 15, 2024)
+$ mkdir db && ./bin/wt -h db create -c "key_format=S,value_format=S" table:t
+$ ls db
+WiredTiger  WiredTiger.basecfg  WiredTiger.lock  WiredTiger.turtle  ...
+```
+
+**xz 5.6+** — liblzma архивирует все юниты кодеков, xz CLI roundtrip'ится
+байт-в-байт, и python-lzma декодирует вывод собранного clap'ом xz —
+интероперабельность формата, не самосогласованность.
+
+**zstd**, **quickjs** (qjs исполняет настоящий JavaScript), **libwebp** (23
+артефакта, cwebp жмёт PNG в валидный RIFF/WEBP), **lua 5.4** (lua + luac
+композятся раздельными инструментами), **re2** (композиция против abseil через
+`clap add --git`), **htslib** с htscodecs, **libevent**, **pcre2**, **libcbor**,
+**snappy**, **tinyxml2**, **oniguruma**, **parson** — всё провалидировано
+нулевыми правками на референсном Linux-хосте, каталог растёт с каждым релизом.
+
 ## hiredis и cJSON — cmake-деревья без cmake
 
 cmake — вторая половина экосистемы C, и premise нулевой установки в том что пиннутого тулчейна достаточно — никакого системного cmake в цикле. `clap init --adopt` теперь читает фиксированный словарь по таргетам: `add_executable`/`add_library` переводятся в `[[targets]]`, индирекция `set()` разрешается (включая идиому накопления `set(VAR ${VAR} x.c)` и таргеты с переменными именами), а рёбра `target_link_libraries` становятся `link`-записями.
