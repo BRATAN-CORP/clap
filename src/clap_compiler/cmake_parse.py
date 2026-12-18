@@ -748,6 +748,55 @@ def eval_cmake_parse_arguments(text: str) -> str:
     )
 
 
+def apply_return_guard_semantics(body: str) -> str:
+    """cmake return() ends the function invocation. in inlined text the
+    guard-clause idiom — if(COND) ... return() ... endif() followed by the
+    function's real work — loses that control flow: the trailing lines
+    execute in the static reading even when the guard fired, so
+    eval_dependency's empty-dependency early answer was overwritten by the
+    fallthrough write two lines later. for the dominant shape — a
+    top-level if region whose direct statements include return() — the
+    trailing body moves into the region's else branch, which is exactly
+    what the control flow means. nested/deep returns keep the honest
+    static reading."""
+    import re as _re
+    lines = body.split("\n")
+    pos = 0
+    while pos < len(lines):
+        if not _re.match(r"(?i)^\s*if\s*\(", lines[pos]):
+            pos += 1
+            continue
+        depth = 0
+        region_end = -1
+        scan = pos
+        while scan < len(lines):
+            stripped = lines[scan].strip()
+            if _re.match(r"(?i)^if\s*\(", stripped):
+                depth += 1
+            elif _re.match(r"(?i)^endif", stripped):
+                depth -= 1
+                if depth == 0:
+                    region_end = scan
+                    break
+            scan += 1
+        if region_end == -1:
+            break
+        direct_return = any(
+            _re.match(r"(?i)^\s*return\s*(\(\s*\))?$", lines[i].strip())
+            for i in range(pos + 1, region_end)
+            if True
+        )
+        if direct_return and any(line.strip() for line in lines[region_end + 1:]):
+            head = [
+                line for line in lines[pos:region_end]
+                if not _re.match(r"(?i)^\s*return\s*(\(\s*\))?$", line.strip())
+            ]
+            tail = lines[region_end + 1:]
+            return "\n".join(lines[:pos] + head + ["else()"] + tail + ["endif()"])
+        pos = region_end + 1
+    return body
+
+
 def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
     """inline call sites of known user functions, positionally substituting
     the formal parameters — ${param}, bare param tokens, and ARGN for the
@@ -855,7 +904,7 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
             # preceded by an odd number of backslashes never terminates.
             for piece in _re.finditer(r'"((?:\\.|[^"\\])*)"|(\S+)', raw_args.strip()):
                 args.append(piece.group(1) if piece.group(1) is not None else piece.group(2))
-            result = body
+            result = apply_return_guard_semantics(body)
             for index, param in enumerate(params):
                 actual = args[index] if index < len(args) else ""
                 result = result.replace("${" + param + "}", actual)
@@ -2646,7 +2695,9 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             # value. pugixml's PUGIXML_BUILD_DEFINES is the canonical shape:
             # the docstring words were expanding into compile definitions.
             pre_cache_len = len(raw_tokens)
-            if "CACHE" in raw_tokens:
+            cache_form = "CACHE" in raw_tokens
+            force_form = cache_form and "FORCE" in raw_tokens
+            if cache_form:
                 raw_tokens = raw_tokens[:raw_tokens.index("CACHE")]
             if len(whole) >= 2 and whole.startswith('"') and whole.endswith('"'):
                 inner = _cmake_unescape(whole[1:-1])
@@ -2755,6 +2806,12 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                         break
                 if not concrete:
                     continue
+            if cache_form and not force_form and var_name in variables:
+                # cache semantics: the first write persists, later non-FORCE
+                # writes are no-ops — cmake initializes the cache entry once.
+                # capture's positional union otherwise inverts exactly the
+                # idiom config-style helpers depend on.
+                continue
             variables[var_name] = items
         elif match.group(3) is not None:
             lname = match.group(3)
@@ -5168,6 +5225,26 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
         # shape, an empty-string comparison is ordinary cmake vocabulary,
         # and a match requiring a non-empty pattern left the whole expression
         # unevaluated: every empty-default cache string convicted truthy.
+        lit_cmp = _re.match(r'^(?:"([^"]*)"|(\S+))\s+(STREQUAL|MATCHES)\s+(?:"([^"]*)"|(\S+))$', expr)
+        if lit_cmp and lit_cmp.group(1) is not None:
+            # literal-against-literal comparison — the guard-clause idiom
+            # if(("${depends}" STREQUAL "") ...) reaches evaluation with the
+            # parameter already substituted, so both sides are literals and
+            # the answer is pure text truth. empty-string literals are the
+            # canonical shape: the empty dependency list IS the point.
+            left = lit_cmp.group(1) if lit_cmp.group(1) is not None else lit_cmp.group(2)
+            right = lit_cmp.group(4) if lit_cmp.group(4) is not None else lit_cmp.group(5)
+            if right is None:
+                right = ""
+            if not left.startswith("$"):
+                if lit_cmp.group(3) == "STREQUAL":
+                    value = left == right
+                else:
+                    try:
+                        value = bool(_re.search(right, left))
+                    except _re.error:
+                        return None
+                return (not value) if negated else value
         cmp_match = _re.match(r'^"?(\$\{)?([A-Za-z0-9_]+)\}?"?\s+(STREQUAL|MATCHES|EQUAL|LESS|GREATER|LESS_EQUAL|GREATER_EQUAL)\s+"?([^"\s]*)"?$', expr)
         if cmp_match and host_system_name is not None:
             is_ref = cmp_match.group(1) is not None
