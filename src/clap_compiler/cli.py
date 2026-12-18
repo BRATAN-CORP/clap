@@ -5712,7 +5712,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # same contract as configure capture: convict what the
                     # tree never assigns, then drop what stays unknown.
                     _inh_inlined = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
-                    _inh_uncond = _uncond_inh(_eval_fix_inh(_inh_inlined, preset=preset, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
+                    _inh_uncond = _uncond_inh(_eval_fix_inh(_inh_inlined, preset=preset, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None))
                     export_names = set()
                     captured = capture_cmake_variables(
                         _inh_uncond,
@@ -6135,7 +6135,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # host-dead arms never happened (curl's HAVE_MANUAL_TOOLS
                     # when perl is absent), and the child file's gates convict
                     # against exactly that world.
-                    _ev_text = evaluate_cmake_fixpoint(file_text_inlined, preset=file_vars.get(cmake_file), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts else None)
+                    _ev_text = evaluate_cmake_fixpoint(file_text_inlined, preset=file_vars.get(cmake_file), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None)
                     live_cmake_texts.append(_ev_text)
                     own_defines = parse_cmake_dir_defines(_ev_text)
                     if own_defines:

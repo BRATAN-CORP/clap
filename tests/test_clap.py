@@ -14468,9 +14468,12 @@ def test_cmake_probe_extraction_vocabulary():
 
 
 def test_cmake_conditional_assignment_is_not_a_substitution_fact(tmp_path, monkeypatch):
-    """a set() inside a probe-dependent branch is the compat shim, not the
-    default-build truth — expat's set(off_t long) lives inside
-    if(NOT HAVE_OFF_T) and must never become a substitution value."""
+    """a probe-shaped guard no probe answers is cmake's own undefined-is-false:
+    in a tree probing nothing, if(NOT HAVE_OFF_T) executes exactly as the
+    real configure executes it, and the compat shim inside is the honest
+    substitution truth. the conservative unknown belonged to the era when
+    extraction could not tell a probe scan that ran empty from one that
+    never ran — the empty vocabulary is positive knowledge now."""
     (tmp_path / "x_config.h.cmake").write_text("#cmakedefine off_t @off_t@\n")
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.10)\n"
@@ -14482,7 +14485,7 @@ def test_cmake_conditional_assignment_is_not_a_substitution_fact(tmp_path, monke
     (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
     monkeypatch.chdir(tmp_path)
     assert main(["init", "--adopt", "."]) == 0
-    assert "off_t" not in (tmp_path / "clap.toml").read_text()
+    assert 'off_t = "long"' in (tmp_path / "clap.toml").read_text()
 
 
 def test_adopt_cmake_configure_vars_are_per_entry(tmp_path, monkeypatch):
@@ -17896,6 +17899,31 @@ def test_splice_resolves_variable_held_include_paths(tmp_path):
     )
     spliced = splice_cmake_includes(root_text, tmp_path)
     assert "add_compile_definitions(_GNU_SOURCE)" in spliced
+
+
+def test_empty_probe_vocabulary_convicts_never_probed_have_vars():
+    # the HAVE_ prefix exemption exists because probe answers arrive at
+    # build time — but it is only honest when the tree actually probes the
+    # variable. a probe scan that ran and found nothing is positive
+    # knowledge: no probe can answer anything, so a never-assigned
+    # HAVE_-shaped guard reads false exactly as cmake executes it.
+    # wiredtiger's iaacodec phantom lives behind precisely this shape.
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+
+    text = "if(HAVE_BUILTIN_EXTENSION_IAA OR ENABLE_IAA)\n    add_library(iaacodec STATIC x.cpp)\nendif()\n"
+    convicted = evaluate_cmake_fixpoint(
+        text, preserve_unknown=True, convict_undefined=True,
+        probe_vocabulary=frozenset(),
+    )
+    assert "add_library(iaacodec" not in convicted
+    # a variable the probe scan did capture stays exempt — its answer is
+    # build-time truth the extraction cannot pre-judge.
+    exempt = evaluate_cmake_fixpoint(
+        "if(HAVE_REAL_PROBE)\n    add_library(x STATIC y.cpp)\nendif()\n",
+        preserve_unknown=True, convict_undefined=True,
+        probe_vocabulary=frozenset({"HAVE_REAL_PROBE"}),
+    )
+    assert "add_library(x" in exempt
 
 
 def test_capture_whole_token_reference_freezes_positionally():

@@ -3180,14 +3180,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # vanished through exactly this). unparseable multiline conditions still
     # evaluate unknown and over-include, which is the honest direction.
     original_text = text
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts else None))
+    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None))
     # second program-order pass over the unrolled text: foreach bodies that
     # build file(GLOB pattern lists execute only after unrolling, so the glob
     # expansion the first pass carried cannot see them. the re-evaluation of
     # already-resolved regions is idempotent by construction — conditions
     # evaluate against the same facts in the same order.
     if base_dir is not None:
-        text = evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts else None)
+        text = evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, drop_dead=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None)
     stripped = _strip_cmake_comments(text)
     variables = {}
     if base_dir is not None:
@@ -3777,7 +3777,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # the blind scan leaked it into every compile line of the tree.
     dir_scan_text = _strip_cmake_comments(
         unroll_cmake_foreach(
-            evaluate_cmake_fixpoint(original_text, preset=eval_preset, probe_facts=probe_facts, preserve_unknown=True, join_multiline=True, external_assigned=external_assigned, convict_undefined=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts else None)
+            evaluate_cmake_fixpoint(original_text, preset=eval_preset, probe_facts=probe_facts, preserve_unknown=True, join_multiline=True, external_assigned=external_assigned, convict_undefined=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None)
         )
     )
     # set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS "X") — the
@@ -5034,27 +5034,21 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             # probe-shaped HAVE_ names stay exempt exactly to the extent
             # they are genuine probe vocabulary: the probe answers at build
             # time, and a name the extraction actually captured carries its
-            # answer in the facts. but a HAVE_ name that is NO probe's
-            # result variable is ordinary derived state — libzip's
-            # HAVE_COMMONCRYPTO family is set() conditionally in the parent
-            # and never probed anywhere, so in a probe-answering world its
-            # absence from the facts is cmake's own undefined-is-false.
-            # when no probes executed at all the world is genuinely
-            # unknown and every HAVE_ name keeps the conservative exemption
-            # — the compat-shim contract depends on exactly that case.
-            # probe-shaped HAVE_ names stay exempt exactly to the extent
-            # they are genuine probe vocabulary: extraction can never prove
-            # itself complete, but a tree that probes NOTHING is honestly
-            # undecided everywhere, while a tree with a real probe vocabulary
-            # answers what it probes — and a HAVE_ name outside that
-            # vocabulary is ordinary derived state whose absence from the
-            # facts is cmake's own undefined-is-false. libzip's
-            # HAVE_COMMONCRYPTO family (set() conditionally in the parent,
-            # never any probe's result variable) convicts exactly here;
-            # expat's if(NOT HAVE_OFF_T) shim, in a tree probing nothing,
-            # keeps the conservative unknown the substitution contract needs.
+            # answer in the facts. a HAVE_ name outside the vocabulary is
+            # ordinary derived state whose absence is cmake's own
+            # undefined-is-false — libzip's HAVE_COMMONCRYPTO family is
+            # set() conditionally, never any probe's result variable, and
+            # wiredtiger's HAVE_BUILTIN_EXTENSION_IAA phantom guard is a
+            # config_bool option no probe ever answers.
+            # the vocabulary being EMPTY-but-present is positive knowledge:
+            # the probe scan ran and found nothing, so no probe can answer
+            # anything and every HAVE_ guard reads exactly as the real
+            # configure reads it — expat's if(NOT HAVE_OFF_T) compat shim
+            # executes in a probe-less tree precisely because cmake's own
+            # execution takes it. only a None vocabulary — the scan itself
+            # never ran — keeps the conservative unknown.
             probe_shaped = name.startswith("HAVE_") or "_HAVE_" in name
-            if probe_var_names is not None and len(probe_var_names) > 0:
+            if probe_var_names is not None:
                 have_exempt = probe_shaped and name in probe_var_names
             else:
                 have_exempt = probe_shaped
@@ -5068,7 +5062,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             # arm before the true one is what jammed the whole backend
             # chain open.
             found_shaped = name.endswith("_FOUND")
-            if probe_var_names is not None and len(probe_var_names) > 0:
+            if probe_var_names is not None:
                 found_exempt = found_shaped and name in probe_var_names
             else:
                 found_exempt = found_shaped
@@ -5081,7 +5075,7 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             # parent's if(WIN32), dead on this host, and the static presence
             # of that assignment is exactly what kept every backend arm
             # undecided.
-            facts_complete = probe_var_names is not None and len(probe_var_names) > 0
+            facts_complete = probe_var_names is not None
             if value is None and (convict_undefined and not have_exempt
                     and not found_exempt and (facts_complete or name not in assigned_names)):
                 # cmake truth: an undefined variable in if() is false by
