@@ -371,7 +371,7 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
     # truncating every downstream probe at the includes. the alternation
     # consumes quoted sections whole before scanning for the terminator.
     assign_re = _re.compile(
-        r'^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+((?:"[^"]*"|[^)])*?)\)\s*$', _re.I
+        r'^\s*set\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?\s+((?:[^")]|"[^"]*")*?)\)\s*$', _re.I
     )
     toupper_re = _re.compile(
         r'^\s*string\s*\(\s*TOUPPER\s+"?([^")\s]+)"?\s+"?([A-Za-z0-9_+-]+)"?\s*\)\s*$', _re.I
@@ -406,6 +406,13 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
     loop_mutated_names = set()
 
     def subst(line):
+        # quote parity tracked incrementally: matches arrive left-to-right,
+        # so the scan position only ever moves forward — re-counting the
+        # prefix at every reference is quadratic on the megabyte lines
+        # inlined macro expansions produce (abseil's hundred-reference
+        # source lists made substitution dominate adoption wall-clock).
+        scan_state = [0, 0]  # position, quote count
+
         def repl(match):
             if match.group(1) not in variables:
                 if match.group(1) in loop_mutated_names:
@@ -421,8 +428,17 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
             # cmake expands a list semicolon-joined inside quotes and as
             # separate tokens outside — check_symbol_exists("x" "${INCLUDES}")
             # reads the first form, so the joiner depends on quote context.
-            before = line[: match.start()]
-            inside_quotes = before.count('"') % 2 == 1
+            pos, quotes = scan_state
+            start = match.start()
+            if start < pos:
+                # defensive: matches never move backwards, but if one ever
+                # did the honest answer is a fresh count of the prefix.
+                inside_quotes = line[:start].count('"') % 2 == 1
+            else:
+                quotes += line.count('"', pos, start)
+                scan_state[0] = match.end()
+                scan_state[1] = quotes
+                inside_quotes = quotes % 2 == 1
             if isinstance(value, list):
                 return (";" if inside_quotes else " ").join(value)
             return value

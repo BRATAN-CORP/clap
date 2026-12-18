@@ -5193,7 +5193,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # execution where it compiles as a literal broken header.
                 # the accumulation truth is the same union: everything ever
                 # appended, with the self-reference itself filtered out.
-                for sm in _re_union.finditer(r'(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+((?:"[^"]*"|[^)])*?)\s*\)', text):
+                for sm in _re_union.finditer(r'(?im)^\s*set\s*\(\s*([A-Za-z0-9_]+)\s+((?:[^")]|"[^"]*")*?)\s*\)', text):
                     sname, svals = sm.group(1), sm.group(2)
                     if "${" + sname + "}" not in svals:
                         continue
