@@ -18199,6 +18199,24 @@ def test_foreach_unroll_treats_scalar_string_as_one_value():
     assert "list(APPEND out b.c)" in out, out
 
 
+def test_cmake_standard_variables_become_per_target_std_fields():
+    """cmake applies CMAKE_CXX_STANDARD as the default for targets created
+    in the directory — palite sets 20 locally against the tree-wide 17."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+
+    targets = parse_cmake_targets(
+        "\n".join(
+            [
+                "set(CMAKE_CXX_STANDARD 20)",
+                "set(CMAKE_C_STANDARD 11)",
+                "add_library(pal STATIC a.cpp b.c)",
+            ]
+        )
+    )
+    assert targets[0]["cpp_std"] == "c++20"
+    assert targets[0]["c_std"] == "c11"
+
+
 def test_harness_skip_yields_to_unconditional_subdirectory_edges(tmp_path):
     """wiredtiger ext/test extensions are loadable product modules reached
     through top-level add_subdirectory edges; if(BUILD_TESTING)-gated

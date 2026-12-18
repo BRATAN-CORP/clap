@@ -4134,6 +4134,25 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         if not changed:
             break
 
+    # directory-scoped language-level truth: cmake applies the variable as
+    # the default for every target created in the directory at creation
+    # time — a file-scope scan is exactly that shape. CXX_STANDARD_REQUIRED
+    # has no behavioral meaning for the flag emission itself; the standard
+    # number is the whole truth the compile line needs (palite sets 20
+    # locally against the tree-wide 17 and std::span errors were the cost
+    # of the missing edge).
+    cxx_std = None
+    for std_match in _re.finditer(r'(?im)^\s*set\s*\(\s*CMAKE_CXX_STANDARD\s+"?([0-9]+)', stripped):
+        cxx_std = std_match.group(1)
+    c_std = None
+    for std_match in _re.finditer(r'(?im)^\s*set\s*\(\s*CMAKE_C_STANDARD\s+"?([0-9]+)', stripped):
+        c_std = std_match.group(1)
+    for target in targets:
+        if cxx_std:
+            target.setdefault("cpp_std", f"c++{cxx_std}")
+        if c_std:
+            target.setdefault("c_std", f"c{c_std}")
+
     return [target for target in targets if target["sources"] or target.get("object_refs")]
 
 def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
