@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.189.0
+
+### adoption truth — foreign platforms convict themselves, tools stop vanishing
+
+A heuristic-adoption release: trees that are not cmake-shaped now adopt with
+materially more honest target composition.
+
+- **foreign-platform conviction**: a unit including an sdk-only header
+  (emscripten.h, FreeRTOS.h, mgos.h, Arduino, ESP sdk) at preprocessor depth
+  zero is the platform binding itself, not portable code — it drops out of
+  the adoption instead of failing the build for a host it can never compile
+  on. guarded mentions inside `#ifdef` compatibility sections stay. assembler
+  units carrying arm-only directives (`.thumb`, `.eabi_attribute`) drop on
+  non-arm hosts. mjs's fatal-include count fell from eight to two; duktape's
+  emscripten layer is closed.
+- **prefix-anchored include roots**: a dir-shaped include spelling
+  (`"common/cs_dbg.h"`) now anchors at the header's host directory minus the
+  spelling's own prefix — mjs's `src/common/cs_dbg.h` earns `-Isrc` instead
+  of `-Isrc/common`, which left the compiler hunting
+  `common/common/cs_dbg.h` forever.
+- **library-plus-cli composition**: trees carrying library units beside cli
+  harnesses no longer lose the tool. the static library stays free of entry
+  points and every harness unit composes as its own executable target
+  linking it — zopfli now adopts to libzopfli.a + libzopflipng.a plus working
+  zopfli/zopflipng command-line binaries whose gzip output python-gzip reads
+  back byte-exactly, where earlier versions produced the library alone and
+  the compressor dropped out silently.
+
 ## 0.188.0
 
 ### regression anatomy — WiredTiger extraction restored, control flow scopes correctly
