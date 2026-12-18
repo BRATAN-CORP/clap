@@ -332,13 +332,17 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
     if base_dir is not None:
         # the tree's own anchors are static truth at adoption time — curl's
         # try_compile paths spell ${PROJECT_SOURCE_DIR}/CMake/CurlTests.c.
+        # these are approximation fallback only: cmake truth scopes
+        # PROJECT_SOURCE_DIR at the project() directory — the tree root for
+        # the overwhelming majority — and a caller carrying the evaluated
+        # vocabulary in preset_vars knows better than the file-local guess.
         anchor = str(base_dir)
-        variables["PROJECT_SOURCE_DIR"] = anchor
-        variables["CMAKE_SOURCE_DIR"] = anchor
-        variables["CMAKE_CURRENT_SOURCE_DIR"] = anchor
+        variables.setdefault("PROJECT_SOURCE_DIR", anchor)
+        variables.setdefault("CMAKE_SOURCE_DIR", anchor)
+        variables.setdefault("CMAKE_CURRENT_SOURCE_DIR", anchor)
         variables.setdefault("CMAKE_CURRENT_LIST_DIR", [anchor])
-        variables["PROJECT_BINARY_DIR"] = anchor
-        variables["CMAKE_BINARY_DIR"] = anchor
+        variables.setdefault("PROJECT_BINARY_DIR", anchor)
+        variables.setdefault("CMAKE_BINARY_DIR", anchor)
     # project(x VERSION a.b.c) decomposes into the fixed version family —
     # the same vocabulary capture_cmake_variables seeds, and the version
     # chains compute from exactly these scalars (nghttp2's HexVersion reads
@@ -5872,7 +5876,20 @@ def parse_cmake_target_include_dirs(text: str, base_dir=None, preset_vars=None) 
         if not first_ws:
             continue
         target_name = body[:first_ws.start()].strip().strip('"')
-        if not target_name or target_name.startswith("$"):
+        # the target name itself is routinely a variable — c-ares writes
+        # target_include_directories(${PROJECT_NAME} ...) and skipping every
+        # $-prefixed name loses the library's entire include surface.
+        if target_name.startswith("${") and target_name.endswith("}"):
+            resolved_name = inc_variables.get(target_name[2:-1])
+            if resolved_name and len(resolved_name) == 1:
+                target_name = resolved_name[0]
+        if target_name == "${PROJECT_NAME}" or target_name.startswith("$"):
+            project_name = inc_variables.get("PROJECT_NAME")
+            if target_name == "${PROJECT_NAME}" and project_name:
+                target_name = project_name[0]
+            elif not target_name or target_name.startswith("$"):
+                continue
+        if not target_name:
             continue
         # scope is cmake's propagation contract: PRIVATE compiles into the
         # target alone, PUBLIC and INTERFACE flow to consumers. ninja's
