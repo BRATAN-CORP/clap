@@ -6123,6 +6123,15 @@ def parse_cmake_target_include_dirs(text: str, base_dir=None, preset_vars=None) 
             if not token or upper == "NONE" or upper.endswith("-NOTFOUND"):
                 continue
             for expanded in expand_inc(token, pos=match.start()):
+                # scope/attribute keywords riding variable expansion —
+                # fmt spells target_include_directories(fmt
+                # ${FMT_SYSTEM_HEADERS_ATTRIBUTE} BEFORE PUBLIC ...) with
+                # SYSTEM inside the variable — are keywords still: the raw
+                # token filter never sees them, and a path bucket carrying
+                # SYSTEM sends the compiler hunting a directory that exists
+                # nowhere.
+                if expanded.upper() in ("PUBLIC", "PRIVATE", "INTERFACE", "SYSTEM", "BEFORE", "AFTER"):
+                    continue
                 wrap = _re.match(r"^\$<BUILD_INTERFACE:(.*)>$", expanded)
                 if wrap:
                     expanded = wrap.group(1)
