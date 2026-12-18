@@ -2683,6 +2683,13 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             # string — MBEDTLS_TARGET_PREFIX is empty by default and the
             # target names derive through it.
             return expand_embedded(token[:match.start()] + token[match.end():], depth + 1)
+        if len(values) == 0:
+            # a variable defined as the empty string (set(X "") captures as
+            # the empty list because cmake's empty string IS the empty list)
+            # still expands to emptiness in scalar position — minizip-ng's
+            # MZ_LIB_SUFFIX is exactly this shape, and minizip${MZ_LIB_SUFFIX}
+            # must yield the literal pieces around it.
+            return expand_embedded(token[:match.start()] + token[match.end():], depth + 1)
         if len(values) != 1:
             return token  # a list cannot embed into a scalar position
         return expand_embedded(token[:match.start()] + values[0] + token[match.end():], depth + 1)
