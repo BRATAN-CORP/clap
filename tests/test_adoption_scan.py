@@ -174,3 +174,30 @@ def test_conditional_main_does_not_convict_carrier(tmp_path):
 
     doc = adopt(tmp_path)
     assert doc["project"].get("artifact") == "static"
+
+
+def test_self_defined_truthy_macro_main_convicts_carrier(tmp_path):
+    # sqlite's shell.c shape: the entry point sits inside #if X where X is a
+    # macro the file itself defines truthy on this host — textually
+    # conditional, statically decidable, an entry point in every real build.
+    (tmp_path / "shell.c").write_text(
+        "#ifndef WRAPPER\n#  if (defined(_WIN32) || defined(WIN32))\n#    define WRAPPER (0)\n#  else\n#    define WRAPPER (1)\n#  endif\n#endif\n"
+        "#if WRAPPER\nint SQLITE_CDECL main(int argc, char **argv) { (void)argc; (void)argv; return 0; }\n#endif\n"
+    )
+    (tmp_path / "engine.c").write_text("int engine(void) { return 42; }\n")
+
+    doc = adopt(tmp_path)
+    targets = {t["name"]: t for t in doc["targets"]}
+    assert "shell" in targets
+    assert targets["shell"]["sources"] == ["shell.c"]
+
+
+def test_dead_macro_main_stays_library(tmp_path):
+    # the inverse conviction: a main inside a statically false conditional is
+    # dead code on this host and never disqualifies the library unit.
+    (tmp_path / "core.c").write_text(
+        "#if defined(_WIN32)\nint main(void) { return 0; }\n#endif\nint engine(void) { return 42; }\n"
+    )
+
+    doc = adopt(tmp_path)
+    assert doc["project"].get("artifact") == "static"
