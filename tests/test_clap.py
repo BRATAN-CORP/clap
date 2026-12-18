@@ -320,7 +320,15 @@ def test_run_captured_posix_interrupt_kills_process_tree(tmp_path):
     while not pid_file.exists() and time.time() < deadline:
         time.sleep(0.02)
     assert pid_file.exists()
-    grandchild_pid = int(pid_file.read_text())
+    # existence races the write: Path.write_text creates the file before the
+    # content lands, and under parallel xdist load the reader can win the
+    # gap. wait for nonempty content instead.
+    content = ""
+    while not content and time.time() < deadline:
+        content = pid_file.read_text().strip()
+        if not content:
+            time.sleep(0.02)
+    grandchild_pid = int(content)
     wrapper.send_signal(signal.SIGINT)
     stdout, stderr = wrapper.communicate(timeout=15)
     assert "interrupted" in stdout

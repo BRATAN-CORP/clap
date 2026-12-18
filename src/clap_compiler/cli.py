@@ -4786,7 +4786,11 @@ def spliced_cmake_text(cmake_file):
         text = cmake_file.read_text(encoding="utf-8", errors="ignore")
     except OSError:
         raise
-    spliced = rewrite_codegen_accumulator_calls(splice_cmake_includes(text, cmake_file.parent))
+    # the root file's own top-level return guards end the root file —
+    # module-level guards are consumed inside splice_cmake_includes before
+    # the merge, exactly where cmake scopes them.
+    from .cmake_parse import apply_return_guard_semantics as _apply_return_guard
+    spliced = rewrite_codegen_accumulator_calls(splice_cmake_includes(_apply_return_guard(text), cmake_file.parent))
     if len(_SPLICED_CACHE) < 4096:
         _SPLICED_CACHE[key] = spliced
     return spliced
@@ -5021,14 +5025,6 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         continue
                 if macro_vocab:
                     raw_text = _inline_fns(raw_text, macro_vocab)
-                # file-level return() is control flow the descent scan must
-                # read: simdjson's root file guards every developer
-                # add_subdirectory behind if(NOT SIMDJSON_DEVELOPER_MODE)
-                # return() endif(), and the unevaluated spelling keeps
-                # fuzz/tests/benchmark descendable in a default configure
-                # exactly as if the guard were absent.
-                from .cmake_parse import apply_return_guard_semantics as _ret_guard
-                raw_text = _ret_guard(raw_text)
                 # the fixpoint walker, not the single pass: an empty true
                 # arm (the guard-clause shape the return transform produces)
                 # drops its else exactly there, and the descent diff is only
@@ -5073,7 +5069,27 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             # a stale plat/freertos include path exactly this
                             # way. googletest's protection is unchanged
                             # because googlemock's reference IS a descent.
-                            for live_match in sub_pattern.finditer(other_texts[1]):
+                            # variable-indirect descent is how the gtest
+                            # monorepo actually spells it: googlemock writes
+                            # set(gtest_dir ../googletest) then
+                            # add_subdirectory("${gtest_dir}" ...) — the
+                            # literal scan matches nothing, the protection
+                            # never fires, and the sibling half of the tree
+                            # silent-drops out of the extraction. the idiom's
+                            # variable is a shallow same-file literal; resolve
+                            # exactly that shape and no deeper.
+                            resolved_matches = list(sub_pattern.finditer(other_texts[1]))
+                            for var_match in re.finditer(r'(?im)^\s*add_subdirectory\s*\(\s*"?\$\{([A-Za-z0-9_]+)\}', other_texts[1]):
+                                var_name = var_match.group(1)
+                                shallow = re.search(r'(?im)^\s*set\s*\(\s*' + re.escape(var_name) + r'\s+([A-Za-z0-9_./+-]+)', other_texts[1])
+                                if shallow:
+                                    class _ShallowMatch:
+                                        def __init__(self, value):
+                                            self._value = value
+                                        def group(self, _index):
+                                            return self._value
+                                    resolved_matches.append(_ShallowMatch(shallow.group(1)))
+                            for live_match in resolved_matches:
                                 try:
                                     if (other_file.parent / live_match.group(1)).resolve() == (cmake_file.parent / dropped).resolve():
                                         referenced_elsewhere = True

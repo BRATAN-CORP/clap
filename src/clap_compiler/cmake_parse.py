@@ -801,10 +801,28 @@ def apply_return_guard_semantics(body: str) -> str:
     what the control flow means. nested/deep returns keep the honest
     static reading."""
     import re as _re
+    # file-level application must skip what is not file-level control flow:
+    # after include() splicing, module text sits inline — and a function
+    # definition's own guard clause is that function's return semantics
+    # (already read at inline time), never the file's. wiredtiger's spliced
+    # helpers.cmake carries exactly such guards, and treating them as file
+    # control flow mangled the definitions wholesale — the entire tree's
+    # extraction dropped to zero. track definition nesting and only read
+    # guards at true file depth.
     lines = body.split("\n")
     pos = 0
+    def_depth = 0
     while pos < len(lines):
-        if not _re.match(r"(?i)^\s*if\s*\(", lines[pos]):
+        head_line = lines[pos].strip().lower()
+        if _re.match(r"^(function|macro)\s*\(", head_line):
+            def_depth += 1
+            pos += 1
+            continue
+        if _re.match(r"^end(function|macro)\b", head_line) and def_depth:
+            def_depth -= 1
+            pos += 1
+            continue
+        if def_depth or not _re.match(r"(?i)^\s*if\s*\(", lines[pos]):
             pos += 1
             continue
         depth = 0
@@ -3616,13 +3634,6 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # host-probe seeds participate in region evaluation exactly like the
     # options do: find_file's answer decides IF(HAVE_FETCH_H) on this host,
     # and an evaluation blind to the seed keeps the dead region alive.
-    # return() ends the processing of the FILE it executes in — simdjson
-    # gates its entire developer subtree behind if(NOT SIMDJSON_DEVELOPER_MODE)
-    # return() endif() at top level, and every add_subdirectory below the
-    # guard is dead text in a default configure. the same guard-clause
-    # control flow the inlined function bodies already read: the trailing
-    # file body belongs to the region's implicit else arm.
-    text = apply_return_guard_semantics(text)
     eval_preset = dict(external_options or {})
     for seed_key, seed_value in (preset_vars or {}).items():
         if seed_key not in eval_preset:
@@ -3702,6 +3713,17 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         # protobuf reuses bootstrap_sources across include()d files with a
         # fresh positional meaning in each, and protecting the flat preset
         # there welds every consumer onto the last write.
+        # the key's own writes decide whether positional replay or the
+        # inheritance preset is the truth. straight-line writes are exactly
+        # replayable — protobuf's bootstrap_sources means something
+        # different at each consumption position, and the flat preset is
+        # stale-by-construction there. loop-carried writes are not
+        # replayable at all: the flat mutation stream cannot execute the
+        # foreach, the replay answers a single-iteration partial truth, and
+        # a partial answer shadows the capture's correct one — wiredtiger's
+        # wt_sources builds through parse_filelist_source's foreach over
+        # dist/filelist, and only the preset's capture-computed value is
+        # the truth cmake executes.
         if preset_key in seed_keys:
             assignment_events.pop(preset_key, None)
 
@@ -5089,6 +5111,14 @@ def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None, tree_r
             module_text = target.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             return match.group(0)
+        # return() ends the processing of the file it executes IN — and in
+        # an included module that file is the module, never the includer.
+        # the guard transform must therefore run before the text merges:
+        # applied after splicing, a module's top-level guard reads as the
+        # includer's own control flow and everything below the include —
+        # wiredtiger's entire configuration past setup_vcpkg.cmake — dies
+        # with it.
+        module_text = apply_return_guard_semantics(module_text)
         spliced = splice_cmake_includes(module_text, target.parent, depth=depth + 1, seen=seen, tree_root=tree_root)
         return "\n" + spliced + "\n"
 
