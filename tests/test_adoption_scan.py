@@ -220,3 +220,17 @@ def test_multiple_main_carriers_compose_library_and_executables(tmp_path):
     assert targets["tool"]["link"] == [doc["project"]["name"]]
     assert targets["toolc"]["link"] == [doc["project"]["name"]]
 
+def test_foreign_dependent_carrier_does_not_compose(tmp_path):
+    """htop's pcp-htop.c is the canonical shape: an alternate build flavour
+    whose unconditional includes name a platform binding the host lacks. it
+    is not a tool this tree can ship here — only the self-sufficient carrier
+    composes."""
+    (tmp_path / "lib.c").write_text("int answer(void) { return 42; }\n")
+    (tmp_path / "tool.c").write_text('#include "libx.h"\nint main(void) { return 0; }\n')
+    (tmp_path / "libx.h").write_text("int answer(void);\n")
+    (tmp_path / "altflavour.c").write_text('#include <pcp/pmapi.h>\nint main(void) { return 0; }\n')
+    doc = adopt(tmp_path)
+    targets = {t["name"]: t for t in doc["targets"]}
+    assert "tool" in targets
+    assert "altflavour" not in targets
+

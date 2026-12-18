@@ -4854,7 +4854,25 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     )
             except OSError:
                 pass
-        if inputs.cmake_files:
+        # vendored cmake never constitutes the project: redis carries no
+        # cmake of its own yet deps/hiredis ships one, and reading the tree
+        # as cmake-shaped would adopt the dependency while the actual project
+        # — a hundred first-party units of makefile-shaped c — went dark.
+        # a cmake file outside the vendored vocabulary, or at the root,
+        # is what convicts the tree as cmake; vendored ones still feed the
+        # extraction once the tree is convicted (protobuf's vendored abseil
+        # is the canonical consumer).
+        _VENDORED_DIR_NAMES = {"deps", "third_party", "third-party", "vendor", "external", "extern", "3rdparty", "submodules"}
+        def _is_project_cmake(cmake_files):
+            for cf in cmake_files:
+                try:
+                    rel = cf.parent.relative_to(directory)
+                except ValueError:
+                    continue
+                if not rel.parts or not set(rel.parts) & _VENDORED_DIR_NAMES:
+                    return True
+            return False
+        if inputs.cmake_files and _is_project_cmake(inputs.cmake_files):
             # two honest ways to adopt a cmake tree. the passthrough delegates
             # to the system cmake — but that needs cmake installed, which is
             # the zero-setup premise the project exists to remove, and it
@@ -9025,8 +9043,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         if multi_composition_carriers:
             # every carrier composes as its own executable over the library —
             # none embeds, so the tree's artifact is the library itself and
-            # the carriers leave the base sources entirely.
-            composition_exe_units.extend(multi_composition_carriers)
+            # the carriers leave the base sources entirely. the discrimination
+            # is compilability: a carrier whose unconditional includes resolve
+            # nowhere — not in the tree, not on the host — is an alternate
+            # build flavour for a platform binding the host lacks (htop's
+            # pcp-htop.c needing pcp/pmapi.h, mongoose's pcap tutorials), not
+            # a tool this tree can ship here. lua's lua.c and luac.c include
+            # only in-tree headers, and compose exactly.
+            composition_exe_units.extend(
+                carrier for carrier in multi_composition_carriers
+                if _carrier_includes_resolve(directory / carrier, directory, inputs.headers)
+            )
             main_carriers = []
         artifact_line = "" if main_carriers else 'artifact = "static"\n'
 
@@ -12383,6 +12410,57 @@ def _has_uncoditional_main(text: str) -> bool:
     return False
 
 
+def _carrier_includes_resolve(carrier_path: Path, root: Path, header_index) -> bool:
+    """a composition carrier is worth building only when its own translation
+    unit can compile here: every unconditional (preprocessor depth-zero)
+    include must resolve inside the tree or against the host's system
+    headers. guarded compatibility includes are the platform's own business —
+    they never testify either way."""
+    try:
+        text = carrier_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return False
+    depth = 0
+    spellings = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("#"):
+            continue
+        body = stripped[1:].strip()
+        if re.match(r"(?:if|ifdef|ifndef)\b", body):
+            depth += 1
+        elif body.startswith("endif"):
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            match = re.match(r'include\s*[<"]([^>"]+)[>"]', body)
+            if match:
+                spellings.append(match.group(1))
+    for spelling in spellings:
+        normalized = spelling.replace("\\", "/")
+        # source-relative resolution is the compiler's first answer for
+        # quoted spellings and never convicts.
+        if (carrier_path.parent / normalized).is_file() or (root / normalized).is_file():
+            continue
+        base = Path(normalized).name
+        if header_index.get(base):
+            continue
+        # the host system headers are the fixed vocabulary every libc
+        # carries — the multiarch layout probe exactly like derivation.
+        if (Path("/usr/include") / normalized).is_file() or (Path("/usr/local/include") / normalized).is_file():
+            continue
+        if any((multiarch / normalized).is_file() for multiarch in Path("/usr/include").glob("*-linux-gnu")):
+            continue
+        # zig's bundled libc carries the fixed system vocabulary even when
+        # the host probe distro-layout differs — the honest approximation is
+        # the same vocabulary the derivation already trusts.
+        if base in {"stdio.h", "stdlib.h", "string.h", "strings.h", "ctype.h", "errno.h", "math.h", "time.h", "signal.h", "assert.h", "limits.h", "stdarg.h", "stddef.h", "stdint.h", "stdbool.h", "inttypes.h", "fcntl.h", "unistd.h", "locale.h", "wchar.h", "wctype.h", "float.h", "iso646.h", "setjmp.h", "complex.h", "tgmath.h", "fenv.h", "stdnoreturn.h", "threads.h", "stdatomic.h", "stdbit.h", "stdckdint.h", "stdalign.h"}:
+            continue
+        if normalized.split("/")[0] in {"sys", "arpa", "netinet", "net", "linux", "bits"}:
+            continue
+        return False
+    return True
+
+
 def _derive_include_dirs(directory: Path, sources, header_index):
     """Resolve quoted includes in the given sources against the tree's
     headers; directories holding otherwise-unresolvable headers become the
@@ -12489,6 +12567,14 @@ def _derive_include_dirs(directory: Path, sources, header_index):
                     continue
                 needed.add(host_dir)
     for extra in sorted(needed, key=lambda d: (d != ".", d)):
+        # foreign-toolchain compat directories exist exclusively for another
+        # platform's compiler — jemalloc's msvc_compat/C99 carries a stdint.h
+        # that shadows the real one the moment its directory reaches a compile
+        # line. the host build must never see them regardless of which quoted
+        # include earned them.
+        segments = {part.lower() for part in Path(extra).parts}
+        if segments & {"msvc", "msvc_compat", "win32", "windows", "visualc"}:
+            continue
         if extra not in include_dirs:
             include_dirs.append(extra)
     return include_dirs
