@@ -758,6 +758,11 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
     import re as _re
     if depth > 6 or not functions:
         return text
+    macro_names = {
+        _m.group(1).lower()
+        for _m in _re.finditer(r"(?im)^\s*macro\s*\(\s*([A-Za-z0-9_+-]+)", text)
+    }
+    invocation_counter = [0]
     # strip the definitions themselves — a body is not a call site.
     def_pattern = _re.compile(
         r"(?im)^\s*(?:function|macro)\s*\(\s*[A-Za-z0-9_+-]+\s*[^)]*\).*?^\s*end(?:function|macro)\s*\([^)]*\)",
@@ -790,7 +795,7 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
             pos += 1
         return -1
 
-    def substitute_calls(source, name, params, body):
+    def substitute_calls(source, name, params, body, is_macro=False):
         nonlocal changed
         out = []
         pos = 0
@@ -875,7 +880,60 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
             # config_bool convicts every dependent option into its dead
             # else-branch (set(WITH_PIC OFF CACHE BOOL FORCE) feeding as
             # fact). unset() loses the keyword for the same reason.
+            parent_scope_names = {
+                _psm.group(1)
+                for _psm in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s+[^\n]*?\s+PARENT_SCOPE\s*\)", result)
+            }
             result = _re.sub(r"(?im)(^\s*(?:set|unset)\s*\([^)\n]*?)\s+PARENT_SCOPE(\s*\))", r"\1\2", result)
+            if not is_macro:
+                # cmake function scope is per-invocation: a plain set()
+                # inside a function body never escapes to the caller.
+                # repeated inlines of the same helper otherwise share the
+                # temporaries as one mutable global — wiredtiger inlines
+                # wt_find_library six times, and zlib's `_imported` verdict
+                # leaked into qpl's terminal guard exactly that way. macro
+                # bodies are exempt because cmake macros execute in the
+                # caller's scope by design. CACHE-form assignments are the
+                # deliberate global channel and keep their plain names.
+                invocation_counter[0] += 1
+                suffix = "__in" + str(invocation_counter[0])
+                local_names = set()
+                for set_match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s+([^\n]*)\)", result):
+                    if " CACHE " in set_match.group(2) or set_match.group(2).endswith(" CACHE"):
+                        continue
+                    if set_match.group(1) in parent_scope_names:
+                        # the deliberate caller-visible channel: PARENT_SCOPE
+                        # writes ARE the function's return values — eval_dependency's
+                        # `enabled` answer reaches config_bool exactly this way.
+                        continue
+                    local_names.add(set_match.group(1))
+                for loop_match in _re.finditer(r"(?im)^\s*foreach\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)", result):
+                    local_names.add(loop_match.group(1))
+                for list_match in _re.finditer(r"(?im)^\s*list\s*\(\s*(?:APPEND|INSERT|REMOVE_ITEM|REMOVE_AT|REMOVE_DUPLICATES|TRANSFORM|PREPEND)\s+([A-Za-z_][A-Za-z0-9_]*)", result):
+                    # list() mutations write function-local state exactly the
+                    # way set() does — an unscanned mutation target writes the
+                    # caller-visible spelling while the renamed reads look at
+                    # the suffixed one, and the accumulation silently breaks.
+                    if list_match.group(1) not in parent_scope_names:
+                        local_names.add(list_match.group(1))
+                copyin = "".join(
+                    "set(" + local + suffix + " ${" + local + "})\n"
+                    for local in sorted(local_names)
+                )
+                for local in sorted(local_names, key=len, reverse=True):
+                    result = result.replace("${" + local + "}", "${" + local + suffix + "}")
+                    result = _re.sub(
+                        r"(?<![A-Za-z0-9_+./-])" + _re.escape(local) + r"(?![A-Za-z0-9_+./-])",
+                        lambda _m, _ln=local, _sf=suffix: _ln + _sf,
+                        result,
+                    )
+                # cmake copy-in semantics: the function's first read of a
+                # variable it also writes still sees the caller's value —
+                # the accumulation idiom set(X ${X} more) depends on it.
+                # seeding each namespaced local from its plain parent
+                # spelling before the body runs is exactly that copy.
+                result = copyin + result
+
             # cmake_parse_arguments(PARSE_ARGV ...) reads the enclosing
             # function's own arguments — which exist only here, at inline
             # time, as the callsite's literal tokens. the post-pass eval
@@ -928,7 +986,7 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
         return "".join(out)
 
     for name, (params, body) in functions.items():
-        stripped = substitute_calls(stripped, name, params, body)
+        stripped = substitute_calls(stripped, name, params, body, name in macro_names)
     if changed:
         # nested calls: the inlined body may itself call known functions.
         return inline_cmake_functions(stripped, functions, depth + 1)

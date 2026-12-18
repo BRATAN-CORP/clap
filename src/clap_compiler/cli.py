@@ -5655,6 +5655,30 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for d in ("/usr/include", "/usr/local/include")
                     )
                     inherited_vars[var_name] = ["1"] if hit else []
+                import subprocess as _sp_probe
+                for pc in re.finditer(r"(?im)^\s*pkg_check_modules\s*\(\s*([A-Za-z0-9_]+)\s+([^\n)]*)\)", probe_text):
+                    # pkg_check_modules(VAR ... <module>) — the answer is
+                    # the host pkg-config database. the module list sits at
+                    # the tail after the keywords; probing every token is
+                    # the honest read since modules are ANDed by pkg-config.
+                    var_name = pc.group(1)
+                    tokens = [t for t in pc.group(2).split() if t not in (
+                        "QUIET", "REQUIRED", "IMPORTED_TARGET", "GLOBAL", "NO_CMAKE_PATH",
+                        "NO_CMAKE_ENVIRONMENT_PATH", "IMPORTED_TARGET_SUFFIX",
+                    ) and not t.startswith("$") and re.match(r"^[A-Za-z0-9_./+-]+$", t)]
+                    modules = [t for t in tokens if not re.match(r"^[<>=]", t) and t not in ("STATIC", "LTO")]
+                    if not modules:
+                        continue
+                    hit = True
+                    for module in modules:
+                        try:
+                            if _sp_probe.run(["pkg-config", "--exists", module], capture_output=True, timeout=5).returncode != 0:
+                                hit = False
+                                break
+                        except (OSError, _sp_probe.TimeoutExpired):
+                            hit = False
+                            break
+                    inherited_vars[var_name + "_FOUND"] = ["1"] if hit else []
             # a found package seeds its conventional library variables with
             # the system stem — target_link_libraries(png ${ZLIB_LIBRARY})
             # is the canonical idiom, and the real FindZLIB module assigns
