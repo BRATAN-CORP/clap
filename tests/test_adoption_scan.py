@@ -201,3 +201,22 @@ def test_dead_macro_main_stays_library(tmp_path):
 
     doc = adopt(tmp_path)
     assert doc["project"].get("artifact") == "static"
+
+def test_multiple_main_carriers_compose_library_and_executables(tmp_path):
+    """lua is the canonical shape: lua.c beside luac.c. dropping every harness
+    but one loses the compiler — every carrier composes as its own executable
+    over the shared library instead."""
+    (tmp_path / "lib.c").write_text("int answer(void) { return 42; }\n")
+    (tmp_path / "tool.c").write_text("int answer(void);\nint main(void) { return answer() != 42; }\n")
+    (tmp_path / "toolc.c").write_text("int answer(void);\nint main(void) { return answer() != 42; }\n")
+    doc = adopt(tmp_path)
+    targets = {t["name"]: t for t in doc["targets"]}
+    lib = targets[doc["project"]["name"]]
+    assert lib["artifact"] == "static"
+    assert "lib.c" in lib["sources"]
+    assert "tool.c" not in lib["sources"] and "toolc.c" not in lib["sources"]
+    assert targets["tool"]["sources"] == ["tool.c"]
+    assert targets["toolc"]["sources"] == ["toolc.c"]
+    assert targets["tool"]["link"] == [doc["project"]["name"]]
+    assert targets["toolc"]["link"] == [doc["project"]["name"]]
+

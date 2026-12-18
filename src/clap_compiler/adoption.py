@@ -155,8 +155,11 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
             # nobody ships. the cmake extraction path composes its own
             # target sources upstream-explicitly and never reads this scan.
             normalized_stem = stem.replace("-", "_")
+            import re as _re_stem
+            numbered_harness = bool(_re_stem.match(r"(?:example|demo|sample|test)\d+$", normalized_stem))
             if (
-                normalized_stem.endswith(("_test", "_unittest", "_benchmark", "_bench"))
+                numbered_harness
+                or normalized_stem.endswith(("_test", "_unittest", "_benchmark", "_bench"))
                 or normalized_stem.startswith("test_")
                 or normalized_stem in ("bench", "example", "demo", "test", "tests", "unittest")
             ):

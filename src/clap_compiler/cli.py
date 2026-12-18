@@ -7818,6 +7818,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
 
             main_carriers.sort(key=_entry_rank)
             excluded_mains = main_carriers[1:]
+        # several unconditional entry points are not a configuration error —
+        # they are a multi-tool tree. lua ships lua.c beside luac.c exactly,
+        # and dropping every harness but one loses the compiler. the carriers
+        # compose instead: each becomes its own executable target over the
+        # library the non-carrier units build, the same shape harnesses
+        # already compose in library-first trees.
+        multi_composition_carriers = list(main_carriers) if len(main_carriers) > 1 else []
+        if multi_composition_carriers:
+            excluded_mains = list(main_carriers)
         excluded_set = set(excluded_mains)
         sources = sorted(
             path.relative_to(directory).as_posix()
@@ -9012,8 +9021,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # point on the very first build, which is adoption failing at the
         # exact moment it promised zero setup. zlib is the canonical shape:
         # fifteen units of library code, mains only under test ifdefs.
-        artifact_line = "" if main_carriers else 'artifact = "static"\n'
         composition_exe_units = []
+        if multi_composition_carriers:
+            # every carrier composes as its own executable over the library —
+            # none embeds, so the tree's artifact is the library itself and
+            # the carriers leave the base sources entirely.
+            composition_exe_units.extend(multi_composition_carriers)
+            main_carriers = []
+        artifact_line = "" if main_carriers else 'artifact = "static"\n'
+
         # a static library carrying an unconditional main is always a mistake —
         # the first consumer link duplicates the entry point. sqlite's shell.c
         # is the canonical shape: the CLI harness beside the amalgamation, its
@@ -9332,17 +9348,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 + ", ".join(derived)
                 + " — written into includes so quoted includes across directories compile"
             )
-        if excluded_mains:
+        if excluded_mains and not multi_composition_carriers:
             print(
                 "multiple sources define main() — kept only the likely entry point, excluded:",
                 file=sys.stderr,
             )
             for name in excluded_mains:
                 print(f"  {name}", file=sys.stderr)
+        if multi_composition_carriers:
             print(
-                "this tree has several entry points — [[targets]] builds them all in one clap.toml: "
-                "give each tool its own target with the shared code as a static library target they link. "
-                "See the multi-target section of the configuration docs.",
+                "this tree has several entry points — each composes as its own executable target "
+                "over the shared library: " + ", ".join(multi_composition_carriers),
                 file=sys.stderr,
             )
         print(f"Review the list, then{shell_label}: clap build {argument}")

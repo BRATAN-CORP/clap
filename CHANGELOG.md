@@ -19,6 +19,13 @@
   now ends with the exact provisioning command (`clap add --git
   https://github.com/abseil/abseil-cpp`) instead of a link failure the user
   has to decode.
+- **multi-tool trees compose every entry point**: several unconditional
+  main() carriers no longer elect one survivor and drop the rest — each
+  carrier composes as its own executable target over the shared library.
+  lua is the canonical shape: lua.c beside luac.c now adopts to
+  liblua.a plus working `lua` and `luac` binaries — the interpreter runs
+  scripts and the compiler produces bytecode, where every earlier version
+  silently dropped the compiler.
 
 ## 0.190.0
 
