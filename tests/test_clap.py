@@ -18187,3 +18187,24 @@ def test_inlined_return_guard_clause_folds_tail_into_else():
     evaluated = evaluate_cmake_fixpoint(inlined, convict_undefined=True, preserve_unknown=True)
     captured = capture_cmake_variables(cmake_unconditional_text(evaluated))
     assert captured.get("WITH_PIC") == ["ON"], captured
+
+
+def test_foreach_unroll_treats_scalar_string_as_one_value():
+    # the len-1 capture flattening hands variable-held lists as scalar
+    # strings; iterating the string itself reads characters as items.
+    from clap_compiler.cmake_parse import unroll_cmake_foreach
+    text = "foreach(item ${mylist})\nlist(APPEND out ${item})\nendforeach()\n"
+    out = unroll_cmake_foreach(text, variables={"mylist": "a.c;b.c"})
+    assert "list(APPEND out a.c)" in out, out
+    assert "list(APPEND out b.c)" in out, out
+
+
+def test_inline_namespacing_preserves_command_names():
+    # a loop variable named `file` collides with the file() command —
+    # command positions are never variable reads in cmake.
+    from clap_compiler.cmake_parse import inline_cmake_functions
+    body = "foreach(file ${items})\nfile(READ ${file} contents)\nendforeach()\n"
+    text = "function(reader)\n" + body + "endfunction()\nreader()\n"
+    out = inline_cmake_functions(text, {"reader": ([], body)})
+    assert "file(READ" in out, out
+    assert "file__in" in out  # the loop variable itself IS renamed
