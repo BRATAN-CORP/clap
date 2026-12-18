@@ -98,11 +98,16 @@ def test_path_dependency_links_two_targets_from_one_tree(two_libraries, capsys):
     assert json.loads(capsys.readouterr().out)["run"]["exit_code"] == 0
 
 
-def test_path_dependency_ambiguous_library_names_targets(two_libraries, capsys):
-    assert cli.main(["build", "--json"]) == 2
-    error = json.loads(capsys.readouterr().out)["error"]
-    assert "alpha, beta" in error
-    assert 'target = "<name>"' in error
+def test_path_dependency_ambiguous_library_names_compose(two_libraries, capsys):
+    """several library targets and no explicit pick compose as a whole — the
+    abseil shape, where a cmake dependency IS its ninety-three libraries.
+    static archives pull only what the link references, so composing costs
+    nothing and the consumer never names a target table."""
+    (two_libraries / "main.c").write_text(
+        "int a(void); int b(void); int main(void){return a()+b()!=42;}\n"
+    )
+    assert cli.main(["run", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["run"]["exit_code"] == 0
 
 
 def test_path_dependency_revalidates_flattened_archives_after_mode_switch(

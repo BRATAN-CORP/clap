@@ -11381,6 +11381,41 @@ def _write_path_dep_tree(tmp_path):
     return core, app
 
 
+def test_path_dependency_multi_library_targets_compose(tmp_path, monkeypatch, capfd):
+    """the abseil shape: a dependency with several library targets composes
+    as a whole — every archive links, and a consumer `libraries` entry naming
+    one of the dep's own targets resolves to the archive instead of hunting
+    a system library nothing installed."""
+    dep = tmp_path / "multi"
+    (dep / "src").mkdir(parents=True)
+    (dep / "include").mkdir()
+    (dep / "src" / "base.c").write_text("int multi_base(void) { return 7; }\n")
+    (dep / "src" / "strings.c").write_text(
+        "int multi_base(void);\nint multi_strings(void) { return multi_base() * 6; }\n"
+    )
+    (dep / "include" / "multi.h").write_text("int multi_strings(void);\n")
+    (dep / "clap.toml").write_text(
+        '[project]\nname = "multi"\nincludes = ["include"]\n\n'
+        '[[targets]]\nname = "multi_base"\nartifact = "static"\nsources = ["src/base.c"]\n\n'
+        '[[targets]]\nname = "multi_strings"\nartifact = "static"\nsources = ["src/strings.c"]\n'
+        'link = ["multi_base"]\n'
+    )
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text(
+        "#include <multi.h>\n#include <stdio.h>\n"
+        "int main(void) { printf(\"answer %d\\n\", multi_strings()); return 0; }\n"
+    )
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n'
+        'libraries = ["multi_strings", "multi_base"]\n\n'
+        '[dependencies]\nmulti = { path = "../multi" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["run"]) == 0
+    assert "answer 42" in capfd.readouterr().out
+
+
 def test_path_dependency_builds_and_links(tmp_path, monkeypatch, capfd):
     """the monorepo shape real C projects have: the dependency builds in place,
     its include/ flows into the compile, its archive links directly."""
