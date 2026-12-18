@@ -7621,8 +7621,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 text = path.read_text(encoding="utf-8", errors="ignore")
             except OSError:
                 continue
-            match = main_pattern.search(text)
-            if match and _main_is_unconditional(text, match.start()):
+            # every spelling is evidence, not just the first: sqlite's shell.c
+            # carries a conditional plain main for one build flavour at line
+            # five thousand and the real decorated entry point thirty thousand
+            # lines later — the first match answering conditional must not
+            # acquit the rest, exactly the standard the library-exclusion
+            # pass already holds.
+            if any(
+                _main_is_unconditional(text, match.start())
+                for match in main_pattern.finditer(text)
+            ):
                 main_carriers.append(path.relative_to(directory).as_posix())
         excluded_mains = []
         if len(main_carriers) > 1:
@@ -8833,6 +8841,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # exact moment it promised zero setup. zlib is the canonical shape:
         # fifteen units of library code, mains only under test ifdefs.
         artifact_line = "" if main_carriers else 'artifact = "static"\n'
+        composition_exe_units = []
         # a static library carrying an unconditional main is always a mistake —
         # the first consumer link duplicates the entry point. sqlite's shell.c
         # is the canonical shape: the CLI harness beside the amalgamation, its
@@ -8860,10 +8869,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     library_main_units.append(source_name)
             if library_main_units:
                 base_sources = [name for name in base_sources if name not in set(library_main_units)]
-                print(
-                    "excluded main-bearing units that cannot link inside a static library: "
-                    + ", ".join(library_main_units[:6])
-                )
+                if base_sources:
+                    # dropping the harness loses the tool — the correct shape
+                    # for library-plus-cli trees is both products: the static
+                    # library stays clean of entry points, and every harness
+                    # unit composes as its own executable target linking it.
+                    composition_exe_units.extend(library_main_units)
+                else:
+                    print(
+                        "excluded main-bearing units that cannot link inside a static library: "
+                        + ", ".join(library_main_units[:6])
+                    )
         # base_sources is the authority after every refinement — platform
         # separation, makefile pruning — so the manifest always follows it,
         # not the pre-split glob the quoted string was first built from.
@@ -9095,10 +9111,37 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     "pkg-config modules configure.ac names but the host cannot resolve — review: "
                     + ", ".join(skipped)
                 )
-        toml_path.write_text(
-            f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\n{artifact_line}sources = [{quoted}]\n{includes}{libraries_line}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{features_block}{conditional_block}',
-            encoding="utf-8",
-        )
+        if composition_exe_units:
+            # library-plus-cli composition: the library is a sibling target so
+            # the executables can link it — the root project itself is not a
+            # linkable name, only [[targets]] are. shared configuration stays
+            # at project level where every target inherits it.
+            lib_block = (
+                f'[[targets]]\nname = "{project_name}"\nartifact = "static"\nsources = [{quoted}]\n'
+            )
+            exe_blocks = []
+            used_stems = {project_name}
+            for exe_unit in composition_exe_units:
+                stem = Path(exe_unit).stem.replace("-", "_")
+                exe_name = stem
+                suffix = 2
+                while exe_name in used_stems:
+                    exe_name = f"{stem}{suffix}"
+                    suffix += 1
+                used_stems.add(exe_name)
+                exe_blocks.append(
+                    f'[[targets]]\nname = "{exe_name}"\nsources = ["{exe_unit}"]\nlink = ["{project_name}"]\n'
+                )
+            targets_block = lib_block + "\n" + "\n".join(exe_blocks)
+            toml_path.write_text(
+                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\n{includes}{libraries_line}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{features_block}{conditional_block}\n{targets_block}',
+                encoding="utf-8",
+            )
+        else:
+            toml_path.write_text(
+                f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\n{artifact_line}sources = [{quoted}]\n{includes}{libraries_line}{gnu_defines}{packages_line}warnings = true\n{configure_block}{platform_block}{features_block}{conditional_block}',
+                encoding="utf-8",
+            )
         total_units = len(sources) + sum(len(units) for units in platform_units.values())
         print(f"Created {toml_path} adopting {total_units} existing source file(s)")
         if dropped_platform_units:
