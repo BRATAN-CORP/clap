@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.194.0
+
+### cmake truth — the configure and capture chains
+
+- **libxml2 closes end-to-end**: xmllint builds zero-edit, parses XML, and
+  reports the math-derived version 21600. four layers: if(X MATCHES) carries
+  CMAKE_MATCH side effects in the configure capture; depth-zero file(READ)
+  and math(EXPR) outputs seed the conviction evaluation exactly like set();
+  the seed scan reads variable names case-faithfully (cmake is case-
+  sensitive — VERSION-style uppercase names never seeded before, in every
+  tree); unconditional math outputs ride the capture preset like CMAKE_MATCH
+  because the multiline arithmetic spelling does not survive evaluation
+  textually.
+
+- **libzip's library archives in full**: big literal source lists are cmake
+  house style — ZIP_SOURCES spans 115 lines one token per line — and the
+  quote-corruption guard read exactly that shape as corruption, collapsing
+  the zip target to the conditional-append stragglers. the discriminator is
+  content shape: list bodies carry only bare tokens, corruption carries
+  command text and prose.
+
+- **defined-empty variables expand to emptiness in embedded scalar
+  position**: set(X "" CACHE ...) captures as the empty list because cmake's
+  empty string IS the empty list — but expand_embedded read empty-list as
+  unembeddable and left the reference verbatim, killing every target whose
+  name derives through it (minizip-ng's MINIZIP_TARGET). undefined variables
+  already expanded empty; defined-empty now joins them.
+
+validated: suite 1258/1258, the twenty-plus-tree fleet green including
+libxml2 rc=0, lz4/curl/xz/libwebp/zstd/expat/libzmq/jansson/libevent/libpng/
+pcre2.
+
 ## 0.193.0
 
 ### cmake truth — anchor-derived glob patterns resolve
