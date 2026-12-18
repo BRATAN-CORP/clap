@@ -818,6 +818,9 @@ def apply_return_guard_semantics(body: str) -> str:
     return body
 
 
+_INLINE_CACHE = {}
+
+
 def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
     """inline call sites of known user functions, positionally substituting
     the formal parameters — ${param}, bare param tokens, and ARGN for the
@@ -828,6 +831,23 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
     import re as _re
     if depth > 6 or not functions:
         return text
+    if depth == 0:
+        # the adoption pipeline inlines the same spliced file text against
+        # the same harvested function table at every scan stage (prepass,
+        # target scan, probe scan, configure scan) — each pass is O(text ×
+        # call sites) at python speed over megabyte-scale splices, so the
+        # repeated inlining dominated big-tree adoptions wholesale.
+        cache_key = (hash(text), hash(repr(sorted(functions.items()))))
+        cached = _INLINE_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
+        result = inline_cmake_functions(text, functions, depth=1)
+        # depth-1 re-entry performs the actual work without re-caching; the
+        # recursion guard inside still bounds nested function calls.
+        if len(_INLINE_CACHE) > 256:
+            _INLINE_CACHE.clear()
+        _INLINE_CACHE[cache_key] = result
+        return result
     macro_names = {
         _m.group(1).lower()
         for _m in _re.finditer(r"(?im)^\s*macro\s*\(\s*([A-Za-z0-9_+-]+)", text)
