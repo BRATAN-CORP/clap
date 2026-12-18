@@ -1785,7 +1785,17 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                         if not unknown_hit:
                             taken = body
                         break
-                    verdict = _cond_verdict(cond) if cond else None
+                    if not cond.strip():
+                        # empty if() is FALSE in cmake truth — verified against
+                        # real cmake: both a literal if() and if(${UNDEFINED})
+                        # post-expansion evaluate false. the shape only arises
+                        # through undefined-variable expansion (abseil's
+                        # if(${ABSL_BUILD_DLL}) on linux), and passing the
+                        # chain through verbatim leaked both arms' writes into
+                        # positional replay as unconditional mutations.
+                        verdict = False
+                    else:
+                        verdict = _cond_verdict(cond)
                     if verdict is True:
                         taken = body
                         break
