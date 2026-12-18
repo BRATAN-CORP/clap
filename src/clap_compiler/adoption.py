@@ -61,6 +61,61 @@ def _includes_compilation_unit(path: Path) -> bool:
     return bool(_re_inc.search(r"(?m)^\s*(?:int|auto)\s+(?:[A-Za-z_][A-Za-z0-9_]*\s+)*main\s*\(", text))
 
 
+# sdk headers that exist only inside a foreign platform's toolchain — never on
+# a posix or windows host clap targets. a unit including one of these UNGUARDED
+# (preprocessor depth zero) cannot compile on any host at all: duktape's
+# dukweb.c reaches for emscripten.h, mjs's platforms/arm units reach for
+# FreeRTOS.h — both are the platform binding itself, not portable code with
+# conditional sections. windows.h is deliberately absent here: mingw
+# cross-compilation is a real clap workflow, so win32 units stay.
+_FOREIGN_PLATFORM_HEADERS = (
+    "emscripten.h", "freertos.h", "mgos.h", "arduino.h", "esp_attr.h", "esp_system.h",
+)
+
+
+# assembler directives that exist only on a foreign architecture — an x86 host
+# can never assemble thumb code, and the directive sits at column zero inside
+# the first lines of the unit, so the scan is exact rather than heuristic.
+# mjs's arm_exc_top.S is the witness shape: .thumb/.eabi_attribute in an arm
+# exception trampoline that no posix host target can link.
+_FOREIGN_ASM_DIRECTIVES = (".thumb", ".eabi_attribute", ".syntax unified")
+
+
+def _foreign_platform_unit(path: Path) -> bool:
+    """convict a unit as foreign-platform-only when it includes an sdk-only
+    header at preprocessor depth zero — the unguarded position proves the
+    include is not a conditional compatibility section but the unit's own
+    platform binding. guarded mentions (#ifdef __EMSCRIPTEN__ sections in
+    otherwise portable code) scan at depth one and stay."""
+    import re as _re_fp
+    try:
+        text = path.read_text(encoding="utf-8", errors="ignore")[:24000]
+    except OSError:
+        return False
+    if path.suffix in (".s", ".S"):
+        import platform as _plat
+        host_machine = _plat.machine().lower()
+        if host_machine.startswith(("arm", "aarch64")):
+            return False
+        head = text[:8000]
+        return any(directive in head for directive in _FOREIGN_ASM_DIRECTIVES)
+    depth = 0
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("#"):
+            continue
+        body = stripped[1:].strip()
+        if _re_fp.match(r"(?:if|ifdef|ifndef)\b", body):
+            depth += 1
+        elif body.startswith("endif"):
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            match = _re_fp.match(r'include\s*[<"]([^>"]+)[>"]', body)
+            if match and match.group(1).replace("\\", "/").rsplit("/", 1)[-1].lower() in _FOREIGN_PLATFORM_HEADERS:
+                return True
+    return False
+
+
 def scan_adoption_tree(root: Path) -> AdoptionFiles:
     # Preserve the old pattern order and sort within each source/template
     # group. On Windows .s and .S refer to the same group.
@@ -138,6 +193,8 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
                     continue
             if suffix in sources:
                 if _includes_compilation_unit(directory / name):
+                    continue
+                if _foreign_platform_unit(directory / name):
                     continue
                 sources[suffix].append(directory / name)
             elif suffix in _HEADER_SUFFIXES:

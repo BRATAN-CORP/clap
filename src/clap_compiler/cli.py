@@ -12239,6 +12239,23 @@ def _derive_include_dirs(directory: Path, sources, header_index):
                 continue
             host_dir = header_index.get(base)
             if host_dir and host_dir != ".":
+                # dir-shaped spellings ("common/cs_dbg.h") name the path the
+                # compiler must find UNDER the include root: the root is the
+                # header's host directory minus the spelling's own prefix —
+                # mjs's src/common/cs_dbg.h reached as "common/cs_dbg.h"
+                # anchors at src/, and adding src/common itself still leaves
+                # the compiler hunting common/common/cs_dbg.h.
+                spelling_dir = Path(name).parent.as_posix()
+                if spelling_dir != "." and host_dir.endswith(spelling_dir):
+                    root_dir = host_dir[: -len(spelling_dir)].rstrip("/")
+                    if root_dir:
+                        needed.add(root_dir)
+                        continue
+                if spelling_dir != ".":
+                    # the spelling's prefix does not match the header host —
+                    # no honest anchor exists, and adding the host directory
+                    # compiles nothing while shadowing same-named headers.
+                    continue
                 needed.add(host_dir)
     for extra in sorted(needed, key=lambda d: (d != ".", d)):
         if extra not in include_dirs:
