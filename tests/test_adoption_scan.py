@@ -149,3 +149,28 @@ def test_dir_shaped_include_anchors_at_prefix_root(tmp_path):
     include_dirs = _derive_include_dirs(tmp_path, ["src/common/cs_dbg.c"], {"cs_dbg.h": "src/common"})
     assert "src" in include_dirs
     assert "src/common" not in include_dirs
+
+
+def test_decorated_main_composes_library_and_executable(tmp_path):
+    # a calling-convention decorator between type and name — sqlite's
+    # int SQLITE_CDECL main( — marks the harness exactly like the plain
+    # spelling. library-plus-cli trees compose both products: the static
+    # library stays free of entry points and the harness links it as its
+    # own executable target, instead of the unit dropping out entirely.
+    (tmp_path / "tool.c").write_text("int SQLITE_CDECL main(int argc, char **argv) { return 0; }\n")
+    (tmp_path / "engine.c").write_text("int engine(void) { return 42; }\n")
+
+    doc = adopt(tmp_path)
+    targets = {t["name"]: t for t in doc["targets"]}
+    lib = targets[tmp_path.name]
+    assert lib.get("artifact") == "static"
+    assert lib["sources"] == ["engine.c"]
+    assert targets["tool"]["sources"] == ["tool.c"]
+    assert targets["tool"]["link"] == [tmp_path.name]
+
+
+def test_conditional_main_does_not_convict_carrier(tmp_path):
+    (tmp_path / "engine.c").write_text("#ifdef TESTHARNESS\nint main(void) { return 0; }\n#endif\nint engine(void) { return 42; }\n")
+
+    doc = adopt(tmp_path)
+    assert doc["project"].get("artifact") == "static"

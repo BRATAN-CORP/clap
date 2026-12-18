@@ -17604,7 +17604,7 @@ def test_inline_functions_nested_parens_in_unquoted_args():
     assert "set(OUT x)" in inlined
 
 
-def test_adoption_static_library_excludes_decorated_main_units(tmp_path):
+def test_adoption_static_library_composes_decorated_main_units(tmp_path):
     """a static library carrying an unconditional main never links into a
     consumer — the entry point duplicates. decorated spellings
     (int SQLITE_CDECL main() — calling-convention tokens between type and
@@ -17626,7 +17626,10 @@ def test_adoption_static_library_excludes_decorated_main_units(tmp_path):
     manifest = (tmp_path / "clap.toml").read_text()
     assert 'artifact = "static"' in manifest
     assert '"core.c"' in manifest
-    assert "cli.c" not in manifest
+    # the harness is not dropped: library-plus-cli trees compose both
+    # products — the cli unit links the static library as its own target.
+    assert "cli.c" in manifest
+    assert 'link = ["' in manifest
 
 
 def test_adoption_static_library_keeps_units_with_only_conditional_mains(tmp_path):
