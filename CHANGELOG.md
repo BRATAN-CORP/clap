@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### dependencies — multi-library projects compose as a whole
+
+- **multi-target path/git dependencies compose**: a dependency building
+  several library targets no longer errors demanding a single pick — every
+  library target builds, every archive links, and the consumer's `libraries`
+  entries naming the dependency's own targets resolve to those archives
+  instead of hunting system libraries nothing installed. the abseil shape
+  (one cmake project, ninety-three libraries) is the canonical citizen:
+  re2 — Google's regex engine — builds end-to-end against a git-pinned
+  abseil-cpp with `clap add --git` + `clap build`, and a compiled
+  RE2::FullMatch consumer executes correctly. static archives pull only
+  what the link references, so whole-composition costs nothing at runtime.
+
 ## 0.190.0
 
 ### adoption truth — the entry-point scan reads the preprocessor it scans
