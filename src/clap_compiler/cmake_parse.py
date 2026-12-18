@@ -6166,6 +6166,49 @@ def parse_cmake_target_include_dirs(text: str, base_dir=None, preset_vars=None) 
             for d in interface_dirs:
                 if d not in entry["interface"]:
                     entry["interface"].append(d)
+    # set_property(TARGET ... PROPERTY INCLUDE_DIRECTORIES ...) is the same
+    # per-target truth in the property spelling — libwebp applies its
+    # example-utility libraries' entire include surface exactly this way,
+    # multi-target in one command, and a scan blind to it leaves the
+    # libraries with no include truth at all. the property writes the
+    # target's own compile surface: private scope exactly.
+    for prop_match in _re.finditer(r"set_property\s*\(\s*TARGET\s+([^)]*?)\s+PROPERTY\s+INCLUDE_DIRECTORIES\s+([^)]*)\)", stripped, _re.S | _re.I):
+        names_blob = prop_match.group(1)
+        dirs_blob = prop_match.group(2)
+        # the target list ends where a keyword-value property section would
+        # begin — but INCLUDE_DIRECTORIES with a single property carries no
+        # further properties, so the whole blob is targets. whitespace-split
+        # both sides exactly like the command tokenizes.
+        for raw_name in names_blob.split():
+            prop_target = raw_name.strip().strip('"')
+            if not prop_target or prop_target.startswith("$"):
+                continue
+            prop_dirs = []
+            for raw_dir in dirs_blob.split():
+                token = raw_dir.strip().strip('"')
+                if not token or token.startswith("$<"):
+                    continue
+                for expanded in expand_inc(token, pos=prop_match.start()):
+                    for _pass in range(3):
+                        embedded = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", expanded)
+                        if not embedded:
+                            break
+                        values = positional_values(embedded.group(1), prop_match.start())
+                        if values and len(values) == 1:
+                            expanded = expanded[:embedded.start()] + values[0] + expanded[embedded.end():]
+                        else:
+                            break
+                    if not expanded or expanded.startswith("$"):
+                        continue
+                    if not _re.match(r"^[A-Za-z0-9_./+-]+$", expanded) and not expanded.startswith("/"):
+                        continue
+                    if expanded not in prop_dirs:
+                        prop_dirs.append(expanded)
+            if prop_dirs:
+                entry = out.setdefault(prop_target, {"private": [], "interface": []})
+                for d in prop_dirs:
+                    if d not in entry["private"]:
+                        entry["private"].append(d)
     return out
 
 
