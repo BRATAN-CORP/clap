@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.188.0
+
+### regression anatomy — WiredTiger extraction restored, control flow scopes correctly
+
+A patch release carrying three extraction-truth fixes discovered by
+whole-catalog certification after 0.187.0:
+
+- **WiredTiger extraction restored end-to-end** (68 targets, wt_objs carries
+  all 231 filelist units, the wt binary reports WiredTiger 12.0.0 and
+  materializes real databases). The regression mechanism was isolated offline
+  against pipeline-exact inputs: the drop-dead evaluation pass truncated at
+  the first unresolvable foreach — parse_filelist_source's loop over the
+  file(READ) filelist — and 400k of mostly unconditional top-level text
+  collapsed to 93k. Depth-zero statements can never be dead, so dead-region
+  elimination is now treated as trustworthy only when proportionate; a
+  pass that destroys two thirds of a file hands the scan the preserved truth
+  instead, the project's documented honest direction of over-include.
+- **return() scopes to the file it executes in** — an included module's
+  top-level return ends the module, never the includer. The guard transform
+  now runs per-file before include splicing instead of over the merged text,
+  and tracks function/macro definition nesting so a definition body's own
+  guard clause is never read as file control flow.
+- **variable-indirect add_subdirectory descent**: shallow same-file
+  set(VAR literal) assignments resolve in descent tokens, restoring edges
+  like googletest's add_subdirectory(\${gtest_dir}) — the googletest/cmocka
+  validation tree builds rc=0.
+
+Plus a flaky-test race fix (pid file existence-versus-content under xdist
+load) and distribution manifest repins.
+
+
 ## 0.187.0
 
 ### the cmake truth cascade — five flagship trees close end-to-end
