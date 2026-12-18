@@ -5643,6 +5643,18 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for suffix in (".so", ".a")
                     )
                     inherited_vars[var_name] = ["1"] if hit else []
+                for fp in re.finditer(r"(?im)^\s*find_path\s*\(\s*([A-Za-z0-9_]+)\s+(?:NAMES?\s+)?([A-Za-z0-9_./+-]+)", probe_text):
+                    # find_path is the header twin of find_library — the
+                    # wrapped probe idiom (wt_find_library) gates its
+                    # imported-target composition on BOTH answers, and an
+                    # unseeded path variable strands the whole conjunction
+                    # unknown even when the library answer convicted.
+                    var_name, header_name = fp.group(1), fp.group(2)
+                    hit = any(
+                        _os_probe.path.exists(_os_probe.path.join(d, header_name))
+                        for d in ("/usr/include", "/usr/local/include")
+                    )
+                    inherited_vars[var_name] = ["1"] if hit else []
             # a found package seeds its conventional library variables with
             # the system stem — target_link_libraries(png ${ZLIB_LIBRARY})
             # is the canonical idiom, and the real FindZLIB module assigns

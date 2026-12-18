@@ -555,6 +555,14 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
                 current += ch
             if current:
                 pieces.append(current)
+            if "CACHE" in pieces:
+                # the cache form — set(VAR value CACHE TYPE "docstring") —
+                # carries metadata past the CACHE keyword, never value
+                # items. truncating at the keyword is the only honest read:
+                # the docstring words ("qpl available on system") are not
+                # list elements, and leaking them into the tracked value
+                # poisons every downstream substitution with prose.
+                pieces = pieces[:pieces.index("CACHE")]
             pieces = [p for p in pieces if p not in keywords]
             variables[match.group(1)] = pieces
             out_lines.append(line)
