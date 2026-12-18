@@ -6355,7 +6355,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # writes — emission truncates at twelve, and libjpeg-turbo's
             # object-library targets past the cutoff would otherwise leave
             # dangling references the validation gate rejects.
-            emitted_names = {target["name"] for target in cmake_targets[:64]}
+            emitted_names = {target["name"] for target in cmake_targets[:512]}
             for target in cmake_targets:
                 rewritten = []
                 for edge in target.get("link", []):
@@ -6517,7 +6517,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     print("Choose a directory containing CMakeLists.txt for clap cmake.")
                 return 0
             chunks = []
-            for target in cmake_targets[:64]:
+            for target in cmake_targets[:512]:
                 lines = [f'[[targets]]\nname = "{target["name"]}"']
                 if target["kind"] != "exe":
                     lines.append(f'artifact = "{target["kind"]}"')

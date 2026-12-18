@@ -15110,8 +15110,10 @@ def test_cmake_adoption_edges_validate_against_emitted_targets(tmp_path, monkeyp
     monkeypatch.chdir(tmp_path)
     assert main(["init", "--adopt", "."]) == 0
     manifest = (tmp_path / "clap.toml").read_text()
-    # lib69 is past the emission cutoff; the edge must drop with it
-    assert 'lib69' not in manifest or 'link = ["lib69"]' not in manifest
+    # the emission cap is 512 — cmake truth has no target-count cutoff, and
+    # 70 libraries sit comfortably inside it: the edge validates against
+    # what the manifest writes, and the manifest writes both.
+    assert 'link = ["lib69"]' in manifest
 
 
 def test_cmake_cxx_source_compiles_probe_extraction():
