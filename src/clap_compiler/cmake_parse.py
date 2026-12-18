@@ -1405,7 +1405,7 @@ def _cmake_paren_balance(line: str) -> tuple:
         i += 1
     return opens, closes
 
-def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external_assigned=None, convict_undefined=False, join_multiline=True, _facts=None, base_dir=None, probe_vocabulary=None) -> str:
+def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external_assigned=None, convict_undefined=False, join_multiline=True, _facts=None, base_dir=None, probe_vocabulary=None, _loop_assigned=None) -> str:
     """single-pass program-order conditional evaluation — cmake's actual
     execution model applied to the text itself. arm conditions evaluate in
     order against the facts accumulated from the lines ABOVE them, so a
@@ -1730,6 +1730,13 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
     for loop_match in _re.finditer(r"foreach\s*\([^)]*\)(.*?)\bendforeach\b", joined, _re.S | _re.I):
         for mutation in _re.finditer(r"(?:^|\s)(?:set|list)\s*\(\s*([A-Za-z0-9_]+)", loop_match.group(1), _re.M):
             loop_assigned.add(mutation.group(1))
+    if _loop_assigned:
+        # the recursive body walk re-evaluates taken-chain interiors as fresh
+        # text — the foreach that mutates the variable lives OUTSIDE that
+        # fragment, and a scan blind to it convicts nested if(HAVE_DECODERS)
+        # regions on the stale pre-loop value exactly where the flat scan
+        # already failed. the parent scan threads down exactly like facts do.
+        loop_assigned |= set(_loop_assigned)
     loop_assigned_pattern = None
     if loop_assigned and len(loop_assigned) < 64:
         loop_assigned_pattern = _re.compile(r"\b(?:" + "|".join(_re.escape(name) for name in sorted(loop_assigned)) + r")\b")
@@ -2009,7 +2016,7 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
 
     def _walk_body(body_lines):
         sub_text = "\n".join(body_lines) + "\n"
-        sub_result = cmake_sequential_evaluate(sub_text, preset=preset, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, _facts=facts, base_dir=base_dir)
+        sub_result = cmake_sequential_evaluate(sub_text, preset=preset, external_assigned=external_assigned, convict_undefined=convict_undefined, join_multiline=join_multiline, _facts=facts, base_dir=base_dir, _loop_assigned=loop_assigned)
         out_lines.extend(sub_result.rstrip("\n").splitlines() if sub_result.strip() else [])
 
     _walk(0, len(lines))
@@ -2275,7 +2282,18 @@ def _evaluate_cmake_fixpoint_uncached(text: str, preset=None, preserve_unknown=F
             # extraction (expat's _EXPAT_C_SOURCES base list) — the correct
             # design needs the sequential substitution to thread unknown-region
             # accumulation first. documented in the frontier notes.
-            evaluated = evaluate_cmake_options(text, preset=preset, extra_vars=dead_facts, preserve_unknown=True)
+            # position-bound names cannot resolve from the configure-time
+            # preset in a flat re-evaluation: the harvest seeds them with
+            # their PRE-loop value (xz's HAVE_DECODERS=OFF at top level,
+            # before the decoder loop writes ON), and reading that as truth
+            # convicts every post-mutation gate backwards. the sequential
+            # walk already threaded those positions correctly; what the flat
+            # pass can honestly add is only the dead-pin conviction. stripping
+            # the text's own assignments from the preset leaves them unknown
+            # here — preserved — which is the honest direction for a
+            # position-blind evaluation.
+            final_preset = {key: value for key, value in (preset or {}).items() if key not in text_assigned_names}
+            evaluated = evaluate_cmake_options(text, preset=final_preset, extra_vars=dead_facts, preserve_unknown=True)
     if preserve_unknown:
         return evaluated if evaluated.endswith("\n") else evaluated + "\n"
     # the flat over-include form: structural lines drop, conditional content
