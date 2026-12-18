@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.187.0
+
+### the cmake truth cascade — five flagship trees close end-to-end
+
+The largest cmake-adoption wave in the project's history: 78 commits of
+extraction truth, each validated against the behavior of real cmake. Five
+flagship trees now build end-to-end from a zero-setup adoption:
+
+- **protobuf**: protoc 39.0-dev compiles and runs — verified generating correct
+  C++ and Python code from real .proto files. 206+ artifacts including
+  libprotobuf, libprotoc and the upb plugins, with the full abseil-cpp
+  dependency truth extracted (93 abseil libraries, interface chains resolved
+  through merged-tree forwarding to fixpoint)
+- **xz**: liblzma archives all 81 codec units and the xz CLI compresses with
+  byte-exact roundtrips — python-lzma decodes clap-built xz output, real
+  format interoperability
+- **WiredTiger** (MongoDB's storage engine, 231 core units): the wt CLI
+  creates real databases, 57 csuite executables and 23 examples build, the
+  30MB shared library links — the deepest cmake tree in the validation
+  catalog, rc=0 tree-wide
+- **libwebp**: 23 artifacts, libwebp.a carries all 110 composed objects,
+  cwebp compresses real PNGs into valid RIFF/WEBP files
+- **zstd** and **quickjs**: zstd 1.6.0 CLI functional with exact roundtrips;
+  qjs executes JavaScript
+
+The general mechanisms, each one a class across every cmake tree:
+
+- cmake imperative truth: positional freeze (values bind at the position of
+  assignment, not the last write), cache first-write semantics, function
+  scope per invocation, PARSE_ARGV binding at inline time, return() control
+  flow at both function and file level, the empty if() conviction verified
+  against live cmake ground truth
+- host truth as configure truth: find_library/find_path/pkg-config answers
+  probed against the real host, DEFINED ENV{} read from the process
+  environment, string(COMPARE) computed through positional facts
+- object composition is embedding: TARGET_OBJECTS flatten wholesale into the
+  composite archive exactly the way cmake archives them, never interface
+  forwarding; interface libraries forward all link edges to consumers
+  through chains to fixpoint
+- scope truth: per-target usage requirements (PRIVATE compiles in,
+  PUBLIC/INTERFACE propagate), descent-chain variable inheritance instead of
+  flat sideways leakage, conviction converging before dead regions drop
+- performance: memoized function inlining, fixpoint evaluation and comment
+  stripping — the adoption pipeline multiplies its scan passes over the same
+  text, and the cache collapses them
+
+Honest closures: libdeflate and fmt11 reproduce faithfully with bare zig
+outside clap — toolchain incompatibilities in the pinned sources, not clap
+bugs, verified by reproduction.
+
 ## 0.186.0
 
 ### conviction truth — the libzmq closure
