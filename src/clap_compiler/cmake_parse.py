@@ -3497,7 +3497,41 @@ def _replay_items_at(events, var, pos, strip_item):
                     items.append(item)
         elif op == "unset":
             items = []
-    return items
+    # replay truth must be complete truth. a bare variable reference riding
+    # the stream means the value passed through computation the static walk
+    # cannot evaluate — libwebp's parse_makefile_am writes EXAMPLEUTIL_SRCS
+    # through the macro-internal SRCS__inN intermediaries exactly this way,
+    # and the reference resolves to nothing real anywhere. partial replay is
+    # worse than no replay: it shadows the capture vocabulary that DOES know
+    # the answer (the emulation seeds it), so the honest verdict for an
+    # unresolvable reference is no replay truth at all — the callers fall
+    # back to capture, which is the best static answer the tree carries.
+    resolved_items = []
+    for item in items:
+        ref = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", item)
+        if ref and ref.group(1) != var:
+            # circular references are real — the mutation idioms chain X
+            # through Y and back — so the recursion carries a budget, and
+            # exhausting it reads exactly like an unresolvable reference.
+            depth_key = "_replay_depth"
+            depth = getattr(_replay_items_at, depth_key, 0)
+            if depth < 8:
+                setattr(_replay_items_at, depth_key, depth + 1)
+                try:
+                    nested = _replay_items_at(events, ref.group(1), pos, strip_item)
+                finally:
+                    setattr(_replay_items_at, depth_key, depth)
+            else:
+                nested = None
+            if nested:
+                resolved_items.extend(nested)
+                continue
+            return None
+        if item.startswith("$") and not ref:
+            # genex or complex indirection — same uncomputable class.
+            return None
+        resolved_items.append(item)
+    return resolved_items
 
 
 def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None, external_aliases=None, external_declared=None, include_interface=False) -> list:
