@@ -1717,6 +1717,23 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
             balanced_lines.append(pending)
         lines = balanced_lines
 
+    # loop-carried facts blindness: a flat single pass convicts loop-assigned
+    # variables on their stale pre-loop values — xz's set(HAVE_DECODERS OFF)
+    # at top level reads false forever even though the foreach below writes
+    # ON, and every if(HAVE_DECODERS) region dies before unrolling can ever
+    # materialize the iteration writes. variables mutated inside ANY foreach
+    # body convict unknown instead: the chain survives verbatim through the
+    # fixpoint rounds, the unroll materializes the writes in program order,
+    # and the post-unroll pass — where the loop is gone and the scan finds
+    # nothing — convicts them truthfully.
+    loop_assigned = set()
+    for loop_match in _re.finditer(r"foreach\s*\([^)]*\)(.*?)\bendforeach\b", joined, _re.S | _re.I):
+        for mutation in _re.finditer(r"(?:^|\s)(?:set|list)\s*\(\s*([A-Za-z0-9_]+)", loop_match.group(1), _re.M):
+            loop_assigned.add(mutation.group(1))
+    loop_assigned_pattern = None
+    if loop_assigned and len(loop_assigned) < 64:
+        loop_assigned_pattern = _re.compile(r"\b(?:" + "|".join(_re.escape(name) for name in sorted(loop_assigned)) + r")\b")
+
     def _find_chain(start_index):
         """collect the if/elseif/else/endif chain opening at start_index.
         returns (arms, end_index) where arms is a list of (kind, cond,
@@ -1794,6 +1811,8 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                         # chain through verbatim leaked both arms' writes into
                         # positional replay as unconditional mutations.
                         verdict = False
+                    elif loop_assigned_pattern is not None and loop_assigned_pattern.search(cond):
+                        verdict = None
                     else:
                         verdict = _cond_verdict(cond)
                     if verdict is True:
@@ -3497,7 +3516,13 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # vanished through exactly this). unparseable multiline conditions still
     # evaluate unknown and over-include, which is the honest direction.
     original_text = text
-    text = unroll_cmake_foreach(evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None))
+    evaluated_first = evaluate_cmake_fixpoint(text, preset=eval_preset, probe_facts=probe_facts, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=True, join_multiline=True, base_dir=base_dir, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None)
+    # IN LISTS indirection unrolls only through the capture vocabulary —
+    # xz's foreach(DECODER IN LISTS DECODERS) is the canonical shape, and
+    # without the captured list the loop stays rolled, the iteration writes
+    # never materialize, and every decoder target_sources region dies.
+    unroll_variables = capture_cmake_variables(evaluated_first, base_dir=base_dir, preset_vars={key: (value if isinstance(value, list) else [str(value)]) for key, value in eval_preset.items()}, probe_facts=probe_facts)
+    text = unroll_cmake_foreach(evaluated_first, variables={key: value for key, value in (unroll_variables or {}).items() if value})
     # second program-order pass over the unrolled text: foreach bodies that
     # build file(GLOB pattern lists execute only after unrolling, so the glob
     # expansion the first pass carried cannot see them. the re-evaluation of
@@ -5434,8 +5459,25 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             haystack = None
             if extra_vars and list_var in extra_vars:
                 haystack = extra_vars[list_var]
+            if haystack is None and list_var in options:
+                # the list variable is a variable however it was declared —
+                # a cache-declared list (xz's DECODERS/ENCODERS vocabulary
+                # arrives exactly this way, seeded through the preset before
+                # any line executes) answers membership identically to a
+                # same-file set(). restricting the lookup to sequential
+                # facts convicted every IN_LIST test against cache vocabulary
+                # unknown, and xz's decoder regions died in the pass that was
+                # supposed to convict them true.
+                haystack = options[list_var]
             if haystack is not None:
-                members = [piece for piece in _re.split(r"[;\s]+", str(haystack)) if piece]
+                if isinstance(haystack, (list, tuple)):
+                    # adoption's vocabulary travels list-wrapped — the preset
+                    # seed and the probe facts both — and str() on the
+                    # container decorates every member with brackets and
+                    # quotes no needle ever matches.
+                    members = [str(piece) for piece in haystack if str(piece)]
+                else:
+                    members = [piece for piece in _re.split(r"[;\s]+", str(haystack)) if piece]
                 value = needle in members
                 return (not value) if negated else value
             return None
