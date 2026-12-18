@@ -18199,6 +18199,29 @@ def test_foreach_unroll_treats_scalar_string_as_one_value():
     assert "list(APPEND out b.c)" in out, out
 
 
+def test_duplicate_target_names_merge_extraction_truth():
+    """cmake errors on duplicate target definitions — two same-name targets
+    in extraction are always an inlining artifact (wt's define_c_test
+    expands create_test_executable through both branches of its if/else
+    exec-script split), never tree truth. the merge unions what each
+    expansion carried instead of letting the linkless shadow win."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+
+    targets = parse_cmake_targets(
+        "\n".join(
+            [
+                "add_executable(ex ex.c)",
+                "add_executable(ex ex.c)",
+                "target_link_libraries(ex wiredtiger_shared)",
+                "add_library(wiredtiger_shared SHARED w.c)",
+            ]
+        )
+    )
+    exes = [t for t in targets if t["name"] == "ex"]
+    assert len(exes) == 1
+    assert exes[0]["link"] == ["wiredtiger_shared"]
+
+
 def test_cmake_standard_variables_become_per_target_std_fields():
     """cmake applies CMAKE_CXX_STANDARD as the default for targets created
     in the directory — palite sets 20 locally against the tree-wide 17."""
