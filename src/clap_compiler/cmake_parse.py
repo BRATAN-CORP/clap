@@ -4229,15 +4229,31 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # honest extraction is what target_link_libraries says — nothing more.
     # interface forwarders — pugixml's canonical shape: add_library(pugixml
     # INTERFACE) exists only to forward consumers onto the shared/static
-    # variant. a zero-source target whose only vocabulary is one link edge
-    # is an alias, and consumer edges rewrite through it.
+    # variant. the general cmake truth is wider: a zero-source library IS an
+    # interface target, and interface targets forward ALL their link edges to
+    # consumers — abseil's absl_check chain is the canonical multi-edge shape
+    # (absl_check → log_internal_check_impl → check_op/conditions/strip, every
+    # hop header-only except the leaf). the rewrite expands through chains to
+    # fixpoint so only artifact-carrying targets remain on consumer edges.
     forwarders = {}
     for target in targets:
-        if not target["sources"] and len(target["link"]) == 1:
-            forwarders[target["name"]] = target["link"][0]
+        if not target["sources"] and target["link"] and target["kind"] != "exe":
+            forwarders[target["name"]] = list(target["link"])
     if forwarders:
+        def expand_forwarded(edge, depth=0):
+            if depth > 16 or edge not in forwarders:
+                return [edge]
+            expanded = []
+            for inner in forwarders[edge]:
+                expanded.extend(expand_forwarded(inner, depth + 1))
+            return expanded
+
         for target in targets:
-            target["link"] = [forwarders.get(edge, edge) for edge in target["link"]]
+            rewritten = []
+            for edge in target["link"]:
+                rewritten.extend(expand_forwarded(edge))
+            seen_edges = set()
+            target["link"] = [edge for edge in rewritten if not (edge in seen_edges or seen_edges.add(edge))]
 
     # declarations that never gained a unit — generator-expression-only
     # target_sources bodies and interface forwarders — stay invisible
