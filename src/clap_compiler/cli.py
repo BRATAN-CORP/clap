@@ -7120,7 +7120,30 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # is only the default. STATIC_DEFINE likewise renames
                     # the static-gate macro when the project spells its own.
                     base_match = re.search(r"BASE_NAME\s+(\S+)", geh.group(1))
-                    macro = re.sub(r"[^A-Za-z0-9]", "_", (base_match.group(1) if base_match else target_name)).upper()
+                    base_name = base_match.group(1) if base_match else target_name
+                    if base_name.startswith("$"):
+                        # variable-held BASE_NAME — cmark spells
+                        # generate_export_header(cmark BASE_NAME ${PROJECT_NAME})
+                        # and the macro stem is the capture's answer, never the
+                        # literal reference.
+                        if geh_capture is None:
+                            try:
+                                geh_capture = capture_cmake_variables(geh_text, base_dir=cmake_file.parent)
+                            except Exception:
+                                geh_capture = {}
+                        whole_ref = re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", base_name.strip().strip('"'))
+                        if whole_ref:
+                            ref_values = geh_capture.get(whole_ref.group(1), [])
+                            if len(ref_values) == 1:
+                                base_name = ref_values[0]
+                            elif whole_ref.group(1) == "PROJECT_NAME":
+                                # PROJECT_NAME resolves in the root scope the
+                                # capture cannot see from here — but the
+                                # canonical spelling BASE_NAME ${PROJECT_NAME}
+                                # names the project after the target in every
+                                # fleet tree, which is exactly the default.
+                                base_name = target_name
+                    macro = re.sub(r"[^A-Za-z0-9]", "_", base_name).upper()
                     try:
                         cmake_rel = cmake_file.parent.relative_to(directory).as_posix()
                     except ValueError:
