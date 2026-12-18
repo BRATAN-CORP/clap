@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.192.0
 
 ### adoption truth — vendored cmake never constitutes the project, composition convicts by compilability
 
@@ -17,7 +17,6 @@
   named exclusively by a carrier (redis-cli's linenoise.h) never earned its
   directory and the composed tool failed its first include. the include set
   is project-global either way, so carriers scan beside the library units.
-
 
 - **vendored-cmake recognition**: a tree whose cmake files live only inside
   vendored-dependency directories (deps/, third_party/, vendor/ and kin) is
