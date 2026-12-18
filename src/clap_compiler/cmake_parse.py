@@ -1914,6 +1914,50 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 if len(list_tokens) >= 2 and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", list_tokens[1]):
                     defined_names.add(list_tokens[1])
                     facts.setdefault(list_tokens[1], "")
+            elif head == "string" and "(" in stripped and ")" in stripped:
+                # string(COMPARE op s1 s2 out) computes host-independent
+                # boolean truth at configure time — the is_top_project idiom
+                # (COMPARE EQUAL of the source dirs) gates the entire
+                # developer-mode surface of modern trees, and an unmodeled
+                # write strands every downstream if() on the name unknown.
+                str_body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+                cmp_match = _re.match(r'(?i)\s*COMPARE\s+(EQUAL|NOTEQUAL|LESS|GREATER|LESS_EQUAL|GREATER_EQUAL)\s+"?([^"\s]+)"?\s+"?([^"\s]+)"?\s+([A-Za-z_][A-Za-z0-9_]*)', str_body)
+                if cmp_match:
+                    def _cmp_expand(piece):
+                        def _sub(m):
+                            ref = m.group(1)
+                            if ref in facts:
+                                return facts[ref]
+                            if preset and ref in preset:
+                                pv = preset[ref]
+                                if isinstance(pv, bool):
+                                    return "1" if pv else ""
+                                if isinstance(pv, (list, tuple)):
+                                    return ";".join(str(p) for p in pv)
+                                return str(pv)
+                            if ref == "CMAKE_SOURCE_DIR" or ref == "CMAKE_CURRENT_SOURCE_DIR":
+                                # in the root file both anchor the tree root —
+                                # exactly the equality the idiom tests.
+                                return str(base_dir) if base_dir is not None else ""
+                            return ""
+                        return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _sub, piece)
+                    left = _cmp_expand(cmp_match.group(2))
+                    right = _cmp_expand(cmp_match.group(3))
+                    cmp_op = cmp_match.group(1).upper()
+                    if cmp_op == "EQUAL":
+                        cmp_result = left == right
+                    elif cmp_op == "NOTEQUAL":
+                        cmp_result = left != right
+                    elif cmp_op == "LESS":
+                        cmp_result = left < right
+                    elif cmp_op == "GREATER":
+                        cmp_result = left > right
+                    elif cmp_op == "LESS_EQUAL":
+                        cmp_result = left <= right
+                    else:
+                        cmp_result = left >= right
+                    facts[cmp_match.group(4)] = "1" if cmp_result else ""
+                    defined_names.add(cmp_match.group(4))
             elif head == "project" and ")" in stripped and base_dir is not None:
                 proj_body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
                 proj_tokens = proj_body.split()
@@ -3572,6 +3616,13 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # host-probe seeds participate in region evaluation exactly like the
     # options do: find_file's answer decides IF(HAVE_FETCH_H) on this host,
     # and an evaluation blind to the seed keeps the dead region alive.
+    # return() ends the processing of the FILE it executes in — simdjson
+    # gates its entire developer subtree behind if(NOT SIMDJSON_DEVELOPER_MODE)
+    # return() endif() at top level, and every add_subdirectory below the
+    # guard is dead text in a default configure. the same guard-clause
+    # control flow the inlined function bodies already read: the trailing
+    # file body belongs to the region's implicit else arm.
+    text = apply_return_guard_semantics(text)
     eval_preset = dict(external_options or {})
     for seed_key, seed_value in (preset_vars or {}).items():
         if seed_key not in eval_preset:

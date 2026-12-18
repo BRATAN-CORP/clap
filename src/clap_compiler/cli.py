@@ -5021,7 +5021,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         continue
                 if macro_vocab:
                     raw_text = _inline_fns(raw_text, macro_vocab)
-                evaluated = evaluate_cmake_options(raw_text, preset=merged_options, external_assigned=_options_tree_assigned, convict_undefined=True)
+                # file-level return() is control flow the descent scan must
+                # read: simdjson's root file guards every developer
+                # add_subdirectory behind if(NOT SIMDJSON_DEVELOPER_MODE)
+                # return() endif(), and the unevaluated spelling keeps
+                # fuzz/tests/benchmark descendable in a default configure
+                # exactly as if the guard were absent.
+                from .cmake_parse import apply_return_guard_semantics as _ret_guard
+                raw_text = _ret_guard(raw_text)
+                # the fixpoint walker, not the single pass: an empty true
+                # arm (the guard-clause shape the return transform produces)
+                # drops its else exactly there, and the descent diff is only
+                # as honest as the evaluation it reads.
+                from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix_sub
+                evaluated = _eval_fix_sub(raw_text, preset=merged_options, external_assigned=_options_tree_assigned, convict_undefined=True, preserve_unknown=True)
                 _evaluated_cache[cmake_file] = (raw_text, evaluated)
                 sub_pattern = re.compile(r"(?im)^\s*add_subdirectory\s*\(\s*([A-Za-z0-9_./+-]+)")
                 raw_subs = {m.group(1) for m in sub_pattern.finditer(raw_text)}
