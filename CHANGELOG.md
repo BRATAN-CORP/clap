@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.190.0
+
+### adoption truth — the entry-point scan reads the preprocessor it scans
+
+A heuristic-adoption release closing the conditional-entry-point class: units
+whose main() hides behind preprocessor conditions now convict by the same
+rules the platform's own preprocessor would apply.
+
+- **bounded-preprocessor carrier scan**: the main() carrier scan no longer
+  reads raw text — it evaluates `#if`/`#elif`/`#ifdef` positionally with
+  boolean algebra over file-local macros and host truth (`__linux__`,
+  `_WIN32` and kin). undefined identifiers read as false exactly as the
+  preprocessor's zero-rule demands; undecidable positions stay conditional
+  and the unit stays a library citizen instead of vanishing. sqlite3 — the
+  most-deployed C library in existence — now adopts to a working `sqlite3`
+  shell binary: `select 1+1, sqlite_version()` answers `2|3.51.2` from a
+  clap-built executable where every earlier version dropped the shell
+  because SQLITE_CDECL-decorated entry spelling hid behind conditions.
+- **self-defined truthy macros convict**: a `#define` in fully-live position
+  feeds the scan's own macro table, so `SQLITE_OS_UNIX 1`-style self-evident
+  truths resolve instead of staying unknown.
+
 ## 0.189.0
 
 ### adoption truth — foreign platforms convict themselves, tools stop vanishing
