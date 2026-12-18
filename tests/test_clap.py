@@ -18085,3 +18085,20 @@ def test_cmake_alias_declaration_resolves_ahead_of_namespace_heuristic():
     )
     targets = {t["name"]: t for t in parse_cmake_targets(text)}
     assert targets["palite"]["link"] == ["sqlite3_lib"]
+
+
+def test_substitute_tracks_cache_form_value_without_docstring_prose():
+    # set(VAR value CACHE TYPE "docstring") — everything past the CACHE
+    # keyword is metadata. the substitution tracker must not leak the
+    # docstring words into the value: wiredtiger's terminal
+    # set(HAVE_LIBQPL OFF CACHE INTERNAL "qpl available on system") then
+    # expanded ${HAVE_LIBQPL} into `OFF qpl available on system`, and the
+    # prose-polluted truth read truthy where cmake reads the scalar OFF.
+    from clap_compiler.cmake_parse import substitute_cmake_sequential, capture_cmake_variables
+    text = (
+        'set(HAVE_LIBQPL OFF CACHE INTERNAL "qpl available on system")\n'
+        'set(default_enable_iaa ${HAVE_LIBQPL})\n'
+    )
+    substituted = substitute_cmake_sequential(text)
+    captured = capture_cmake_variables(substituted)
+    assert captured["default_enable_iaa"] == ["OFF"], captured
