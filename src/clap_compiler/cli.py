@@ -5613,6 +5613,22 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for cmake_file in cmake_files[:6]:
                 try:
                     probe_text = spliced_cmake_text(cmake_file)
+                    # the find directives a tree writes inside its own
+                    # helper functions exist only after inlining —
+                    # wiredtiger's wt_find_library wraps find_library in a
+                    # macro every third-party probe dispatches through, and
+                    # the host answer seeding below is blind to the wrapped
+                    # spelling. inlining is cheap here: the function
+                    # vocabulary is already built for the adoption itself.
+                    if cmake_functions:
+                        probe_text = inline_cmake_functions(probe_text, cmake_functions)
+                        # the wrapped spellings hold their targets in
+                        # function-local temporaries — wt_find_library emits
+                        # find_library(${_name_upper}_LIBRARY ${_libname}),
+                        # and only the sequential substitution resolves the
+                        # derivation chain into the literal qpl the scan
+                        # below can probe the host for.
+                        probe_text = substitute_cmake_sequential(probe_text, base_dir=cmake_file.parent)
                 except OSError:
                     continue
                 for ff in re.finditer(r"(?im)^\s*find_file\s*\(\s*([A-Za-z0-9_]+)\s+(?:NAMES?\s+)?([A-Za-z0-9_./+-]+)", probe_text):
