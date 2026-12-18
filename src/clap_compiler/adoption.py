@@ -71,6 +71,7 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
     cmake_modules = []
     cmake_cache = os.path.normcase("CMakeCache.txt")
     cmake_lists = os.path.normcase("CMakeLists.txt")
+    skipped_cmake = []
     for folder, children, names in os.walk(root):
         directory = Path(folder)
         relative = directory.relative_to(root)
@@ -82,8 +83,11 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
         cmake_dir = _CMAKE_SKIP.isdisjoint(relative.parts)
         for name in names:
             key = os.path.normcase(name)
-            if cmake_dir and key == cmake_lists:
-                cmake_files.append(directory / name)
+            if key == cmake_lists:
+                if cmake_dir:
+                    cmake_files.append(directory / name)
+                else:
+                    skipped_cmake.append(directory / name)
             if key.endswith(".cmake"):
                 cmake_modules.append(directory / name)
             if not source_dir:
@@ -214,6 +218,63 @@ def scan_adoption_tree(root: Path) -> AdoptionFiles:
                 drop |= {os.path.normcase(str(u)) for u in src_units if os.path.normcase(str(u.parent)) in convicted_dirs}
                 for key in sources:
                     sources[key] = [path for path in sources[key] if os.path.normcase(str(path)) not in drop]
+
+    # harness-skip yields to execution truth: a skipped directory whose
+    # add_subdirectory edge sits at the top level of its parent — never
+    # inside any if() region — is unconditionally part of the build exactly
+    # the way cmake executes it. wiredtiger's ext/test/ extensions are
+    # loadable product modules reached precisely this way, while xz's
+    # if(BUILD_TESTING)-gated harnesses stay skipped. edges chain: a
+    # resurrected parent's own unconditional edges resurrect further.
+    import re as _re_resurrect
+    sub_edge = _re_resurrect.compile(r"(?im)^\s*add_subdirectory\s*\(\s*\"?([A-Za-z0-9_./+-]+)")
+
+    def unconditional_edges(cmake_path):
+        try:
+            lines = cmake_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            return []
+        edges = []
+        depth = 0
+        for line in lines:
+            stripped = line.strip()
+            if _re_resurrect.match(r"(?i)^if\s*\(", stripped):
+                depth += 1
+                continue
+            if _re_resurrect.match(r"(?i)^endif", stripped):
+                depth = max(0, depth - 1)
+                continue
+            if depth == 0:
+                edge = sub_edge.match(line)
+                if edge:
+                    edges.append(edge.group(1))
+        return edges
+
+    include_dirs = {cf.parent.resolve() for cf in cmake_files}
+    for _round in range(8):
+        unskipped = []
+        for candidate in skipped_cmake:
+            candidate_dir = candidate.parent.resolve()
+            hit = False
+            for live_dir in list(include_dirs):
+                live_file = live_dir / "CMakeLists.txt"
+                for edge in unconditional_edges(live_file):
+                    try:
+                        if (live_dir / edge).resolve() == candidate_dir:
+                            hit = True
+                            break
+                    except OSError:
+                        continue
+                if hit:
+                    break
+            if hit:
+                unskipped.append(candidate)
+        if not unskipped:
+            break
+        for candidate in unskipped:
+            skipped_cmake.remove(candidate)
+            cmake_files.append(candidate)
+            include_dirs.add(candidate.parent.resolve())
 
     return AdoptionFiles(
         sources=[path for group in sources.values() for path in sorted(group)],
