@@ -10587,7 +10587,7 @@ def test_dependency_defines_unknown_keys_still_rejected(tmp_path):
         assert "unknown" in str(error).lower()
 
 
-def test_init_adopt_warns_on_multiple_mains(tmp_path, capsys):
+def test_init_adopt_composes_multiple_mains(tmp_path, capsys):
     src = tmp_path / "src"
     src.mkdir()
     (src / "app.c").write_text("int main(void) { return 0; }\n")
@@ -10598,17 +10598,17 @@ def test_init_adopt_warns_on_multiple_mains(tmp_path, capsys):
     result = main(["init", "--adopt", str(tmp_path)])
     assert result == 0
     err = capsys.readouterr().err
-    assert "multiple sources define main()" in err
-    # the shorter stem is the likely primary tool: app stays, tool is excluded
+    # nothing is dropped: every carrier composes as its own executable target
+    assert "several entry points" in err
     assert "src/tool.c" in err
     assert "helper" not in err
     toml = (tmp_path / "clap.toml").read_text()
     assert '"src/app.c"' in toml
-    assert '"src/tool.c"' not in toml
+    assert '"src/tool.c"' in toml
     assert '"src/helper.c"' in toml
 
 
-def test_init_adopt_prefers_project_named_main(tmp_path, capsys):
+def test_init_adopt_composes_project_named_main(tmp_path, capsys):
     src = tmp_path / "src"
     src.mkdir()
     project = tmp_path / "mylang"
@@ -10621,9 +10621,9 @@ def test_init_adopt_prefers_project_named_main(tmp_path, capsys):
     result = main(["init", "--adopt", str(project)])
     assert result == 0
     toml = (project / "clap.toml").read_text()
-    # exact project-name match beats the shorter stem
+    # both carriers compose — the project-named one and the shorter stem alike
     assert '"mylang.c"' in toml
-    assert '"mc.c"' not in toml
+    assert '"mc.c"' in toml
 
 
 def test_init_adopt_silent_for_single_main(tmp_path, capsys):
