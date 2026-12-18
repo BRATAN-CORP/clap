@@ -5955,9 +5955,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # system library, and the classification needs the raw scan
             # because the live extraction correctly omits the dead ones.
             tree_declared_names = set()
-            for _decl_file in cmake_files:
+            # the raw vocabulary scan reads every CMakeLists.txt in the tree —
+            # harness-skipped files included — because its purpose is exactly
+            # the names live extraction never reaches: windows_shim is declared
+            # in a directory that correctly stays skipped on linux, and that
+            # is precisely why its references must not decay into -l phantoms.
+            for _decl_file in directory.rglob("CMakeLists.txt"):
                 try:
-                    _decl_text = spliced_cmake_text(_decl_file)
+                    _decl_text = _decl_file.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
                     continue
                 for _dm in re.finditer(r"(?im)^\s*add_(?:library|executable)\s*\(\s*([A-Za-z0-9_+.-]+)([^)]*)", _decl_text):
@@ -6323,7 +6328,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # precisely a system library wearing a target name.
             tree_declared_names = set()
             import re as _re_decl
-            for cmake_source in list(inputs.cmake_files) + list(inputs.cmake_modules):
+            for cmake_source in list(inputs.cmake_files) + list(inputs.cmake_modules) + list(directory.rglob("CMakeLists.txt")):
                 try:
                     decl_text = cmake_source.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
