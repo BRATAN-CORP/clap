@@ -6518,6 +6518,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if target["link"]:
                     quoted_links = ", ".join(f'"{link}"' for link in target["link"])
                     lines.append(f"link = [{quoted_links}]")
+                if target.get("c_std"):
+                    lines.append(f'c_std = "{target["c_std"]}"')
+                if target.get("cpp_std"):
+                    lines.append(f'cpp_std = "{target["cpp_std"]}"')
                 chunks.append("\n".join(lines))
             targets_block = "\n\n".join(chunks)
             # configure_file() extraction — the template half of cmake's
