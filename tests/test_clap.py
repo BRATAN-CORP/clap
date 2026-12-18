@@ -14458,6 +14458,24 @@ def test_cmake_glob_anchor_derived_patterns_resolve():
     assert any("lz4.c" in entry for entry in sources), variables
 
 
+def test_cmake_defined_empty_expands_empty_in_embedded_scalar():
+    """set(X "" CACHE ...) captures as the empty list because cmake's empty
+    string IS the empty list — but the embedded expansion of a target name
+    through it must still yield the literal pieces. minizip-ng's
+    MINIZIP_TARGET=minizip${MZ_LIB_SUFFIX} extracts nothing without this."""
+    from clap_compiler import cmake_parse
+
+    text = (
+        'set(MZ_LIB_SUFFIX "" CACHE STRING "suffix")\n'
+        'set(MINIZIP_TARGET minizip${MZ_LIB_SUFFIX})\n'
+        'add_library(${MINIZIP_TARGET} mz_zip.c mz_os.c)'
+    )
+    targets = cmake_parse.parse_cmake_targets(text)
+    assert [(t.get("name"), t.get("sources")) for t in targets] == [
+        ("minizip", ["mz_zip.c", "mz_os.c"])
+    ]
+
+
 def test_cmake_variable_held_option_default_convicts():
     """lz4 is the canonical shape: option(LZ4_BUILD_CLI "doc"
     ${LZ4_BUILD_CLI_DEFAULT}) — the seed pass matched no literal default
