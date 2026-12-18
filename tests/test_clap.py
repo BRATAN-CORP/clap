@@ -18131,3 +18131,59 @@ mprobe()
 '''
     out_m = inline_cmake_functions(macro_text, {"mprobe": ([], 'set(mfound "yes")')})
     assert "mfound__in" not in out_m
+
+
+def test_capture_cache_form_first_write_persists_without_force():
+    # cmake cache semantics: the first set(X v CACHE ...) initializes the
+    # entry and later non-FORCE writes are no-ops; only FORCE overrides.
+    # capture's positional union inverted exactly the idiom config-style
+    # helpers depend on — the default write lands first.
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    text = (
+        'set(OTHER A CACHE BOOL "x")\n'
+        'set(OTHER B CACHE BOOL "x")\n'
+        'set(FORCED A CACHE BOOL "x")\n'
+        'set(FORCED B CACHE BOOL "x" FORCE)\n'
+    )
+    captured = capture_cmake_variables(text)
+    assert captured["OTHER"] == ["A"], captured
+    assert captured["FORCED"] == ["B"], captured
+
+
+def test_literal_strequal_empty_string_is_text_truth():
+    # if(("" STREQUAL "") ...) — both sides literals after parameter
+    # substitution; the guard-clause idiom depends on the empty-literal
+    # comparison answering true. bareword left sides stay variable reads.
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint
+    text = 'if(("" STREQUAL "") OR ("" STREQUAL "NOTFOUND"))\nset(enabled ON)\nendif()\n'
+    assert "set(enabled ON)" in evaluate_cmake_fixpoint(text, convict_undefined=True)
+    host = 'if(CMAKE_SYSTEM_NAME STREQUAL "Linux")\nset(hostyes ON)\nendif()\n'
+    assert "set(hostyes ON)" in evaluate_cmake_fixpoint(host, convict_undefined=True)
+
+
+def test_inlined_return_guard_clause_folds_tail_into_else():
+    # cmake return() ends the invocation: if(COND)...return()...endif()
+    # followed by more body means the tail only runs when COND is false.
+    # eval_dependency's empty-dependency early answer was overwritten by
+    # the fallthrough write two lines later without the fold.
+    from clap_compiler.cmake_parse import inline_cmake_functions, evaluate_cmake_fixpoint, capture_cmake_variables, cmake_unconditional_text
+    funcs_text = (
+        "function(eval_dependency depends enabled)\n"
+        '    if(("${depends}" STREQUAL ""))\n'
+        "        set(enabled ON PARENT_SCOPE)\n"
+        "        return()\n"
+        "    endif()\n"
+        "    set(enabled OFF PARENT_SCOPE)\n"
+        "endfunction()\n"
+        'eval_dependency("" enabled)\n'
+        "if(enabled)\n"
+        'set(WITH_PIC ON CACHE BOOL "d")\n'
+        "else()\n"
+        'set(WITH_PIC OFF CACHE BOOL "d" FORCE)\n'
+        "endif()\n"
+    )
+    funcs = {"eval_dependency": (["depends", "enabled"], 'if(("${depends}" STREQUAL ""))\nset(enabled ON PARENT_SCOPE)\nreturn()\nendif()\nset(enabled OFF PARENT_SCOPE)')}
+    inlined = inline_cmake_functions(funcs_text, funcs)
+    evaluated = evaluate_cmake_fixpoint(inlined, convict_undefined=True, preserve_unknown=True)
+    captured = capture_cmake_variables(cmake_unconditional_text(evaluated))
+    assert captured.get("WITH_PIC") == ["ON"], captured
