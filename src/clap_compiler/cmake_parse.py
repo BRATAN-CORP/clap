@@ -1113,6 +1113,57 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
                     value = bound.get(key, "")
                     result = result.replace("${" + prefix + "_" + key + "}", value)
                     result = _re.sub(r"(?<![A-Za-z0-9_+./-])" + _re.escape(prefix + "_" + key) + r"(?![A-Za-z0-9_+./-])", lambda _m, _v=value: _v, result)
+            # the literal-args form binds here for the same positional reason:
+            # the invocation tail is literal tokens exactly once — at inline
+            # time — while a post-pass set() emission leaves every invocation
+            # sharing one global variable family, and abseil's two hundred
+            # absl_cc_library bodies then read the LAST invocation's sources
+            # into every target. values substitute textually per invocation,
+            # which is the exact cmake function-scope semantics.
+            for pa in _re.finditer(
+                r'(?is)cmake_parse_arguments\s*\(\s*(?!PARSE_ARGV)([A-Za-z0-9_]+)\s+"([^"]*)"\s+"([^"]*)"\s+"([^"]*)"([^)]*)\)',
+                result,
+            ):
+                prefix = pa.group(1)
+                pa_options = [x for x in _re.split(r"[;\s]+", pa.group(2)) if x]
+                pa_one = [x for x in _re.split(r"[;\s]+", pa.group(3)) if x]
+                pa_multi = [x for x in _re.split(r"[;\s]+", pa.group(4)) if x]
+                pa_keywords = set(pa_options) | set(pa_one) | set(pa_multi)
+                tail_text = _strip_cmake_comments(pa.group(5))
+                pa_tail = []
+                for piece in _re.finditer(r'"((?:\\.|[^"\\])*)"|(\S+)', tail_text):
+                    pa_tail.append(piece.group(1) if piece.group(1) is not None else piece.group(2))
+                bound = {}
+                idx = 0
+                while idx < len(pa_tail):
+                    token = pa_tail[idx]
+                    if token in pa_options:
+                        bound[token] = "TRUE"
+                        idx += 1
+                    elif token in pa_one:
+                        bound[token] = pa_tail[idx + 1] if idx + 1 < len(pa_tail) else ""
+                        idx += 2
+                    elif token in pa_multi:
+                        values = []
+                        idx += 1
+                        while idx < len(pa_tail) and pa_tail[idx] not in pa_keywords:
+                            values.append(pa_tail[idx])
+                            idx += 1
+                        bound[token] = " ".join(values)
+                    else:
+                        idx += 1
+                for key in pa_options:
+                    value = bound.get(key, "FALSE")
+                    result = result.replace("${" + prefix + "_" + key + "}", value)
+                    result = _re.sub(r"(?<![A-Za-z0-9_+./-])" + _re.escape(prefix + "_" + key) + r"(?![A-Za-z0-9_+./-])", lambda _m, _v=value: _v, result)
+                for key in pa_one + pa_multi:
+                    value = bound.get(key, "")
+                    result = result.replace("${" + prefix + "_" + key + "}", value)
+                    result = _re.sub(r"(?<![A-Za-z0-9_+./-])" + _re.escape(prefix + "_" + key) + r"(?![A-Za-z0-9_+./-])", lambda _m, _v=value: _v, result)
+                # the command is fully consumed — leaving it in place lets the
+                # post-pass re-emit global set() lines whose last-writer-wins
+                # capture is exactly the collision this substitution removes.
+                result = result.replace(pa.group(0), "")
             changed = True
             out.append("\n" + result + "\n")
             pos = close + 1
@@ -3784,10 +3835,16 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
         if len(tokens) < 2:
             continue
-        name = tokens[0].strip().strip('"')
-        if name not in by_name:
+        literal_ts = tokens[0].strip().strip('"')
+        # the same one-token indirection targets themselves wear: abseil
+        # creates add_library(${_NAME}) empty and appends every source
+        # through target_sources(${_NAME} ...) — without resolution the
+        # appends die against a literal that never exists in by_name and
+        # the whole tree extracts hollow.
+        resolved_ts = resolve_name(tokens[0]) or (literal_ts if literal_ts in by_name else None)
+        if resolved_ts is None:
             continue
-        target = by_name[name]
+        target = by_name[resolved_ts]
         body = [tok for tok in tokens[1:] if tok.strip().strip('"').upper() not in ("PRIVATE", "PUBLIC", "INTERFACE")]
         for item in sources_of(body, pos=match.start()):
             if item not in target["sources"]:
