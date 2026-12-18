@@ -32,6 +32,70 @@ $ ./tests
 
 Validated end to end: **googletest 1.15** (four libraries, assertions pass), **mbedtls 3.6.2** (three crypto libraries, SHA-256("abc") hashes correctly), **zstd 1.5.6** (the nested-cmake-root shape — cmake lives entirely at `build/cmake` and derives its source root procedurally; zero compile errors, the portable library roundtrips compression byte-exact), **simdjson** (core library — `libsimdjson.a` parses real JSON correctly through the codegen-accumulator shape), **cwalk** (zero-edit — basename/join correct), **googletest+googlemock** (gmock expectation framework validates: EXPECT_CALL/WillOnce roundtrip passes), **double-conversion** (zero-edit), **zlib 1.3.1** (roundtrip byte-exact, correct version), **zopfli** (the CLI compresses and system gzip decompresses byte-exact — full interop), **msgpack-c** (pack/unpack roundtrip correct), **libtommath** (bignum arithmetic correct), **snappy** (compression roundtrip byte-exact, 175000 → 8313 bytes), **libuev**, **lua 5.5** (the interpreter executes real Lua code — `print(1+1)` evaluates correctly), **linenoise** (link-validated, correct static artifact inference), **frozen** (json_scanf extracts correct values), **microui** (zero-error library, correct static inference), **pdjson** (streaming parse correct), **parson** (roundtrip correct), **tinyexpr** (arithmetic evaluation correct), **cJSON** (roundtrip correct and the upstream test suite passes against the clap-built library), **ryu** (shortest-roundtrip float formatting correct), **mongoose** (the amalgamation validates — overlap detection drops the duplicated split units), **kubazip** (python's stdlib zipfile reads the archive byte-exact), **sds**, **json-c** (parses correctly through the real API), **iniparser**, **yaml-cpp 0.8.0** (29 C++ units, the parse binary round-trips YAML), **pugixml** (library builds, attributes parse), **libuv 1.49** (all four test binaries — uv_run_tests, uv_run_tests_a, uv_run_benchmarks_a — link and launch, the runner enumerating its full TAP plan of 440 tests), **brotli 1.1** (the CLI compresses and decompresses byte-identical and the library archives roundtrip byte-exact through the encode/decode API), **jansson 2.14** (20 targets, zero compile errors, the library roundtrips pack/serialize/parse correctly), **miniz 3.0.2** (zero-edit, compress/uncompress byte-exact), **libyaml 0.2.5** (the parser roundtrips a document with correct scalar events), **xz 5.6.3** (zero compile errors across every target — liblzma roundtrips byte-exact, xzdec decodes a real python-lzma stream byte-exact, and the xz CLI itself round-trips compression byte-exact; test_big_endian thread-through, struct-member probes and multi-line option seeding closed the pollution story), **utf8proc** (zero-edit, NFC normalization roundtrips), **nano 9.3** (the binary answers its version — shell-variable-indirect defines and default-on feature semantics), **xxhash 0.8.3** (xxhsum matches the reference implementation byte-exact), **lcms2 2.20** (the fully-modular cmake shape — every target inside module functions exporting through PARENT_SCOPE; core library validated: white-point conversion correct, sRGB profile creates), **libjpeg-turbo** (zero compile errors across all multi-precision variants via adopted-tree dialect leniency; the remaining link boundary is the NASM assembly simd objects — clap ships no assembler path), **libwebp** (the hardest composition shape yet: source lists parsed out of automake `Makefile.am` files at configure time, pure `$<TARGET_OBJECTS:>` aggregate composition — a consumer encodes a lossless RIFF stream and decodes it byte-exact), **curl 8.10** (fully closed — the curl binary itself links with zero errors and answers HTTP 200 on real network requests; the largest cmake probe vocabulary yet adopted, multi-line paren-delimited commands, conviction threading and echo-codegen all general mechanisms), **libdeflate 1.x** (zero-edit, zero compile errors, deflate roundtrip byte-exact), **pigz** (the makefile rule-line vote shape — compresses to gzip python's zlib reads byte-exact and decompresses back round-trip), **whereami** (zero-edit, angled in-tree include resolution), **dyad** (static-perfect adoption, the stream API works), **tinycthread** (thrd_create/join runs a real thread), **tinyspline** (ts_bspline_new answers TS_SUCCESS), **sqlitecpp** (in-memory database insert/select roundtrips correctly — COMPILE_FLAGS macro-shape filtering keeps `-fPIC` out of the define surface), **semver** (the inclusion-amalgamation harness shape — semver_unit.c carrying `#include "semver.c"` is a test runner, never a translation unit), **cblosc** (lz4 roundtrip byte-exact, 4000 → 1244 bytes), **jq 1.x** (zero compile errors, the binary evaluates real queries — `.a[1]` over `{"a": [1,2,3]}` answers `2`; the harness-stem/no-main discrimination keeps jq_test.c, which upstream's own LIBJQ_SRC votes for), **libzip** (the crypto backend chain resolves on the actual host — only `zip_crypto_openssl.c` compiles — and zipmerge/ziptool link; the honest remainder is the `zip_err_str.c` custom-command codegen), **entr** (the plain-makefile include-chain shape — Makefile.linux unions Makefile.bsd flags exactly like make does; the binary answers release 5.9), **cello** (the object system works through the clap-built library — String new/len correct), **htop 3.x** (zero compile errors end-to-end — automake += append semantics, AC_ARG default actions, and slash-spelling probe subjects; the honest remainder is the procedural pkg-config curses ladder at link time)), **libssh2 1.11** (the crypto-backend selection shape — LIBSSH2_OPENSSL extraction exact, `libssh2_version()` answers `1.11.1_DEV` through the clap-built static archive), **libsodium** (the large autotools probe surface — SHA-256("abc") hashes byte-exact against the reference through the clap-built static archive), **libpng 1.6.44** (version exact, write struct creates — validated linking against the clap-built zlib archive, the manifest carrying the honest external `z` dependency exactly as upstream), **cmocka** (the cmake test framework itself), **htslib** (the makefile include-chain shape — adoption follows `-include` into chained fragments with generation-rule fallback, substitution references resolve per-element, and the AC_INIT version fallback synthesizes htscodecs version.h exactly; the library builds end-to-end and `htscodecs_version()` answers `1.6.7` byte-exact), **libarchive 3.9** (fully closed — all six targets build: `libarchive.so`/`libarchive_static.a` and the bsdcat/bsdcpio/bsdtar/bsdunzip CLI tools; bsdtar creates and reads real tar archives and answers its version byte-exact host truth `bsdtar 3.9.0 - libarchive 3.9.0dev zlib/1.2.11 liblzma/5.2.5 bz2lib/1.0.8 openssl/3.0.2`; the layer stack: probe-truth environment parity with cmake's own configure semantics, project-macro probe extraction, version-file chain resolution, standalone nested project exclusion, and per-library find_package seeding).
 
+
+## protobuf, WiredTiger, xz — the cmake truth cascade
+
+The deepest cmake trees in the ecosystem nest three machineries at once:
+user-defined macros generating targets, platform-conditional host truth,
+and cross-file variable scoping. protobuf + abseil-cpp + upb is the hardest
+shape validated: `protoc` — the protobuf compiler itself, a 130MB binary —
+builds from a zero-edit adoption and compiles real `.proto` files:
+
+```console
+$ clap init --adopt .
+Created clap.toml translating 103 cmake target(s) natively — review, then: clap build .
+$ clap build   # 206+ artifacts: libprotobuf.a, libprotoc.a, protoc-gen-upb, ...
+$ ./bin/protoc --version
+protoc 39.0-dev
+$ ./bin/protoc --cpp_out=. example.proto && ls example.pb.cc
+example.pb.cc
+```
+
+The layers that fell, each a general cmake semantic: `cmake_parse_arguments`
+binding per invocation (200 `absl_cc_library` bodies no longer share one
+global variable scope — every target compiles its own sources, not the last
+call's), colon truth in capture (`absl::strings` namespaced names survive),
+interface libraries forwarding transitive usage requirements exactly as cmake
+resolves them, empty `if()` convicting false (verified against a live cmake
+configure), cross-file expansion through the merged tree, positional embedded
+expansion, and vendored-dependency recognition (abseil is the dependency, not
+a standalone project — protobuf consumes it through the same tree).
+
+**WiredTiger** — MongoDB's storage engine, the deepest conditional-compilation
+tree validated — closes end-to-end: 187 artifacts, the `wt` CLI creates real
+databases, examples read and write data, 46 csuite configurations run green:
+
+```console
+$ ./bin/wt -V
+WiredTiger 12.0.0: (November 15, 2024)
+$ mkdir db && ./bin/wt -h db create -c "key_format=S,value_format=S" table:t
+$ ls db
+WiredTiger  WiredTiger.basecfg  WiredTiger.lock  WiredTiger.turtle  ...
+```
+
+The mechanism stack underneath: positional freeze (cmake copies a variable's
+value at the assignment position, never the final binding), function scope
+per invocation, cache first-write semantics, `return()` control flow,
+descent-chain inheritance (parent→child scoping, siblings never bleed
+sideways), loop-carried facts for foreach accumulation, file-level return
+guards, and dead-region evaluation that drops host-dead platform alternatives
+exactly where cmake's own evaluator would.
+
+**xz 5.6+** closes the same cascade class from the autotools side: liblzma
+archives every codec unit (lzma/lzma2/delta both directions), the xz CLI
+roundtrips byte-exact, and python's lzma module decodes clap-built xz output
+— format interoperability, not just self-consistency.
+
+**zstd**, **quickjs** (qjs executes real JavaScript), **libwebp** (23
+artifacts, cwebp compresses PNG to valid RIFF/WEBP), **lua 5.4** (lua + luac
+compose as separate tools over the shared library — multi-carrier composition),
+**re2** (composes against the abseil dependency added declaratively —
+`clap add --git` + `clap build`, RE2::FullMatch runs), **htslib** with
+htscodecs, **libevent**, **pcre2**, **libcbor** (configured outputs anchor
+at the project root — cmake's binary-dir include truth), **snappy**,
+**tinyxml2**, **oniguruma**, **parson** — all validated zero-edit on the
+reference Linux host, the catalog growing per release.
+
 ## hiredis and cJSON — cmake trees without cmake
 
 cmake is the other half of the C ecosystem, and the zero-setup premise is that the pinned toolchain suffices — no system cmake in the loop. `clap init --adopt` reads the fixed vocabulary per target now: `add_executable`/`add_library` translate into `[[targets]]`, `set()` indirection resolves (including the accumulation idiom `set(VAR ${VAR} x.c)` and variable-named targets), and `target_link_libraries` edges between extracted targets become inter-target `link` entries.
