@@ -14458,6 +14458,28 @@ def test_cmake_glob_anchor_derived_patterns_resolve():
     assert any("lz4.c" in entry for entry in sources), variables
 
 
+def test_cmake_variable_held_option_default_convicts():
+    """lz4 is the canonical shape: option(LZ4_BUILD_CLI "doc"
+    ${LZ4_BUILD_CLI_DEFAULT}) — the seed pass matched no literal default
+    and seeded OFF regardless, poisoning the name before the positional
+    handlers could expand the variable. every if() below convicted false
+    and the executable targets dropped out of extraction entirely."""
+    from clap_compiler.cmake_parse import evaluate_cmake_fixpoint, parse_cmake_targets
+    text = (
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x)\n"
+        "set(CLI_DEFAULT ON)\n"
+        "option(BUILD_CLI \"build the tool\" ${CLI_DEFAULT})\n"
+        "if(BUILD_CLI)\n"
+        "add_executable(tool cli.c)\n"
+        "endif()\n"
+    )
+    out = evaluate_cmake_fixpoint(text, convict_undefined=True)
+    assert "add_executable" in out
+    names = [target["name"] for target in parse_cmake_targets(text)]
+    assert "tool" in names
+
+
 def test_cmake_cache_bool_set_is_a_boolean_option():
     """set(X OFF CACHE BOOL ...) declares the same knob option() does —
     expat's shy-set idiom inlines into exactly this shape."""

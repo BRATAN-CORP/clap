@@ -1543,8 +1543,21 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 continue
             if seed_depth == 0 and seed_head == "option":
                 seed_match = _re_seed.match(r'\s*option\s*\(\s*([A-Za-z0-9_]+)\s+"[^"]*"\s*(ON|OFF|TRUE|FALSE|YES|NO|1|0)?', seed_line, _re_seed.I)
+                # a literal default seeds as itself and a valueless option
+                # seeds OFF — cmake's own absent-default truth — but a
+                # variable-held default must not seed at all: the positional
+                # handlers expand it through the accumulated facts, and an
+                # OFF seed here poisons the name before they can — lz4's
+                # option(LZ4_BUILD_CLI "doc" ${LZ4_BUILD_CLI_DEFAULT}) convicted
+                # false at every if() below exactly this way, the exe targets
+                # dropping out of extraction entirely.
                 if seed_match:
-                    facts.setdefault(seed_match.group(1), seed_match.group(2) or "OFF")
+                    if seed_match.group(2):
+                        facts.setdefault(seed_match.group(1), seed_match.group(2))
+                    else:
+                        tail = seed_line[seed_match.end():].strip().rstrip(")").strip()
+                        if not tail:
+                            facts.setdefault(seed_match.group(1), "OFF")
 
     # test_big_endian's variable is host truth for the whole file — the
     # per-condition probe text never carries the call, so extraction inside
@@ -2092,6 +2105,14 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                         # unquoted doc spelling — the second token is the doc,
                         # a third would be the value.
                         value = tokens[2].strip('"') if len(tokens) >= 3 else "OFF"
+                    # a variable-held default carries the tree's own decision —
+                    # lz4 spells option(LZ4_BUILD_CLI "doc" ${LZ4_BUILD_CLI_DEFAULT})
+                    # exactly, the variable convicting ON one region above.
+                    # cmake dereferences it at the option() position; the
+                    # literal "${...}" string is truthy garbage either way.
+                    var_ref = _re.match(r"^\$\{([A-Za-z0-9_]+)\}$", value)
+                    if var_ref:
+                        value = facts.get(var_ref.group(1), "OFF") or "OFF"
                     facts.setdefault(tokens[0], value)
             elif head == "cmake_dependent_option" and ")" in stripped:
                 # cmake_dependent_option(NAME "doc" default "condition" force)
