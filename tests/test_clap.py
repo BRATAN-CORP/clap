@@ -14434,6 +14434,30 @@ def test_configured_output_root_reaches_compile_line(tmp_path, monkeypatch):
     assert main(["build", "."]) == 0
 
 
+def test_cmake_glob_anchor_derived_patterns_resolve():
+    """lz4 is the canonical shape: every glob pattern derives from
+    ${CMAKE_CURRENT_SOURCE_DIR}/../.. through a variable chain. the anchor
+    vocabulary seeds as lists — a bare string reads its own length as the
+    element count in expand_embedded, the variable survives verbatim into
+    the pattern, and the whole glob silences to zero targets."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    text = (
+        'set(T "${CMAKE_CURRENT_SOURCE_DIR}/../..")\n'
+        'set(L "${T}/lib")\n'
+        'file(GLOB LZ4_SOURCES "${L}/*.c")\n'
+    )
+    import tempfile
+    import pathlib
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        (root / "build" / "cmake").mkdir(parents=True)
+        (root / "lib").mkdir()
+        (root / "lib" / "lz4.c").write_text("int x;")
+        variables = capture_cmake_variables(text, base_dir=root / "build" / "cmake")
+    sources = variables.get("LZ4_SOURCES") or []
+    assert any("lz4.c" in entry for entry in sources), variables
+
+
 def test_cmake_cache_bool_set_is_a_boolean_option():
     """set(X OFF CACHE BOOL ...) declares the same knob option() does —
     expat's shy-set idiom inlines into exactly this shape."""

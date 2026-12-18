@@ -336,13 +336,19 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
         # PROJECT_SOURCE_DIR at the project() directory — the tree root for
         # the overwhelming majority — and a caller carrying the evaluated
         # vocabulary in preset_vars knows better than the file-local guess.
+        # the vocabulary is list-typed everywhere in this capture — a bare
+        # string seeds len() of the string itself as the element count, and
+        # expand_embedded reads len != 1 as an unembeddable list: the anchor
+        # then survives verbatim into glob patterns, which the pattern
+        # filter drops as a non-path, and every ${CMAKE_CURRENT_SOURCE_DIR}
+        # derived source list (lz4's whole tree) silences to zero targets.
         anchor = str(base_dir)
-        variables.setdefault("PROJECT_SOURCE_DIR", anchor)
-        variables.setdefault("CMAKE_SOURCE_DIR", anchor)
-        variables.setdefault("CMAKE_CURRENT_SOURCE_DIR", anchor)
+        variables.setdefault("PROJECT_SOURCE_DIR", [anchor])
+        variables.setdefault("CMAKE_SOURCE_DIR", [anchor])
+        variables.setdefault("CMAKE_CURRENT_SOURCE_DIR", [anchor])
         variables.setdefault("CMAKE_CURRENT_LIST_DIR", [anchor])
-        variables.setdefault("PROJECT_BINARY_DIR", anchor)
-        variables.setdefault("CMAKE_BINARY_DIR", anchor)
+        variables.setdefault("PROJECT_BINARY_DIR", [anchor])
+        variables.setdefault("CMAKE_BINARY_DIR", [anchor])
     # project(x VERSION a.b.c) decomposes into the fixed version family —
     # the same vocabulary capture_cmake_variables seeds, and the version
     # chains compute from exactly these scalars (nghttp2's HexVersion reads
@@ -2013,7 +2019,18 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                             # full list value — the split below re-splices
                             # every element into its own pattern exactly the
                             # way cmake's list expansion would.
-                            return facts.get(m.group(1), "")
+                            ref = m.group(1)
+                            if ref in facts:
+                                return facts[ref]
+                            # the anchor family is static truth at adoption
+                            # time exactly like the comparison expansion
+                            # above — lz4 derives every glob from
+                            # ${CMAKE_CURRENT_SOURCE_DIR}/../.. verbatim, and
+                            # an anchor reading empty silences the whole
+                            # pattern into zero targets extracted.
+                            if ref in ("CMAKE_SOURCE_DIR", "CMAKE_CURRENT_SOURCE_DIR", "PROJECT_SOURCE_DIR", "CMAKE_CURRENT_LIST_DIR"):
+                                return str(base_dir)
+                            return ""
                         return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", _sub, piece)
                     matches = []
                     expanded_patterns = []

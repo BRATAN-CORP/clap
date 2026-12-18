@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### cmake truth — anchor-derived glob patterns resolve
+
+- **the anchor vocabulary is list-typed**: capture seeded the source-dir
+  anchor family as bare strings while every consumer expects lists — a
+  string reads its own length as the element count in expand_embedded, the
+  variable survived verbatim into the pattern, and every
+  ${CMAKE_CURRENT_SOURCE_DIR}-derived glob silenced to zero targets
+  extracted. lz4 derives its whole tree this way; extraction now finds the
+  library targets the patterns name.
+
+
 ## 0.192.0
 
 ### adoption truth — vendored cmake never constitutes the project, composition convicts by compilability
