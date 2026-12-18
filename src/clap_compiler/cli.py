@@ -5971,7 +5971,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             tree_aliases = {}
             for _alias_file in cmake_files:
                 try:
-                    for _am in re.finditer(r'(?im)^\s*add_library\s*\(\s*([A-Za-z0-9_:+.-]+)\s+ALIAS\s+([A-Za-z0-9_:+.-]+)', spliced_cmake_text(_alias_file)):
+                    _alias_text = spliced_cmake_text(_alias_file)
+                    # macro-generated aliases exist only past inlining and
+                    # evaluation: abseil declares add_library(absl::strings
+                    # ALIAS absl_strings) inside absl_cc_library with both
+                    # sides variable-held, and the namespace-base heuristic
+                    # can never guess it — the target is absl_strings, not
+                    # strings. the fixpoint is memoized against the same
+                    # inlined text the target scan evaluates anyway, so the
+                    # harvest costs the expansion once per tree, not per pass.
+                    _alias_inlined = inline_cmake_functions(_alias_text, cmake_functions)
+                    if _alias_inlined != _alias_text:
+                        from .cmake_parse import evaluate_cmake_fixpoint as _eval_for_alias
+                        _alias_text = substitute_cmake_sequential(_eval_for_alias(_alias_inlined, convict_undefined=True, drop_dead=True))
+                    for _am in re.finditer(r'(?im)^\s*add_library\s*\(\s*([A-Za-z0-9_:+.-]+)\s+ALIAS\s+([A-Za-z0-9_:+.-]+)', _alias_text):
                         # over-include order-of-text: mutually exclusive
                         # if/else alias branches both match, and cmake's
                         # execution picks exactly one — wiredtiger's

@@ -192,7 +192,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
                 items.extend(variables.get(name, []))
                 continue
             token = expand_embedded(token)
-            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=*?-]+$", token):
+            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=*?:-]+$", token):
                 items.append(token)
         variables[name] = items
     # list(APPEND VAR ...) is the other half of cmake's list-building
@@ -203,7 +203,7 @@ def parse_cmake_sources(text: str, base_dir=None) -> list:
         lname = match.group(1)
         for token in re.split(r"\s+", match.group(2).strip()):
             token = _unquote(token)
-            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=*?-]+$", token):
+            if token and not token.startswith("$") and re.match(r"^[A-Za-z0-9_./+=*?:-]+$", token):
                 variables.setdefault(lname, [])
                 if token not in variables[lname]:
                     variables[lname].append(token)
@@ -2880,7 +2880,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                 raw_tokens = raw_tokens[:raw_tokens.index("CACHE")]
             if len(whole) >= 2 and whole.startswith('"') and whole.endswith('"'):
                 inner = _cmake_unescape(whole[1:-1])
-                if pre_cache_len == 1 and "$" not in inner and not _re.match(r"^[A-Za-z0-9_./+=*? -]+$", inner):
+                if pre_cache_len == 1 and "$" not in inner and not _re.match(r"^[A-Za-z0-9_./+=*?: -]+$", inner):
                     # only a substitution-free literal earns verbatim capture —
                     # a quoted ${VAR} token is indirection that must expand.
                     verbatim_scalar = inner
@@ -2939,7 +2939,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                         # the contamination this freeze exists for is scalar
                         # vocabulary — versions, paths, names — which never
                         # carries them.
-                        and all(_re.match(r"^[A-Za-z0-9_./+=*? -]+$", str(x)) for x in ref_items)
+                        and all(_re.match(r"^[A-Za-z0-9_./+=*?: -]+$", str(x)) for x in ref_items)
                     ):
                         items.extend(ref_items)
                     else:
@@ -2964,7 +2964,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                     # exactly. variables embedded inside the wrapper
                     # already expanded through expand_embedded above.
                     items.append(token)
-                elif _re.match(r"^[A-Za-z0-9_./+=*? -]+$", token) and token.strip():
+                elif _re.match(r"^[A-Za-z0-9_./+=*?: -]+$", token) and token.strip():
                     items.append(token)
             if preset_protected:
                 # the export referenced computation the capture cannot see —
@@ -3018,7 +3018,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                         if token not in variables[lname]:
                             variables[lname].append(token)
                     continue
-                if _re.match(r"^[A-Za-z0-9_./+=*?-]+$", token):
+                if _re.match(r"^[A-Za-z0-9_./+=*?:-]+$", token):
                     variables.setdefault(lname, [])
                     if token not in variables[lname]:
                         variables[lname].append(token)
@@ -3440,7 +3440,7 @@ def _replay_items_at(events, var, pos, strip_item):
                 continue
             if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
                 continue
-            if _re.match(r"^[A-Za-z0-9_./+=*? -]+$", token) and token.strip():
+            if _re.match(r"^[A-Za-z0-9_./+=*?: -]+$", token) and token.strip():
                 extracted.append(token)
         if op == "set":
             items = extracted
@@ -3672,6 +3672,18 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 return alias_map[token]
         if token in by_name:
             return token
+        if "::" in token:
+            # the underscore-joined namespaced spelling is a tree-wide
+            # naming convention, not a guess: abseil declares absl_strings
+            # and aliases it absl::strings, so the mechanical transformation
+            # resolves even where the ALIAS harvest cannot reach. membership
+            # is still proven against the real target vocabulary — the
+            # fallback can never invent a target the tree does not define.
+            underscored = token.replace("::", "_")
+            if underscored in by_name:
+                return underscored
+            if external_names and underscored in external_names:
+                return underscored
         resolved = resolve(token)
         if len(resolved) == 1 and resolved[0] in by_name:
             return resolved[0]
