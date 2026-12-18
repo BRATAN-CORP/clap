@@ -7261,8 +7261,9 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # the fallback guess. libuv shows why the guess is dangerous:
             # it adds include/uv for the bare-header spellings, and uv's
             # own errno.h shadows the system one, breaking every compile.
-            from .cmake_parse import parse_cmake_include_dirs
+            from .cmake_parse import parse_cmake_include_dirs, parse_cmake_target_include_dirs
             declared_includes = []
+            scoped_target_includes = {}
             for cmake_file in cmake_files:
                 try:
                     # region truth first: include_directories inside dead
@@ -7282,7 +7283,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     )
                     inc_vars = _union_append_scan(inc_text, _capture_vars(inc_text, base_dir=cmake_file.parent))
                     inc_text = unroll_cmake_foreach(inc_text, variables={k: v for k, v in inc_vars.items() if v})
-                    for inc in parse_cmake_include_dirs(inc_text, base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file)):
+                    for scoped_name, scoped_scopes in parse_cmake_target_include_dirs(inc_text, base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file)).items():
+                        scoped_bucket = scoped_target_includes.setdefault(scoped_name, {"private": [], "interface": []})
+                        for scope_key in ("private", "interface"):
+                            for scoped_dir in scoped_scopes.get(scope_key, []):
+                                pair = (scoped_dir, cmake_file.parent)
+                                if pair not in scoped_bucket[scope_key]:
+                                    scoped_bucket[scope_key].append(pair)
+                    for inc in parse_cmake_include_dirs(inc_text, base_dir=cmake_file.parent, preset_vars=file_vars.get(cmake_file), include_target_scoped=False):
                         # relative spellings are anchored at the declaring
                         # file's directory in cmake — include_directories(../test)
                         # inside bin/CMakeLists.txt names <root>/test, and a
@@ -7333,6 +7341,53 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             includes_line = ""
             if cmake_include_dirs:
                 includes_line = "includes = [" + ", ".join(f'"{d}"' for d in cmake_include_dirs) + "]\n"
+            # per-target scope is cmake's exact truth: target_include_directories
+            # belongs to the named target's own compile line, never to its
+            # siblings. ninja's libninja-re2c is the only target cmake gives
+            # -Isrc — leaking it project-wide shadowed the bundled getopt.h
+            # over the system header for every other target in the tree.
+            if scoped_target_includes:
+                import posixpath as _posix_scoped
+
+                def _root_scoped_includes(pairs):
+                    rooted = []
+                    for scoped_dir, anchor_parent in pairs:
+                        inc_value = scoped_dir
+                        if not inc_value.startswith("/") and not inc_value.startswith("$"):
+                            try:
+                                rel_anchor = anchor_parent.resolve().relative_to(directory.resolve()).as_posix()
+                            except ValueError:
+                                rel_anchor = ""
+                            inc_value = _posix_scoped.normpath(_posix_scoped.join(rel_anchor, inc_value)) if rel_anchor else _posix_scoped.normpath(inc_value)
+                        if inc_value.startswith("/"):
+                            try:
+                                inc_value = Path(inc_value).resolve().relative_to(directory.resolve()).as_posix()
+                            except ValueError:
+                                continue
+                        if inc_value and not inc_value.startswith("$") and inc_value not in rooted:
+                            rooted.append(inc_value)
+                    return rooted
+
+                rewritten = []
+                for chunk in targets_block.split("\n\n"):
+                    name_match = re.search(r'(?m)^name = "([^"]+)"', chunk)
+                    scoped_entry = scoped_target_includes.get(name_match.group(1)) if name_match else None
+                    if not scoped_entry:
+                        rewritten.append(chunk)
+                        continue
+                    own_rooted = _root_scoped_includes(scoped_entry["private"] + scoped_entry["interface"])
+                    consumer_rooted = _root_scoped_includes(scoped_entry["interface"])
+                    # own-compile truth is PRIVATE+PUBLIC — the target reads its
+                    # whole declared surface; consumer truth is PUBLIC+INTERFACE
+                    # alone, and serialization keeps the channels separate so
+                    # link-time propagation never leaks a private directory into
+                    # a sibling's compile line.
+                    if own_rooted:
+                        chunk = chunk + "\nincludes = [" + ", ".join(f'"{d}"' for d in own_rooted) + "]"
+                    if own_rooted or consumer_rooted:
+                        chunk = chunk + "\ninterface_includes = [" + ", ".join(f'"{d}"' for d in consumer_rooted) + "]"
+                    rewritten.append(chunk)
+                targets_block = "\n\n".join(rewritten)
             toml_path.write_text(
                 f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\n{includes_line}warnings = true\n\n{targets_block}\n{configure_block}',
                 encoding="utf-8",
@@ -11932,8 +11987,15 @@ def _derive_include_dirs(directory: Path, sources, header_index):
             continue
         # angled in-tree spellings never resolve source-relative — that is
         # the whole semantic difference from quoted includes — so they earn
-        # their host directory unconditionally when the tree carries them.
+        # their host directory when the tree carries them. the exception is
+        # shadowing: when the same spelling names a real system header, the
+        # in-tree copy is almost always a foreign-platform shim the host
+        # build must never see — ninja bundles getopt.h for win32 exactly
+        # this way, and earning its directory put the shim ahead of the
+        # system header on every compile line in the tree.
         for angled in angled_pattern.findall(text):
+            if Path("/usr/include", angled).is_file() or Path("/usr/local/include", angled).is_file():
+                continue
             if (source_path.parent / angled).is_file() and not (directory / angled).is_file():
                 host = str((source_path.parent / angled).parent.relative_to(directory).as_posix())
                 if host and host != ".":
@@ -13054,7 +13116,14 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # kind of accidental truth this tool exists to kill. the sibling's
             # declared includes flow into the compile, the same contract
             # path-dependencies already keep.
-            for sibling_include in getattr(sibling, "includes", []) or []:
+            # cmake's scope truth: a PRIVATE include never crosses the link
+            # edge — only the interface surface propagates. manifests that
+            # carry interface_includes (cmake extraction writes exactly that
+            # split) propagate it alone; legacy manifests without the key
+            # keep the historical everything-propagates contract.
+            sibling_interface = getattr(sibling, "interface_includes", None)
+            propagated_includes = sibling_interface if sibling_interface is not None else (getattr(sibling, "includes", []) or [])
+            for sibling_include in propagated_includes:
                 flag = include_flag(toolchain, str(sibling_include))
                 if flag not in flags:
                     flags.append(flag)
