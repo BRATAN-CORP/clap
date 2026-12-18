@@ -14,6 +14,11 @@
   abseil-cpp with `clap add --git` + `clap build`, and a compiled
   RE2::FullMatch consumer executes correctly. static archives pull only
   what the link references, so whole-composition costs nothing at runtime.
+- **external-dependency guidance at adoption**: cmake link entries naming
+  targets the tree does not carry are never system libraries — the adoption
+  now ends with the exact provisioning command (`clap add --git
+  https://github.com/abseil/abseil-cpp`) instead of a link failure the user
+  has to decode.
 
 ## 0.190.0
 

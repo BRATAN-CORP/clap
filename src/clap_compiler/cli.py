@@ -4503,6 +4503,12 @@ PROJECT_SCHEMA_HINT = (
     "#:schema https://raw.githubusercontent.com/BRATAN-CORP/clap/main/schema/project-v1.json\n"
 )
 
+# cmake target prefixes that name a project, not a system library — the
+# repositories that provision them through multi-library composition.
+_EXTERNAL_DEPENDENCY_REPOS = {
+    "absl_": ("abseil-cpp", "https://github.com/abseil/abseil-cpp"),
+}
+
 
 def _toml_basic_string(value: str) -> str:
     """Serialize a string as a TOML basic string — backslashes and quotes escaped,
@@ -7587,6 +7593,31 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             )
             if cmake_hint:
                 print(f"CMake passthrough{shell_label}: {cmake_hint}")
+            # external-dependency honesty: link entries that are cmake target
+            # names from a project this tree does not carry will never resolve
+            # as system libraries — -labsl_strings finds nothing on any host.
+            # the multi-library composition mechanism answers them exactly,
+            # but only once the dependency is pinned, so the honest adoption
+            # ends with the provisioning command, not a link failure.
+            sibling_names = {t.get("name") for t in cmake_targets if isinstance(t, dict)}
+            external_hints = {}
+            for target in cmake_targets:
+                if not isinstance(target, dict):
+                    continue
+                for lib in target.get("libraries", []) or []:
+                    if not isinstance(lib, str) or lib in sibling_names:
+                        continue
+                    for prefix, (dep_name, dep_url) in _EXTERNAL_DEPENDENCY_REPOS.items():
+                        if lib.startswith(prefix) or lib == prefix.rstrip("_"):
+                            external_hints.setdefault(dep_name, dep_url)
+            if external_hints:
+                print(
+                    "note: this tree links cmake targets from external project(s) it does not carry — "
+                    "the libraries entries are target references, not system libraries.",
+                    file=sys.stderr,
+                )
+                for dep_name, dep_url in sorted(external_hints.items()):
+                    print(f"  provision with: clap add --git {dep_url}", file=sys.stderr)
             return 0
         if not discovered:
             print(
