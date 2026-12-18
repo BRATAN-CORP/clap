@@ -6874,6 +6874,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # conditional ones are propositions the region evaluation
                     # itself must decide.
                     unconditional_assigns = set()
+                    unconditional_math_outputs = set()
                     _depth = 0
                     for seed_line in inlined_text.split("\n"):
                         head = seed_line.strip().lower()
@@ -6882,9 +6883,25 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         elif head.startswith(("endif",)):
                             _depth = max(0, _depth - 1)
                         elif _depth == 0:
-                            assign_match = re.match(r'(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)', head)
+                            # variable names are case-sensitive in cmake — the
+                            # keyword matching lowercases, but the capture must
+                            # read the original spelling or VERSION-style names
+                            # never seed.
+                            original = seed_line.strip()
+                            assign_match = re.match(r'(?i)(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)', original)
                             if assign_match:
                                 unconditional_assigns.add(assign_match.group(1))
+                            # file(READ) and math(EXPR) outputs at depth zero
+                            # are configure-time constants exactly like set() —
+                            # libxml2's VERSION file read seeds the MATCHES
+                            # conviction the whole version triple depends on.
+                            read_match = re.match(r'(?i)file\s*\(\s*READ\s+"?[^"\s)]+"?\s+"?([A-Za-z0-9_+-]+)', original)
+                            if read_match:
+                                unconditional_assigns.add(read_match.group(1))
+                            math_match = re.match(r'(?i)math\s*\(\s*EXPR\s+"?([A-Za-z0-9_+-]+)', original)
+                            if math_match:
+                                unconditional_assigns.add(math_match.group(1))
+                                unconditional_math_outputs.add(math_match.group(1))
                     for seed_key, seed_values in seed_capture.items():
                         if len(seed_values) == 1 and seed_key in unconditional_assigns:
                             evaluation_facts.setdefault(seed_key, seed_values[0])
@@ -6916,7 +6933,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # assignments stay out. CMAKE_MATCH_n cannot re-extract
                     # here because an evaluated-true if unwraps without
                     # leaving the extraction anything to scan.
-                    match_seed = {k: v for k, v in seed_capture.items() if k.startswith("CMAKE_MATCH_")}
+                    # unconditional math(EXPR) outputs ride the preset exactly
+                    # like CMAKE_MATCH: the multiline spelling of the arithmetic
+                    # (libxml2's version-number computation) does not survive
+                    # evaluation textually, but the seed capture already evaluated
+                    # it — and a depth-zero math output is a configure-time
+                    # constant, never shim pollution.
+                    match_seed = {k: v for k, v in seed_capture.items() if k.startswith("CMAKE_MATCH_") or k in unconditional_math_outputs}
                     inherited = dict(file_vars.get(cmake_file) or {})
                     inherited.update(match_seed)
                     evaluated_file_text = evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts, external_assigned=tree_assigned, convict_undefined=True)
