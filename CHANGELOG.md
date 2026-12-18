@@ -4,6 +4,16 @@
 
 ### cmake truth — anchor-derived glob patterns resolve
 
+- **variable-held option defaults convict**: lz4 spells
+  option(LZ4_BUILD_CLI "doc" ${LZ4_BUILD_CLI_DEFAULT}) — the seed scan
+  matched no literal default and seeded OFF regardless, poisoning the name
+  before the positional handlers could expand the variable; every if()
+  below convicted false and the executable targets dropped out of
+  extraction entirely. lz4 now extracts lz4cli + lz4_shared, and the CLI
+  roundtrips compression byte-exact. valueless options keep their absent-
+  default OFF truth exactly as before.
+
+
 - **the anchor vocabulary is list-typed**: capture seeded the source-dir
   anchor family as bare strings while every consumer expects lists — a
   string reads its own length as the element count in expand_embedded, the
