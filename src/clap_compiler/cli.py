@@ -6449,6 +6449,32 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     seen_forwarded = set()
                     target["link"] = [edge for edge in rewritten if not (edge in seen_forwarded or seen_forwarded.add(edge))]
                 cmake_targets = [target for target in cmake_targets if target["sources"] or target.get("object_refs") or target["kind"] == "exe"]
+            # object composition flattens into real archive units: cmake's
+            # composite library IS an archive containing the object files
+            # wholesale — TARGET_OBJECTS embeds, it does not link. the leaf
+            # object libraries still build as their own archives (siblings
+            # like libwebp's webpdecoder compose subsets of the same leaf
+            # units), but the composite must carry the units itself or the
+            # archive exists with none of the symbols consumers link it for.
+            composed_by_name = {target["name"]: target for target in cmake_targets}
+            def flatten_object_units(composite, depth=0):
+                if depth > 8:
+                    return []
+                units = []
+                for ref in composite.get("object_refs", []):
+                    leaf = composed_by_name.get(ref)
+                    if leaf is None:
+                        continue
+                    units.extend(leaf.get("sources", []))
+                    units.extend(flatten_object_units(leaf, depth + 1))
+                return units
+            for target in cmake_targets:
+                if target.get("object_refs") and not target["sources"]:
+                    flattened = flatten_object_units(target)
+                    seen_units = set()
+                    target["sources"] = [unit for unit in flattened if not (unit in seen_units or seen_units.add(unit))]
+                    embedded = set(target.get("object_refs", []))
+                    target["link"] = [edge for edge in target.get("link", []) if edge not in embedded]
             # harness targets upstream declares in its own cmake — snappy's
             # snappy_unittest/snappy_benchmark link gtest/gmock/benchmark the
             # tree does not vendor as a buildable sibling — are never product

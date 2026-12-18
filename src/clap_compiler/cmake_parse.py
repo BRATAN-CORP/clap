@@ -4322,9 +4322,26 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # (absl_check → log_internal_check_impl → check_op/conditions/strip, every
     # hop header-only except the leaf). the rewrite expands through chains to
     # fixpoint so only artifact-carrying targets remain on consumer edges.
+    # object-composite targets root no literal source — the genex spelling
+    # is never a literal unit — but they are real artifacts cmake archives
+    # the composed objects INTO, not interface shells. libwebp's webp is the
+    # canonical shape: rewriting consumer edges through it would dissolve
+    # the artifact the tree exists to produce. scan the composition
+    # declarations ahead of the forwarding rewrite and exempt them.
+    composite_names = set()
+    for macro in ("add_executable", "add_library"):
+        for match in _re.finditer(macro + r"\s*\((.*?)\)", stripped, _re.S | _re.I):
+            comp_tokens = [tok for tok in _re.split(r"\s+", match.group(1).strip()) if tok.strip()]
+            if len(comp_tokens) < 2:
+                continue
+            if any(_re.match(r"^\$<TARGET_OBJECTS:[^>]+>$", tok.strip().strip('"')) for tok in comp_tokens[1:]):
+                comp_name = comp_tokens[0].strip().strip('"')
+                if comp_name.startswith("$"):
+                    comp_name = resolve_name(comp_name) or comp_name
+                composite_names.add(comp_name)
     forwarders = {}
     for target in targets:
-        if not target["sources"] and target["link"] and target["kind"] != "exe":
+        if not target["sources"] and target["link"] and target["kind"] != "exe" and target["name"] not in composite_names:
             forwarders[target["name"]] = list(target["link"])
     if forwarders:
         def expand_forwarded(edge, depth=0):
