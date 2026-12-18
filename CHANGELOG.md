@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### adoption truth — vendored cmake never constitutes the project, composition convicts by compilability
+
+- **vendored-cmake recognition**: a tree whose cmake files live only inside
+  vendored-dependency directories (deps/, third_party/, vendor/ and kin) is
+  not a cmake project — redis carries no cmake of its own yet deps/hiredis
+  ships one, and reading the tree as cmake-shaped adopted the dependency
+  while a hundred first-party units went dark. vendored cmake files still
+  feed extraction once a project's own cmake convicts the tree, so
+  protobuf's vendored abseil composition is preserved exactly.
+- **foreign-toolchain include conviction**: directories naming another
+  platform's compiler compatibility layer (msvc, win32, windows) never earn
+  include roots — jemalloc's msvc_compat/C99 carries a stdint.h that shadowed
+  the real one on every compile line in the tree.
+- **composition convicts by compilability**: a main-carrier whose
+  unconditional includes resolve nowhere — not in the tree, not on the host
+  — is an alternate build flavour for a platform binding the host lacks
+  (htop's pcp-htop.c needing pcp/pmapi.h, mongoose's pcap tutorials), not a
+  tool this tree can ship here. multi-carrier composition now discriminates
+  exactly: htop/mongoose/htslib2/jq stay green while lua's lua+luac compose.
+
 ## 0.191.0
 
 ### dependencies — multi-library projects compose as a whole
