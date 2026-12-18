@@ -104,3 +104,48 @@ def test_inventory_keeps_source_order_and_cmake_only_directories(tmp_path):
     assert [p.name for p in files.sources] == ["a.c", "b.c", "a.cpp", "a.cc", "a.cxx", "asm.s", "startup.S"]
     assert files.cmake_files == [tmp_path / "build/cmake/CMakeLists.txt"]
     assert files.cmake_modules == [tmp_path / "build/cmake/probe.cmake"]
+
+
+def test_foreign_platform_sdk_units_drop_out(tmp_path):
+    from clap_compiler.adoption import scan_adoption_tree
+
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "portal.c").write_text('#include <emscripten.h>\n#include "x.h"\nint web(void) { return 1; }\n')
+    (tmp_path / "core.c").write_text("int core(void) { return 2; }\n")
+    # guarded mentions are compatibility sections, not platform bindings —
+    # the unit compiles on every host and stays.
+    (tmp_path / "portable.c").write_text('#ifdef __EMSCRIPTEN__\n#include <emscripten.h>\n#endif\nint portable(void) { return 3; }\n')
+
+    names = [p.name for p in scan_adoption_tree(tmp_path).sources]
+    assert "portal.c" not in names
+    assert "core.c" in names
+    assert "portable.c" in names
+
+
+def test_foreign_arch_assembly_drops_on_x86(tmp_path):
+    import platform
+
+    from clap_compiler.adoption import scan_adoption_tree
+
+    (tmp_path / "tramp.S").write_text(".syntax unified\n.thumb\n.globl tramp\ntramp:\n")
+    (tmp_path / "core.c").write_text("int core(void) { return 2; }\n")
+
+    names = [p.name for p in scan_adoption_tree(tmp_path).sources]
+    if platform.machine().lower().startswith(("arm", "aarch64")):
+        assert "tramp.S" in names
+    else:
+        assert "tramp.S" not in names
+    assert "core.c" in names
+
+
+def test_dir_shaped_include_anchors_at_prefix_root(tmp_path):
+    from clap_compiler.cli import _derive_include_dirs
+
+    src = tmp_path / "src"
+    (src / "common").mkdir(parents=True)
+    (src / "common" / "cs_dbg.h").write_text("/* hdr */\n")
+    (src / "common" / "cs_dbg.c").write_text('#include "common/cs_dbg.h"\nint dbg(void) { return 1; }\n')
+
+    include_dirs = _derive_include_dirs(tmp_path, ["src/common/cs_dbg.c"], {"cs_dbg.h": "src/common"})
+    assert "src" in include_dirs
+    assert "src/common" not in include_dirs
