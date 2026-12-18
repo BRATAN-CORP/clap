@@ -13907,6 +13907,20 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 else str((project.root / include).resolve())
             )
             flags.append(include_flag(toolchain, include_path))
+        # configured outputs write into the tree root, and consumers spell
+        # them with their directory prefix — libcbor's configuration.h is
+        # generated to cbor/configuration.h exactly because every common.h
+        # include spells it "cbor/configuration.h". cmake's truth is the
+        # binary directory itself on the include path; the tree-rooted output
+        # layout makes the project root that anchor, and it must reach the
+        # compile line or every configured consumer fails its first include.
+        if any(
+            Path(entry.get("output", "")).parent.as_posix() not in ("", ".")
+            for entry in (project.configure or [])
+        ):
+            root_flag = include_flag(toolchain, str(project.root.resolve()))
+            if root_flag not in flags:
+                flags.append(root_flag)
         if statuses is None:
             statuses = _dependency_status(project, include_dev) if scoped_dependencies else []
         if scoped_dependencies:

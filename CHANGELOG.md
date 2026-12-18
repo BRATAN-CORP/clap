@@ -4,6 +4,14 @@
 
 ### adoption truth — vendored cmake never constitutes the project, composition convicts by compilability
 
+- **configured outputs anchor at the project root**: cmake puts the binary
+  directory on the include path, and clap's tree-rooted output layout makes
+  the project root that anchor — libcbor generates cbor/configuration.h
+  precisely because consumers spell it "cbor/configuration.h", and without
+  the root on the compile line every configured consumer failed its first
+  include. any configure output carrying a directory prefix now earns the
+  root include automatically.
+
 - **carrier includes feed derivation**: composition excludes carriers from
   the library sources, and derivation scanned only what remained — a header
   named exclusively by a carrier (redis-cli's linenoise.h) never earned its

@@ -14412,6 +14412,28 @@ def test_adopt_cmake_configure_output_lands_in_declaring_dir(tmp_path, monkeypat
     assert 'output = "x.h"' in manifest
 
 
+def test_configured_output_root_reaches_compile_line(tmp_path, monkeypatch):
+    """libcbor is the canonical shape: configuration.h is generated to
+    cbor/configuration.h because consumers spell it "cbor/configuration.h",
+    and cmake's binary-dir include truth makes the output anchor the project
+    root. without the root on the compile line every configured consumer
+    fails its first include."""
+    (tmp_path / "cbor").mkdir()
+    (tmp_path / "cbor" / "configuration.h.in").write_text("#define CBOR_CFG 1\n")
+    srcdir = tmp_path / "src"
+    srcdir.mkdir()
+    # the consumer lives in src/ exactly like libcbor's common.h — the spelled
+    # path resolves nowhere source-relative, so only the output anchor root on
+    # the compile line can satisfy it.
+    (srcdir / "core.c").write_text('#include "cbor/configuration.h"\nint core(void) { return CBOR_CFG; }\n')
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "x"\nsources = ["src/core.c"]\nartifact = "static"\n\n'
+        '[[configure]]\ninput = "cbor/configuration.h.in"\noutput = "cbor/configuration.h"\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "."]) == 0
+
+
 def test_cmake_cache_bool_set_is_a_boolean_option():
     """set(X OFF CACHE BOOL ...) declares the same knob option() does —
     expat's shy-set idiom inlines into exactly this shape."""
