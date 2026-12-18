@@ -1557,6 +1557,20 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 # later test regardless of the answer's polarity.
                 return "1"
             return "0"
+        # DEFINED ENV{name} is host truth, not tree truth: the environment
+        # either carries the variable at configure time or it does not, and
+        # the answer never comes from the cmake text. quickjs's xoption
+        # wrapper is the canonical shape — if(DEFINED ENV{OPTION}) guards a
+        # set() that rewrites the option from the environment, and an
+        # unanswered probe both-arms the region, executing the rewrite with
+        # the unresolvable $ENV{} spelling and poisoning the very option the
+        # configure scan just decided. the malformed residue of the generic
+        # substitution (DEFINED ENV consumed, {FOO} left behind) made every
+        # such region unknown instead.
+        import os as _os_env_probe
+        def _defined_env_sub(m):
+            return "1" if m.group(1) in _os_env_probe.environ else "0"
+        cond = _re.sub(r'(?i)DEFINED\s+"?ENV\{([A-Za-z0-9_]+)\}"?', _defined_env_sub, cond)
         cond = _re.sub(r'(?i)DEFINED\s+"?(?:CACHE\{)?([A-Za-z0-9_]+)\}?"?', _defined_sub, cond)
         probe_text = f"if({cond})\nset(CLAP_SEQ_PROBE 1)\nendif()\n"
         probe_out = evaluate_cmake_options(probe_text, preset=preset, extra_vars=dict(facts) or None, preserve_unknown=True, external_assigned=external_assigned, convict_undefined=convict_undefined, known_big_endian=file_big_endian, probe_var_names=probe_vocabulary)
@@ -5479,6 +5493,11 @@ def evaluate_cmake_options(text: str, preset=None, extra_vars=None, preserve_unk
             import os as _os
             value = _os.path.exists(exists_match.group(1))
             return (not value) if negated else value
+        defined_env_match = _re.match(r'(?i)^DEFINED\s+"?ENV\{([A-Za-z0-9_]+)\}"?$', expr)
+        if defined_env_match:
+            import os as _os_env
+            value = defined_env_match.group(1) in _os_env.environ
+            return (not value) if negated else value
         defined_match = _re.match(r'(?i)^DEFINED\s+"?(?:CACHE\{)?([A-Za-z0-9_]+)\}?"?$', expr)
         if defined_match:
             name = defined_match.group(1)
@@ -5941,6 +5960,24 @@ def parse_cmake_options(text: str) -> dict:
     for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(?:\"[^\"]*\"\s+)?(ON|OFF|TRUE|FALSE|YES|NO|1|0)", stripped):
         value = match.group(2).upper()
         options[match.group(1)] = value in ("ON", "TRUE", "YES", "1")
+    # macro-expanded option declarations lose the doc string's quotes:
+    # quickjs's xoption() wrapper inlines to option(NAME Build the qjs
+    # executable with mimalloc OFF) — cmake re-tokenizes the unquoted
+    # expansion into separate arguments and the polarity is the trailing
+    # token. the quoted scan above cannot match the shape, so the whole
+    # wrapper-declared configuration convicted unknown and the OFF-gated
+    # mimalloc link edge leaked into the manifest as a system library that
+    # does not exist.
+    for match in _re.finditer(r"(?im)^\s*option\s*\(\s*([A-Za-z0-9_]+)\s+(.*)\)\s*$", stripped):
+        name = match.group(1)
+        if name in options:
+            continue
+        inner = match.group(2).strip()
+        if '"' in inner:
+            continue
+        tokens = inner.split()
+        if len(tokens) >= 2 and tokens[-1].upper() in ("ON", "OFF", "TRUE", "FALSE", "YES", "NO", "1", "0"):
+            options[name] = tokens[-1].upper() in ("ON", "TRUE", "YES", "1")
     # cmake_dependent_option(NAME "doc" default "condition" force) — glfw's
     # entire backend selection is this idiom: GLFW_BUILD_WIN32 defaults ON
     # only where WIN32 holds. the host constants are the same platform truth
