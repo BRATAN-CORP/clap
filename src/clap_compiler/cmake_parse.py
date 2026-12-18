@@ -3463,7 +3463,7 @@ def _replay_items_at(events, var, pos, strip_item):
     return items
 
 
-def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None, external_aliases=None, external_declared=None) -> list:
+def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None, external_aliases=None, external_declared=None, include_interface=False) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
     (defaulting static when the keyword is absent or variable-dependent —
@@ -4407,6 +4407,12 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         if c_std:
             target.setdefault("c_std", f"c{c_std}")
 
+    if include_interface:
+        # zero-source libraries are interface targets in cmake truth — the
+        # caller expanding cross-file forwarding chains needs their edges,
+        # which per-file expansion cannot see when the consumer lives in a
+        # different CMakeLists (abseil's absl_check chain vs libprotobuf).
+        return [target for target in targets if target["sources"] or target.get("object_refs") or (target["kind"] != "exe" and target.get("link"))]
     return [target for target in targets if target["sources"] or target.get("object_refs")]
 
 def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:

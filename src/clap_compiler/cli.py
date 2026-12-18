@@ -6074,6 +6074,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         # library scan downstream eats the sibling name into a
                         # bogus -l flag.
                         external_options=merged_options,
+                        # interface shells harvest too: a consumer files away
+                        # from the declaration links absl::absl_check exactly,
+                        # and the cross-file resolution needs the zero-source
+                        # target in the vocabulary before the tree-wide
+                        # forwarding expansion can rewrite the edge onto the
+                        # artifact-carrying leaves.
+                        include_interface=True,
                     ):
                         all_target_names.add(target["name"])
                 except OSError:
@@ -6292,6 +6299,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         preset_vars=file_vars.get(cmake_file),
                         probe_facts=probe_facts,
                         external_assigned=tree_assigned,
+                        include_interface=True,
                     )
                 except OSError:
                     continue
@@ -6388,12 +6396,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             if _re_module.match(r"\s*module\s*;", head_stripped):
                                 continue
                             rooted.append(rel)
-                    if rooted or target.get("object_refs"):
+                    if rooted or target.get("object_refs") or (target.get("link") and target["kind"] != "exe" and not target["sources"]):
                         # pure object-composition targets root no literal
                         # unit — libwebp's webp is add_library(webp genex...)
                         # whose only nominal source is a configure-time stub
                         # cmake itself generates. the object edges are the
                         # substance; an empty source list is honest.
+                        # zero-source libraries carrying link edges are the
+                        # interface shells — they must reach the merged set
+                        # so the tree-wide forwarding expansion can rewrite
+                        # consumer edges through them; the expansion itself
+                        # drops them before emission.
                         target["sources"] = rooted
                         cmake_targets.append(target)
             # dedupe static/shared variant pairs — cmake ships both spellings
@@ -6407,6 +6420,35 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 seen_target_names.add(target["name"])
                 deduped.append(target)
             cmake_targets = deduped
+            # cross-file interface forwarding: a zero-source library IS an
+            # interface target in cmake truth and forwards ALL its link edges
+            # to consumers — but the per-file expansion inside parse cannot
+            # see chains whose hops live in different CMakeLists files
+            # (abseil's absl_check → check_impl → check_op chain versus
+            # libprotobuf linking absl::absl_check from protobuf's own cmake
+            # directory). with the tree merged, expand zero-source library
+            # edges through chains to fixpoint so consumer edges name only
+            # artifact-carrying targets, then drop the shells themselves —
+            # they carry no artifact and the manifest never writes them.
+            tree_forwarders = {}
+            for target in cmake_targets:
+                if not target["sources"] and target.get("link") and target["kind"] != "exe" and not target.get("object_refs"):
+                    tree_forwarders[target["name"]] = list(target["link"])
+            if tree_forwarders:
+                def expand_tree_forwarded(edge, depth=0):
+                    if depth > 16 or edge not in tree_forwarders:
+                        return [edge]
+                    expanded = []
+                    for inner in tree_forwarders[edge]:
+                        expanded.extend(expand_tree_forwarded(inner, depth + 1))
+                    return expanded
+                for target in cmake_targets:
+                    rewritten = []
+                    for edge in target.get("link", []):
+                        rewritten.extend(expand_tree_forwarded(edge))
+                    seen_forwarded = set()
+                    target["link"] = [edge for edge in rewritten if not (edge in seen_forwarded or seen_forwarded.add(edge))]
+                cmake_targets = [target for target in cmake_targets if target["sources"] or target.get("object_refs") or target["kind"] == "exe"]
             # harness targets upstream declares in its own cmake — snappy's
             # snappy_unittest/snappy_benchmark link gtest/gmock/benchmark the
             # tree does not vendor as a buildable sibling — are never product
