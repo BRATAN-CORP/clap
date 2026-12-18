@@ -4134,6 +4134,37 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         if not changed:
             break
 
+    # cmake errors on a duplicate target definition — two same-name targets
+    # in extraction are always an inlining artifact (wt's define_c_test
+    # expands create_test_executable through both branches of its
+    # if/else exec-script split when conviction cannot pick one), never
+    # tree truth. merge into one: union the truth each expansion carried
+    # instead of letting the linkless shadow win the manifest slot.
+    merged_targets = []
+    seen_targets = {}
+    for target in targets:
+        existing = seen_targets.get(target["name"])
+        if existing is None:
+            seen_targets[target["name"]] = target
+            merged_targets.append(target)
+            continue
+        for unit in target.get("sources", []):
+            if unit not in existing["sources"]:
+                existing["sources"].append(unit)
+        for edge in target.get("link", []):
+            if edge not in existing["link"]:
+                existing["link"].append(edge)
+        for lib in target.get("libraries", []):
+            if lib not in existing.setdefault("libraries", []):
+                existing["libraries"].append(lib)
+        for define in target.get("defines", []):
+            if define not in existing.setdefault("defines", []):
+                existing["defines"].append(define)
+        for key in ("cpp_std", "c_std", "public_defines", "object_refs", "include_dirs"):
+            if key in target and key not in existing:
+                existing[key] = target[key]
+    targets = merged_targets
+
     # directory-scoped language-level truth: cmake applies the variable as
     # the default for every target created in the directory at creation
     # time — a file-scope scan is exactly that shape. CXX_STANDARD_REQUIRED
