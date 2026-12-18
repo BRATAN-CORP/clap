@@ -15138,6 +15138,24 @@ def test_cmake_foreach_nested_unroll_growth_budget():
     assert len(out) < 2_000_000
 
 
+def test_cmake_adoption_external_dependency_guidance(tmp_path, monkeypatch, capsys):
+    """link entries naming cmake targets the tree does not carry are never
+    system libraries — the adoption ends with the provisioning command, not
+    a link failure the user has to decode."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "add_library(re2 re2.cc)\n"
+        "target_link_libraries(re2 absl_strings absl_base)\n"
+    )
+    (tmp_path / "re2.cc").write_text("int re2_units(void){ return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    err = capsys.readouterr().err
+    assert "external project" in err
+    assert "clap add --git https://github.com/abseil/abseil-cpp" in err
+
+
 def test_cmake_adoption_edges_validate_against_emitted_targets(tmp_path, monkeypatch):
     """emission truncates the target list; edges must validate against what
     the manifest writes, not what extraction saw."""
