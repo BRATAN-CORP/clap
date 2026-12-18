@@ -2820,8 +2820,20 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             if candidate is None:
                 return
             if candidate.group(0).count("\n") > 16:
-                scan_pos = candidate.start() + 1
-                continue
+                # a wide match is corruption when an unbalanced quote swallowed
+                # real commands — but a big literal source list is legitimate
+                # cmake house style (libzip's ZIP_SOURCES spans 115 lines, one
+                # token per line). the discriminator is the content shape: a
+                # list body carries only bare tokens and whitespace, while
+                # corruption carries command text, parens and prose.
+                body = candidate.group(2) or ""
+                list_shaped = body.strip() and all(
+                    _re.match(r"^[A-Za-z0-9_./+${};:@=-]+$", token)
+                    for token in body.split()
+                )
+                if not list_shaped:
+                    scan_pos = candidate.start() + 1
+                    continue
             yield candidate
             scan_pos = candidate.end()
 
