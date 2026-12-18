@@ -12714,8 +12714,16 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                                 _link_shared_composition(target_project, by_name, _MergeToolchain)
                             else:
                                 _merge_object_composition(target_project, by_name, _MergeToolchain)
-                    except Exception:
-                        pass
+                    except Exception as composition_exc:
+                        # composition is load-bearing for aggregate targets —
+                        # a silent failure surfaces later as a cryptic missing
+                        # artifact at final link time (wiredtiger_shared's
+                        # phantom output was exactly this shape), so the
+                        # diagnostic belongs in the report the consumer reads.
+                        composition_error = f"{type(composition_exc).__name__}: {composition_exc}"
+                        print(f"warning: {target_project.name}: composition failed: {composition_error}", file=sys.stderr)
+                        if isinstance(report, dict):
+                            report["composition_error"] = composition_error
                 if args.json:
                     reports.append({"name": target_project.name, "exit_code": result, "result": report})
                 if result != 0:
