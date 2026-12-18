@@ -18199,6 +18199,37 @@ def test_foreach_unroll_treats_scalar_string_as_one_value():
     assert "list(APPEND out b.c)" in out, out
 
 
+def test_harness_skip_yields_to_unconditional_subdirectory_edges(tmp_path):
+    """wiredtiger ext/test extensions are loadable product modules reached
+    through top-level add_subdirectory edges; if(BUILD_TESTING)-gated
+    harnesses stay skipped exactly the way cmake executes both."""
+    from clap_compiler.adoption import scan_adoption_tree
+
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x)\n"
+        "add_subdirectory(ext)\n"
+        "if(BUILD_TESTING)\n"
+        "  add_subdirectory(tests)\n"
+        "endif()\n"
+    )
+    (tmp_path / "ext").mkdir()
+    (tmp_path / "ext" / "CMakeLists.txt").write_text("add_subdirectory(test/mod)\n")
+    mod = tmp_path / "ext" / "test" / "mod"
+    mod.mkdir(parents=True)
+    (mod / "CMakeLists.txt").write_text("add_library(mod MODULE m.c)\n")
+    (mod / "m.c").write_text("int m;\n")
+    gated = tmp_path / "tests"
+    gated.mkdir()
+    (gated / "CMakeLists.txt").write_text("add_executable(ck c.c)\n")
+    (gated / "c.c").write_text("int main(void){return 0;}\n")
+
+    scanned = scan_adoption_tree(tmp_path)
+    names = [str(f.relative_to(tmp_path)) for f in scanned.cmake_files]
+    assert "ext/test/mod/CMakeLists.txt" in names
+    assert "tests/CMakeLists.txt" not in names
+
+
 def test_inline_namespacing_preserves_command_names():
     # a loop variable named `file` collides with the file() command —
     # command positions are never variable reads in cmake.
