@@ -965,6 +965,29 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
                     # the suffixed one, and the accumulation silently breaks.
                     if list_match.group(1) not in parent_scope_names:
                         local_names.add(list_match.group(1))
+                for str_match in _re.finditer(r"(?im)^\s*string\s*\(\s*(?:REGEX\s+(?:REPLACE|MATCH|MATCHALL)|TOUPPER|TOLOWER|REPLACE|SUBSTRING|STRIP|TRIM|MD5|SHA1|SHA256|TIMESTAMP|UUID|CONFIGURE)\s+([^\n]*)\)", result):
+                    # string() writes its output into the LAST simple
+                    # identifier argument for every subcommand shape above —
+                    # the output variable is function-local exactly like a
+                    # set() target, and missing it left the renamed foreach
+                    # reading an unrenamed list that never existed.
+                    str_args = [a for a in _re.split(r"\s+", str_match.group(1).strip()) if a]
+                    candidates = [a for a in str_args if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", a)]
+                    # the output variable is the first bare-identifier
+                    # argument for every shape above: REGEX REPLACE carries
+                    # its pattern/replacement quoted, TOUPPER reads input
+                    # through a reference — the first plain identifier IS
+                    # the output position in the conventional spellings.
+                    if candidates:
+                        out_var = candidates[0]
+                        if out_var not in parent_scope_names:
+                            local_names.add(out_var)
+                for file_match in _re.finditer(r"(?im)^\s*file\s*\(\s*(?:READ|STRINGS)\s+\S+\s+([A-Za-z_][A-Za-z0-9_]*)", result):
+                    if file_match.group(1) not in parent_scope_names:
+                        local_names.add(file_match.group(1))
+                for math_match in _re.finditer(r"(?im)^\s*math\s*\(\s*EXPR\s+([A-Za-z_][A-Za-z0-9_]*)", result):
+                    if math_match.group(1) not in parent_scope_names:
+                        local_names.add(math_match.group(1))
                 copyin = "".join(
                     "set(" + local + suffix + " ${" + local + "})\n"
                     for local in sorted(local_names)
@@ -972,7 +995,7 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
                 for local in sorted(local_names, key=len, reverse=True):
                     result = result.replace("${" + local + "}", "${" + local + suffix + "}")
                     result = _re.sub(
-                        r"(?<![A-Za-z0-9_+./-])" + _re.escape(local) + r"(?![A-Za-z0-9_+./-])",
+                        r"(?<![A-Za-z0-9_+./-])" + _re.escape(local) + r"(?![A-Za-z0-9_+./(-])(?!\s*\()",
                         lambda _m, _ln=local, _sf=suffix: _ln + _sf,
                         result,
                     )
@@ -3128,6 +3151,11 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
                 # reads 260 sources into one string and string(REPLACE)s the
                 # newlines into semicolons, so iterating it must yield every
                 # element, not the whole blob once.
+                if isinstance(values, str):
+                    # a scalar string is ONE value, never an iterable of
+                    # characters — the len-1 capture flattening hands the
+                    # semicolon-joined spelling exactly this shape.
+                    values = [values]
                 items.extend(piece for v in values if v for piece in str(v).split(";") if piece)
             elif "$" in token:
                 return match.group(0)
