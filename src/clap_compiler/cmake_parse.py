@@ -5925,16 +5925,30 @@ def parse_cmake_target_include_dirs(text: str, base_dir=None, preset_vars=None) 
 
     stripped = _strip_cmake_comments(text)
     inc_variables = capture_cmake_variables(text, base_dir=base_dir, preset_vars=preset_vars)
+    assignment_events = _positional_assignment_events(stripped)
 
-    def expand_inc(token, depth=0):
+    def positional_values(varname, pos):
+        # cmake is imperative: the value at the consumption position is what
+        # the assignments ABOVE produced — never the final state. protobuf
+        # reuses bootstrap_cmake_dir across include()d files, setting it
+        # freshly before each use, and the flat capture hands every consumer
+        # the LAST write. the replay answers the position exactly; the flat
+        # capture stays the fallback for what the mutation stream never
+        # writes (inherited scope, probe seeds).
+        replayed = _replay_items_at(assignment_events, varname, pos, None)
+        if replayed:
+            return replayed
+        return inc_variables.get(varname, [])
+
+    def expand_inc(token, depth=0, pos=0):
         if depth > 5:
             return []
         match = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", token)
         if match:
-            items = inc_variables.get(match.group(1), [])
+            items = positional_values(match.group(1), pos)
             out_items = []
             for item in items:
-                out_items.extend(expand_inc(item, depth + 1))
+                out_items.extend(expand_inc(item, depth + 1, pos))
             return out_items
         return [token]
 
@@ -5980,7 +5994,7 @@ def parse_cmake_target_include_dirs(text: str, base_dir=None, preset_vars=None) 
                 continue
             if not token or upper == "NONE" or upper.endswith("-NOTFOUND"):
                 continue
-            for expanded in expand_inc(token):
+            for expanded in expand_inc(token, pos=match.start()):
                 wrap = _re.match(r"^\$<BUILD_INTERFACE:(.*)>$", expanded)
                 if wrap:
                     expanded = wrap.group(1)
@@ -5990,7 +6004,7 @@ def parse_cmake_target_include_dirs(text: str, base_dir=None, preset_vars=None) 
                     embedded = _re.search(r"\$\{([A-Za-z0-9_+-]+)\}", expanded)
                     if not embedded:
                         break
-                    values = inc_variables.get(embedded.group(1))
+                    values = positional_values(embedded.group(1), match.start())
                     if values and len(values) == 1:
                         expanded = expanded[:embedded.start()] + values[0] + expanded[embedded.end():]
                     else:

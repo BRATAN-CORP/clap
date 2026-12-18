@@ -5114,7 +5114,70 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     if re.search(r"(?im)^\s*cmake_minimum_required\s*\(", head_text) and re.search(r"(?im)^\s*project\s*\(", head_text):
                         standalone_excluded.append(cmake_file)
             if standalone_excluded:
-                cmake_files = [cf for cf in cmake_files if cf not in standalone_excluded]
+                # a vendored dependency is not a standalone utility: protobuf
+                # never add_subdirectory()s third_party/abseil-cpp — it
+                # find_package()s or FetchContent()s abseil — yet the vendored
+                # copy IS the dependency the build consumes, and every cmake
+                # file in the tree links absl:: target names. the tell is in
+                # the including tree's own text: find_package/FetchContent
+                # naming the project, or namespaced target spellings in any
+                # consumer outside the nested subtree. libarchive's la-lint
+                # fails every one of these checks exactly as a developer
+                # utility should.
+                consumed_roots = set()
+                for excluded_file in standalone_excluded:
+                    try:
+                        head_text = excluded_file.read_text(encoding="utf-8", errors="ignore")[:4000]
+                    except OSError:
+                        continue
+                    proj_match = re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)", head_text)
+                    if not proj_match:
+                        continue
+                    proj_name = proj_match.group(1)
+                    nested_root = excluded_file.parent.resolve()
+                    # the FetchContent/vendored-namespace conventions name the
+                    # dependency interchangeably by its project() and by the
+                    # directory it lives in — protobuf writes
+                    # FetchContent_Declare(googletest) while the nested root
+                    # declares project(googletest-distribution), and abseil
+                    # consumers spell absl:: target names. both spellings are
+                    # the tree's own consumption vocabulary.
+                    consumption_names = {proj_name, excluded_file.parent.name}
+                    consumption_patterns = []
+                    for consumption_name in consumption_names:
+                        consumption_patterns.extend((
+                            re.compile(r'(?i)find_package\s*\(\s*"?' + re.escape(consumption_name) + r'[\s")]'),
+                            re.compile(r'(?i)FetchContent_Declare\s*\(\s*"?' + re.escape(consumption_name) + r'[\s")]'),
+                            re.compile(re.escape(consumption_name) + r"::"),
+                        ))
+                    for other_file in cmake_files:
+                        if other_file == excluded_file:
+                            continue
+                        try:
+                            if other_file.parent.resolve() == nested_root or nested_root in other_file.parent.resolve().parents:
+                                continue
+                            other_text = spliced_cmake_text(other_file)
+                        except OSError:
+                            continue
+                        if any(pat.search(other_text) for pat in consumption_patterns):
+                            consumed_roots.add(excluded_file)
+                            break
+                standalone_excluded = [cf for cf in standalone_excluded if cf not in consumed_roots]
+            if standalone_excluded:
+                # exclusion is subtree-consistent: the nested project's root
+                # file carries the variables every child directory inherits
+                # (abseil's ABSL_COMMON_INCLUDE_DIRS lives exactly there), so
+                # dropping the root while scanning the children is a
+                # guaranteed-broken half-state — the children either stand
+                # with their root or fall with it.
+                excluded_roots = [cf.parent.resolve() for cf in standalone_excluded]
+                cmake_files = [
+                    cf for cf in cmake_files
+                    if not any(
+                        cf.parent.resolve() == excl_root or excl_root in cf.parent.resolve().parents
+                        for excl_root in excluded_roots
+                    )
+                ]
             # user-defined function vocabulary — googletest's cxx_library
             # lives in cmake/internal_utils.cmake and every target in the
             # tree is created through it. definitions collect across both
