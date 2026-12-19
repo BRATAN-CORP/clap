@@ -6474,10 +6474,31 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # they are the same target twice.
             deduped = []
             seen_target_names = set()
+            deduped_by_name = {}
             for target in cmake_targets:
                 if target["name"] in seen_target_names:
+                    # same-name entries are one cmake target whose truth the
+                    # files split: the root declares bare, subdirectories
+                    # append through target_sources — nng's shape. first-wins
+                    # kept the hollow declaration and dropped the substance;
+                    # union carries every contribution exactly like cmake's
+                    # single target object does.
+                    surviving = deduped_by_name[target["name"]]
+                    for unit in target.get("sources", []):
+                        if unit not in surviving["sources"]:
+                            surviving["sources"].append(unit)
+                    for edge in target.get("link", []):
+                        if edge not in surviving.get("link", []):
+                            surviving.setdefault("link", []).append(edge)
+                    for define in target.get("defines", []):
+                        if define not in surviving.get("defines", []):
+                            surviving.setdefault("defines", []).append(define)
+                    for ref in target.get("object_refs", []):
+                        if ref not in surviving.get("object_refs", []):
+                            surviving.setdefault("object_refs", []).append(ref)
                     continue
                 seen_target_names.add(target["name"])
+                deduped_by_name[target["name"]] = target
                 deduped.append(target)
             cmake_targets = deduped
             # cross-file interface forwarding: a zero-source library IS an

@@ -4246,7 +4246,20 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         # the whole tree extracts hollow.
         resolved_ts = resolve_name(tokens[0]) or (literal_ts if literal_ts in by_name else None)
         if resolved_ts is None:
-            continue
+            # cross-file truth: cmake's add_library creates the target in the
+            # root file and subdirectories append through target_sources —
+            # nng's exact shape. the declaration lives in a sibling file the
+            # per-file scan cannot see, but the tree-wide declared vocabulary
+            # proves the target exists; a stub carries the contribution to
+            # the aggregation merge exactly like the in-file declaration
+            # would. without it every modern cross-file tree extracts hollow.
+            declared = external_declared or set()
+            if literal_ts in declared or (external_names and literal_ts in external_names):
+                by_name[literal_ts] = {"name": literal_ts, "kind": "static", "sources": [], "link": [], "defines": []}
+                targets.append(by_name[literal_ts])
+                resolved_ts = literal_ts
+            else:
+                continue
         target = by_name[resolved_ts]
         body = [tok for tok in tokens[1:] if tok.strip().strip('"').upper() not in ("PRIVATE", "PUBLIC", "INTERFACE")]
         for item in sources_of(body, pos=match.start()):
