@@ -11046,6 +11046,32 @@ def test_spliced_module_sees_its_own_current_list_dir(tmp_path):
     assert "${CMAKE_CURRENT_LIST_DIR}" not in spliced, spliced
 
 
+def test_codegen_executor_multiline_read_replace_write_chain(tmp_path):
+    """freetype's ftconfig chain is the multi-line shape of the codegen
+    executor's vocabulary: file(READ) the template, string(REGEX REPLACE)
+    the probe-driven undef lines — with cmake's double-backslash escape
+    unescaped before python re reads it — file(WRITE) the result. the
+    condition evaluator convicts if(UNIX AND NOT WIN32) against host truth."""
+    from clap_compiler.cmake_parse import execute_cmake_codegen
+    template = tmp_path / "tmpl.h.in"
+    template.write_text("#undef HAVE_FCNTL_H\n#undef HAVE_UNISTD_H\n")
+    text = (
+        "if (UNIX AND NOT WIN32)\n"
+        "  file(READ \"" + str(template) + "\" FTCONFIG_H)\n"
+        "  if (HAVE_FCNTL_H)\n"
+        "    string(REGEX REPLACE\n"
+        "      \"#undef +(HAVE_FCNTL_H)\" \"#define \\\\1 1\"\n"
+        "      FTCONFIG_H \"${FTCONFIG_H}\")\n"
+        "  endif ()\n"
+        "endif ()\n"
+        "file(WRITE \"out.h\" \"${FTCONFIG_H}\")\n"
+    )
+    produced = execute_cmake_codegen(text, tmp_path, seed_vars={"HAVE_FCNTL_H": "1"})
+    content = produced.get("out.h", "")
+    assert "#define HAVE_FCNTL_H 1" in content, content
+    assert "#undef HAVE_UNISTD_H" in content, content
+
+
 def test_file_strings_with_limit_count_captures(tmp_path):
     """cmake's file(STRINGS path var LIMIT_COUNT 1) reads the tree's own
     static version file — paho seeds BUILD_TIMESTAMP exactly this way, and
