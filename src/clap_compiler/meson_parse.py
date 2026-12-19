@@ -1984,11 +1984,34 @@ class ImportModule:
                 pass
         return MkenumsResult(produced)
 
+    def _fs_copyfile(self, source, dest=None, kwargs=None):
+        # fs.copyfile copies a source file into the build directory at
+        # adoption time — meson arranges the same copy so build-time tools
+        # like gdbus-codegen find their modules beside the generated driver.
+        interp = self._interp
+        if interp is None:
+            return None
+        dest = dest if dest else str(source)
+        src = interp.current_dir / str(source)
+        if not src.exists():
+            return None
+        build_dir = interp.build_dir_for(interp.current_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        out = build_dir / str(dest)
+        try:
+            out.write_bytes(src.read_bytes())
+        except OSError:
+            return None
+        interp.configure_outputs.append((str(out), str(build_dir)))
+        return GeneratedFile(str(dest), str(interp.current_dir), str(build_dir))
+
     def __getattr__(self, item):
         if self.name == "python" and item == "find_installation":
             return lambda *a, **k: _PythonInstallation()
         if self.name == "gnome" and item == "mkenums_simple":
             return self._mkenums_simple
+        if self.name == "fs" and item == "copyfile":
+            return self._fs_copyfile
         def noop(*a, **k):
             return None
         return noop
