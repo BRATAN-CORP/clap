@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.195.0
+
+2026-12-18
+
+The serialization-format wave: simdjson and cmark close end-to-end, flatc validated.
+
+- **simdjson closes end-to-end** — `libsimdjson.a` archives from the fastest JSON parser's cmake truth, zero-edit. Configured-output directories are a necessary include surface but never a complete one: they now union into the derivation result instead of shadowing it wholesale, and a lone `.` no longer suppresses every real include root.
+- **System-collision directories never earn include roots** — a directory carrying a header whose basename collides with the system vocabulary (libxml2's `include/private/string.h`) is a shadow trap under global flags; the headers inside stay reachable through their prefix spellings exactly as cmake's per-target scoping intends. libxml2 and simdjson both hold.
+- **cmark closes end-to-end** — `cmark_exe` renders markdown to HTML; variable-held `BASE_NAME` in `generate_export_header` now resolves through the captured variables, falling back to the target name.
+- **flatc validated** — the flatbuffers compiler compiles schemas to C++ codegen; documented in REAL_WORLD_BUILDS.
+
 ## 0.194.0
 
 ### cmake truth — the configure and capture chains
