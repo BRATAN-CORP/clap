@@ -6693,7 +6693,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     return False
                 for unit in units:
                     parts = unit.replace("\\", "/").split("/")
-                    if not any(part in ("test", "tests", "testing") for part in parts[:-1]):
+                    # case-insensitive exactly like the filesystems the trees
+                    # develop on — clipper2 spells its harness directory
+                    # Tests/ and the capital letter is not a product signal.
+                    if not any(part.lower() in ("test", "tests", "testing") for part in parts[:-1]):
                         return False
                 return True
             cmake_targets = [target for target in cmake_targets if not _all_units_under_test_dirs(target)]
