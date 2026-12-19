@@ -13820,6 +13820,15 @@ def _interface_surface(dep_project, dep_root):
             include_root = dep_root / "include"
             if include_root.is_dir():
                 includes.append(str(include_root))
+            # the dependency's own project-level includes are consumer
+            # truth ahead of the bare root: googletest compiles against
+            # googlemock/include + googletest/include, and consumers
+            # spelling <gmock/gmock.h> need exactly those roots — the
+            # dep root alone resolves nothing inside the subdirectories.
+            for proj_entry in getattr(dep_project, "includes", None) or []:
+                resolved_entry = dep_root / proj_entry
+                if resolved_entry.is_dir() and str(resolved_entry) not in includes:
+                    includes.append(str(resolved_entry))
             includes.append(str(dep_root))
     shadow = _install_shadow_include_root(dep_root)
     if shadow is not None and str(shadow) not in includes:

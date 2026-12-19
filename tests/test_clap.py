@@ -19502,3 +19502,32 @@ def test_adopt_convicts_targets_wholly_under_test_directories(tmp_path, monkeypa
     manifest = (tmp_path / "clap.toml").read_text()
     assert "mbedtls_test" not in manifest
     assert '"core"' in manifest or "core" in manifest
+
+
+def test_dependency_project_includes_join_consumer_surface(tmp_path, monkeypatch):
+    """googletest shape: the dependency carries project-level includes
+    (googlemock/include etc) with no target scope truth and no top-level
+    include/ — consumers spelling <gmock/gmock.h> must see those roots,
+    not just the bare dependency root."""
+    dep = tmp_path / "gmocklike"
+    (dep / "googlemock" / "include" / "gmock").mkdir(parents=True)
+    (dep / "googlemock" / "include" / "gmock" / "gmock.h").write_text(
+        "static int gmock_answer(void) { return 42; }\n"
+    )
+    (dep / "gmock.c").write_text("int gmock_impl(void) { return 1; }\n")
+    (dep / "clap.toml").write_text(
+        '[project]\nname = "gmocklike"\nsources = ["gmock.c"]\n'
+        'artifact = "static"\nincludes = ["googlemock/include"]\n'
+    )
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / "main.c").write_text(
+        "#include <gmock/gmock.h>\n#include <stdio.h>\n"
+        'int main(void) { printf("gm %d\\n", gmock_answer()); return 0; }\n'
+    )
+    (app / "clap.toml").write_text(
+        '[project]\nname = "app"\nsources = ["main.c"]\n\n'
+        '[dependencies]\ngmocklike = { path = "../gmocklike" }\n'
+    )
+    monkeypatch.chdir(app)
+    assert main(["build"]) == 0
