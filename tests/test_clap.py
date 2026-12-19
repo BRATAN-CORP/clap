@@ -14458,6 +14458,31 @@ def test_cmake_glob_anchor_derived_patterns_resolve():
     assert any("lz4.c" in entry for entry in sources), variables
 
 
+def test_cmake_directory_link_libraries_wire_every_target(tmp_path):
+    """link_libraries() is the directory-scoped form: every target the file
+    creates carries the edge — nghttp3's examples link the library exactly
+    this way and never spell target_link_libraries."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = """
+link_libraries(nghttp3)
+add_executable(qpack qpack.cc)
+add_executable(client client.cc)
+"""
+    targets = parse_cmake_targets(text, base_dir=".", external_names={"nghttp3"})
+    by_name = {t["name"]: t for t in targets}
+    assert "qpack" in by_name and "client" in by_name
+    assert "nghttp3" in by_name["qpack"]["link"]
+    assert "nghttp3" in by_name["client"]["link"]
+
+    # a name the tree never defines is the system-library surface instead
+    sys_text = """
+link_libraries(m)
+add_executable(tool main.c)
+"""
+    sys_targets = parse_cmake_targets(sys_text, base_dir=".")
+    assert "m" in sys_targets[0].get("libraries", [])
+
+
 def test_cmake_big_literal_source_list_captures():
     """libzip's ZIP_SOURCES spans 115 lines one token per line — the
     quote-corruption guard must not read cmake house style as corruption."""
