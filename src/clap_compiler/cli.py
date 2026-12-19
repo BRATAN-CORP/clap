@@ -6818,6 +6818,27 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     path for path in non_main_units
                     if not (set(path.parts) & _VENDORED_DIR_NAMES and path.name not in raw_blob)
                 ]
+            # units inside subtrees the extraction deliberately excluded —
+            # standalone nested projects with their own project() the root
+            # never references, vendored copies — are not scan blindness:
+            # the extraction made the affirmative correct judgment that they
+            # are not part of this build. libwebsockets ships hundreds of
+            # minimal-examples programs each carrying its own project()
+            # declaration, and counting those units in the denominator
+            # convicts an extraction that already carries the library's full
+            # 173-unit composition byte-exact.
+            try:
+                _excluded_unit_roots = [cf.parent.resolve() for cf in standalone_excluded]
+            except NameError:
+                _excluded_unit_roots = []
+            if _excluded_unit_roots:
+                non_main_units = [
+                    path for path in non_main_units
+                    if not any(
+                        (directory / path).resolve() == root or root in (directory / path).resolve().parents
+                        for root in _excluded_unit_roots
+                    )
+                ]
             voted = sum(
                 1 for path in non_main_units
                 if any(Path(path).stem == Path(unit).stem for target in cmake_targets for unit in target["sources"])
