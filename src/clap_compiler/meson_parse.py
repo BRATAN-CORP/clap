@@ -1945,6 +1945,52 @@ class ImportModule:
         self.name = name
         self._interp = interp
 
+    def _genmarshal(self, name, kwargs=None):
+        # gnome.genmarshal runs the host glib-genmarshal twice — once --body
+        # for the .c, once --header for the .h — with the tree's prefix and
+        # valist flags, exactly meson's gnome module wiring.
+        interp = self._interp
+        kwargs = kwargs or {}
+        if interp is None:
+            return MkenumsResult()
+        import shutil
+        tool = shutil.which("glib-genmarshal")
+        if tool is None:
+            return MkenumsResult()
+        sources = kwargs.get("sources", [])
+        if not isinstance(sources, list):
+            sources = [sources]
+        lst = []
+        for s in sources:
+            path = Path(str(s))
+            if not path.is_absolute():
+                path = interp.current_dir / str(s)
+            if path.exists():
+                lst.append(str(path))
+        build_dir = interp.build_dir_for(interp.current_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        prefix = kwargs.get("prefix", "") or ""
+        extra = []
+        if prefix:
+            extra += ["--prefix", str(prefix)]
+        if kwargs.get("valist_marshallers"):
+            extra += ["--valist-marshallers"]
+        if kwargs.get("stdinc") or True:
+            extra += ["--include-header", "glib-object.h"] if False else []
+        produced = []
+        for mode, out_name in (("--body", f"{name}.c"), ("--header", f"{name}.h")):
+            try:
+                proc = subprocess.run(
+                    [tool] + extra + [mode] + lst,
+                    capture_output=True, timeout=120,
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    (build_dir / out_name).write_bytes(proc.stdout)
+                    produced.append(GeneratedFile(out_name, str(interp.current_dir), str(build_dir)))
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return MkenumsResult(produced)
+
     def _mkenums(self, name, kwargs=None):
         # full mkenums: the tree carries its own glib-mkenums template files
         # (c_template/h_template) — execute glib-mkenums once per output with
@@ -2097,6 +2143,8 @@ class ImportModule:
             return self._mkenums_simple
         if self.name == "gnome" and item == "mkenums":
             return self._mkenums
+        if self.name == "gnome" and item == "genmarshal":
+            return self._genmarshal
         if self.name == "fs" and item == "copyfile":
             return self._fs_copyfile
         def noop(*a, **k):
