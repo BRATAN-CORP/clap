@@ -7053,6 +7053,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         parse_preset.setdefault("PROJECT_VERSION_MAJOR", [_proj.group(2)])
                         parse_preset.setdefault("PROJECT_VERSION_MINOR", [_proj.group(3)])
                         parse_preset.setdefault("PROJECT_VERSION_PATCH", [_proj.group(4) or "0"])
+                        parse_preset.setdefault("PROJECT_VERSION", [
+                            ".".join(part for part in (_proj.group(2), _proj.group(3), _proj.group(4)) if part)
+                        ])
+                        parse_preset.setdefault("PROJECT_NAME", [_proj.group(1)])
                         break
                     parsed = parse_cmake_configure_files(cmake_text, preset_vars=parse_preset)
                 except OSError:
@@ -7204,6 +7208,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         inherited.setdefault("PROJECT_VERSION_MAJOR", [_proj.group(2)])
                         inherited.setdefault("PROJECT_VERSION_MINOR", [_proj.group(3)])
                         inherited.setdefault("PROJECT_VERSION_PATCH", [_proj.group(4) or "0"])
+                        # the bare family is the same builtin truth: project()
+                        # defines PROJECT_VERSION as the full string and
+                        # PROJECT_NAME as the declared name in every directory
+                        # cmake enters — sndfile's PACKAGE_NAME indirection
+                        # resolves through exactly these.
+                        inherited.setdefault("PROJECT_VERSION", [
+                            ".".join(part for part in (_proj.group(2), _proj.group(3), _proj.group(4)) if part)
+                        ])
+                        inherited.setdefault("PROJECT_NAME", [_proj.group(1)])
                         break
                     evaluated_file_text = evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts, external_assigned=tree_assigned, convict_undefined=True)
                     evaluated_tree_parts.append(evaluated_file_text)

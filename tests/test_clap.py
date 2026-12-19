@@ -14004,6 +14004,35 @@ def test_adopt_check_link_namespaced_targets_resolve_to_host_libraries(tmp_path)
     assert '"crypto"' in manifest
 
 
+def test_adopt_project_version_and_name_bare_builtins_seed(tmp_path):
+    """project(x VERSION a.b.c) defines PROJECT_VERSION as the full string
+    and PROJECT_NAME as the declared name in every directory cmake enters —
+    sndfile's set(PACKAGE_NAME ${PROJECT_NAME}) indirection resolves through
+    exactly these builtins."""
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(mylib VERSION 1.2.3 LANGUAGES C)\n"
+        "add_library(core STATIC core.c)\n"
+        "add_subdirectory(sub)\n"
+    )
+    (tmp_path / "sub" / "CMakeLists.txt").write_text(
+        "set(PACKAGE_NAME ${PROJECT_NAME})\n"
+        "configure_file(pkg.h.cmake ${PROJECT_BINARY_DIR}/pkg.h)\n"
+    )
+    (tmp_path / "sub" / "pkg.h.cmake").write_text(
+        "#define PKG @PACKAGE_NAME@\n#define VER @PROJECT_VERSION@\n"
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (tmp_path / "core.h").write_text("int core_answer(void);\n")
+    from clap_compiler.cli import _init
+    rc = _init(tmp_path, adopt=True)
+    assert rc == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'PROJECT_VERSION = "1.2.3"' in manifest
+    assert 'PACKAGE_NAME = "mylib"' in manifest
+
+
 def test_namespaced_openssl_ssl_carries_crypto_transitively(tmp_path):
     """OpenSSL::SSL's imported interface links OpenSSL::Crypto in cmake —
     a consumer spelling only OpenSSL::SSL still links libcrypto, in
