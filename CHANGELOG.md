@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.200.0
+
+The scope-truth and generator-expression wave.
+
+- **PARENT_SCOPE writes are not local writes** — cmake scope truth is that set(X value PARENT_SCOPE) writes only the parent scope and leaves the file-local binding unchanged. the positional mutation stream recorded the export as a local reset, and libwebsockets — inlining export_to_parent_intermediate() into set(SOURCES ${SOURCES} PARENT_SCOPE) at file scope — had its library target hollowed from 152 units to the single file-local append.
+- **mutation-only streams inherit the scope** — list(APPEND) mutates the variable's current value, the inherited scope included; the positional replay now seeds append-only streams from the inherited preset instead of starting from empty. libwebsockets' lib/CMakeLists.txt appends one display unit onto the 173 its children export, and the replay answered that one as the whole library.
+- **config-conditional generator expressions evaluate at capture time** — for a single-config build with no build type $<CONFIG:Release> is FALSE exactly like cmake at generate time. IF/AND/OR/NOT/BOOL/EQUAL/STREQUAL/CONFIG/BUILD_INTERFACE evaluate nesting-aware; mimalloc's unity-or-full-sources choice resolves to the full 32-unit library and mimalloc joins the catalog end-to-end.
+- **macro-ness is definition-site truth** — a macro body's PARENT_SCOPE exports survive inlining exactly like cmake's caller-scope semantics; functions keep the stripping behavior the wiredtiger composition needs.
+- **tree-declared names are internal link edges** — a target name declared anywhere in the tree resolves as an inter-target edge, never a linker path; cmake resolves names against its target namespace first.
+- catalog additions this wave: **mimalloc**, **munit**, **patchelf**, **picohttpparser**, **fmt**, **spdlog**, **cpu_features**, **log.c**, **tiny-regex-c**, **catch2** — all validated end to end.
+
 ## 0.199.0
 
 The scope-inheritance and self-hosting wave: capnp compiles its own schemas.
