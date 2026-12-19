@@ -13745,7 +13745,28 @@ def _interface_surface(dep_project, dep_root):
     shadow = _install_shadow_include_root(dep_root)
     if shadow is not None and str(shadow) not in includes:
         includes.append(str(shadow))
-    return includes, list(dep_project.interface_defines), list(dep_project.interface_link)
+    # a dependency's system link libraries are consumer truth in clap's
+    # world regardless of cmake's PRIVATE scoping: static archives record
+    # no link at all, and zig's lld does not walk a shared library's
+    # DT_NEEDED chain through system search paths the way gnu ld does —
+    # libcurl_shared.so carries NEEDED libssl.so.3 yet the final link
+    # still fails undefined on BIO_free unless -lssl rides the line.
+    # extraction writes the target-level libraries entries exactly for
+    # this; interface_link remains the authored-override channel.
+    dep_syslinks = []
+    try:
+        from .project import materialize_targets as _mt_links
+        link_targets = _mt_links(dep_project) if dep_project.targets else [dep_project]
+    except Exception:
+        link_targets = [dep_project]
+    for link_target in link_targets:
+        if getattr(link_target, "artifact", "exe") not in {"static", "shared"}:
+            continue
+        for entry in getattr(link_target, "libraries", None) or []:
+            if entry not in dep_syslinks:
+                dep_syslinks.append(entry)
+    merged_links = list(dep_project.interface_link) if dep_project.interface_link else dep_syslinks
+    return includes, list(dep_project.interface_defines), merged_links
 
 
 def _install_shadow_include_root(dep_root):
