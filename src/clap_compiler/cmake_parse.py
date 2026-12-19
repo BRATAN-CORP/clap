@@ -2011,6 +2011,34 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 if len(list_tokens) >= 2 and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", list_tokens[1]):
                     defined_names.add(list_tokens[1])
                     facts.setdefault(list_tokens[1], "")
+                    if list_tokens[0].upper() in ("APPEND", "PREPEND", "INSERT") and len(list_tokens) > 2:
+                        # cmake truth: the mutation executes against the
+                        # variable's CURRENT value — the inherited scope
+                        # included. lws's lib/CMakeLists.txt appends
+                        # drivers/display/lws-display-inset.c onto the 173
+                        # units its children exported, and an evaluator that
+                        # seeds empty substitutes exactly that one unit into
+                        # add_library — the library target hollowed to a
+                        # single translation unit. the current value reads
+                        # facts first, then the preset inheritance, exactly
+                        # like the expansion below does.
+                        _lname = list_tokens[1]
+                        _litems = [tok.strip('"') for tok in list_tokens[2:] if tok.strip('"') and not tok.startswith("$")]
+                        _cur = facts.get(_lname) or ""
+                        if not _cur and preset and _lname in preset:
+                            _pv = preset[_lname]
+                            if isinstance(_pv, (list, tuple)):
+                                _cur = ";".join(str(p) for p in _pv)
+                            elif isinstance(_pv, bool):
+                                _cur = "1" if _pv else ""
+                            else:
+                                _cur = str(_pv)
+                        _existing = [p for p in _cur.split(";") if p] if _cur else []
+                        if list_tokens[0].upper() == "PREPEND":
+                            _merged = _litems + _existing
+                        else:
+                            _merged = _existing + [p for p in _litems if p not in _existing]
+                        facts[_lname] = ";".join(_merged)
             elif head == "string" and "(" in stripped and ")" in stripped:
                 # string(COMPARE op s1 s2 out) computes host-independent
                 # boolean truth at configure time — the is_top_project idiom
@@ -3692,7 +3720,7 @@ def _positional_assignment_events(text: str) -> dict:
     return events
 
 
-def _replay_items_at(events, var, pos, strip_item):
+def _replay_items_at(events, var, pos, strip_item, _inherited_seed=None):
     """the variable's value just before pos, replayed from the mutation
     stream: set replaces, append accumulates, unset clears. item extraction
     follows the capture's own discipline — quoted spans are single elements,
@@ -3710,6 +3738,20 @@ def _replay_items_at(events, var, pos, strip_item):
     if not mutations:
         return None
     items = []
+    if not any(event[1] == "set" for event in events.get(var, [])):
+        # a pure mutation stream — appends and unsets with no resetting
+        # set() anywhere — mutates the INHERITED scope value in cmake
+        # truth: the parent's assignments and the children's exports land
+        # before the file's first append executes. replaying from empty
+        # erases the inheritance wholesale: lws's lib/CMakeLists.txt
+        # appends exactly one display unit onto the 173 its children
+        # exported, and the replay answered that one unit as the library's
+        # whole truth. seed the replay with the inherited value; when the
+        # inheritance is empty this degenerates to exactly the old
+        # empty-start behavior.
+        for piece in (_inherited_seed or []):
+            if piece not in items:
+                items.append(piece)
     for _pos, op, raw_body in sorted(mutations):
         tokens = []
         for piece in _re.finditer(r'"([^"]*)"|(\S+)', raw_body.strip()):
@@ -3906,6 +3948,16 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         if preset_key in seed_keys:
             assignment_events.pop(preset_key, None)
 
+    def _inherit_seed(varname):
+        if not preset_vars or varname not in preset_vars:
+            return []
+        pv = preset_vars[varname]
+        if isinstance(pv, (list, tuple)):
+            return [str(p) for p in pv]
+        if isinstance(pv, bool):
+            return ["1" if pv else ""]
+        return [str(pv)]
+
     def expand_embedded_positional(token, pos, depth=0):
         """embedded ${VAR} inside a larger token, resolved against the
         mutation stream at the consumption position wherever the stream
@@ -3918,7 +3970,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             return token
         values = None
         if pos is not None and match.group(1) in assignment_events:
-            replayed = _replay_items_at(assignment_events, match.group(1), pos, None)
+            replayed = _replay_items_at(assignment_events, match.group(1), pos, None, _inherit_seed(match.group(1)))
             if replayed is not None:
                 values = replayed
         if values is None:
@@ -3956,7 +4008,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             out = []
             items = variables.get(ref.group(1), [])
             if pos is not None and ref.group(1) in assignment_events:
-                replayed = _replay_items_at(assignment_events, ref.group(1), pos, None)
+                replayed = _replay_items_at(assignment_events, ref.group(1), pos, None, _inherit_seed(ref.group(1)))
                 if replayed is not None:
                     items = replayed
             # semicolons ARE cmake's list separator: a captured scalar that
@@ -3971,7 +4023,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             out = []
             items = variables[token]
             if pos is not None and token in assignment_events:
-                replayed = _replay_items_at(assignment_events, token, pos, None)
+                replayed = _replay_items_at(assignment_events, token, pos, None, _inherit_seed(token))
                 if replayed is not None:
                     items = replayed
             for item in items:
