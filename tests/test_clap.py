@@ -18967,3 +18967,36 @@ def test_foreign_windows_unit_convicted_on_posix(tmp_path):
     guarded = tmp_path / "portable.c"
     guarded.write_text('#ifdef _WIN32\n#include <windows.h>\n#endif\nint portable(void) { return 0; }\n')
     assert not _foreign_platform_unit(guarded)
+
+
+def test_if_target_convicts_against_tree_declared(tmp_path):
+    # flac's grabbag links win_utf8_io inside if(TARGET win_utf8_io) — the
+    # target is declared nowhere in the tree (dead conditional code even on
+    # windows), and the phantom edge leaked to the linker as a system
+    # library. tree-wide declaration is the static truth: protobuf's
+    # if(TARGET absl::strings) convicts true exactly the same way.
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(grabbag STATIC a.c)\n"
+        "if(TARGET win_utf8_io)\n"
+        "    target_link_libraries(grabbag PUBLIC win_utf8_io)\n"
+        "endif()\n"
+        "if(TARGET otherlib)\n"
+        "    target_link_libraries(grabbag PUBLIC otherlib)\n"
+        "endif()\n"
+    )
+    targets = parse_cmake_targets(text, base_dir=tmp_path, external_declared={"grabbag", "otherlib"})
+    assert targets[0]["link"] == ["otherlib"]
+
+
+def test_if_target_substitution_leaves_custom_command_alone(tmp_path):
+    # TARGET is also the add_custom_command/set_property keyword — the
+    # substitution restricts to if/elseif condition lines exactly because
+    # the word means something else everywhere else.
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library(x STATIC a.c)\n"
+        "set_property(TARGET x PROPERTY POSITION_INDEPENDENT_CODE ON)\n"
+    )
+    targets = parse_cmake_targets(text, base_dir=tmp_path, external_declared={"x"})
+    assert targets and targets[0]["name"] == "x"
