@@ -14004,6 +14004,21 @@ def test_adopt_check_link_namespaced_targets_resolve_to_host_libraries(tmp_path)
     assert '"crypto"' in manifest
 
 
+def test_cmake_math_integer_division_and_hex_format(tmp_path):
+    """cmake math(EXPR) truncates division exactly like C — python's float
+    division drifts 1/10 to 0.1 — and OUTPUT_FORMAT HEXADECIMAL emits the
+    hex spelling. libde265's NUMERIC_VERSION BCD chain computes through
+    exactly this pair."""
+    from clap_compiler.cmake_parse import capture_cmake_variables
+    captured = capture_cmake_variables(
+        'math(EXPR half "(${V}/10)*16 + (${V}%10)")\n'
+        'math(EXPR hexout "${half} * 16777216" OUTPUT_FORMAT HEXADECIMAL)\n',
+        preset_vars={"V": ["1"]},
+    )
+    assert captured.get("half") == ["1"], captured.get("half")
+    assert captured.get("hexout") == ["0x1000000"], captured.get("hexout")
+
+
 def test_adopt_project_version_family_reaches_subdirectory_templates(tmp_path):
     """project() executes once in the root, yet cmake substitutes its
     version family in every directory it enters — libssh's
