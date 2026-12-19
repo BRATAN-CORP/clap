@@ -13099,6 +13099,58 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         "test", "tests", "testing", "example", "examples", "contrib", "bench", "benchmarks",
         "ossfuzz", "fuzz", "doc", "docs", ".github", "cmake", "scripts", "tools",
     }
+    if (dep_root / "CMakeLists.txt").is_file():
+        # a cmake tree carries target truth the flat adoption can only guess
+        # at: which units the library ships, what the configure templates
+        # substitute, which probes answer the conditional chains. the full
+        # adoption machinery answers all of it, and the dependency consumer
+        # already speaks multi-target projects — it picks the library target
+        # and builds exactly it, so the test executables the translation
+        # faithfully carries never cost the consumer a compile. falling
+        # through to the flat path when the translation stays unconfident
+        # keeps the heuristic answer for trees cmake cannot describe.
+        try:
+            init_rc = _init(dep_root, adopt=True)
+        except (OSError, ValueError, TypeError):
+            init_rc = 1
+        if init_rc == 0 and (dep_root / "clap.toml").is_file():
+            try:
+                written = (dep_root / "clap.toml").read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                written = ""
+            if "[[targets]]" in written or "sources" in written:
+                # a dependency exists to be linked, not run — the executable
+                # targets the translation faithfully carries are noise in a
+                # dependency manifest: never built (the consumer picks the
+                # library target exactly), yet they crowd the reviewable
+                # artifact. library and object-composition targets stay —
+                # anything without an explicit artifact line is the exe
+                # default, and artifact = "exe" is the same truth spelled.
+                if "[[targets]]" in written:
+                    head, rest = written.split("[[targets]]", 1)
+                    blocks = rest.split("[[targets]]")
+                    kept = []
+                    for block in blocks:
+                        artifact_match = re.search(r'(?im)^artifact\s*=\s*"([a-z]+)"', block)
+                        artifact = artifact_match.group(1) if artifact_match else "exe"
+                        if artifact != "exe":
+                            kept.append(block)
+                    if kept:
+                        # configure blocks trail the targets in the written
+                        # layout — the last block carries them verbatim, and
+                        # dropping it whole would erase the configure truth.
+                        tail = kept[-1]
+                        configure_at = tail.find("[[configure]]")
+                        if configure_at >= 0:
+                            kept[-1], configure_tail = tail[:configure_at], tail[configure_at:]
+                        else:
+                            configure_tail = ""
+                        written = head + "[[targets]]" + "[[targets]]".join(kept) + configure_tail
+                        try:
+                            (dep_root / "clap.toml").write_text(written, encoding="utf-8")
+                        except OSError:
+                            pass
+                return 1
     discovered = []
     for pattern in ("*.c", "*.cpp", "*.cc", "*.cxx"):
         discovered.extend(sorted(dep_root.rglob(pattern)))
