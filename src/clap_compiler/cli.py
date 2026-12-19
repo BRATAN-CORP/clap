@@ -6301,11 +6301,24 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # in the block that is not an echo (perl/python/shell) is real
             # codegen clap does not execute, and the output stays unwritten —
             # the define gating it upstream is the tree's own honest answer.
-            for cmake_file in depth_ordered:
+            # macro-wrapped codegen is invisible in the raw file spelling:
+            # libzip's generate_command_table macro body holds the actual
+            # add_custom_command, and only the inlined text carries it with
+            # the invocation's literal arguments bound. harvesting the
+            # vocabulary tree-wide mirrors how macros travel downward.
+            from .cmake_parse import extract_cmake_functions as _cc_extract, inline_cmake_functions as _cc_inline
+            _cc_vocab = {}
+            for _vf in depth_ordered:
                 try:
-                    cc_text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+                    _cc_vocab.update(_cc_extract(spliced_cmake_text(_vf)))
                 except OSError:
                     continue
+            for cmake_file in depth_ordered:
+                try:
+                    cc_text = spliced_cmake_text(cmake_file)
+                except OSError:
+                    continue
+                cc_text = _cc_inline(cc_text, _cc_vocab)
                 for cc_match in re.finditer(r"(?is)add_custom_(?:command|target)\s*\(", cc_text):
                     depth_cc = 0
                     scan_pos = cc_match.end() - 1

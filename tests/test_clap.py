@@ -19531,3 +19531,31 @@ def test_dependency_project_includes_join_consumer_surface(tmp_path, monkeypatch
     )
     monkeypatch.chdir(app)
     assert main(["build"]) == 0
+
+
+def test_cmake_parse_arguments_variable_spelled_lists(tmp_path):
+    """the conventional macro shape passes the keyword lists as variable
+    references — cmake_parse_arguments(GCT "${options}" "${oneValueArgs}"
+    "${multiValueArgs}" ${ARGN}) — whose values are the set() lines above
+    inside the same body. the bindings must resolve through them or every
+    macro-calling codegen tree (libzip's generate_command_table) inlines
+    with empty values."""
+    from clap_compiler.cmake_parse import extract_cmake_functions, inline_cmake_functions
+
+    text = (
+        "function(generate_command_table)\n"
+        "  set(options)\n"
+        "  set(oneValueArgs OUTPUT_FILE)\n"
+        "  set(multiValueArgs SOURCES)\n"
+        '  cmake_parse_arguments(GCT "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})\n'
+        "  add_custom_command(\n"
+        "    OUTPUT bin/${GCT_OUTPUT_FILE}\n"
+        "  )\n"
+        "endfunction()\n\n"
+        "generate_command_table(\n"
+        "  OUTPUT_FILE zipsh_commands.c\n"
+        "  SOURCES a.c b.c\n"
+        ")\n"
+    )
+    inlined = inline_cmake_functions(text, extract_cmake_functions(text))
+    assert "OUTPUT bin/zipsh_commands.c" in inlined

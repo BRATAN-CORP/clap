@@ -862,11 +862,34 @@ def eval_cmake_parse_arguments(text: str) -> str:
         prefix = tokens[0].strip().strip('"')
         def unquote(token):
             return token.strip().strip('"')
-        options = [unquote(t) for t in tokens[1].split()] if tokens[1] else []
-        # the three lists arrive as quoted strings — split each one's contents
-        options = [piece for piece in _re.split(r"[;\s]+", unquote(tokens[1])) if piece]
-        one_values = [piece for piece in _re.split(r"[;\s]+", unquote(tokens[2])) if piece]
-        multi_values = [piece for piece in _re.split(r"[;\s]+", unquote(tokens[3])) if piece]
+
+        def resolve_varspelled(raw):
+            # macro bodies spell the three lists as variable references —
+            # cmake_parse_arguments(GCT "${options}" "${oneValueArgs}" ...)
+            # where the macro-local was set() two lines above and function
+            # inlining renamed it instance-unique (options__in3). cmake
+            # expands the variable before the module ever runs, so the
+            # static reading must do the same: the value is the last plain
+            # set() of that name preceding the invocation. instance-renamed
+            # names are unique per inline, which makes the backward scan
+            # exact rather than a guess.
+            unquoted = unquote(raw)
+            varm = _re.fullmatch(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", unquoted)
+            if not varm:
+                return unquoted
+            name = varm.group(1)
+            preceding = text[: match.start()]
+            found = None
+            for setm in _re.finditer(
+                r"(?im)^\s*set\s*\(\s*" + _re.escape(name) + r"\s+([^)\n]*)\)",
+                preceding,
+            ):
+                found = setm.group(1).strip().strip('"')
+            return found if found is not None else unquoted
+
+        options = [piece for piece in _re.split(r"[;\s]+", resolve_varspelled(tokens[1])) if piece]
+        one_values = [piece for piece in _re.split(r"[;\s]+", resolve_varspelled(tokens[2])) if piece]
+        multi_values = [piece for piece in _re.split(r"[;\s]+", resolve_varspelled(tokens[3])) if piece]
         rest_tokens = tokens[4:]
         keywords = set(options) | set(one_values) | set(multi_values)
         bound = {}
@@ -1279,9 +1302,31 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
                 result,
             ):
                 prefix = pa.group(1)
-                pa_options = [x for x in _re.split(r"[;\s]+", pa.group(2)) if x]
-                pa_one = [x for x in _re.split(r"[;\s]+", pa.group(3)) if x]
-                pa_multi = [x for x in _re.split(r"[;\s]+", pa.group(4)) if x]
+
+                def _cpa_list(raw, _pa=pa):
+                    # the conventional macro spelling passes the three lists
+                    # as variable references — "${oneValueArgs}" — whose values
+                    # are the set() lines immediately above inside the same
+                    # body (instance-renamed by the inliner, which makes the
+                    # backward scan exact). cmake expands the variables before
+                    # the module runs; the static reading must do the same or
+                    # the keyword surface is literal garbage and every binding
+                    # silently empties.
+                    varm = _re.fullmatch(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", raw.strip())
+                    if varm:
+                        found = None
+                        for setm in _re.finditer(
+                            r"(?im)^\s*set\s*\(\s*" + _re.escape(varm.group(1)) + r"(?:\s+([^)\n]*))?\)",
+                            result[: _pa.start()],
+                        ):
+                            found = (setm.group(1) or "").strip().strip('"')
+                        if found is not None:
+                            raw = found
+                    return [x for x in _re.split(r"[;\s]+", raw) if x]
+
+                pa_options = _cpa_list(pa.group(2))
+                pa_one = _cpa_list(pa.group(3))
+                pa_multi = _cpa_list(pa.group(4))
                 pa_keywords = set(pa_options) | set(pa_one) | set(pa_multi)
                 tail_text = _strip_cmake_comments(pa.group(5))
                 pa_tail = []
