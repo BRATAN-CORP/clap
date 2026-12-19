@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.202.0 — the reachability wave
+
+- **aux_source_directory rewrite + list(REMOVE_ITEM) execution**: the cmake builtin glob rewrites to the file(GLOB) vocabulary, and REMOVE_ITEM executes in all three truth layers (capture walk, positional replay, sequential evaluator) with same-file spelling comparison — zlog rc=0, both libraries carry exactly their 23 units.
+- **add_subdirectory reachability closure**: cmake execution is reachability — files no chain references never enter the build. cgreen's dead-leaf samples/ no longer invents uncompilable targets; vendored-dependency consumption (protobuf/abseil) intact.
+- **sequential dir-define substitution**: add_definitions(-DVERSION="${APPLICATION_VERSION}") computes through the evaluator exactly like cmake.
+- **variable-spelled target_compile_features**: coro's ${PROJECT_NAME} spelling resolves the cxx_std_20 floor — coro rc=0 (C++20 concepts).
+- catalog additions validated end to end: zlog, cgreen, coro, csiphash, http-parser, libaco, json11, json-c, libdnet, lsqpack, sha2cdy, tinybignum, t1ha, tomlc99, tinydir, qlibc, yyjson.
+
 ## 0.201.0
 
 The configure-generation truth wave: `file(STRINGS path var LIMIT_COUNT n)` captures the tree's static version files (paho-mqtt-c's BUILD_TIMESTAMP chain — the eclipse MQTT client now adopts and builds end to end), foreach unroll condition substitution treats regex-carrying iteration values as opaque text (pcre2 no longer crashes adoption with a python escape error), and included cmake modules evaluate `CMAKE_CURRENT_LIST_DIR` at the module's own directory exactly as cmake parses it (open62541's architecture-header generation chain). Validated end to end on this release: paho-mqtt-c rc=0 joins the catalog alongside the 86-tree green sweep.
