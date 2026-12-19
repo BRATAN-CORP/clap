@@ -73,7 +73,11 @@ _WINDOWS_ONLY_SYSTEM_LIBS = frozenset({
 _NAMESPACED_SYSTEM_LIBS = {
     "ZLIB::ZLIB": "z",
     "Threads::Threads": "pthread",
-    "OpenSSL::SSL": "ssl",
+    # the imported-target transitive closure is cmake truth: OpenSSL::SSL's
+    # interface links OpenSSL::Crypto, so a consumer spelling only
+    # OpenSSL::SSL still links libcrypto — BN_* symbols resolve exactly
+    # because the import chain carries it. link order is dependency order.
+    "OpenSSL::SSL": ["ssl", "crypto"],
     "OpenSSL::Crypto": "crypto",
     "CURL::libcurl": "curl",
     "LibXml2::LibXml2": "xml2",
@@ -2641,6 +2645,18 @@ def _evaluate_cmake_fixpoint_uncached(text: str, preset=None, preserve_unknown=F
     return "\n".join(flat) + "\n"
 
 
+def _strip_grouping_quotes(token: str) -> str:
+    """strip cmake grouping quotes without eating escaped payload quotes:
+    -DVERSION=\\"2.1.4\\" ends in an ESCAPED quote that is the string
+    literal itself, never a delimiter — a blind strip('"') amputates it
+    and leaves an orphan backslash in the define value."""
+    if token.startswith(chr(34)) and not token.startswith(chr(92)):
+        token = token[1:]
+    if token.endswith(chr(34)) and (len(token) < 2 or token[-2] != chr(92)):
+        token = token[:-1]
+    return token
+
+
 def _cmake_unescape(text: str) -> str:
     """cmake processes escapes inside quoted arguments: \\ and \" are the
     literal characters, \n \t the control ones. a capture blind to the
@@ -4588,12 +4604,15 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     # link translation is the system library exactly, not a
                     # guess. unknown namespaces stay invisible as before.
                     namespaced_system = _namespaced_system_libs()
+                    candidates_expanded = [candidate]
                     if candidate in namespaced_system:
-                        candidate = namespaced_system[candidate]
+                        mapped = namespaced_system[candidate]
+                        candidates_expanded = mapped if isinstance(mapped, list) else [mapped]
                     elif "::" in candidate:
                         continue
-                    cand = candidate[2:] if candidate.startswith("-l") else candidate
-                    if _re.match(r"^[A-Za-z][A-Za-z0-9_.+-]*$", cand) and not cand.endswith((".c", ".h", ".o")):
+                    for candidate in candidates_expanded:
+                     cand = candidate[2:] if candidate.startswith("-l") else candidate
+                     if _re.match(r"^[A-Za-z][A-Za-z0-9_.+-]*$", cand) and not cand.endswith((".c", ".h", ".o")):
                         libs = target.setdefault("libraries", [])
                         if cand not in libs and cand.upper() not in ("PRIVATE", "PUBLIC", "INTERFACE", "DEBUG", "OPTIMIZED", "GENERAL"):
                             # windows-only system libraries survive extraction
@@ -4613,7 +4632,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     directory_link_tokens = []
     for match in _re.finditer(r"(?im)^\s*(?<!target_)link_libraries\s*\((.*?)\)", stripped, _re.S):
         for tok in _re.split(r"\s+", match.group(1).strip()):
-            tok = tok.strip().strip('"')
+            tok = _strip_grouping_quotes(tok.strip())
             if tok and not tok.startswith("$<"):
                 directory_link_tokens.append((tok, match.start()))
     if directory_link_tokens:
@@ -5014,7 +5033,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         dir_scan_text, _re.S | _re.I,
     ):
         for tok in _re.split(r"[;\s]+", dir_prop.group(1).strip()):
-            tok = tok.strip().strip('"')
+            tok = _strip_grouping_quotes(tok.strip())
             if tok.startswith("-D"):
                 tok = tok[2:]
             define_name = tok.split("=", 1)[0]
@@ -5023,12 +5042,16 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 dir_defines.append(tok)
     for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", dir_scan_text, _re.S):
         for tok in _re.split(r"\s+", match.group(1).strip()):
-            tok = tok.strip().strip('"')
+            tok = _strip_grouping_quotes(tok.strip())
             if tok.startswith("-D"):
                 tok = tok[2:]
             tok = resolve_bool_genex(tok)
             if tok is None or "$" in tok:
                 continue
+            # cmake unescapes \" inside arguments — the compiler argv must
+            # carry embedded quotes, never backslash fragments (mosquitto's
+            # -DVERSION=\\"2.1.4\\" is a string literal, not a syntax error).
+            tok = _cmake_unescape(tok)
             # cmake executes top-down and probe-guarded branches often carry
             # the same define with contradictory values (=1 in the found arm,
             # =0 in the fallback) — the first write in file order is the
@@ -5057,9 +5080,10 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # utils/reporting surface compiles against.
     for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", defines_scan_text, _re.S):
         for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
-            tok = tok.strip().strip('"')
+            tok = _strip_grouping_quotes(tok.strip())
             if tok.startswith("-D"):
                 tok = tok[2:]
+            tok = _cmake_unescape(tok)
             if not tok or "$" in tok:
                 continue
             define_name = tok.split("=", 1)[0]
@@ -5079,6 +5103,8 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             if tok.startswith("-D"):
                 tok = tok[2:]
             tok = resolve_bool_genex(tok)
+            if tok is not None:
+                tok = _cmake_unescape(tok)
             if tok is None or "$" in tok:
                 continue
             define_name = tok.split("=", 1)[0]
@@ -7528,6 +7554,10 @@ def parse_cmake_dir_defines(text: str) -> list:
             tok = tok[1:-1]
         if tok.startswith("-D"):
             tok = tok[2:]
+        # cmake unescapes \" inside arguments — the compiler argv carries
+        # embedded quotes, never backslash fragments (mosquitto's
+        # -DVERSION=\\"2.1.4\\" is a string literal, not a syntax error).
+        tok = _cmake_unescape(tok)
         name = tok.split("=", 1)[0]
         if "$" in tok:
             return  # unsubstituted variable in the value is never a define
