@@ -6777,7 +6777,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # counting them in the denominator convicts honest extractions.
             # simdjson's tree is the canonical shape: a handful of product
             # units under src/ against hundreds under tests/ and benchmark/.
-            aux_dirs = {"test", "tests", "testing", "example", "examples", "benchmark", "benchmarks", "fuzz", "fuzzing", "ossfuzz", "doc", "docs", "demo", "demos"}
+            aux_dirs = {"test", "tests", "testing", "example", "examples", "benchmark", "benchmarks", "fuzz", "fuzzing", "ossfuzz", "doc", "docs", "demo", "demos", "binding", "bindings", "jni"}
             # compound names carry the same harness meaning through a
             # separator — libwebsockets keeps ~500 example units under
             # minimal-examples/ and minimal-examples-lowlevel/, and exact
