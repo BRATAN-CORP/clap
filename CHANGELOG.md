@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.199.0
+
+The scope-inheritance and self-hosting wave: capnp compiles its own schemas.
+
+- **capture sees the parent scope** — cmake executes parent scopes before children exist, so a variable the parent computed from its own directory anchors is already expanded when the child file runs. the per-file capture now inherits ancestor values nearest-scope-first at capture time; catch2 extraction zero -> 2 targets with 101/101 units voted.
+- **.c++ suffix truth** — capnp spells every translation unit .c++ and the suffix vocabulary omitted it everywhere: extraction was zero targets, it is now 19 targets with 148/160 units voted.
+- **compile_features propagate as usage requirements** — target_compile_features(t PUBLIC cxx_std_N) floors the target's standard and consumers compile at the highest requirement in their link closure. kj declares cxx_std_23 and never touches CMAKE_CXX_STANDARD.
+- **quoted-define unescaping** — inside a quoted cmake argument the backslash is the escape character: VERSION=\"2.0-dev\" reaches the preprocessor as a clean quoted string instead of a stray-escape syntax error.
+- **quadratic conviction scan eliminated** — the dead-pin scan searched the evaluated text once per assigned name; wolfssl's 6185-line CMakeLists hung the pipeline outright. one pass now collects surviving assignments and membership is exact-name. adoption infinite hang -> 80 seconds.
+- **capnp self-hosts end to end** — the clap-built capnp_tool compiles a schema and emits correct C++ codegen through the equally clap-built capnpc_cpp plugin. 34 artifacts build; the only remaining failures are test units requiring cmake-time codegen execution, the documented self-hosting frontier.
+
 ## 0.198.0
 
 The cross-file and coverage-truth wave.
