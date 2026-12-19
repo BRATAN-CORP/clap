@@ -1353,10 +1353,10 @@ class Interpreter:
         name = str(args[0])
         if name in self.dep_registry:
             return self.dep_registry[name]
-        kwargs.get("required", True)
+        required = kwargs.get("required", True)
         # system deps resolve to a not-found marker unless they are in-tree;
         # the consumer's link line is where system libs re-enter
-        dep = SystemDep(name)
+        dep = SystemDep(name, required=required)
         self.dep_registry[name] = dep
         return dep
 
@@ -1772,8 +1772,9 @@ class SystemDep:
     as a system library spelling, which is correct for pkg-config-visible
     libs on the host and honestly wrong (like cmake) when absent."""
 
-    def __init__(self, name, check=True):
+    def __init__(self, name, check=True, required=True):
         self.name = name
+        self.required = required
         self.include_dirs = []
         self.link_libs = []
         self._found_override = None
@@ -2233,7 +2234,11 @@ def extract_targets(interp: Interpreter):
         # target cannot compile here regardless.
         deps_kw = target.kwargs.get("dependencies")
         dep_entries = _flatten(deps_kw if isinstance(deps_kw, list) else [deps_kw]) if deps_kw else []
-        if any(isinstance(entry, SystemDep) and not entry.found() for entry in dep_entries):
+        if any(
+            isinstance(entry, SystemDep) and not entry.found()
+            and entry.required not in (False, "disabled")
+            for entry in dep_entries
+        ):
             continue
         kind = target.kind
         artifact = "executable"
