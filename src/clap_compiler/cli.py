@@ -10693,9 +10693,24 @@ def _cmake_input(args) -> Optional[Path]:
         return _cmake_project_path(args.directory)
     if args.action == "cmake":
         return _cmake_project_path(args.directory, explicit=True)
-    if args.action not in {"build", "run"} or len(args.files) != 1:
+    if args.action not in {"build", "run"}:
         return None
-    return _cmake_project_path(args.files[0])
+    if len(args.files) == 1:
+        return _cmake_project_path(args.files[0])
+    if not args.files:
+        # plain `clap build` in a delegation-shaped tree: init wrote the
+        # placeholder manifest precisely because the extraction could not
+        # faithfully translate the cmake, and the empty manifest is the
+        # reviewed decision that the real cmake drives this tree. without
+        # the consultation the build fell through to the flat scan and
+        # errored on no sources — or worse, guessed at harness units.
+        directory = getattr(args, "directory", None) or Path(".")
+        candidate = Path(directory).resolve()
+        if candidate.is_file():
+            candidate = candidate.parent
+        if (candidate / "clap.toml").is_file():
+            return _cmake_project_path(candidate)
+    return None
 
 
 def _cmake_executables(build_dir: Path):
