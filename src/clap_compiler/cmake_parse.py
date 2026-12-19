@@ -4925,6 +4925,21 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # the straight-line vocabulary the evaluator owns; whatever it cannot
     # compute keeps its $ and is rejected by the same honesty filter.
     defines_scan_text = substitute_cmake_sequential(stripped, base_dir=base_dir)
+    # the same sequential read feeds the -D spelling: cgreen spells
+    # add_definitions(-DVERSION="${APPLICATION_VERSION}") and the flat scan
+    # skips every token still carrying a $ — exactly the define its whole
+    # utils/reporting surface compiles against.
+    for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", defines_scan_text, _re.S):
+        for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
+            tok = tok.strip().strip('"')
+            if tok.startswith("-D"):
+                tok = tok[2:]
+            if not tok or "$" in tok:
+                continue
+            define_name = tok.split("=", 1)[0]
+            if _re.match(r"^[A-Za-z_][A-Za-z0-9_]*(=[^\s]+)?$", tok) and define_name not in dir_define_names:
+                dir_define_names.add(define_name)
+                dir_defines.append(tok)
     for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", defines_scan_text, _re.S):
         for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
             tok = tok.strip()
@@ -7339,6 +7354,14 @@ def parse_cmake_dir_defines(text: str) -> list:
     # string(TOUPPER) feeding add_compile_definitions only materializes
     # under ordered evaluation.
     seq_stripped = substitute_cmake_sequential(stripped)
+    # the -D spelling carries computed values exactly like the modern one:
+    # cgreen spells add_definitions(-DVERSION="${APPLICATION_VERSION}") and
+    # the flat scan drops every token still carrying a $ — the define its
+    # whole utils/reporting surface compiles against.
+    for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", seq_stripped, _re.S):
+        for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
+            if tok.strip():
+                add(tok)
     for match in _re.finditer(r"(?im)^\s*add_compile_definitions\s*\((.*?)\)", seq_stripped, _re.S):
         for tok in _split_cmake_args_preserving_quotes(match.group(1).strip()):
             if tok.strip():

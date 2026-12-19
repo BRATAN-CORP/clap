@@ -5167,6 +5167,32 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             referenced_dirs.add((cmake_file.parent / sub_match.group(1)).resolve())
                     except OSError:
                         continue
+                # cmake execution is reachability: the root file's
+                # add_subdirectory edges are the ONLY way a file enters the
+                # build, and the closure is transitive — cgreen's samples/
+                # carries a CMakeLists upstream never wires in (its sample
+                # does not even link the library), and scanning it invents
+                # an uncompilable executable out of a dead leaf. walk the
+                # chain from the root exactly like cmake does.
+                reachable_dirs = {root_cmake.parent.resolve()}
+                frontier = [root_cmake.parent.resolve()]
+                while frontier:
+                    current = frontier.pop()
+                    current_file = None
+                    for cmake_file in cmake_files:
+                        if cmake_file.parent.resolve() == current:
+                            current_file = cmake_file
+                            break
+                    if current_file is None:
+                        continue
+                    try:
+                        for sub_match in sub_ref_pattern.finditer(spliced_cmake_text(current_file)):
+                            child = (current_file.parent / sub_match.group(1)).resolve()
+                            if child not in reachable_dirs:
+                                reachable_dirs.add(child)
+                                frontier.append(child)
+                    except OSError:
+                        continue
                 for cmake_file in cmake_files:
                     if cmake_file.resolve() == root_cmake.resolve():
                         continue
@@ -5177,6 +5203,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     except OSError:
                         continue
                     if re.search(r"(?im)^\s*cmake_minimum_required\s*\(", head_text) and re.search(r"(?im)^\s*project\s*\(", head_text):
+                        standalone_excluded.append(cmake_file)
+                    elif cmake_file.parent.resolve() not in reachable_dirs:
+                        # no project() of its own but unreachable through the
+                        # add_subdirectory chain — a dead leaf exactly like
+                        # cgreen's samples/. the vendored-dependency exception
+                        # below still applies: anything the live tree consumes
+                        # by name survives.
                         standalone_excluded.append(cmake_file)
             if standalone_excluded:
                 # a vendored dependency is not a standalone utility: protobuf
@@ -5196,9 +5229,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     except OSError:
                         continue
                     proj_match = re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)", head_text)
-                    if not proj_match:
-                        continue
-                    proj_name = proj_match.group(1)
+                    proj_name = proj_match.group(1) if proj_match else excluded_file.parent.name
                     nested_root = excluded_file.parent.resolve()
                     # the FetchContent/vendored-namespace conventions name the
                     # dependency interchangeably by its project() and by the
