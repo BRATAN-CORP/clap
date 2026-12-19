@@ -2751,17 +2751,32 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
     # as ${CMAKE_CURRENT_SOURCE_DIR}/../.. this way, and the variable
     # chain (LIBRARY_DIR, the glob family) is invisible without it.
     for gfc in _re.finditer(
-        r'(?im)^\s*get_filename_component\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([^")\s]+)"?\s+(ABSOLUTE|REALPATH)\s*\)',
+        r'(?im)^\s*get_filename_component\s*\(\s*"?([A-Za-z0-9_+-]+)"?\s+"?([^")\s]+)"?\s+(ABSOLUTE|REALPATH|PATH|DIRECTORY|NAME|NAME_WE|EXT)\s*\)',
         stripped,
     ):
-        gfc_var, gfc_path = gfc.group(1), gfc.group(2)
+        gfc_var, gfc_path, gfc_mode = gfc.group(1), gfc.group(2), gfc.group(3).upper()
         gfc_expanded = expand_embedded(gfc_path) if "$" in gfc_path else gfc_path
         if gfc_expanded.startswith("$"):
             continue
         try:
             import os as _gfc_os
-            base = gfc_expanded if gfc_expanded.startswith("/") else _gfc_os.path.join(str(base_dir or "."), gfc_expanded)
-            variables[gfc_var] = [_gfc_os.path.normpath(base)]
+            # PATH/NAME-family modes are pure string manipulation in cmake —
+            # only ABSOLUTE/REALPATH resolve against the base directory.
+            if gfc_mode in ("ABSOLUTE", "REALPATH") and not gfc_expanded.startswith("/"):
+                gfc_expanded = _gfc_os.path.join(str(base_dir or "."), gfc_expanded)
+            normalized = _gfc_os.path.normpath(gfc_expanded)
+            if gfc_mode in ("PATH", "DIRECTORY"):
+                variables[gfc_var] = [_gfc_os.path.dirname(normalized)]
+            elif gfc_mode in ("NAME", "NAME_WE"):
+                leaf = _gfc_os.path.basename(normalized)
+                if gfc_mode == "NAME_WE":
+                    leaf = leaf.rsplit(".", 1)[0] if "." in leaf else leaf
+                variables[gfc_var] = [leaf]
+            elif gfc_mode == "EXT":
+                leaf = _gfc_os.path.basename(normalized)
+                variables[gfc_var] = ["." + leaf.rsplit(".", 1)[1] if "." in leaf else ""]
+            else:
+                variables[gfc_var] = [normalized]
         except (OSError, ValueError):
             pass
 
