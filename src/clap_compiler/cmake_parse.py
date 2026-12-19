@@ -5433,6 +5433,14 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
         variables["PROJECT_VERSION_MINOR"] = proj.group(3)
         variables["PROJECT_VERSION_PATCH"] = proj.group(4) or "0"
         variables["PROJECT_NAME"] = proj.group(1)
+        # cmake stamps the project-named family too — project(libssh
+        # VERSION 0.12.00) sets libssh_VERSION_MAJOR exactly alongside
+        # PROJECT_VERSION_MAJOR, and libssh_version.h.cmake substitutes
+        # @libssh_VERSION_MAJOR@ verbatim.
+        pname = proj.group(1)
+        variables[pname + "_VERSION_MAJOR"] = proj.group(2)
+        variables[pname + "_VERSION_MINOR"] = proj.group(3)
+        variables[pname + "_VERSION_PATCH"] = proj.group(4) or "0"
 
     files = []
     for match in _re.finditer(r"(?im)^\s*configure_file\s*\((.*?)\)", stripped, _re.S):
