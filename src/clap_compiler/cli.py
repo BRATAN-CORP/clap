@@ -13338,12 +13338,19 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         if not any(part in skip_dirs for part in path.relative_to(dep_root).parts)
     ]
     sources = []
+    from .adoption import _foreign_platform_unit as _foreign_dep_unit
     for path in discovered:
         try:
             text = path.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
         if _has_uncoditional_main(text):
+            continue
+        # the foreign-platform conviction is the dependency scan's truth too:
+        # opus's celt/arm units compile only on arm hosts exactly like the
+        # main-tree scan, and a dependency manifest carrying them breaks the
+        # consumer's build for units nobody links on this host.
+        if _foreign_dep_unit(path):
             continue
         sources.append(path.relative_to(dep_root).as_posix())
     # cmake trees declare the library membership literally — compiling every
