@@ -11009,6 +11009,25 @@ def test_cmake_parse_cxx_plus_extension_is_source(tmp_path):
     assert "cxxext" in names
 
 
+def test_directory_scoped_link_libraries_translates_namespaced_system_targets(tmp_path):
+    """cmake's own spelling for system libraries translates in the legacy
+    directory-scoped link_libraries form exactly like target_link_libraries:
+    gperftools writes link_libraries(Threads::Threads) and the raw
+    namespace must never reach the linker."""
+    from clap_compiler import cmake_parse
+    (tmp_path / "x.c").write_text("int x;\n")
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    text = (
+        "link_libraries(Threads::Threads)\n"
+        "add_library(core STATIC x.c)\n"
+    )
+    targets = cmake_parse.parse_cmake_targets(text, base_dir=tmp_path)
+    assert targets
+    libraries = targets[0].get("libraries") or []
+    assert "pthread" in libraries, f"Threads::Threads translates to the system pthread: {libraries}"
+    assert not any("::" in lib for lib in libraries), f"no raw namespace survives: {libraries}"
+
+
 def test_parent_scope_export_is_not_a_local_write(tmp_path):
     """cmake scope truth: set(X value PARENT_SCOPE) writes only the parent
     scope — the file-local binding is unchanged. lws inlines
