@@ -15,6 +15,10 @@ _TEMPLATE_SUFFIXES = (".h.in", ".hpp.in", ".h.cmakein", ".hpp.cmakein", ".in.in"
 _SOURCE_SKIP = {
     "build", "out", ".clap-ninja", "__pycache__", "node_modules",
     "test", "tests", "testing", "example", "examples", "samples", "contrib", "bench", "benchmarks",
+    # harness parity with the cmake vocabulary: civetweb's unittest/ and
+    # fuzztest/ are the same class as tests/ — partial inclusion is worse
+    # than either consistent answer, exactly as zmq's unittests/ proved.
+    "unittest", "unittests", "fuzztest",
     "ossfuzz", "fuzz", "fuzzing", "doc", "docs", ".github", "cmake", "scripts", "tools", "reference-projects", "demo",
     # deprecated code is by definition not the build — stb keeps the retired
     # image-resize generation under deprecated/, windows-only harness units
