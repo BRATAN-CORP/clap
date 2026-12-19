@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
-_SOURCE_SUFFIXES = (".c", ".cpp", ".cc", ".cxx", ".s", ".S")
+_SOURCE_SUFFIXES = (".c", ".cpp", ".cc", ".cxx", ".c++", ".s", ".S")
 _HEADER_SUFFIXES = (".h", ".hpp", ".hh", ".hxx")
 _TEMPLATE_SUFFIXES = (".h.in", ".hpp.in", ".h.cmakein", ".hpp.cmakein", ".in.in")
 

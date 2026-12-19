@@ -6855,6 +6855,41 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 else:
                     print("Choose a directory containing CMakeLists.txt for clap cmake.")
                 return 0
+            # compile_features are usage requirements: a PUBLIC cxx_std_N on
+            # a library floors every consumer's standard, and cmake compiles
+            # each translation unit at the highest requirement in its link
+            # closure. capnp's kj declares cxx_std_23 and kj consumers never
+            # spell any standard of their own — without the propagation they
+            # compile at the toolchain default and the c++20-gated headers
+            # error out before the first unit finishes.
+            import re as _re_std
+            _std_num = {}
+            for _t in cmake_targets:
+                for _key in ("cpp_std",):
+                    _v = _t.get(_key)
+                    if _v:
+                        _m = _re_std.search(r"(\d+)", str(_v))
+                        if _m:
+                            _std_num[_t["name"]] = int(_m.group(1))
+            def _std_closure(root, graph):
+                best = _std_num.get(root, 0)
+                seen = set()
+                stack = list((graph.get(root) or {}).get("link") or [])
+                while stack:
+                    dep = stack.pop()
+                    if dep in seen:
+                        continue
+                    seen.add(dep)
+                    best = max(best, _std_num.get(dep, 0))
+                    stack.extend((graph.get(dep) or {}).get("link") or [])
+                return best
+            _graph = {t["name"]: t for t in cmake_targets}
+            for _t in cmake_targets:
+                _best = _std_closure(_t["name"], _graph)
+                if _best:
+                    _cur = _std_num.get(_t["name"], 0)
+                    if _best > _cur:
+                        _t["cpp_std"] = f"c++{_best}"
             chunks = []
             for target in cmake_targets[:512]:
                 lines = [f'[[targets]]\nname = "{target["name"]}"']
@@ -8248,10 +8283,10 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             continue
                         if "*" in token:
                             for hit in sorted(root.glob(token)):
-                                if hit.suffix.lower() in (".c", ".cc", ".cpp", ".cxx"):
+                                if hit.suffix.lower() in (".c", ".cc", ".cpp", ".cxx", ".c++"):
                                     am_stems.add(hit.stem)
                             continue
-                        if token.endswith((".c", ".cc", ".cpp", ".cxx", ".C")):
+                        if token.endswith((".c", ".cc", ".cpp", ".cxx", ".c++", ".C")):
                             stem = Path(token).stem
                             if re.match(r"^[A-Za-z0-9_+.-]+$", stem):
                                 am_stems.add(stem)
@@ -8951,7 +8986,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if src_match and cond_stack and "EXTRA" not in stripped_line.split("=")[0]:
                     if cond_stack[-1][1] > 0:
                         for token in src_match.group(1).split():
-                            if token.endswith((".c", ".cc", ".cpp", ".cxx")) and "@" not in token:
+                            if token.endswith((".c", ".cc", ".cpp", ".cxx", ".c++")) and "@" not in token:
                                 am_conditional_sources[token] = cond_stack[-1][0]
                     continue
                 # the indirect form: htop assigns myhtopplatsources =
@@ -8979,7 +9014,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                           lambda m: am_assignments_here.get(m.group(1) or m.group(2), m.group(0)), value)
                         return _cond_resolve(expanded, depth + 1) if expanded != value else value
                     for token in _cond_resolve(indirect.group(1)).split():
-                        if token.endswith((".c", ".cc", ".cpp", ".cxx")) and "@" not in token:
+                        if token.endswith((".c", ".cc", ".cpp", ".cxx", ".c++")) and "@" not in token:
                             am_conditional_sources.setdefault(token, cond_stack[-1][0])
         # probe-conditional compat units: when configure.ac says REPLACE and
         # the tree ships <func>.c (usually under compat/), the unit compiles
@@ -10011,7 +10046,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
     if existing:
         hint = ""
         if not (directory / "clap.toml").exists() and any(
-            name.endswith((".c", ".cpp", ".cc", ".cxx")) for name in existing
+            name.endswith((".c", ".cpp", ".cc", ".cxx", ".c++")) for name in existing
         ):
             shell = " in PowerShell" if powershell else ""
             hint = f"\nThis looks like an existing codebase. Run `clap init --adopt {argument}`{shell} to write only clap.toml around your sources."
