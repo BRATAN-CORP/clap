@@ -4644,6 +4644,51 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             if item not in target["sources"]:
                 target["sources"].append(item)
 
+    # TARGET_PROPERTY genex ferries usage requirements backward into object
+    # libraries: glog compiles glog_internal units with
+    # $<TARGET_PROPERTY:glog,COMPILE_DEFINITIONS> — cmake resolves this at
+    # generate time, when every target_compile_definitions anywhere in the
+    # file already landed on the named target. the static answer is the same
+    # two-step: collect the plain spellings first, then substitute the genex
+    # with the accumulated vocabulary. chains resolve by a second pass.
+    for _tp_round in range(2):
+        _tp_defs = {}
+        _tp_incs = {}
+        for _tp_match in _re.finditer(r"target_compile_definitions\s*\((.*?)\)", stripped, _re.S | _re.I):
+            _tp_tokens = _tp_match.group(1).split()
+            if not _tp_tokens:
+                continue
+            _tp_name = _tp_tokens[0].strip().strip('"')
+            for _tp_tok in _tp_tokens[1:]:
+                _tp_clean = _tp_tok.strip().strip('"')
+                if not _tp_clean or _tp_clean.upper() in ("PRIVATE", "PUBLIC", "INTERFACE") or _tp_clean.startswith("$"):
+                    continue
+                if _tp_clean not in _tp_defs.setdefault(_tp_name, []):
+                    _tp_defs[_tp_name].append(_tp_clean)
+        for _tp_match in _re.finditer(r"target_include_directories\s*\((.*?)\)", stripped, _re.S | _re.I):
+            _tp_tokens = _tp_match.group(1).split()
+            if not _tp_tokens:
+                continue
+            _tp_name = _tp_tokens[0].strip().strip('"')
+            for _tp_tok in _tp_tokens[1:]:
+                _tp_clean = _tp_tok.strip().strip('"')
+                if not _tp_clean or _tp_clean.upper() in ("PRIVATE", "PUBLIC", "INTERFACE") or _tp_clean.startswith("$"):
+                    continue
+                if _tp_clean not in _tp_incs.setdefault(_tp_name, []):
+                    _tp_incs[_tp_name].append(_tp_clean)
+        def _tp_subst(match):
+            _tp_tname = match.group(1).strip().strip('"')
+            _tp_prop = match.group(2).upper()
+            if _tp_prop == "COMPILE_DEFINITIONS":
+                return " ".join(_tp_defs.get(_tp_tname, [])) or '""'
+            if _tp_prop in ("INCLUDE_DIRECTORIES", "INTERFACE_INCLUDE_DIRECTORIES"):
+                return " ".join(_tp_incs.get(_tp_tname, [])) or '""'
+            return match.group(0)
+        _tp_new = _re.sub(r"\$<TARGET_PROPERTY:([^,>]+),\s*([A-Za-z0-9_]+)\s*>", _tp_subst, stripped)
+        if _tp_new == stripped:
+            break
+        stripped = _tp_new
+
     # expat applies test defines inside foreach(${_target} ${_EXPAT_TEST_TARGETS})
     # — a variable-held list. by now the variable vocabulary is complete, so
     # unroll with it; loops the vocabulary cannot resolve stay rolled.

@@ -13886,6 +13886,27 @@ def test_adopt_cmake_extraction_survives_language_binding_units(tmp_path, monkey
     assert "core.c" in manifest
 
 
+def test_cmake_target_property_compile_definitions_ferries_into_object_library():
+    """$<TARGET_PROPERTY:name,COMPILE_DEFINITIONS> resolves at generate time
+    in cmake — every target_compile_definitions anywhere in the file already
+    rests on the named target. glog compiles its glog_internal object units
+    through exactly this ferry: without the resolution the object units
+    lack GLOG_USE_GLOG_EXPORT and logging.h refuses to compile."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_library (glog_internal OBJECT a.c)\n"
+        "add_library (glog $<TARGET_OBJECTS:glog_internal>)\n"
+        "target_compile_definitions (glog PUBLIC GLOG_USE_GLOG_EXPORT)\n"
+        "target_compile_definitions (glog_internal PUBLIC\n"
+        "  $<TARGET_PROPERTY:glog,COMPILE_DEFINITIONS>\n"
+        "  PRIVATE GOOGLE_GLOG_IS_A_DLL)\n"
+    )
+    targets = parse_cmake_targets(text)
+    internal = next(t for t in targets if t["name"] == "glog_internal")
+    assert "GLOG_USE_GLOG_EXPORT" in internal["defines"]
+    assert "GOOGLE_GLOG_IS_A_DLL" in internal["defines"]
+
+
 def test_cmake_parse_set_accumulation_idiom():
     """set(VAR ${VAR} more.c) is cmake's list-building idiom — the prior
     value participates. hiredis builds hiredis_sources exactly this way."""
@@ -16571,8 +16592,9 @@ def test_generate_export_header_export_macro_name_is_exact(tmp_path, monkeypatch
     """EXPORT_MACRO_NAME names the export macro itself — libebml spells
     generate_export_header(ebml EXPORT_MACRO_NAME EBML_DLL_API) and every
     consumer annotates classes with bare EBML_DLL_API. cmake does not suffix
-    it: the central define is the exact spelling, and the no-export family
-    derives from it."""
+    it: the central define is the exact spelling, while the no-export family
+    keeps deriving from the BASE_NAME stem — glog's EXPORT_MACRO_NAME
+    GLOG_EXPORT pairs with GLOG_NO_EXPORT, never GLOG_EXPORT_NO_EXPORT."""
     import clap_compiler.cli as cli
     (tmp_path / "CMakeLists.txt").write_text(
         "cmake_minimum_required(VERSION 3.16)\nproject(ebml CXX)\n"
@@ -16588,7 +16610,8 @@ def test_generate_export_header_export_macro_name_is_exact(tmp_path, monkeypatch
     assert header.is_file(), "export header not emitted"
     text = header.read_text()
     assert "#  define EBML_DLL_API\n" in text or "define EBML_DLL_API " in text
-    assert "EBML_DLL_API_NO_EXPORT" in text
+    assert "EBML_NO_EXPORT" in text
+    assert "EBML_DLL_API_NO_EXPORT" not in text
     # the exact macro must exist as a definition, not only as a stem —
     # the _EXPORT-suffixed spelling is never the export macro itself
     # (the include guard legitimately carries the substring).
