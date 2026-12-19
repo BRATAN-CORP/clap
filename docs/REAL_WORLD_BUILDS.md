@@ -1469,3 +1469,17 @@ system `unzip` reads back with correct contents. the remaining edge is
 the zipsh shell binary's command table — a `cmake -P` script execution
 inside a macro-wrapped `add_custom_command`, the multi-stage codegen
 class documented in the changelog.
+
+## libdeflate — validated end to end, zero-edit
+
+[libdeflate](https://github.com/ebiggers/libdeflate) — the high-performance
+compression library — adopts and builds with zero errors: both cli tools
+(`libdeflate-gzip`, `libdeflate-gunzip`) plus the shared library.
+behavioral proof across implementations: the clap-built gunzip correctly
+decompresses an archive written by the system gzip, and the
+gzip→gunzip roundtrip through clap-built binaries is byte-exact.
+
+## gifsicle — cli tools build zero-error
+
+[gifsicle](https://github.com/kohler/gifsicle) adopts zero-edit and builds
+its tool family (giftoc and the library archive) with zero errors.
