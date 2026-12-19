@@ -459,6 +459,19 @@ class Compiler:
         key = typename.strip()
         if key in table:
             return table[key]
+        # meson trees spell pointer types both ways: 'void*' and 'void *'
+        # are the same type — normalize whitespace around stars.
+        import re as _re
+        norm = _re.sub(r"\s*\*\s*", " *", key).strip()
+        norm = _re.sub(r"\s+", " ", norm)
+        if norm in table:
+            return table[norm]
+        # compile-time probe truth for everything else: the compiler knows
+        # the answer even when the table does not.
+        probe = "int main(void){static char x[sizeof(%s) == %d ? 1 : -1];(void)x;return 0;}"
+        for guess in (2, 4, 8, 16, 1):
+            if self._probe_compile(probe % (key, guess)):
+                return guess
         return -1
 
     def _source_text(self, source):
