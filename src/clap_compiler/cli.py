@@ -7644,7 +7644,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 in_rel for in_rel, _ in configure_pairs[:32]
                 if in_rel and not (directory / in_rel).is_file()
             ]
-            if missing_inputs:
+            # the trigger is not only missing configure inputs: freetype's
+            # ftconfig.h chain never configure_file()s at all — it file(WRITE)s
+            # the probe-rewritten template over its own include path. any tree
+            # spelling the file(WRITE/APPEND) codegen vocabulary deserves the
+            # scan; the executor writes only what it can prove, so trees whose
+            # codegen is opaque simply produce nothing.
+            if missing_inputs or re.search(r"(?im)^\s*file\s*\(\s*(?:WRITE|APPEND)\s", all_cmake_raw):
                 from .cmake_parse import (
                     substitute_cmake_sequential as _seq_codegen,
                     evaluate_cmake_fixpoint as _eval_codegen,
