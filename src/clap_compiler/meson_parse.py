@@ -1602,8 +1602,42 @@ class Interpreter:
         return None
 
     def fn_vcs_tag(self, args, kwargs):
-        # copy input to output without version substitution beyond fallback
-        return self.fn_configure_file(args, kwargs)
+        # meson truth: vcs_tag copies input to output substituting @VCS_TAG@
+        # with the version control describe string, or the fallback when the
+        # tree is not a repository. chained generated inputs resolve through
+        # their build output path.
+        input_arg = kwargs.get("input")
+        output = kwargs.get("output")
+        if output is None:
+            return None
+        build_dir = self.build_dir_for(self.current_dir)
+        out_path = build_dir / str(output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        text = ""
+        if isinstance(input_arg, GeneratedFile):
+            src = Path(input_arg.build_dir) / str(input_arg.output_name)
+        elif input_arg is not None:
+            src = self.current_dir / str(input_arg)
+        else:
+            src = None
+        if src is not None and src.exists():
+            text = src.read_text(encoding="utf-8", errors="ignore")
+        tag = None
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(self.root), "describe", "--tags", "--long", "--always"],
+                capture_output=True, timeout=20,
+            )
+            if proc.returncode == 0:
+                tag = proc.stdout.decode().strip() or None
+        except Exception:
+            pass
+        if not tag:
+            tag = str(kwargs.get("fallback", ""))
+        text = text.replace("@VCS_TAG@", tag)
+        out_path.write_text(text, encoding="utf-8")
+        self.configure_outputs.append((str(out_path), str(build_dir)))
+        return GeneratedFile(str(output), str(self.current_dir), str(build_dir))
 
     def fn_subproject(self, args, kwargs):
         return SubprojectNotFound()
@@ -1648,7 +1682,17 @@ class Interpreter:
         self.variables["__project_args"] = existing
 
     def fn_add_languages(self, args, kwargs):
-        return True
+        # clap compiles through zig: c-family languages are supported,
+        # external assemblers (nasm) are not — exactly like meson answering
+        # false when the assembler is absent, which is the truth here since
+        # even a host nasm could not be driven by the zig-only pipeline.
+        langs = [str(a) for a in args] if args else []
+        supported = {"c", "cpp", "objc", "objcpp", "c++"}
+        required = kwargs.get("required", True) if kwargs else True
+        ok = all(lang in supported for lang in langs) if langs else True
+        if not ok and required is True:
+            return False
+        return ok
 
     def fn_assert(self, args, kwargs):
         return None
