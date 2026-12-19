@@ -2891,13 +2891,24 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             variables.setdefault("CMAKE_PROJECT_NAME", [project_match.group(1)])
     # project(name VERSION x.y.z) defines the PROJECT_VERSION family —
     # expat's PACKAGE_VERSION expands through exactly this chain.
-    version_match = _re.search(r"(?im)^\s*project\s*\([^)]*?VERSION\s+([0-9]+)(?:\.([0-9]+))?(?:\.([0-9]+))?", stripped)
+    version_match = _re.search(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)[^)]*?VERSION\s+([0-9]+)(?:\.([0-9]+))?(?:\.([0-9]+))?", stripped)
     if version_match:
-        parts = [version_match.group(1), version_match.group(2) or "0", version_match.group(3) or "0"]
+        parts = [version_match.group(2), version_match.group(3) or "0", version_match.group(4) or "0"]
         variables.setdefault("PROJECT_VERSION", [".".join(parts)])
         variables.setdefault("PROJECT_VERSION_MAJOR", [parts[0]])
         variables.setdefault("PROJECT_VERSION_MINOR", [parts[1]])
         variables.setdefault("PROJECT_VERSION_PATCH", [parts[2]])
+        # project(cpr VERSION x.y.z) stamps the project-NAMED family exactly
+        # alongside the generic one — cpr_VERSION/cpr_VERSION_MAJOR are how
+        # cprver.h.in spells every substitution, and without the seeding the
+        # emission gate reads assigned-but-invisible and drops the pair.
+        _vname = version_match.group(1)
+        variables.setdefault(_vname + "_VERSION", [".".join(parts)])
+        variables.setdefault(_vname + "_VERSION_MAJOR", [parts[0]])
+        variables.setdefault(_vname + "_VERSION_MINOR", [parts[1]])
+        variables.setdefault(_vname + "_VERSION_PATCH", [parts[2]])
+        if base_dir is not None:
+            variables.setdefault(_vname + "_BINARY_DIR", [str(base_dir)])
         # the CMAKE_PROJECT_* family mirrors the top-level project's values —
         # libzip's config.h.in spells its version substitution through them.
         # the capture is per-file and root scans dominate, so seeding the
@@ -3598,7 +3609,12 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
             vals = _vars.get(m.group(1))
             return vals[0] if vals and len(vals) == 1 and _re.match(r"^-?[0-9]+$", str(vals[0])) else "NANX"
         resolved2 = _re.sub(r"\$\{([A-Za-z0-9_+-]+)\}", _repl2, expr2)
-        if "NANX" in resolved2 or not _re.match(r"^[0-9+\-*/%()\s]+$", resolved2):
+        # hex literals are cmake math vocabulary exactly like decimal —
+        # cpr's version chain multiplies by 0x10000/0x100, and the python
+        # evaluator reads the same literals natively. letters outside a
+        # valid hex literal fail the parse or the arithmetic-only AST
+        # check, so the wider charset admits no new shape of garbage.
+        if "NANX" in resolved2 or not _re.match(r"^[0-9a-fA-FxX+\-*/%()\s]+$", resolved2):
             continue
         try:
             tree2 = _cmake_intmath_tree(resolved2)
@@ -5598,6 +5614,16 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
         variables[pname + "_VERSION_MAJOR"] = proj.group(2)
         variables[pname + "_VERSION_MINOR"] = proj.group(3)
         variables[pname + "_VERSION_PATCH"] = proj.group(4) or "0"
+        # the project-named directory family rides exactly alongside:
+        # project(cpr) defines cpr_SOURCE_DIR/cpr_BINARY_DIR at the project()
+        # directory, and cpr's very next line configures its version header
+        # through ${cpr_BINARY_DIR}/cpr_generated_includes — without the
+        # rewrite the output path stays variable and the configure_file
+        # never registers at all. for the top-level project the named and
+        # generic anchors are the same directory by cmake's own definition,
+        # so the spelled rewrite is exact, not approximate.
+        stripped = _re.sub(r"\$\{" + _re.escape(pname) + r"_BINARY_DIR\}", "${PROJECT_BINARY_DIR}", stripped)
+        stripped = _re.sub(r"\$\{" + _re.escape(pname) + r"_SOURCE_DIR\}", "${PROJECT_SOURCE_DIR}", stripped)
 
     files = []
     for match in _re.finditer(r"(?im)^\s*configure_file\s*\((.*?)\)", stripped, _re.S):
