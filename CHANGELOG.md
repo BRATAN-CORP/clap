@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.204.0
+
+The composition-truth wave.
+
+- **TARGET_PROPERTY generator expressions resolve at generate time**: $<TARGET_PROPERTY:name,COMPILE_DEFINITIONS> collects every definition onto the named target first exactly like cmake — glog's object-library ferry composition works.
+- **check_include_file_cxx enters the probe vocabulary** — glog's entire posix feature surface (HAVE_UNISTD_H and family) seeds, and every library unit compiles cleanly.
+- **set_property(TARGET t APPEND PROPERTY SOURCES) is target_sources** spelled through the property surface — mbedtls 2.x programs carry their test-support units; ssl_client2 links end to end.
+- **$<TARGET_OBJECTS:name> composes across files** — the tree-wide declared vocabulary proves the object target exists exactly like target_sources already trusts.
+- **foreign-platform conviction inside cmake extraction** — evaluation over-includes platform if-arms it cannot prove; a unit including unguarded windows.h compiles on posix exactly nowhere, and the depth-zero conviction drops it exactly like autotools adoption already did.
+- **export-header truth**: project-named binary-dir anchors strip, and the no-export macro family derives from the BASE_NAME stem independently of EXPORT_MACRO_NAME exactly like cmake's module.
+- catalog addition validated end to end: lunasvg.
+
 ## 0.203.0
 
 The inclusion-truth wave.
