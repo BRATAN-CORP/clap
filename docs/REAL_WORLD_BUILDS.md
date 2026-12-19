@@ -1435,3 +1435,21 @@ The honest remainder is the sample composition: the conditional
 `if(${ssl}) target_link_libraries(... event_openssl)` inside the sample
 macro's unrolled instances extracts into the text but does not yet reach the
 link edges, so openssl-carrying samples miss the library at link time.
+
+## leveldb — validated end to end through dependency composition
+
+[leveldb](https://github.com/google/leveldb) extracts completely out of the
+box: the library archives as `libleveldb.a`, the `leveldbutil` CLI builds,
+and the entire unit-test target extracts with its `gtest`/`gmock` link
+requirements intact. The test suite's only gap was the harness itself —
+googletest is not a system library anywhere. Composition closes it:
+`clap add --git https://github.com/google/googletest.git` pins and clones
+the dependency, `clap sync` materializes it, and the build compiles the
+full 24-file test target against the dependency's own project-level
+include surface (the `googlemock/include` shape — see the composition
+notes in the changelog). Behavioral proof: the clap-built `leveldb_tests`
+binary registers and runs 213 tests across 27 suites through clap-built
+googletest archives. The one remaining target (`db_bench_sqlite3`) wants
+`-lbenchmark` plus sqlite3 — google-benchmark composes the same way, and
+the residual edge is the duplicate-main shape of linking a benchmark
+harness into a binary that carries its own.
