@@ -626,6 +626,7 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
     # replayed copies with literal loop variables and threads them in
     # program order, which is cmake's own execution exactly.
     foreach_frames = []
+    if_frames = []
     foreach_open = _re.compile(r"^\s*foreach\s*\(", _re.I)
     foreach_close = _re.compile(r"^\s*endforeach\s*\(", _re.I)
     mutation_re = _re.compile(
@@ -633,6 +634,137 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
         r"^\s*list\s*\(\s*APPEND\s+\"?([A-Za-z0-9_+-]+)\"?|"
         r"^\s*string\s*\([^)]*?([A-Za-z0-9_+-]+)\s*\)\s*$", _re.I
     )
+
+
+    def _truthy_scalar(val):
+        if isinstance(val, list):
+            val = val[0] if val else ""
+        text = str(val).strip()
+        if not text:
+            return False
+        if text.upper() in ("0", "OFF", "FALSE", "NO", "NOTFOUND", "N", "IGNORE"):
+            return False
+        if text.endswith("-NOTFOUND"):
+            return False
+        return True
+
+    def eval_static_condition(expr):
+        """the statically-decidable subset of cmake's if() language, evaluated
+        against the running variable state: bare-name truth, quoted literals,
+        NOT, AND/OR, DEFINED, IS_ABSOLUTE, STREQUAL/EQUAL/MATCHES over literal
+        operands. returns True/False when the verdict is exact, None when any
+        operand is honestly unknowable — the caller then keeps the historical
+        pass-through rather than guessing a branch."""
+        expr = expr.strip()
+        if not expr:
+            return None
+        # parenthesized subexpressions evaluate recursively; strip one pair at a time.
+        while expr.startswith("(") and expr.endswith(")"):
+            depth_check = 0
+            balanced_outer = True
+            for idx_c, ch_c in enumerate(expr):
+                if ch_c == "(":
+                    depth_check += 1
+                elif ch_c == ")":
+                    depth_check -= 1
+                    if depth_check == 0 and idx_c != len(expr) - 1:
+                        balanced_outer = False
+                        break
+            if not balanced_outer:
+                break
+            expr = expr[1:-1].strip()
+        # AND/OR split at top level — cmake evaluates left-to-right with equal
+        # precedence, and a single unknown operand poisons only its own chain.
+        if "(" in expr or ")" in expr:
+            # nested parenthesization mixed with operators is outside the
+            # static subset — the naive split would misread the grouping.
+            return None
+        for op in (" OR ", " AND "):
+            tokens = expr.split(" ")
+            upper_tokens = [t.upper() for t in tokens]
+            if op.strip() in upper_tokens:
+                groups = [[]]
+                for tok in tokens:
+                    if tok.upper() == op.strip() and tok not in ("(", ")"):
+                        groups.append([])
+                    else:
+                        groups[-1].append(tok)
+                verdicts = [eval_static_condition(" ".join(g)) for g in groups if g]
+                if not verdicts:
+                    return None
+                if op.strip() == "OR":
+                    if any(v is True for v in verdicts):
+                        # an unknown sibling cannot flip a proven true in OR
+                        return True
+                    if all(v is False for v in verdicts):
+                        return False
+                    return None
+                else:
+                    if any(v is False for v in verdicts):
+                        return False
+                    if all(v is True for v in verdicts):
+                        return True
+                    return None
+        if expr.upper().startswith("NOT "):
+            inner = eval_static_condition(expr[4:].strip())
+            return None if inner is None else (not inner)
+        m_def = _re.match(r'(?is)^DEFINED\s+(?:CACHE\s*\(\s*)?([A-Za-z0-9_+-]+)\s*\)?\s*$', expr)
+        if m_def:
+            return m_def.group(1) in variables or m_def.group(1) in text_assigned_names
+        m_abs = _re.match(r'(?is)^IS_ABSOLUTE\s+"?([^"\s]+)"?\s*$', expr)
+        if m_abs:
+            import os as _os_abs
+            return _os_abs.path.isabs(m_abs.group(1))
+        m_cmp = _re.match(r'(?is)^"?([^"\s]+)"?\s+(STREQUAL|EQUAL|MATCHES)\s+"?([^"\s]+)"?\s*$', expr)
+        if m_cmp:
+            left, op_kind, right = m_cmp.group(1), m_cmp.group(2).upper(), m_cmp.group(3)
+            # a bare word that names a known variable reads its value; a word
+            # that names nothing is the literal string itself in cmake truth.
+            def _operand(word):
+                if word in variables:
+                    held = variables[word]
+                    return ";".join(held) if isinstance(held, list) else str(held)
+                if word in text_assigned_names:
+                    return ""
+                return word
+            left = _operand(left)
+            right = _operand(right)
+            if op_kind == "STREQUAL":
+                return left == right
+            if op_kind == "EQUAL":
+                try:
+                    return int(left) == int(right)
+                except (ValueError, TypeError):
+                    return False
+            if op_kind == "MATCHES":
+                try:
+                    return _re.search(right, left) is not None
+                except _re.error:
+                    return None
+        # single-token truth: variable lookup first, then literal constants.
+        token = expr.strip().strip('"')
+        if token in variables:
+            return _truthy_scalar(variables[token])
+        if token in text_assigned_names:
+            return False
+        if token and not token.startswith("$"):
+            if token.upper() in ("ON", "OFF", "TRUE", "FALSE", "YES", "NO", "0", "1", "NOTFOUND", "N", "IGNORE") or token.endswith("-NOTFOUND"):
+                return _truthy_scalar(token)
+            # host-platform vocabulary is configure-time truth cmake itself
+            # evaluates identically — WIN32/MSVC are simply false on a posix
+            # host, and treating them as unknowable keeps every posix branch
+            # of a cross-platform tree in the unprovable half forever.
+            import sys as _hostsys
+            _posix = not _hostsys.platform.startswith("win")
+            host_truth = {
+                "WIN32": not _posix, "MSVC": False, "MINGW": False,
+                "MSYS": False, "CYGWIN": False, "UNIX": _posix,
+                "APPLE": _hostsys.platform == "darwin", "LINUX": _posix and _hostsys.platform.startswith("linux"),
+            }
+            if token in host_truth:
+                return host_truth[token]
+            return None
+        return None
 
     for raw_line in logical_lines:
         if foreach_open.match(raw_line):
@@ -661,6 +793,59 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
                 if _mut_name:
                     for _frame in foreach_frames:
                         _frame.add(_mut_name)
+            out_lines.append(raw_line)
+            continue
+        m_if_open = _re.match(r"^\s*if\s*\((.*)\)\s*$", raw_line, _re.I)
+        if m_if_open and not raw_line.strip().lower().startswith(("elseif",)):
+            cond_expr = subst(m_if_open.group(1))
+            verdict = eval_static_condition(cond_expr)
+            parent_false = any(_fr["active"] is False for _fr in if_frames)
+            parent_unknown = any(_fr["active"] is None for _fr in if_frames)
+            if parent_false:
+                if_frames.append({"active": False, "taken": True, "parent_false": True})
+            elif verdict is None or parent_unknown:
+                if_frames.append({"active": None if not parent_false else False, "taken": None, "parent_false": False})
+            else:
+                if_frames.append({"active": bool(verdict), "taken": bool(verdict), "parent_false": False})
+            out_lines.append(raw_line)
+            continue
+        if _re.match(r"^\s*elseif\s*\((.*)\)\s*$", raw_line, _re.I) and if_frames:
+            frame = if_frames[-1]
+            if frame.get("parent_false") or frame["taken"] is True:
+                frame["active"] = False if frame["taken"] is not None else None
+            else:
+                cond_expr = subst(_re.match(r"^\s*elseif\s*\((.*)\)\s*$", raw_line, _re.I).group(1))
+                verdict = eval_static_condition(cond_expr)
+                if verdict is None or frame["taken"] is None:
+                    frame["active"] = None
+                else:
+                    frame["active"] = bool(verdict)
+                    frame["taken"] = bool(verdict)
+            out_lines.append(raw_line)
+            continue
+        if _re.match(r"^\s*else\s*\(", raw_line, _re.I) and if_frames:
+            frame = if_frames[-1]
+            if frame.get("parent_false"):
+                frame["active"] = False
+            elif frame["taken"] is None:
+                frame["active"] = None
+            elif frame["taken"]:
+                frame["active"] = False
+            else:
+                frame["active"] = True
+                frame["taken"] = True
+            out_lines.append(raw_line)
+            continue
+        if _re.match(r"^\s*endif\s*\(", raw_line, _re.I) and if_frames:
+            if_frames.pop()
+            out_lines.append(raw_line)
+            continue
+        if any(_fr["active"] is False for _fr in if_frames):
+            # the region verdict is statically exact and negative: cmake never
+            # executes these lines, so neither their assignments nor their
+            # expansions may touch the running state. the text passes through
+            # unsubstituted — downstream readers still see the tree shape, but
+            # the variable state threads only what truly executes.
             out_lines.append(raw_line)
             continue
         line = subst(raw_line)
@@ -769,6 +954,24 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
         match = strip_re.match(line)
         if match:
             variables[match.group(2)] = [as_scalar(variables.get(match.group(2), match.group(1))).strip()]
+            out_lines.append(line)
+            continue
+        # string(REPLACE match replace out input) — plain literal replacement,
+        # not a regex: cmake truth replaces every occurrence byte-exactly.
+        # libzip's generate_command_table escapes its source list for the -D
+        # handoff through exactly this command (string(REPLACE ";" "\;"
+        # SOURCES_ABS_ESCAPED ...)), and without the execution the variable
+        # never binds — the whole codegen chain downstream reads empty.
+        replace_match = _re.match(
+            r'^\s*string\s*\(\s*REPLACE\s+"([^"]*)"\s+"((?:\\.|[^"])*)"\s+"?([A-Za-z0-9_+-]+)"?\s+([^)]*?)\)\s*$', line, _re.I
+        )
+        if replace_match:
+            needle = replace_match.group(1)
+            replacement = replace_match.group(2)
+            out_var = replace_match.group(3)
+            input_text = replace_match.group(4).strip().strip('"')
+            if needle:
+                variables[out_var] = [input_text.replace(needle, replacement)]
             out_lines.append(line)
             continue
         # math(EXPR var "expr") — integer arithmetic over the running state.
@@ -1351,6 +1554,22 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
                         bound[token] = " ".join(values)
                     else:
                         idx += 1
+                # foreach(IN LISTS <key>) positions must survive substitution
+                # as variable NAMES — the list indirection is the loop's data
+                # source, and replacing the name with the literal items leaves
+                # the unroller iterating one-item-per-name nothing. the set()
+                # lines emitted below carry the values into positional replay
+                # exactly the way cmake's own variable scope does.
+                protected_spots = []
+                def _protect_lists(m):
+                    protected_spots.append(m.group(0))
+                    return "\x00CLAPINLIST" + str(len(protected_spots) - 1) + "\x00"
+                for key in pa_one + pa_multi:
+                    full = prefix + "_" + key
+                    result = _re.sub(
+                        r"(?im)(IN\s+LISTS\s+)" + _re.escape(full) + r"(?![A-Za-z0-9_+-])",
+                        _protect_lists, result,
+                    )
                 for key in pa_options:
                     value = bound.get(key, "FALSE")
                     result = result.replace("${" + prefix + "_" + key + "}", value)
@@ -1359,10 +1578,21 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
                     value = bound.get(key, "")
                     result = result.replace("${" + prefix + "_" + key + "}", value)
                     result = _re.sub(r"(?<![A-Za-z0-9_+./-])" + _re.escape(prefix + "_" + key) + r"(?![A-Za-z0-9_+./-])", lambda _m, _v=value: _v, result)
-                # the command is fully consumed — leaving it in place lets the
-                # post-pass re-emit global set() lines whose last-writer-wins
-                # capture is exactly the collision this substitution removes.
-                result = result.replace(pa.group(0), "")
+                for idx_p, spot in enumerate(protected_spots):
+                    result = result.replace("\x00CLAPINLIST" + str(idx_p) + "\x00", spot)
+                # the command is consumed, but its bindings are variable writes
+                # in cmake truth — cpa sets PFX_KEY in the invoking scope, and
+                # downstream consumers (the foreach unroller's positional
+                # replay, the sequential evaluator) read exactly those lines.
+                # emitting them at the command's own position preserves the
+                # imperative ordering the replay reconstructs.
+                emitted = []
+                for key in pa_one + pa_multi:
+                    if key in bound:
+                        emitted.append("set(" + prefix + "_" + key + " " + bound[key] + ")")
+                for key in pa_options:
+                    emitted.append("set(" + prefix + "_" + key + " " + bound.get(key, "FALSE") + ")")
+                result = result.replace(pa.group(0), "\n".join(emitted))
             changed = True
             out.append("\n" + result + "\n")
             pos = close + 1

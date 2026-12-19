@@ -19615,3 +19615,46 @@ def test_cmake_lib_suffix_spelling_convicts_off_posix(tmp_path):
     libs = targets[0].get("libraries") or []
     assert "legacy_stdio_definitions.lib" not in libs
     assert any(entry.startswith("windows:") for entry in libs)
+
+
+def test_sequential_evaluator_executes_string_replace(tmp_path):
+    """string(REPLACE match repl out input) is plain literal replacement in
+    cmake — libzip's generate_command_table escapes its source list for the
+    -D handoff through exactly this command, and without the execution the
+    variable never binds so the whole chain downstream reads empty."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+
+    text = (
+        "set(SOURCES_ABSOLUTE)\n"
+        "list(APPEND SOURCES_ABSOLUTE /x/add.c)\n"
+        "list(APPEND SOURCES_ABSOLUTE /x/cat.c)\n"
+        'string(REPLACE ";" "\\;" SOURCES_ABS_ESCAPED "${SOURCES_ABSOLUTE}")\n'
+        "set(OUT ${SOURCES_ABS_ESCAPED})\n"
+    )
+    result = substitute_cmake_sequential(text)
+    assert "set(OUT /x/add.c\\;/x/cat.c)" in result
+
+
+def test_sequential_evaluator_if_region_truth():
+    """cmake executes exactly one branch of an if(): the sequential evaluator
+    must not thread assignments from the statically-negative branch into the
+    running state. libzip's generate_command_table chains through
+    if(IS_ABSOLUTE)/if(NOT WIN32) regions exactly this way."""
+    from clap_compiler.cmake_parse import substitute_cmake_sequential
+
+    text = (
+        "list(APPEND SOURCES /x/add.c)\n"
+        'if(IS_ABSOLUTE "rel/path.c")\n'
+        "list(APPEND SOURCES /abs/wrong.c)\n"
+        "else()\n"
+        "list(APPEND SOURCES /rel/joined.c)\n"
+        "endif()\n"
+        "if(NOT WIN32)\n"
+        "set(ESC posix-branch)\n"
+        "else()\n"
+        "set(ESC wrong)\n"
+        "endif()\n"
+        "set(OUT ${ESC}|${SOURCES})\n"
+    )
+    result = substitute_cmake_sequential(text)
+    assert "set(OUT posix-branch|/x/add.c /rel/joined.c)" in result, result[-300:]
