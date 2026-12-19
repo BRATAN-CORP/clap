@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.197.0
+
+The codegen-executor wave: the generate_cmakein class closes end to end.
+
+- **`execute_cmake_codegen` interprets the static-transform subset of cmake as ordered writes** — file(STRINGS) a template into a list, foreach-line a string(REGEX REPLACE), file(APPEND) the result, file(REMOVE) resets the accumulator. byte-accurate against zlib-ng's real transform.
+- **probe-conditional branch selection**: a variable convicted in both arms of if/else is no longer a coin flip — the derivation idioms if(NOT PROBE) set(X 1) and if(PROBE) set(X 1) resolve against host probe answers. zlib-ng's zconf-ng.h carries the byte-correct inactive NEED_PTRDIFF_T branch exactly as real cmake configures.
+- **missing configure inputs survive for the codegen trigger** — generated intermediates never exist at scan time by construction.
+- builtin binary/source dir anchors seed into configure-parse presets; the empty-value set(VAR "" CACHE) idiom convicts certainly-empty; the scalar-fallback scan folds case like cmake does.
+- **zlib-ng 2.2 validated end to end** — libzlib.so and libzlibstatic.a archive with zero compile errors; libsrtp joins the catalog zero-edit.
+
 ## 0.196.0
 
 2026-12-18
