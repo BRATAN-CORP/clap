@@ -7,6 +7,9 @@ and `target_sources(name ...)`, and that is exactly the part adoption
 needs: which translation units the project itself says it is made of."""
 import re
 
+_HOST_FALSE_BUILTINS = frozenset({"WIN32", "APPLE", "CYGWIN", "MSVC", "MINGW"})
+_HOST_TRUE_BUILTINS = frozenset({"UNIX", "LINUX"})
+
 
 def _scan_paren_body(text: str, open_paren: int, content_start: int = None):
     """scan the command whose '(' sits at open_paren, honoring
@@ -3189,6 +3192,33 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                     # the downstream normalization unwraps the build side
                     # exactly. variables embedded inside the wrapper
                     # already expanded through expand_embedded above.
+                    # conditional-content genex evaluates against host
+                    # truth exactly like cmake at generate time: flac's
+                    # $<$<BOOL:${WIN32}>:win_utf8_io.c> is empty on this
+                    # host, never a literal source, and the un-rewritten
+                    # wrapper otherwise leaks its inner path as a phantom
+                    # unit or library name.
+                    cond_genex = _re.match(r"^\$<\$<BOOL:([^>]*)>:(.*)>$", token, _re.S)
+                    if cond_genex:
+                        operand = cond_genex.group(1).strip()
+                        inner_ref = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", operand)
+                        resolved_operand = None
+                        if inner_ref:
+                            ref_values = variables.get(inner_ref.group(1))
+                            if ref_values and len(ref_values) == 1:
+                                resolved_operand = ref_values[0]
+                            elif inner_ref.group(1) in _HOST_FALSE_BUILTINS:
+                                resolved_operand = ""
+                            elif inner_ref.group(1) in _HOST_TRUE_BUILTINS:
+                                resolved_operand = "1"
+                        elif operand:
+                            resolved_operand = operand
+                        if resolved_operand is not None:
+                            falsey = ("", "0", "OFF", "NO", "FALSE", "N", "IGNORE", "NOTFOUND")
+                            if str(resolved_operand).upper() in falsey or str(resolved_operand).endswith("-NOTFOUND"):
+                                continue
+                            items.append(cond_genex.group(2))
+                            continue
                     items.append(token)
                 elif _re.match(r"^[A-Za-z0-9_./+=*?: -]+$", token) and token.strip():
                     items.append(token)
