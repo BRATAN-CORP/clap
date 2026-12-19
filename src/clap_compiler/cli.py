@@ -8446,6 +8446,24 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for path in discovered
             if path.relative_to(directory).as_posix() not in excluded_set
         )
+        # directory-vocabulary conviction in the flat scan exactly like the
+        # cmake-target conviction: units under test/example/sample/benchmark
+        # directories are never the product — they need generated harness
+        # headers, framework dependencies, and asset pipelines the static
+        # tree cannot carry, and their inclusion breaks the build for every
+        # consumer of the actual library. the guard is the small-tree truth:
+        # when the conviction would empty the selection entirely the tree's
+        # whole content lives there and the glob stands — a wrong guess is
+        # worse than an honest extra unit.
+        def _non_product_dir(unit):
+            parts = unit.replace("\\", "/").split("/")
+            return any(
+                part.lower() in ("test", "tests", "testing", "example", "examples", "sample", "samples", "benchmark", "benchmarks")
+                for part in parts[:-1]
+            )
+        convicted_sources = [unit for unit in sources if not _non_product_dir(unit)]
+        if convicted_sources:
+            sources = convicted_sources
         # makefile-informed pruning: hand-written makes carry upstream's own
         # source selection in object-list variables (redis REDIS_SERVER_OBJ is
         # the canonical shape), and globbing every .c in the tree pulls units
