@@ -14004,6 +14004,19 @@ def test_adopt_check_link_namespaced_targets_resolve_to_host_libraries(tmp_path)
     assert '"crypto"' in manifest
 
 
+def test_cmake_configure_project_named_version_family_substitutes():
+    """cmake stamps the project-named version family alongside PROJECT_:
+    project(libssh VERSION 0.12.00) sets libssh_VERSION_MAJOR exactly like
+    PROJECT_VERSION_MAJOR — libssh_version.h.cmake substitutes
+    @libssh_VERSION_MAJOR@ verbatim, and an extraction carrying only the
+    PROJECT_ family writes empty defines."""
+    from clap_compiler.cmake_parse import parse_cmake_configure_files
+    variables = parse_cmake_configure_files("project(libssh VERSION 0.12.00 LANGUAGES C)")["vars"]
+    assert variables["libssh_VERSION_MAJOR"] == "0"
+    assert variables["libssh_VERSION_MINOR"] == "12"
+    assert variables["PROJECT_VERSION_MAJOR"] == "0"
+
+
 def test_cmake_configure_output_project_named_binary_dir_roots_at_tree():
     """cmake creates one binary dir per project() — ${libssh_BINARY_DIR}/x.h
     in a single-project build IS the tree root exactly like
