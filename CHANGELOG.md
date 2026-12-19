@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.205.0
+
+The dependency-composition wave.
+
+- **cmake git dependencies adopt through the full translation machinery**: the flat heuristic adoption guessed what the cmake tree declares — which units the library ships, what the configure templates substitute, which probes answer the conditional chains. jansson-as-a-git-dependency poisoned its json_int_t with the windows spelling exactly because the region-blind capture is all the flat path ever had. now the same target extraction, probe fixed-point, and configure truth the main-tree adoption runs applies to every cmake dependency, and the consumer picks the library target and builds exactly it. validated end to end: jansson into hoel, re2+abseil regression byte-exact, zydis+zycore composition closing with libZydis.a.
+- **configure_file truth in dependency manifests**: a dependency's generated headers are its interface — orcania-cfg.h is included by orcania.h itself. variable-spelled configure paths (${INC_DIR}/x.h.in into ${PROJECT_BINARY_DIR}/x.h) resolve statically, generated-header directories join the include surface, and substitutions scope to what the template references.
+- **executable targets drop out of dependency manifests** — a dependency exists to be linked, not run; the library composition is the reviewable artifact.
+- catalog additions validated end to end: capstone (zero-edit), zydis (composition).
+
 ## 0.204.0
 
 The composition-truth wave.
