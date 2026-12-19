@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.207.0
+
+The positional-truth wave.
+
+- **Variable-spelled target names resolve positionally**: cmake is sequential, and a reused scratch variable (tidy re-sets `name` for every target it declares) resolves to the assignment live at each call site — the file-final answer collapsed every target in the tree into one blob. HTML Tidy builds end-to-end: libtidy-static.a plus a working `tidy` binary.
+- **Mutation-stream literals carrying embedded references survive extraction** (`minizip${MZ_LIB_SUFFIX}` no longer silently empties), and a positionally-replayed empty list expands away inside a larger token exactly like cmake's empty string.
+- **configure_file entries with empty endpoints never reach the manifest** — foreach-routed copies whose loop variable never resolves (libgit2's `${HEADER_RELATIVE}.tmp` pipeline) are convicted instead of writing malformed manifests the builder rightfully refuses. libgit2 now archives libgit2.a + libllhttp.a.
+- **Empty-valued defines are real defines**: `-DNAME=` passes through verbatim and the preprocessor expands NAME to nothing (libgit2's `add_definitions(-DPCRE2_EXPORT=)` visibility-suppression idiom).
+- New validated catalog members: **tidy**, **sod**, **uriparser**, **vorbis** (composition-proven against libogg).
+
 ## 0.206.0
 
 The composition-layout wave.
