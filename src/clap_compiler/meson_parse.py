@@ -1298,7 +1298,7 @@ class Interpreter:
         return dep
 
     def fn_import(self, args, kwargs):
-        return ImportModule(str(args[0]) if args else "")
+        return ImportModule(str(args[0]) if args else "", interp=self)
 
     def fn_configure_file(self, args, kwargs):
         output = kwargs.get("output")
@@ -1733,13 +1733,101 @@ class _PythonInstallation:
         return self
 
 
+class MkenumsResult(list):
+    def get(self, index):
+        return self[index]
+
+
 class ImportModule:
-    def __init__(self, name):
+    def __init__(self, name, interp=None):
         self.name = name
+        self._interp = interp
+
+    def _mkenums_simple(self, name, kwargs=None):
+        interp = self._interp
+        kwargs = kwargs or {}
+        if interp is None:
+            return MkenumsResult()
+        sources = kwargs.get("sources", [])
+        if not isinstance(sources, list):
+            sources = [sources]
+        hdrs = []
+        for s in sources:
+            path = Path(s)
+            if not path.is_absolute():
+                path = interp.current_dir / path
+            hdrs.append(str(path))
+        build_dir = interp.build_dir_for(interp.current_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        decorator = kwargs.get("decorator", "") or ""
+        header_prefix = kwargs.get("header_prefix", "") or ""
+        body_prefix = kwargs.get("body_prefix", "") or ""
+        func_prefix = kwargs.get("function_prefix", "") or ""
+        hdr_filename = f"{name}.h"
+        body_filename = f"{name}.c"
+
+        # exact glib-mkenums template wiring from meson's gnome module
+        fhead_c = ""
+        if body_prefix:
+            fhead_c += body_prefix + "\n"
+        fhead_c += f'#include "{hdr_filename}"\n'
+        for h in hdrs:
+            try:
+                rel = os.path.relpath(h, interp.current_dir)
+            except ValueError:
+                rel = h
+            fhead_c += f'#include "{rel}"\n'
+        fhead_c += "\n#define C_ENUM(v) ((gint) v)\n#define C_FLAGS(v) ((guint) v)\n"
+        c_cmd = [
+            "glib-mkenums",
+            "--fhead", fhead_c,
+            "--fprod", "\n/* enumerations from \"@basename@\" */\n",
+            "--vhead",
+            "\nGType\n" + func_prefix + "@enum_name@_get_type (void)\n{\n"
+            "    static gsize gtype_id = 0;\n"
+            "    static const G@Type@Value values[] = {",
+            "--vprod", '        { C_@TYPE@ (@VALUENAME@), "@VALUENAME@", "@valuenick@" },',
+            "--vtail",
+            "        { 0, NULL, NULL }\n    };\n"
+            "    if (g_once_init_enter (&gtype_id)) {\n"
+            "        GType new_type = g_@type@_register_static (g_intern_static_string (\"@EnumName@\"), values);\n"
+            "        g_once_init_leave (&gtype_id, new_type);\n    }\n"
+            "    return (GType) gtype_id;\n}",
+        ] + hdrs
+
+        hp = header_prefix
+        if hp and not hp.endswith("\n"):
+            hp += "\n"
+        h_cmd = [
+            "glib-mkenums",
+            "--fhead", f"#pragma once\n\n#include <glib-object.h>\n{hp}\nG_BEGIN_DECLS\n",
+            "--fprod", "\n/* enumerations from \"@basename@\" */\n",
+            "--vhead",
+            ("\n" if decorator else "") + f"{decorator}\nGType "
+            + func_prefix + "@enum_name@_get_type (void);\n"
+            "#define @ENUMPREFIX@_TYPE_@ENUMSHORT@ (" + func_prefix + "@enum_name@_get_type())",
+            "--ftail", "\nG_END_DECLS\n",
+        ] + hdrs
+
+        import shutil
+        if not shutil.which("glib-mkenums"):
+            return MkenumsResult()
+        produced = []
+        for cmd, out_name in ((c_cmd, body_filename), (h_cmd, hdr_filename)):
+            try:
+                proc = subprocess.run(cmd, capture_output=True, timeout=120)
+                if proc.returncode == 0 and proc.stdout:
+                    (build_dir / out_name).write_bytes(proc.stdout)
+                    produced.append(GeneratedFile(out_name, str(interp.current_dir), str(build_dir)))
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return MkenumsResult(produced)
 
     def __getattr__(self, item):
         if self.name == "python" and item == "find_installation":
             return lambda *a, **k: _PythonInstallation()
+        if self.name == "gnome" and item == "mkenums_simple":
+            return self._mkenums_simple
         def noop(*a, **k):
             return None
         return noop
@@ -1904,7 +1992,16 @@ def extract_targets(interp: Interpreter):
                         gen_inc.append(gen_rel)
                 except ValueError:
                     pass
-                continue  # generated outputs contribute their include dir, not units
+                # meson truth: generated .c/.cpp outputs compile as units
+                if str(item.output_name).endswith(_SOURCE_SUFFIXES):
+                    out_path = Path(item.build_dir) / str(item.output_name)
+                    if out_path.exists():
+                        try:
+                            rel = out_path.resolve().relative_to(root).as_posix()
+                        except ValueError:
+                            rel = str(out_path)
+                        sources.append(rel)
+                continue
             if isinstance(item, MesonTarget):
                 continue
             text = str(item)

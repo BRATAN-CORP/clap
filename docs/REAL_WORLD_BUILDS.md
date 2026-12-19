@@ -34,6 +34,8 @@ Validated end to end:
 
 - **googletest 1.15** (four libraries, assertions pass)
 - **pixman** (the pixel-composition library underneath cairo and X — libpixman-1.so plus the mmx/sse2 simd archives build zero-error with 206 exported symbols)
+- **libxmlb** (the compressed XML library underneath fwupd and appstream — full zero-error conversion with no clap changes needed)
+- **json-glib** (GNOME's JSON-GLib serialization library — libjson-glib-1.0.so archives and the json-glib-validate tool runs; enum-type registration units generated at adoption through the real glib-mkenums)
 - **libepoxy** (the GL dispatch library — libepoxy.so archives with the gl/egl/glx dispatch units generated at adoption from the tree's own registry-driven python generators)
 - **wayland** (the display-server protocol itself: libwayland-client.so, libwayland-server.so and wayland-scanner all build, and the scanner — compiled at adoption through the compile-then-run machinery — generates the tree's own protocol headers from wayland.xml)
 - **libxkbcommon** (the keyboard-composition library every wayland and X11 stack links — libxkbcommon.so archives zero-error through meson adoption, with unfound optional dependencies dropping their targets exactly like -Dfeature=disabled users get)
