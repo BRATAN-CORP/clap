@@ -703,7 +703,13 @@ def run_configure(
                 continue
             width = str(values.get(key, "")).strip()
             if width.isdigit() and width not in {"0", "1"}:
-                merged.setdefault(key + "_CODE", f"#define {key} {width}")
+                # the build-time probe is authoritative over whatever the
+                # adoption bake recorded: a probe that answers fresh must
+                # rewrite the fragment even when the baked entry exists as
+                # an empty string — setdefault let the stale bake shadow
+                # the re-verified answer, and curl's curl_config.h carried
+                # no SIZEOF_CURL_OFF_T into the dep build exactly here.
+                merged[key + "_CODE"] = f"#define {key} {width}"
         merged.update(values)
         # surrogateescape round-trips non-utf8 bytes exactly — proj ships
         # templates carrying binary fragments, and cmake's own substitution
