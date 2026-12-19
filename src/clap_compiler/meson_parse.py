@@ -34,7 +34,7 @@ class MesonError(Exception):
 _TOKEN_RE = _re.compile(
     r"""
     (?P<ws>\s+|\#[^\n]*)
-  | (?P<string>'(?:\\.|[^'\\])*'|'''[\s\S]*?''')
+  | (?P<string>'''[\s\S]*?'''|'(?:\\.|[^'\\])*')
   | (?P<number>\d+)
   | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
   | (?P<op>==|!=|<=|>=|\+=|[-+*/%<>=?()[\]{},.:])
