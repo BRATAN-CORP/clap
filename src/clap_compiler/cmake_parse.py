@@ -7568,7 +7568,11 @@ def parse_cmake_dir_defines(text: str) -> list:
         name = tok.split("=", 1)[0]
         if "$" in tok:
             return  # unsubstituted variable in the value is never a define
-        if _re.match(r'^[A-Za-z_][A-Za-z0-9_]*(=("[^"]*"|[^\s]+))?$', tok) and name not in names:
+        # an empty value is a real define — cmake passes -DNAME= through
+        # verbatim and the preprocessor expands NAME to nothing (libgit2's
+        # add_definitions(-DPCRE2_EXPORT=) is exactly the visibility-suppression
+        # idiom for a vendored static build).
+        if _re.match(r'^[A-Za-z_][A-Za-z0-9_]*(=("[^"]*"|[^\s]*))?$', tok) and name not in names:
             names.add(name)
             defines.append(tok)
     for match in _re.finditer(r"(?im)^\s*add_definitions\s*\((.*?)\)", stripped, _re.S):
