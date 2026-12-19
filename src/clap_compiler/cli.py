@@ -6463,6 +6463,68 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             for def_match in re.finditer(r'"?(-D[^"\s]+)"?', pcs_match.group(1) or ""):
                                 pcs_defines.append(def_match.group(1)[2:])
                             pcs_script = pcs_match.group(2)
+                        # interpreter-script codegen: the custom command
+                        # runs the tree's own perl/python generator —
+                        # mbedtls's generate_errors.pl scanning its headers
+                        # into error.c is the canonical shape. the trust
+                        # contract is the same one cmake -P already holds:
+                        # cmake configure of this tree would execute the
+                        # script verbatim, and adoption is the configure
+                        # step. gated on the script existing in-tree, every
+                        # argument literal after evaluation, and the output
+                        # artifact inside the tree — anything else stays
+                        # honestly unwritten.
+                        script_invocations = []
+                        script_only = True
+                        for cmd_match in re.finditer(r'(?is)\bCOMMAND\s+(.*?)(?=\bCOMMAND\s+|\bDEPENDS\s+|\bVERBATIM|\bWORKING_DIRECTORY|\bMAIN_DEPENDENCY|\bBYPRODUCTS|\bCOMMENT|\bALL\b|$)', block):
+                            normalized_script_cmd = re.sub(r"\s+", " ", cmd_match.group(1).strip())
+                            script_match = re.match(
+                                r'^"?(?:\$\{(?:[A-Za-z0-9_]*(?:PERL|PYTHON)[A-Za-z0-9_]*)\}|perl|python3?|/usr/bin/(?:perl|python3?))"?\s+"?([^"\s]+\.(?:pl|py))"?\s*(.*?)$',
+                                normalized_script_cmd,
+                            )
+                            if not script_match:
+                                script_only = False
+                                break
+                            script_args = script_match.group(2).strip()
+                            if "${" in script_match.group(1) or (script_args and "${" in script_args):
+                                script_only = False
+                                break
+                            script_invocations.append((script_match.group(1), script_args))
+                        if script_only and script_invocations and not (pcs_only and pcs_script):
+                            import shutil as _shutil2
+                            for script_rel, script_args in script_invocations:
+                                try:
+                                    script_candidate = Path(script_rel)
+                                    if not script_candidate.is_absolute():
+                                        script_candidate = (cmake_file.parent / script_rel)
+                                    resolved_script = script_candidate.resolve()
+                                    if not resolved_script.is_file():
+                                        alt = (directory / script_rel).resolve()
+                                        if alt.is_file():
+                                            resolved_script = alt
+                                        else:
+                                            continue
+                                    if not str(resolved_script).startswith(str(directory.resolve())):
+                                        continue
+                                    interpreter = "perl" if script_rel.endswith(".pl") else "python3"
+                                    if not _shutil2.which(interpreter):
+                                        continue
+                                    argv = [interpreter, str(resolved_script)]
+                                    for arg_piece in re.finditer(r'"((?:\\.|[^"\\])*)"|(\S+)', script_args):
+                                        piece = arg_piece.group(1) if arg_piece.group(1) is not None else arg_piece.group(2)
+                                        if piece:
+                                            argv.append(piece)
+                                    out_path = cmake_file.parent / output_name
+                                    if out_path.exists():
+                                        continue
+                                    subprocess.run(
+                                        argv,
+                                        cwd=str(cmake_file.parent),
+                                        capture_output=True,
+                                        timeout=120,
+                                    )
+                                except (OSError, ValueError, TypeError, subprocess.TimeoutExpired):
+                                    continue
                         if pcs_only and pcs_script:
                             import shutil as _shutil
                             cmake_bin = _shutil.which("cmake")
