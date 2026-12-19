@@ -73,7 +73,7 @@ WiredTiger  WiredTiger.basecfg  WiredTiger.lock  WiredTiger.turtle  ...
 артефакта, cwebp жмёт PNG в валидный RIFF/WEBP), **lua 5.4** (lua + luac
 композятся раздельными инструментами), **re2** (композиция против abseil через
 `clap add --git`), **htslib** с htscodecs, **libevent**, **pcre2**, **libcbor**,
-**snappy**, **tinyxml2**, **oniguruma**, **parson** — всё провалидировано
+**snappy**, **tinyxml2**, **oniguruma**, **boringssl** (production TLS-библиотека Google — bssl CLI считает правильные SHA-256 через clap-собранный libcrypto), **nghttp3** (HTTP/3 — qpack запускается), **enet**, **wslay**, **libvterm**, **parson** — всё провалидировано
 нулевыми правками на референсном Linux-хосте, каталог растёт с каждым релизом.
 
 ## hiredis и cJSON — cmake-деревья без cmake
