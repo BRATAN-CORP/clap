@@ -4797,6 +4797,8 @@ def spliced_cmake_text(cmake_file):
     # the merge, exactly where cmake scopes them.
     from .cmake_parse import apply_return_guard_semantics as _apply_return_guard
     spliced = rewrite_codegen_accumulator_calls(splice_cmake_includes(_apply_return_guard(text), cmake_file.parent))
+    from .cmake_parse import rewrite_aux_source_directory as _rewrite_aux
+    spliced = _rewrite_aux(spliced)
     if len(_SPLICED_CACHE) < 4096:
         _SPLICED_CACHE[key] = spliced
     return spliced

@@ -18872,3 +18872,31 @@ def test_cmake_cross_file_target_sources_merge():
     assert root == []  # the bare declaration stays invisible per-file — its substance arrives by merge
     assert len(child) == 1 and child[0]["name"] == "nng"
     assert sorted(child[0]["sources"]) == ["core/a.c", "core/b.c"]
+
+
+def test_list_remove_item_drops_windows_only_unit(tmp_path):
+    # zlog's idiom: aux_source_directory feeds SRCS, then the tree drops its
+    # windows-only unit by spelling inside if(NOT WIN32). cmake compares
+    # exact strings, but the ./ nuisance is not a difference anyone means —
+    # glob expansions carry the absolute form while upstream keeps ./file.
+    (tmp_path / "zlog.c").write_text("int zlog(void) { return 0; }\n")
+    (tmp_path / "zlog_win.c").write_text("int win(void) { return 0; }\n")
+    (tmp_path / "zlog-chk-conf.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(zlog C)\n"
+        "aux_source_directory(. SRCS)\n"
+        "if(NOT WIN32)\n"
+        "    list(REMOVE_ITEM SRCS ./zlog_win.c)\n"
+        "endif()\n"
+        "list(REMOVE_ITEM SRCS ./zlog-chk-conf.c)\n"
+        "add_library(zlog SHARED ${SRCS})\n"
+    )
+    from clap_compiler.cli import spliced_cmake_text
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    targets = parse_cmake_targets(spliced_cmake_text(tmp_path / "CMakeLists.txt"), base_dir=tmp_path)
+    assert len(targets) == 1
+    sources = targets[0]["sources"]
+    assert any("zlog.c" in piece and "win" not in piece for piece in sources)
+    assert not any("win" in piece for piece in sources)
+    assert not any("chk-conf" in piece for piece in sources)
