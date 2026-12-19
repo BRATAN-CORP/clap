@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.203.0
+
+The inclusion-truth wave.
+
+- **headers are includers too**: a tree header reaching for a sibling-dir header by quoted spelling earns the include root exactly like a source does — monocypher rc=0 end to end.
+- **language bindings leave the coverage denominator**: bindings/ units (jni/qml glue) are harness exactly like tests — czmq's correct 42-unit extraction no longer reads as thin.
+- **if(TARGET x) convicts against the tree-wide declared vocabulary** — flac rc=0 end to end, protobuf's positive half byte-exact.
+- **unguarded windows.h convicts foreign on posix hosts** — same class as emscripten.h/freertos.h.
+- catalog additions validated end to end: flac, monocypher, fastpfor, yyjson, jsonc, mpc, libjson, orcania.
+
 ## 0.202.0
 
 The reachability wave.
