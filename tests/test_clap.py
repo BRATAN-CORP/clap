@@ -19456,3 +19456,25 @@ def test_dir_definitions_empty_value_define_survives():
     from clap_compiler.cmake_parse import parse_cmake_dir_defines
     defines = parse_cmake_dir_defines("add_definitions(-DPCRE2_EXPORT=)\n")
     assert "PCRE2_EXPORT=" in defines
+
+
+def test_cmake_variable_target_names_resolve_positionally_not_finally():
+    """cmake is sequential: a reused scratch variable (tidy re-sets `name`
+    for every target) resolves to the assignment live at each call site.
+    The final-state answer collapses every target onto the last assignment
+    and merges the whole tree into one blob."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = """
+set(name tidy-static)
+add_library ( ${name} STATIC a.c b.c )
+set(name tidy)
+add_executable( ${name} main.c )
+"""
+    targets = parse_cmake_targets(text)
+    names = {t["name"] for t in targets}
+    assert "tidy-static" in names, names
+    assert "tidy" in names, names
+    lib = next(t for t in targets if t["name"] == "tidy-static")
+    exe = next(t for t in targets if t["name"] == "tidy")
+    assert lib["sources"] == ["a.c", "b.c"]
+    assert exe["sources"] == ["main.c"]
