@@ -4727,6 +4727,12 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                         # namespace marks it as an import, and the lib prefix
                         # is the system library's own name.
                         candidates_expanded = [candidate.rsplit("::", 1)[1][3:]]
+                    elif "::" in candidate and candidate.rsplit("::", 1)[1] == candidate.split("::", 1)[0].lower():
+                        # the mirror spelling of the same idiom: readline::readline
+                        # is the system readline exactly — the namespace echoes the
+                        # library because the import exists to name it. tree targets
+                        # never reach here: they convicted out above already.
+                        candidates_expanded = [candidate.rsplit("::", 1)[1]]
                     elif "::" in candidate:
                         continue
                     for candidate in candidates_expanded:
@@ -4787,6 +4793,8 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                             candidate = candidate.rsplit("::", 1)[1][3:]
                             if isinstance(candidate, list):
                                 continue
+                        elif "::" in candidate and candidate.rsplit("::", 1)[1] == candidate.split("::", 1)[0].lower():
+                            candidate = candidate.rsplit("::", 1)[1]
                         elif "::" in candidate:
                             continue
                         libs = target.setdefault("libraries", [])
