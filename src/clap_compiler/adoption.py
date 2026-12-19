@@ -116,7 +116,7 @@ def _foreign_platform_unit(path: Path) -> bool:
     # and nrf5 the STM32Cube and Nordic SDKs — the same embedded-toolchain
     # truth: no host compiler carries their headers, and upstream builds them
     # only inside the cross SDK.
-    if any(part in ("esp32", "esp-idf", "xtensa", "rp2040", "stm32", "nrf5", "nrf52") for part in path_parts):
+    if any(part in ("esp32", "esp31", "esp8266", "esp-idf", "xtensa", "rp2040", "stm32", "nrf5", "nrf52") for part in path_parts):
         return True
     import sys as _sys_fp
     foreign_headers = _FOREIGN_PLATFORM_HEADERS
