@@ -33,6 +33,8 @@ $ ./tests
 Validated end to end:
 
 - **googletest 1.15** (four libraries, assertions pass)
+- **pixman** (the pixel-composition library underneath cairo and X — libpixman-1.so plus the mmx/sse2 simd archives build zero-error with 206 exported symbols)
+- **libepoxy** (the GL dispatch library — libepoxy.so archives with the gl/egl/glx dispatch units generated at adoption from the tree's own registry-driven python generators)
 - **wayland** (the display-server protocol itself: libwayland-client.so, libwayland-server.so and wayland-scanner all build, and the scanner — compiled at adoption through the compile-then-run machinery — generates the tree's own protocol headers from wayland.xml)
 - **libxkbcommon** (the keyboard-composition library every wayland and X11 stack links — libxkbcommon.so archives zero-error through meson adoption, with unfound optional dependencies dropping their targets exactly like -Dfeature=disabled users get)
 - **dav1d** (the production AV1 decoder — libdav1d.so plus the dav1d CLI and both fuzzers build zero-error through meson adoption, with project-wide arguments, per-target source-directory includes and pkg-config dependency truth all executing; the CLI runs and demands input honestly)

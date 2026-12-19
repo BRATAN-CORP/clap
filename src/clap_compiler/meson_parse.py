@@ -485,6 +485,17 @@ class Compiler:
     def has_link_argument(self, arg):
         return True
 
+    def has_function_attribute(self, name):
+        # zig is clang: the GNU attribute vocabulary is present, dllexport
+        # is a windows spelling that is not.
+        return name not in ("dllexport",)
+
+    def has_member(self, typename, member, **kwargs):
+        return False
+
+    def has_members(self, typename, *members, **kwargs):
+        return False
+
     def run(self, *a, **k):
         return RunResult(1, "", "")
 
@@ -665,8 +676,18 @@ class Interpreter:
                         self.options[name] = default
                 break
 
+    _BUILTIN_OPTIONS = {
+        "prefix": "/usr/local", "includedir": "include", "libdir": "lib",
+        "datadir": "share", "bindir": "bin", "libexecdir": "libexec",
+        "mandir": "share/man", "localedir": "share/locale", "sysconfdir": "etc",
+        "default_library": "shared", "buildtype": "debug", "optimization": "0",
+        "debug": True, "werror": False, "b_ndebug": "false",
+    }
+
     def get_option(self, name):
-        return self.options.get(name, False if name != "default_library" else "shared")
+        if name in self.options:
+            return self.options[name]
+        return self._BUILTIN_OPTIONS.get(name, False)
 
     # -- probe machinery --------------------------------------------------
     def probe_compile(self, source, lang="c", args=None):
@@ -1353,10 +1374,13 @@ class Interpreter:
         build_dir = self.build_dir_for(self.current_dir)
         build_dir.mkdir(parents=True, exist_ok=True)
         produced = []
-        if len(outputs) == 1 and outputs[0] in ("@OUTPUT@",):
-            pass
         for out in outputs:
             produced.append(GeneratedFile(str(out), str(self.current_dir), str(build_dir)))
+        # custom_target outputs join the generated-include union exactly like
+        # configure_file outputs — epoxy's gl_generated.h spelling is
+        # epoxy/gl_generated.h, resolved through the output dir's parent.
+        if outputs:
+            self.configure_outputs.append((str(build_dir / str(outputs[0])), str(build_dir)))
         # compile-then-run codegen: command[0] is an executable target the
         # tree builds. meson builds it for the host and runs it — clap does
         # the same at adoption time, the same trust contract as cmake -P.
@@ -1376,6 +1400,7 @@ class Interpreter:
                     for idx, inp in enumerate(input_files):
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files[0] if input_files else "")
+                    a = a.replace("@OUTDIR@", str(build_dir))
                     if outputs:
                         a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
                     resolved.append(a)
@@ -1397,8 +1422,38 @@ class Interpreter:
         # execute through the interpreter matching their extension, exactly
         # like the cmake script-codegen contract.
         flat0 = [stringify(x) for x in _flatten(command)]
-        if flat0 and isinstance(first, object) and not isinstance(first, MesonTarget):
+        if flat0 and not isinstance(first, MesonTarget):
             head = flat0[0]
+            pythonish = head.endswith(("python", "python3")) or "python" in os.path.basename(head)
+            if pythonish and len(flat0) > 1:
+                script = flat0[1]
+                if not os.path.isabs(script):
+                    script = str(self.current_dir / script)
+                if os.path.exists(script):
+                    out_file = build_dir / str(outputs[0]) if outputs else None
+                    input_files = [str(i) if os.path.isabs(str(i)) else str(self.current_dir / str(i)) for i in _flatten(inputs)]
+                    resolved = []
+                    for a in flat0[2:]:
+                        if a.strip() == "@INPUT@":
+                            resolved.extend(input_files)
+                            continue
+                        for idx, inp in enumerate(input_files):
+                            a = a.replace("@INPUT%d@" % idx, inp)
+                        a = a.replace("@INPUT@", input_files[0] if input_files else "")
+                        a = a.replace("@OUTDIR@", str(build_dir))
+                        if outputs:
+                            a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
+                        resolved.append(a)
+                    if out_file is not None and not out_file.exists():
+                        try:
+                            if kwargs.get("capture"):
+                                proc = subprocess.run([head, script] + resolved, cwd=str(build_dir), timeout=180, capture_output=True)
+                                if proc.returncode == 0 and proc.stdout:
+                                    out_file.write_bytes(proc.stdout)
+                            else:
+                                subprocess.run([head, script] + resolved, cwd=str(build_dir), timeout=180, capture_output=True)
+                        except Exception:
+                            pass
             if head.endswith(".py") and (self.current_dir / head).exists() or (head.endswith(".py") and __import__("shutil").which(head)):
                 script = head if os.path.isabs(head) else str(self.current_dir / head)
                 out_file = build_dir / str(outputs[0]) if outputs else None
@@ -1411,6 +1466,7 @@ class Interpreter:
                     for idx, inp in enumerate(input_files):
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files[0] if input_files else "")
+                    a = a.replace("@OUTDIR@", str(build_dir))
                     if outputs:
                         a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
                     resolved.append(a)
@@ -1656,11 +1712,34 @@ class SystemDep:
             return ""
 
 
+class _PythonInstallation:
+    def __init__(self):
+        import sys as _s
+        self._path = _s.executable or "python3"
+
+    def __str__(self):
+        return self._path
+
+    def path(self):
+        return self._path
+
+    def full_path(self):
+        return self._path
+
+    def found(self):
+        return True
+
+    def find_installation(self, *a, **k):
+        return self
+
+
 class ImportModule:
     def __init__(self, name):
         self.name = name
 
     def __getattr__(self, item):
+        if self.name == "python" and item == "find_installation":
+            return lambda *a, **k: _PythonInstallation()
         def noop(*a, **k):
             return None
         return noop
@@ -1963,6 +2042,11 @@ def extract_targets(interp: Interpreter):
                 cfg_rel = Path(out_dir).resolve().relative_to(root).as_posix()
                 if cfg_rel not in includes and cfg_rel != ".":
                     includes.append(cfg_rel)
+                # a generated header spelling epoxy/gl_generated.h resolves
+                # through the output dir's PARENT, not the dir itself.
+                parent = Path(cfg_rel).parent.as_posix()
+                if parent not in includes and parent not in (".", ""):
+                    includes.append(parent)
             except ValueError:
                 pass
         if sources:
