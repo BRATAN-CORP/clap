@@ -2308,6 +2308,14 @@ def _evaluate_cmake_fixpoint_uncached(text: str, preset=None, preserve_unknown=F
     # pin can expose further deaths downstream of the newly-dead gates.
     for _convict_round in range(2):
         dead_pins = {}
+        # one pass over the evaluated text collects every surviving
+        # assignment — the per-name regex search was O(names x text) and
+        # wolfssl's five-thousand-line CMakeLists hung the pipeline on
+        # exactly that quadratic scan. the truth the scan reads is set
+        # membership either way.
+        _surviving = set()
+        for _surv_match in _re.finditer(r'(?im)^\s*(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)', evaluated):
+            _surviving.add(_surv_match.group(1))
         for dead_match in _re.finditer(r'(?im)^\s*(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)', text):
             dead_name = dead_match.group(1)
             if dead_name in facts or dead_name in dead_pins:
@@ -2322,7 +2330,7 @@ def _evaluate_cmake_fixpoint_uncached(text: str, preset=None, preserve_unknown=F
                 # if(OPENSSL_LIBRARIES) composition dies with it. lws's
                 # LIB_LIST insertion vanished exactly here.
                 continue
-            if not _re.search(r'(?im)^\s*(?:set|option)\s*\(\s*"?' + _re.escape(dead_name) + r'(?![A-Za-z0-9_+-])', evaluated):
+            if dead_name not in _surviving:
                 dead_pins[dead_name] = ""
         if not dead_pins:
             break
