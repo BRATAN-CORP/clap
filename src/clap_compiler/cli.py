@@ -6515,6 +6515,25 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 try:
                     raw_cmake_texts.append(spliced_cmake_text(cmake_file))
                     file_text_inlined = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
+                    parse_preset = dict(file_vars.get(cmake_file) or {})
+                    # an accumulator the file itself assigns must not arrive
+                    # seeded: the scan recomputes it through the file's own
+                    # ordered assignments, and the frozen inherited capture —
+                    # which the own-scan merge writes back into file_vars —
+                    # shadowed exactly that recomputation, so libzip's
+                    # ZIP_SOURCES read as the unconditional prefix and every
+                    # conditional unit (crypto, aes, the algorithm family)
+                    # dropped out of the extraction. scalar facts are
+                    # unaffected: write-once derivations, never chains.
+                    _own_assigned = set()
+                    for _oam in re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)", file_text_inlined):
+                        _own_assigned.add(_oam.group(1))
+                    for _oam in re.finditer(r"(?im)^\s*list\s*\(\s*(?:APPEND|INSERT|PREPEND|REMOVE_ITEM|REMOVE_AT|REMOVE_DUPLICATES|TRANSFORM)\s+([A-Za-z_][A-Za-z0-9_]*)", file_text_inlined):
+                        _own_assigned.add(_oam.group(1))
+                    parse_preset = {
+                        _pk: _pv for _pk, _pv in parse_preset.items()
+                        if not (isinstance(_pv, list) and len(_pv) != 1 and _pk in _own_assigned)
+                    }
                     file_targets = parse_cmake_targets(
                         file_text_inlined,
                         root_dir=directory,
@@ -6523,14 +6542,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         external_aliases=tree_aliases,
                         external_declared=tree_declared_names,
                         base_dir=cmake_file.parent,
-                        preset_vars=file_vars.get(cmake_file),
+                        preset_vars=parse_preset,
                         probe_facts=probe_facts,
                         external_assigned=tree_assigned,
                         include_interface=True,
                     )
                 except OSError:
                     continue
-                # directory-scoped defines flow downward through the tree in
+# directory-scoped defines flow downward through the tree in
                 # cmake execution order: the root file's add_definitions and
                 # set_property(DIRECTORY) reach targets in add_subdirectory
                 # children. depth ordering processes parents first, so the

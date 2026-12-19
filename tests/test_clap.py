@@ -19559,3 +19559,41 @@ def test_cmake_parse_arguments_variable_spelled_lists(tmp_path):
     )
     inlined = inline_cmake_functions(text, extract_cmake_functions(text))
     assert "OUTPUT bin/zipsh_commands.c" in inlined
+
+
+def test_cmake_adoption_cross_file_derived_conditional_accumulation(tmp_path, monkeypatch):
+    """the libzip shape: the root file derives a feature switch through its
+    own conditional chain (set(HAVE_CRYPTO 1) inside if(OPENSSL_FOUND)),
+    and the child directory's sources accumulate behind if(HAVE_CRYPTO).
+    cmake executes the parent before the child is born, so the derivation
+    is visible inside — and the child's accumulator must recompute through
+    its own ordered assignments rather than read a frozen inherited capture."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0)\n"
+        "option(ENABLE_OPENSSL \"test knob\" ON)\n"
+        "if(ENABLE_OPENSSL)\n"
+        "  set(HAVE_CRYPTO 1)\n"
+        "endif()\n"
+        "add_subdirectory(lib)\n"
+    )
+    libdir = tmp_path / "lib"
+    libdir.mkdir()
+    (libdir / "CMakeLists.txt").write_text(
+        "set(SRC core.c)\n"
+        "set(SRC ${SRC} posix.c)\n"
+        "if(HAVE_CRYPTO)\n"
+        "  set(SRC ${SRC} crypto_unit.c)\n"
+        "endif()\n"
+        "add_library(x STATIC ${SRC})\n"
+    )
+    for name in ("core.c", "posix.c", "crypto_unit.c"):
+        (libdir / name).write_text("int x;\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "core.c" in manifest
+    assert "crypto_unit.c" in manifest, (
+        "the root-derived HAVE_CRYPTO must reach the child evaluation, and the "
+        "conditional accumulation must recompute rather than freeze"
+    )
