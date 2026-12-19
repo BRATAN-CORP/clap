@@ -5404,6 +5404,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             probe_vars[uname] = merged
                 return probe_vars
 
+            compile_probe_vocab = set()
+
             def _extract_probes(facts):
                 probes = []
                 seen = set()
@@ -5470,6 +5472,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # string(REGEX REPLACE/TOUPPER) chain, and the probe
                     # scanner honestly rejects variable-held names.
                     probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent, preset={**merged_options, **_probe_lib_preset})
+                    from .cmake_parse import scan_compile_probe_vars as _scan_cpvars
+                    compile_probe_vocab.update(_scan_cpvars(probe_text))
                     for probe in parse_cmake_checks(probe_text, base_dir=probe_source.parent):
                         if probe["var"] not in seen:
                             seen.add(probe["var"])
@@ -5494,6 +5498,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # (libevent's HAVE_FILE_DEF chain), so the sequential
                     # evaluator is the only substitution this text sees.
                     probe_text = substitute_cmake_sequential(probe_text, base_dir=probe_source.parent, preset={**merged_options, **_probe_lib_preset})
+                    compile_probe_vocab.update(_scan_cpvars(probe_text))
                     for probe in parse_cmake_checks(probe_text, base_dir=probe_source.parent):
                         if probe["var"] not in seen:
                             seen.add(probe["var"])
@@ -5985,7 +5990,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # same contract as configure capture: convict what the
                     # tree never assigns, then drop what stays unknown.
                     _inh_inlined = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
-                    _inh_uncond = _uncond_inh(_eval_fix_inh(_inh_inlined, preset=preset, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None))
+                    _inh_uncond = _uncond_inh(_eval_fix_inh(_inh_inlined, preset=preset, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=(frozenset(probe_facts) | frozenset(compile_probe_vocab)) if probe_facts is not None else None))
                     export_names = set()
                     # cmake execution truth: a child scope is born with every
                     # parent variable already expanded at the parent's own
@@ -6529,7 +6534,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # host-dead arms never happened (curl's HAVE_MANUAL_TOOLS
                     # when perl is absent), and the child file's gates convict
                     # against exactly that world.
-                    _ev_text = evaluate_cmake_fixpoint(file_text_inlined, preset=file_vars.get(cmake_file), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None)
+                    _ev_text = evaluate_cmake_fixpoint(file_text_inlined, preset=file_vars.get(cmake_file), preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=(frozenset(probe_facts) | frozenset(compile_probe_vocab)) if probe_facts is not None else None)
                     live_cmake_texts.append(_ev_text)
                     own_defines = parse_cmake_dir_defines(_ev_text)
                     if own_defines:
@@ -7297,7 +7302,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         ])
                         inherited.setdefault("PROJECT_NAME", [_proj.group(1)])
                         break
-                    evaluated_file_text = evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts, external_assigned=tree_assigned, convict_undefined=True)
+                    evaluated_file_text = evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=(frozenset(probe_facts) | frozenset(compile_probe_vocab)) if probe_facts is not None else None)
                     evaluated_tree_parts.append(evaluated_file_text)
                     captured = capture_cmake_variables(
                         cmake_unconditional_text(evaluated_file_text),

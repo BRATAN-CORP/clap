@@ -248,6 +248,16 @@ def _execute_probe(check, compiler_command, compile_flags, key, probe_dir):
     shared state is the compiler's own cache, which zig/cc compilers
     already mediate for parallel ninja invocations."""
     probe = _probe_source(check)
+    if check["kind"] == "source":
+        # a source probe is a self-contained test program: cmake's try_compile
+        # compiles it against CMAKE_REQUIRED_DEFINITIONS (which the probe's
+        # own defines key already carries) and nothing else — target defines
+        # and the adoption fixed-point's seeded -D answers never reach it.
+        # curl's CurlTests.c is the canonical victim of the leak: eighty-eight
+        # seeded -DHAVE_* selectors compile every guarded fragment at once,
+        # the fragments conflict, and HAVE_IN_ADDR_T answers false on a host
+        # where in_addr_t has existed for thirty years.
+        compile_flags = [flag for flag in compile_flags if not flag.startswith("-D")]
     cxx = check.get("lang") == "cxx"
     suffix = ".cc" if cxx else ".c"
     if cxx:
