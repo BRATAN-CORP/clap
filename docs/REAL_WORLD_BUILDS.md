@@ -35,6 +35,7 @@ Validated end to end:
 - **googletest 1.15** (four libraries, assertions pass)
 - **pixman** (the pixel-composition library underneath cairo and X — libpixman-1.so plus the mmx/sse2 simd archives build zero-error with 206 exported symbols)
 - **libxmlb** (the compressed XML library underneath fwupd and appstream — full zero-error conversion with no clap changes needed)
+- **libass** (the subtitle renderer inside mpv, vlc, and ffmpeg — libass.so archives zero-error with the x86 nasm path correctly disabled, matching meson's own answer when the assembler is unavailable to the pipeline)
 - **cairo** (the 2D graphics library underneath GTK, firefox, and the linux desktop — libcairo.so archives zero-error with pthread and atomic config probes resolved against host libraries; the xlib/xrender backends compile through dependency-aware function probes)
 - **libevdev** (the kernel-evdev wrapper underneath libinput and every linux input stack — libevdev.so archives zero-error with event-names.h generated at adoption by the tree's own python generator)
 - **json-glib** (GNOME's JSON-GLib serialization library — libjson-glib-1.0.so archives and the json-glib-validate tool runs; enum-type registration units generated at adoption through the real glib-mkenums)
