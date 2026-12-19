@@ -1436,10 +1436,26 @@ class SystemDep:
         self.name = name
 
     def found(self):
-        return True
+        import shutil
+        pkgconfig = shutil.which("pkg-config")
+        if pkgconfig is None:
+            return False
+        try:
+            proc = subprocess.run([pkgconfig, "--exists", self.name], capture_output=True, timeout=15)
+            return proc.returncode == 0
+        except Exception:
+            return False
 
     def version(self):
-        return ""
+        import shutil
+        pkgconfig = shutil.which("pkg-config")
+        if pkgconfig is None:
+            return ""
+        try:
+            proc = subprocess.run([pkgconfig, "--modversion", self.name], capture_output=True, timeout=15, text=True)
+            return (proc.stdout or "").strip() if proc.returncode == 0 else ""
+        except Exception:
+            return ""
 
 
 class ImportModule:
@@ -1682,6 +1698,22 @@ def extract_targets(interp: Interpreter):
                     continue
             else:
                 includes.append(path)
+        # meson compile-line truth: every target's compile carries the source
+        # dir it was defined in (plus its build dir, added by the consumer
+        # side) — tools/input/input.c spelling "input/input.h" resolves
+        # exactly because the target lives in tools/.
+        try:
+            own_rel = target.source_dir.resolve().relative_to(root).as_posix()
+            if own_rel not in includes:
+                includes.append(own_rel)
+        except ValueError:
+            pass
+        # add_project_arguments is project-wide compile truth in meson —
+        # every target compiles with them regardless of definition order.
+        for arg in interp.variables.get("__project_args", []):
+            if arg.startswith("-D"):
+                if arg[2:] not in defines:
+                    defines.append(arg[2:])
         kind = target.kind
         artifact = "executable"
         if kind in ("library", "both_libraries", "shared_library"):

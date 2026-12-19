@@ -33,6 +33,7 @@ $ ./tests
 Validated end to end:
 
 - **googletest 1.15** (four libraries, assertions pass)
+- **dav1d** (the production AV1 decoder — libdav1d.so plus the dav1d CLI and both fuzzers build zero-error through meson adoption, with project-wide arguments, per-target source-directory includes and pkg-config dependency truth all executing; the CLI runs and demands input honestly)
 - **fribidi** (the first meson-native tree: the meson interpreter executes the build logic — all six unicode tab files generate at adoption by compiling and running the tree's own gen-*-tab tools, and libfribidi.so plus the test binaries build zero-error with the reorder/par-direction tests passing)
 - **inih** (the tiny INI parser archives both its C core and C++ INIReader into one library zero-error)
 - **mbedtls 3.6.2 and 2.28** (the full production program suite builds — 48 binaries in 2.28, 47 in 3.6 — through the interpreter-script codegen execution: error.c/version_features.c/ssl_debug_helpers_generated.c generate at adoption from the tree's own perl and python generators, and the clap-built strerror resolves error codes through the generated tables; the honest remainder is the tests/ harness-composition edge)
