@@ -7624,7 +7624,6 @@ def execute_cmake_codegen(text: str, base_dir, seed_vars=None) -> dict:
                 continue
             m = _cg_re.match(r"^if\s*\((.*)\)\s*$", line, _cg_re.S)
             if m:
-                cond_var = None
                 cond_expr = m.group(1)
                 depth = 1
                 j = i
