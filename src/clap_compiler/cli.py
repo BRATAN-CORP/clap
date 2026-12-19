@@ -5765,7 +5765,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         for d in ("/usr/lib/x86_64-linux-gnu", "/usr/lib", "/usr/local/lib", "/lib/x86_64-linux-gnu")
                         for suffix in (".so", ".a")
                     )
-                    inherited_vars[var_name] = ["1"] if hit else []
+                    # cmake seeds the PATH, and the path is what consumers
+                    # expand into link lines — but a system library in the
+                    # standard linker search paths links by name exactly
+                    # (-lreadline finds the same .so the path would), so
+                    # the name is the honest host truth here. seeding a
+                    # truthy placeholder instead poisoned every consumer:
+                    # physicsfs linked "1" into nothing and lost readline.
+                    inherited_vars[var_name] = [lib_name] if hit else []
                 for fp in re.finditer(r"(?im)^\s*find_path\s*\(\s*([A-Za-z0-9_]+)\s+(?:NAMES?\s+)?([A-Za-z0-9_./+-]+)", probe_text):
                     # find_path is the header twin of find_library — the
                     # wrapped probe idiom (wt_find_library) gates its
