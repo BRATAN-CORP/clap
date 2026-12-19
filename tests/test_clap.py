@@ -18950,3 +18950,20 @@ def test_compile_features_variable_spelled_target_resolves(tmp_path):
     from clap_compiler.cmake_parse import parse_cmake_targets
     targets = parse_cmake_targets((tmp_path / "CMakeLists.txt").read_text(), base_dir=tmp_path)
     assert targets and targets[0].get("cpp_std") == "c++20"
+
+
+def test_foreign_windows_unit_convicted_on_posix(tmp_path):
+    # binn's src/win32/dllmain.c reaches for windows.h at preprocessor depth
+    # zero — the unit's own platform binding, and no posix host compiles it,
+    # so upstream build systems exclude it exactly the way the sdk-only
+    # vocabulary (emscripten/freertos) already convicts.
+    import sys as _sys
+    if _sys.platform.startswith("win"):
+        return
+    from clap_compiler.adoption import _foreign_platform_unit
+    unit = tmp_path / "dllmain.c"
+    unit.write_text('#include <windows.h>\nint WINAPI DllMain(void) { return 1; }\n')
+    assert _foreign_platform_unit(unit)
+    guarded = tmp_path / "portable.c"
+    guarded.write_text('#ifdef _WIN32\n#include <windows.h>\n#endif\nint portable(void) { return 0; }\n')
+    assert not _foreign_platform_unit(guarded)
