@@ -7327,7 +7327,15 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         out_rel = out[len("__clap_root__/"):].replace("\\", "/")
                     else:
                         out_rel = out.replace("\\", "/") if cmake_rel == "." else str(Path(cmake_rel) / out).replace("\\", "/")
-                    configure_pairs.append((in_rel, out_rel))
+                    # a substitution that empties either endpoint is never a
+                    # real configure pair — libgit2's foreach-routed
+                    # ${HEADER_RELATIVE}.tmp pipeline substitutes the loop
+                    # variable away to nothing through the preset vocabulary,
+                    # and the malformed empty output makes the builder refuse
+                    # the whole manifest. cmake errors on exactly these shapes
+                    # at runtime; the honest static answer is to drop the pair.
+                    if in_rel.strip() and out_rel.strip():
+                        configure_pairs.append((in_rel, out_rel))
                 # file(COPY header DESTINATION dir) — the copy idiom projects
                 # use to stage public headers into the binary include tree
                 # (jansson's jansson.h is the canonical shape). a single-file
