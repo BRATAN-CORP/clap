@@ -18501,3 +18501,19 @@ def test_cmake_codegen_executor_remove_resets_and_write_overwrites(tmp_path):
     )
     out = execute_cmake_codegen(text, base_dir=tmp_path)
     assert out.get("x.h") == "fresh"
+
+
+def test_cmake_cross_file_target_sources_merge():
+    # nng's shape: the root declares bare add_library(nng) and subdirectories
+    # append every source through target_sources — cmake's single target
+    # object carries all of them. the parse-level stub plus the aggregation
+    # union must produce one target with all contributions.
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    root = parse_cmake_targets("add_library(nng)\n", base_dir=".", external_names=set(), external_options={})
+    child = parse_cmake_targets(
+        "target_sources(nng PRIVATE core/a.c core/b.c)\n",
+        base_dir=".", external_names={"nng"}, external_options={}, external_declared={"nng"},
+    )
+    assert root == []  # the bare declaration stays invisible per-file — its substance arrives by merge
+    assert len(child) == 1 and child[0]["name"] == "nng"
+    assert sorted(child[0]["sources"]) == ["core/a.c", "core/b.c"]
