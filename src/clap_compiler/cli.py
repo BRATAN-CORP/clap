@@ -7224,7 +7224,6 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # target-derived default.
                     macro_match = re.search(r"EXPORT_MACRO_NAME\s+(\S+)", geh.group(1))
                     export_name = macro + "_EXPORT"
-                    static_stem = macro
                     if macro_match:
                         # the export macro is the exact spelling — cmake names
                         # the file's central define EBML_DLL_API itself, and
