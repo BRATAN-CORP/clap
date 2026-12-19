@@ -19431,3 +19431,20 @@ def test_include_derivation_scans_headers_as_includers(tmp_path):
     headers = {"monocypher.h": "src", "monocypher-ed25519.h": "src/optional"}
     derived = _derive_include_dirs(tmp_path, ["src/monocypher.c", "src/optional/monocypher-ed25519.c"], headers)
     assert "src" in derived
+
+def test_cmake_configure_entries_with_empty_endpoints_are_convicted():
+    """foreach-routed configure_file copies whose loop variable never
+    resolves (libgit2's ${HEADER_RELATIVE}.tmp pipeline) must not write
+    malformed manifest entries — cmake itself errors on empty endpoints."""
+    from clap_compiler.cmake_parse import parse_cmake_configure_files
+    text = """
+foreach(HEADER_RELATIVE a.h b.h)
+    configure_file("${CMAKE_CURRENT_BINARY_DIR}/${HEADER_RELATIVE}.tmp" "${PROJECT_BINARY_DIR}/${HEADER_RELATIVE}" COPYONLY)
+endforeach()
+configure_file(real.h.in "${PROJECT_BINARY_DIR}/gen/real.h")
+"""
+    result = parse_cmake_configure_files(text)
+    for src, out in result["files"]:
+        assert src.strip() and out.strip(), (src, out)
+    assert any("real.h" in out for _, out in result["files"])
+

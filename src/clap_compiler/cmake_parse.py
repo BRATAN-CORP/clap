@@ -5619,7 +5619,14 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
         # the dollar rejection lives AFTER substitution: a variable-held
         # input path (${SOURCES_DIR}/x.h.in — catch2's exact shape) is only
         # invisible when substitution could not resolve it.
-        if out.startswith("$") or src.startswith("$"):
+        # an empty endpoint is never a real configure pair — foreach-routed
+        # copies (libgit2's ${HEADER_RELATIVE}.tmp pipeline) substitute their
+        # loop variable away to nothing when the capture cannot enumerate the
+        # loop, and emitting input ".tmp" / output "" writes a malformed
+        # manifest the builder rightfully refuses. cmake itself errors on
+        # exactly these shapes at runtime; the honest static answer is to
+        # drop the pair.
+        if not src.strip() or not out.strip() or out.startswith("$") or src.startswith("$"):
             continue
         files.append((src, out))
     return {"files": files, "vars": variables}
