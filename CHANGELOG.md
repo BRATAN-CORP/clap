@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.212.0
+
+Amalgam-truth and evaluation-position wave: lz4 and zstd close end-to-end — both CLIs roundtrip compression byte-exact — after amalgam-inclusion conviction learned that only unconditional textual inclusion drops a unit (lz4hc.c's partial inclusion of lz4.c inside #ifndef LZ4_SRC_INCLUDED with LZ4_COMMONDEFS_ONLY carries only static helpers; lacc-style -DAMALGAMATION includes never fire in a clap build). The evaluator gains two position-discipline truths: conditionally-assigned cache-bool declarations no longer seed as position-zero facts, and external_assigned protection no longer covers names the file under evaluation assigns itself — a variable the text assigns is position-bound, and seeding it early re-poisons the very gates that produce it. curl 8.11's CA-bundle autodetect chain now executes correctly in exact-input replication.
+
 ## 0.211.0
 
 Composition-closeout wave: cpr+curl — the flagship C++ dependency stack — builds end-to-end from git pins, the consumer binary answering `cpr::Get` through the clap-built libcurl. Cross-dependency include wiring lets sibling dependencies see each other's headers; the project-named variable family (`cpr_VERSION`, `cpr_BINARY_DIR`) seeds exactly like cmake; math(EXPR) reads hex literals; dependency interface surfaces honor target-level scope truth; `cmake_dependent_option` evaluates variable-held defaults and bare conditions; `check_struct_has_member` reads quoted member spellings; and dependency system link libraries propagate to consumers because zig's lld does not walk DT_NEEDED chains through system search paths.
