@@ -6696,7 +6696,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # case-insensitive exactly like the filesystems the trees
                     # develop on — clipper2 spells its harness directory
                     # Tests/ and the capital letter is not a product signal.
-                    if not any(part.lower() in ("test", "tests", "testing") for part in parts[:-1]):
+                    # examples/samples are the same non-product truth as
+                    # test harnesses: they exist to demonstrate the library,
+                    # they frequently need generated assets the static tree
+                    # cannot carry (box2d's shaders_embedded.h), and product
+                    # code never lives wholly inside them — the product is
+                    # what the examples demonstrate.
+                    if not any(part.lower() in ("test", "tests", "testing", "example", "examples", "sample", "samples") for part in parts[:-1]):
                         return False
                 return True
             cmake_targets = [target for target in cmake_targets if not _all_units_under_test_dirs(target)]
