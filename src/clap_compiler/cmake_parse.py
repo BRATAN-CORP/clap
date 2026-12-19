@@ -4101,6 +4101,28 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     expressions and the scripting language stay invisible."""
     import re as _re
 
+    if external_declared:
+        # if(TARGET x) is configure-time truth: x either exists as a target
+        # of the build or it does not, and the tree-wide declared vocabulary
+        # is the static answer — flac's grabbag links win_utf8_io inside
+        # exactly this guard, upstream never declares the target anywhere
+        # (dead conditional code even on windows), and an unevaluated guard
+        # leaks the phantom edge to the linker as a system-library probe.
+        # protobuf's if(TARGET absl::strings) is the positive half: the
+        # vendored dependency IS declared tree-wide, so the guard convicts
+        # true exactly like cmake. the substitution restricts to if/elseif
+        # condition lines because TARGET is also a keyword of
+        # add_custom_command/set_property, where it means something else.
+        def _target_cond_subst(match):
+            head, cond = match.group(1), match.group(2)
+            def _one(tm):
+                name = tm.group(1).strip('"')
+                verdict = "1" if name in external_declared else "0"
+                return verdict + " "
+            cond = _re.sub(r'(?i)\bTARGET\s+"?([A-Za-z0-9_+:.-]+)"?', _one, cond)
+            return head + cond
+        text = _re.sub(r"(?im)(^\s*(?:el)?if\s*\()(.*)$", _target_cond_subst, text)
+
     # conviction in extraction: a variable neither probed nor assigned
     # anywhere in the tree is cmake-false exactly — probe outcomes carry
     # their answers through probe_facts and genuinely-declared knobs
