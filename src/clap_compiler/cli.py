@@ -14767,6 +14767,15 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 "-Wno-incompatible-pointer-types",
                 "-Wno-int-conversion",
                 "-Wno-implicit-function-declaration",
+                # tentative definitions are the pre-C99 commons contract:
+                # a header spelling `int x;` without extern produces one
+                # tentative definition per translation unit, and gcc before
+                # version 10 merged them all into a single common symbol —
+                # the exact linker behavior every autotools-era tree was
+                # written against (twemcache's nbyte_primary/nbyte_old).
+                # clang since 11 and gcc since 10 both default fno-common,
+                # turning upstream's own era into duplicate-symbol errors.
+                "-fcommon",
             ]
             flags.extend(dialect_leniency_flags)
         if release_enabled:

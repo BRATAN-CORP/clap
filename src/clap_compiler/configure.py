@@ -753,21 +753,33 @@ def _expand_m4_macros(text: str) -> str:
     a macro whose body mentions its own name expands once rather than forever.
     """
     definitions = {}
-    pattern = re.compile(r"(?:m4_define|AC_DEFUN|m4_defun|AU_DEFUN)\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,")
+    plain_defines = set()
+    pattern = re.compile(r"(m4_define|AC_DEFUN|m4_defun|AU_DEFUN)\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,")
     for match in pattern.finditer(text):
-        name = match.group(1)
+        name = match.group(2)
         index = match.end()
         while index < len(text) and text[index] in " \t\n":
             index += 1
         scanned = _m4_scan_brackets(text, index)
         if scanned is None:
-            continue
+            # unbracketed literal bodies are legal m4 — twemcache writes
+            # m4_define([MC_MAJOR], 2) — and the argument runs to the close
+            # paren with no quoting at all. only the pure-literal shape is
+            # a macro body worth capturing; anything shell-shaped stays
+            # invisible exactly like before.
+            tail = text[index:text.find(")", index)]
+            if re.fullmatch(r"[0-9A-Za-z_.+\-]+", tail.strip() or ""):
+                scanned = (tail.strip(), index + len(tail))
+            else:
+                continue
         body = scanned[0]
         # a macro redefining an autoconf builtin would poison every extraction
         # below; user macros in real projects never share those names.
         if name.startswith(("AC_", "AM_")) and name not in ("AC_DEFUN",):
             continue
         definitions[name] = body
+        if match.group(1) == "m4_define":
+            plain_defines.add(name)
     if not definitions:
         return text
 
@@ -850,6 +862,22 @@ def _expand_m4_macros(text: str) -> str:
         if expanded == text:
             break
         text = expanded
+    # bareword expansion: m4 needs no parentheses to invoke a macro —
+    # twemcache's m4_define([MC_MAJOR], 2) expands inside the bare text
+    # "MC_MAJOR.MC_MINOR.MC_PATCH" exactly like the parenthesized form.
+    # the restraint is literal bodies only: a version constant substitutes
+    # everywhere it stands, while a shell fragment could corrupt text the
+    # regex scan would otherwise read faithfully. definition sites strip
+    # with the macro itself afterwards, exactly as m4 expands m4_define
+    # to nothing.
+    for name in sorted(plain_defines, key=len, reverse=True):
+        body = definitions[name]
+        if not re.fullmatch(r"[0-9A-Za-z_.+\-]+", body or ""):
+            continue
+        pattern = re.compile(r"(?<![A-Za-z0-9_\[])" + re.escape(name) + r"(?![A-Za-z0-9_(\]])")
+        text = pattern.sub(body, text)
+    if plain_defines:
+        text = re.sub(r"(?m)^[ \t]*m4_define\([^\n]*\)[ \t]*$", "", text)
     return text
 
 
@@ -1160,9 +1188,16 @@ def parse_configure_ac(text: str) -> dict:
     # backticks) are configure-runtime knowledge and stay honestly invisible.
     literal_defines = {}
     for def_match in re.finditer(
-        r"AC_DEFINE(?:_UNQUOTED)?\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,\s*\[((?:[^\[\]])*)\]\s*[,\)]", text
+        r"AC_DEFINE(?:_UNQUOTED)?\(\s*\[?([A-Za-z_][A-Za-z0-9_]*)\]?\s*,\s*(?:\[((?:[^\[\]])*)\]|\"((?:[^\"]*))\")\s*[,\)]", text
     ):
-        name, raw_value = def_match.group(1), def_match.group(2).strip()
+        # double quotes are literal characters in m4, not quoting — the
+        # value autoheader writes carries them into config.h as the C
+        # string literal, which is exactly the spelling a string define
+        # needs (twemcache's AC_DEFINE(MC_VERSION_STRING, "2.2.0")).
+        name = def_match.group(1)
+        raw_value = (
+            def_match.group(2) if def_match.group(2) is not None else '"' + def_match.group(3) + '"'
+        ).strip()
         if "$" in raw_value or "`" in raw_value:
             continue
         # restraint is the difference between configuration and conviction:
