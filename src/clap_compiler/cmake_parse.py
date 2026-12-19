@@ -2434,6 +2434,18 @@ def _evaluate_cmake_fixpoint_uncached(text: str, preset=None, preserve_unknown=F
     text_assigned_names = set()
     for assign_match in _re.finditer(r'(?im)^\s*(?:set|option)\s*\(\s*"?([A-Za-z0-9_+-]+)"?', text):
         text_assigned_names.add(assign_match.group(1))
+    # external_assigned protects cross-file truth from undefined-conviction:
+    # a variable assigned in a SIBLING file genuinely reads unknown here.
+    # but a name this very text assigns is position-bound, and the sequential
+    # walk already threads it exactly the way cmake executes — protecting it
+    # anyway makes every gate that reads it before its assignment line
+    # undecidable instead of false, which is the opposite of cmake truth:
+    # curl's CA-bundle autodetect reads CURL_CA_BUNDLE_SET above the chain
+    # that produces it, the correct answer there is false, and the
+    # protection is exactly what poisoned the gate when tree-wide assigned
+    # names were fed unfiltered.
+    if external_assigned:
+        external_assigned = set(external_assigned) - text_assigned_names
     # the sequential pass runs first: regions resolve against position-correct
     # facts exactly the way cmake executes — a mutation can never poison its
     # own enclosing gate, because the gate already evaluated with the

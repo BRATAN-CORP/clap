@@ -7249,7 +7249,35 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # capture loses precisely the assignments the live region
                     # executes. libzmq's if(ENABLE_WS AND NOT ZMQ_USE_NSS)
                     # set(ZMQ_USE_BUILTIN_SHA1 1) is the canonical loss.
+                    # position discipline, same truth the fixpoint rounds
+                    # already enforce: a variable the tree assigns inside a
+                    # conditional is position-bound — seeding it as a
+                    # position-zero fact re-poisons the very gate that
+                    # produces it. curl's CA-bundle autodetect is the
+                    # canonical victim: set(CURL_CA_BUNDLE_SET TRUE CACHE
+                    # BOOL) only executes at the END of the detection chain,
+                    # but the cache-bool option harvest reads it region-blind
+                    # and seeds it true, so if(CURL_CA_BUNDLE_SET AND ...)
+                    # — the skip-detection gate ABOVE the chain — convicts
+                    # true in every round, the chain never executes, and the
+                    # capture falls back to the "auto" declaration. names
+                    # only ever assigned unconditionally are configure-time
+                    # constants and keep their seeds.
+                    conditionally_assigned = set()
+                    _ca_depth = 0
+                    for ca_line in inlined_text.split("\n"):
+                        ca_head = ca_line.strip().lower()
+                        if ca_head.startswith(("if", "if ")) and "(" in ca_head:
+                            _ca_depth += 1
+                        elif ca_head.startswith("endif"):
+                            _ca_depth = max(0, _ca_depth - 1)
+                        elif _ca_depth > 0:
+                            ca_match = re.match(r'(?i)set\s*\(\s*"?([A-Za-z0-9_+-]+)', ca_line.strip())
+                            if ca_match:
+                                conditionally_assigned.add(ca_match.group(1))
                     for opt_key, opt_value in merged_options.items():
+                        if opt_key in conditionally_assigned:
+                            continue
                         evaluation_facts.setdefault(opt_key, "1" if opt_value else "0")
                     # child-scope exports are the execution's final answer and
                     # override every seed: jpeg-turbo's simd/ child kills
