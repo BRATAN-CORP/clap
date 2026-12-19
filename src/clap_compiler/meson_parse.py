@@ -438,6 +438,38 @@ class Compiler:
         )
         return self._probe_compile(source)
 
+    def compute_int(self, expr, args=None, kwargs=None):
+        # meson truth: compute_int evaluates a compile-time constant integer
+        # expression. probe candidates by the array-size trick; the guess
+        # kwarg is tried first exactly because trees pass the expected host
+        # value there.
+        kwargs = kwargs or {}
+        prefix = _prefix_text(kwargs.get("prefix"))
+        low = kwargs.get("low")
+        high = kwargs.get("high")
+        candidates = []
+        guess = kwargs.get("guess")
+        if isinstance(guess, int):
+            candidates.append(guess)
+        if isinstance(low, int) and isinstance(high, int) and 0 < high - low < 4096:
+            candidates.extend(range(low, high + 1))
+        else:
+            candidates.extend(range(0, 65))
+            candidates.extend([128, 256, 512, 1024, 4096, -1])
+        seen = set()
+        for value in candidates:
+            if value in seen:
+                continue
+            seen.add(value)
+            source = (
+                prefix + "\n"
+                "int main(void){static char _x[((long long)(%s)) == (%d) ? 1 : -1];(void)_x;return 0;}\n"
+                % (expr, value)
+            )
+            if self._probe_compile(source):
+                return value
+        return -1
+
     def has_type(self, typename, args=None, kwargs=None):
         kwargs = kwargs or {}
         prefix = _prefix_text(kwargs.get("prefix"))
@@ -1787,6 +1819,12 @@ class SystemDep:
         # threads is a meson builtin spelling: posix threads exist wherever
         # zig targets linux — pkg-config has no 'threads' pc file.
         if name in ("threads", "thread"):
+            self._found_override = True
+        # iconv is a meson builtin dependency: on glibc hosts the conversion
+        # functions live inside libc itself and no pkg-config file exists
+        # anywhere — meson probes for iconv_open in libc first, exactly like
+        # its threads handling.
+        if name == "iconv":
             self._found_override = True
         if check:
             self._resolve()
