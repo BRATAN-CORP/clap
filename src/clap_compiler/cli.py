@@ -4808,6 +4808,69 @@ def spliced_cmake_text(cmake_file):
         _SPLICED_CACHE[key] = spliced
     return spliced
 
+
+def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str):
+    """Adopt a meson.build tree through the meson interpreter. Returns the
+    process exit code when the translation wrote a manifest, None when the
+    tree could not be translated and the caller should fall through."""
+    from .meson_parse import Interpreter, extract_targets
+    interp = Interpreter(directory)
+    try:
+        interp.run()
+    except Exception as exc:
+        print(f"warning: meson translation incomplete ({exc})", file=sys.stderr)
+    extracted = extract_targets(interp)
+    if not extracted:
+        print(
+            "warning: meson.build found but no compilable targets extracted — "
+            "the project file carries no target truth clap can use.",
+            file=sys.stderr,
+        )
+        return None
+    build_root_rel = ".clap-meson"
+    chunks = []
+    for target in extracted[:512]:
+        kind = {"executable": "exe"}.get(target["artifact"], target["artifact"])
+        lines = [f'[[targets]]\nname = "{target["name"]}"']
+        if kind != "exe":
+            lines.append(f'artifact = "{kind}"')
+        quoted_sources = ", ".join(f'"{unit}"' for unit in target["sources"])
+        lines.append(f"sources = [{quoted_sources}]")
+        # meson compile-line truth: build directories precede source
+        # directories, so a generated config.h always shadows a stale or
+        # skeleton one sitting in the source tree.
+        incs = []
+        for extra in (target.get("meson_build_include"), build_root_rel):
+            if extra and extra not in incs and extra not in (".", ""):
+                incs.append(extra)
+        for path in target["includes"]:
+            if path not in incs:
+                incs.append(path)
+        if incs:
+            lines.append("includes = [" + ", ".join(f'"{d}"' for d in incs) + "]")
+        if target.get("defines"):
+            quoted_defines = ", ".join(
+                '"' + define.replace("\\", "\\\\").replace('"', '\\"') + '"'
+                for define in target["defines"]
+            )
+            lines.append(f"defines = [{quoted_defines}]")
+        if target.get("link"):
+            lines.append("link = [" + ", ".join(f'"{link}"' for link in target["link"]) + "]")
+        chunks.append("\n".join(lines))
+    targets_block = "\n\n".join(chunks)
+    toml_path.write_text(
+        f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\nwarnings = true\n\n{targets_block}\n',
+        encoding="utf-8",
+    )
+    print(f"Created {toml_path} translating {len(extracted)} meson target(s) natively — review, then: clap build .")
+    if interp.warnings:
+        print(
+            f"note: {len(interp.warnings)} meson construct(s) untranslated (codegen, custom targets) — "
+            "targets referencing generated sources may be partial",
+            file=sys.stderr,
+        )
+    return 0
+
 def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False) -> int:
     from .template_data import (GAME_TEMPLATE_MAIN_C, IMGUI_TEMPLATE_MAIN_CPP, OPENGL_TEMPLATE_MAIN_C, RAYLIB_TEMPLATE_MAIN_C)
     directory = directory.resolve()
@@ -4879,6 +4942,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if not rel.parts or not set(rel.parts) & _VENDORED_DIR_NAMES:
                     return True
             return False
+        _root_meson = directory / "meson.build"
+        _has_project_cmake = bool(inputs.cmake_files) and _is_project_cmake(inputs.cmake_files)
+        if _root_meson.is_file() and not _has_project_cmake:
+            # meson is the second build-system truth the adoption speaks.
+            # like the cmake path the interpreter executes the tree's own
+            # logic — configure_file outputs materialize under .clap-meson/
+            # exactly where meson's build dir would carry them.
+            _meson_rc = _adopt_meson_tree(directory, toml_path, project_name)
+            if _meson_rc is not None:
+                return _meson_rc
         if inputs.cmake_files and _is_project_cmake(inputs.cmake_files):
             # two honest ways to adopt a cmake tree. the passthrough delegates
             # to the system cmake — but that needs cmake installed, which is

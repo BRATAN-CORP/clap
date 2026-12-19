@@ -1,0 +1,1697 @@
+"""Meson build file interpreter for adoption.
+
+Meson is a real language: variables, arrays, dicts, method calls, foreach,
+if/elif/else, function objects. This module implements the truthful core the
+adoption translation needs: project()/subdir()/library()/executable(),
+configure_file with configuration_data (both @VAR@ substitution and
+#mesondefine form), compiler feature probes executed against the real zig
+driver, option defaults from meson_options.txt/meson.options, and the string
+and array method vocabulary meson scripts actually use.
+
+The interpreter evaluates, it does not translate textually: meson shares
+scope downward through subdir() exactly like a scripting language, so the
+evaluation IS the semantics.
+"""
+
+from __future__ import annotations
+
+import os
+import re as _re
+import subprocess
+import sys
+import hashlib
+from pathlib import Path
+
+
+class MesonError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Lexer / parser for meson expressions
+# ---------------------------------------------------------------------------
+
+_TOKEN_RE = _re.compile(
+    r"""
+    (?P<ws>\s+|\#[^\n]*)
+  | (?P<string>'(?:\\.|[^'\\])*'|'''[\s\S]*?''')
+  | (?P<number>\d+)
+  | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
+  | (?P<op>==|!=|<=|>=|\+=|[-+*/%<>=()[\]{},.:])
+""",
+    _re.VERBOSE,
+)
+
+
+def _lex(text):
+    tokens = []
+    pos = 0
+    while pos < len(text):
+        m = _TOKEN_RE.match(text, pos)
+        if not m:
+            raise MesonError("meson lex error at %r" % text[pos:pos + 40])
+        pos = m.end()
+        kind = m.lastgroup
+        if kind == "ws":
+            continue
+        tokens.append((kind, m.group()))
+    tokens.append(("eof", ""))
+    return tokens
+
+
+class _Parser:
+    def __init__(self, text):
+        self.tokens = _lex(text)
+        self.pos = 0
+
+    def peek(self):
+        return self.tokens[self.pos]
+
+    def next(self):
+        tok = self.tokens[self.pos]
+        self.pos += 1
+        return tok
+
+    def expect_op(self, op):
+        kind, val = self.next()
+        if kind != "op" or val != op:
+            raise MesonError("expected %r got %r" % (op, val))
+
+    def parse_expr(self):
+        return self.parse_or()
+
+    def parse_or(self):
+        left = self.parse_and()
+        while self.peek() == ("name", "or"):
+            self.next()
+            left = ("or", left, self.parse_and())
+        return left
+
+    def parse_and(self):
+        left = self.parse_not()
+        while self.peek() == ("name", "and"):
+            self.next()
+            left = ("and", left, self.parse_not())
+        return left
+
+    def parse_not(self):
+        if self.peek() == ("name", "not"):
+            self.next()
+            return ("not", self.parse_not())
+        return self.parse_cmp()
+
+    def parse_cmp(self):
+        left = self.parse_add()
+        kind, val = self.peek()
+        if kind == "op" and val in ("==", "!=", "<", ">", "<=", ">="):
+            self.next()
+            return ("cmp", val, left, self.parse_add())
+        if self.peek() == ("name", "in"):
+            self.next()
+            return ("in", left, self.parse_add())
+        if kind == "name" and val == "not":
+            # 'not in'
+            save = self.pos
+            self.next()
+            if self.peek() == ("name", "in"):
+                self.next()
+                return ("notin", left, self.parse_add())
+            self.pos = save
+        return left
+
+    def parse_add(self):
+        left = self.parse_mul()
+        while self.peek()[0] == "op" and self.peek()[1] in ("+", "-"):
+            op = self.next()[1]
+            left = ("bin", op, left, self.parse_mul())
+        return left
+
+    def parse_mul(self):
+        left = self.parse_unary()
+        while self.peek()[0] == "op" and self.peek()[1] in ("*", "/", "%"):
+            op = self.next()[1]
+            left = ("bin", op, left, self.parse_unary())
+        return left
+
+    def parse_unary(self):
+        if self.peek() == ("op", "-"):
+            self.next()
+            return ("neg", self.parse_unary())
+        return self.parse_postfix()
+
+    def parse_postfix(self):
+        node = self.parse_primary()
+        while True:
+            kind, val = self.peek()
+            if kind == "op" and val == ".":
+                self.next()
+                nkind, name = self.next()
+                if nkind != "name":
+                    raise MesonError("method name expected")
+                if self.peek() == ("op", "("):
+                    args, kwargs = self.parse_call_args()
+                    node = ("method", node, name, args, kwargs)
+                else:
+                    node = ("attr", node, name)
+            elif kind == "op" and val == "[":
+                self.next()
+                idx = self.parse_expr()
+                self.expect_op("]")
+                node = ("index", node, idx)
+            else:
+                break
+        return node
+
+    def parse_call_args(self):
+        self.expect_op("(")
+        args = []
+        kwargs = {}
+        while self.peek() != ("op", ")"):
+            # kwarg: name : expr
+            if self.peek()[0] == "name" and self.tokens[self.pos + 1] == ("op", ":"):
+                key = self.next()[1]
+                self.next()
+                kwargs[key] = self.parse_expr()
+            else:
+                args.append(self.parse_expr())
+            if self.peek() == ("op", ","):
+                self.next()
+            elif self.peek() != ("op", ")"):
+                raise MesonError("call args parse error near %r" % (self.peek(),))
+        self.expect_op(")")
+        return args, kwargs
+
+    def parse_primary(self):
+        kind, val = self.next()
+        if kind == "string":
+            return ("str", _unquote(val))
+        if kind == "number":
+            return ("num", int(val))
+        if kind == "name":
+            if val == "true":
+                return ("bool", True)
+            if val == "false":
+                return ("bool", False)
+            if self.peek() == ("op", "("):
+                args, kwargs = self.parse_call_args()
+                return ("call", val, args, kwargs)
+            return ("var", val)
+        if kind == "op" and val == "(":
+            node = self.parse_expr()
+            self.expect_op(")")
+            return node
+        if kind == "op" and val == "[":
+            items = []
+            while self.peek() != ("op", "]"):
+                items.append(self.parse_expr())
+                if self.peek() == ("op", ","):
+                    self.next()
+                elif self.peek() != ("op", "]"):
+                    raise MesonError("array parse error")
+            self.expect_op("]")
+            return ("array", items)
+        if kind == "op" and val == "{":
+            items = {}
+            while self.peek() != ("op", "}"):
+                k = self.parse_expr()
+                self.expect_op(":")
+                items[("lit", k)] = self.parse_expr()
+                if self.peek() == ("op", ","):
+                    self.next()
+            self.expect_op("}")
+            return ("dict", items)
+        raise MesonError("unexpected token %r %r" % (kind, val))
+
+
+def _unquote(token):
+    if token.startswith("'''"):
+        body = token[3:-3]
+    else:
+        body = token[1:-1]
+    return body.replace("\\'", "'").replace("\\\\", "\x00BSL\x00").replace("\\n", "\n").replace("\\t", "\t").replace("\x00BSL\x00", "\\")
+
+
+def parse_expression(text):
+    parser = _Parser(text)
+    node = parser.parse_expr()
+    return node
+
+
+# ---------------------------------------------------------------------------
+# Statement splitting: meson is newline-insensitive inside brackets
+# ---------------------------------------------------------------------------
+
+_KEYWORDS_BLOCK = ("if", "elif", "else", "endif", "foreach", "endforeach")
+
+
+def split_statements(text):
+    """Split a meson.build into logical statements, respecting brackets and strings."""
+    statements = []
+    current = []
+    depth = 0
+    pos = 0
+    n = len(text)
+    in_string = None
+    while pos < n:
+        ch = text[pos]
+        if in_string:
+            current.append(ch)
+            if ch == "\\" and in_string == "'":
+                if pos + 1 < n:
+                    current.append(text[pos + 1])
+                    pos += 2
+                    continue
+            elif text.startswith(in_string, pos):
+                if in_string == "'''" and text.startswith("'''", pos):
+                    # already appended first ', need two more
+                    pass
+                in_string = None
+            pos += 1
+            continue
+        if ch == "#":
+            end = text.find("\n", pos)
+            if end == -1:
+                end = n
+            pos = end
+            continue
+        if text.startswith("'''", pos):
+            in_string = "'''"
+            current.append("'''")
+            pos += 3
+            continue
+        if ch == "'":
+            in_string = "'"
+            current.append(ch)
+            pos += 1
+            continue
+        if ch in "([{":
+            depth += 1
+            current.append(ch)
+            pos += 1
+            continue
+        if ch in ")]}":
+            depth -= 1
+            current.append(ch)
+            pos += 1
+            continue
+        if ch == "\n":
+            pos += 1
+            if depth == 0:
+                line = "".join(current).strip()
+                current = []
+                if line:
+                    statements.append(line)
+            else:
+                current.append(" ")
+            continue
+        current.append(ch)
+        pos += 1
+    tail = "".join(current).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
+# ---------------------------------------------------------------------------
+# Runtime objects
+# ---------------------------------------------------------------------------
+
+class ConfData:
+    def __init__(self):
+        self.values = {}
+
+    def set(self, key, value=True):
+        self.values[key] = value
+
+    def set10(self, key, value):
+        self.values[key] = 1 if value else 0
+
+    def set_quoted(self, key, value):
+        self.values[key] = '"%s"' % value
+
+    def has(self, key):
+        return key in self.values
+
+    def get(self, key, default=None):
+        return self.values.get(key, default)
+
+
+class IncludeDirs:
+    def __init__(self, paths):
+        self.paths = list(paths)
+
+
+class GeneratedFile:
+    """A configure_file or custom_target output — a build-side artifact."""
+    def __init__(self, output_name, source_dir, build_dir):
+        self.output_name = output_name
+        self.source_dir = source_dir
+        self.build_dir = build_dir
+
+    def path(self):
+        return str(Path(self.build_dir) / self.output_name)
+
+
+class MesonTarget:
+    def __init__(self, name, kind, sources, kwargs, source_dir):
+        self.name = name
+        self.kind = kind  # library/executable/shared_library/static_library/both
+        self.sources = sources
+        self.kwargs = kwargs
+        self.source_dir = source_dir
+
+
+class InternalDep:
+    def __init__(self, kwargs):
+        self.kwargs = kwargs
+
+
+class Compiler:
+    def __init__(self, interp, lang):
+        self.interp = interp
+        self.lang = lang
+
+    def _probe_compile(self, source, args=None):
+        return self.interp.probe_compile(source, self.lang, args or [])
+
+    def has_header(self, header, args=None, kwargs=None):
+        kwargs = kwargs or {}
+        if kwargs.get("required") is False or True:
+            pass
+        source = "#include <%s>\nint main(void){return 0;}\n" % header
+        return self._probe_compile(source)
+
+    def has_function(self, func, args=None, kwargs=None):
+        kwargs = kwargs or {}
+        prefix = ""
+        for header in (kwargs.get("prefix") or "").split("\n"):
+            prefix += header + "\n"
+        includes = ""
+        if "prefix" in kwargs and kwargs["prefix"]:
+            includes = kwargs["prefix"] + "\n"
+        source = (
+            includes
+            + "char %s(void);\nint main(void){%s();return 0;}\n" % (func, func)
+        )
+        # link required for function presence
+        return self.interp.probe_link(source, self.lang)
+
+    def has_type(self, typename, args=None, kwargs=None):
+        kwargs = kwargs or {}
+        prefix = kwargs.get("prefix") or ""
+        if not prefix:
+            prefix = "#include <sys/types.h>\n#include <stdio.h>\n#include <stdlib.h>\n"
+        source = prefix + "\nvoid exists(void){%s x;(void)x;}\nint main(void){return 0;}\n" % typename
+        return self._probe_compile(source)
+
+    def sizeof(self, typename, args=None, kwargs=None):
+        # compile-and-run style answer via host truth table for common types
+        kwargs = kwargs or {}
+        import sys as _sys
+        table = {
+            "char": 1, "short": 2, "int": 4, "long": 4 if _sys.platform == "win32" else 8,
+            "long long": 8, "void *": 8, "size_t": 8, "off_t": 8, "float": 4, "double": 8,
+            "unsigned char": 1, "unsigned short": 2, "unsigned int": 4, "unsigned long": 4 if _sys.platform == "win32" else 8,
+            "unsigned long long": 8, "ptrdiff_t": 8, "ssize_t": 8, "wchar_t": 4,
+        }
+        key = typename.strip()
+        if key in table:
+            return table[key]
+        return -1
+
+    def compiles(self, source, args=None, kwargs=None):
+        return self._probe_compile(source)
+
+    def links(self, source, args=None, kwargs=None):
+        return self.interp.probe_link(source, self.lang)
+
+    def get_id(self):
+        return "clang"
+
+    def get_argument_syntax(self):
+        return "gcc"
+
+    def has_argument(self, arg):
+        return self._probe_compile("int main(void){return 0;}\n", args=[arg])
+
+    def has_multi_arguments(self, args):
+        return all(self.has_argument(a) for a in args)
+
+    def first_supported_argument(self, args):
+        for a in args:
+            if self.has_argument(a):
+                return a
+        return ""
+
+    def get_supported_arguments(self, args):
+        return [a for a in args if self.has_argument(a)]
+
+    def run(self, *a, **k):
+        return RunResult(1, "", "")
+
+    def symbols_have_header_prefix(self, *a, **k):
+        return False
+
+    def check_header(self, header, **kwargs):
+        return self.has_header(header, kwargs=kwargs)
+
+    def alignment(self, typename, **kwargs):
+        return -1
+
+
+class RunResult:
+    def __init__(self, rc, stdout, stderr):
+        self._rc = rc
+        self._stdout = stdout
+        self._stderr = stderr
+
+    def returncode(self):
+        return self._rc
+
+    def stdout(self):
+        return self._stdout
+
+    def stderr(self):
+        return self._stderr
+
+    def compiled(self):
+        return self._rc == 0
+
+
+class HostMachine:
+    def system(self):
+        if sys.platform == "darwin":
+            return "darwin"
+        if sys.platform.startswith("linux"):
+            return "linux"
+        if sys.platform.startswith("win"):
+            return "windows"
+        return sys.platform
+
+    def cpu_family(self):
+        import platform
+        machine = platform.machine().lower()
+        if machine in ("x86_64", "amd64"):
+            return "x86_64"
+        if machine in ("aarch64", "arm64"):
+            return "aarch64"
+        return machine
+
+    def cpu(self):
+        return self.cpu_family()
+
+    def endian(self):
+        return "little"
+
+
+class BuildMachine(HostMachine):
+    pass
+
+
+class MesonObject:
+    def __init__(self, interp):
+        self.interp = interp
+
+    def project_name(self):
+        return self.interp.project_name
+
+    def project_version(self):
+        return self.interp.project_version
+
+    def get_compiler(self, lang, **kwargs):
+        return Compiler(self.interp, lang)
+
+    def current_source_dir(self):
+        return str(self.interp.current_dir)
+
+    def current_build_dir(self):
+        return str(self.interp.build_dir_for(self.interp.current_dir))
+
+    def source_root(self):
+        return str(self.interp.root)
+
+    def build_root(self):
+        return str(self.interp.build_root)
+
+    def global_source_root(self):
+        return str(self.interp.root)
+
+    def is_cross_build(self):
+        return False
+
+    def override_dependency(self, *a, **k):
+        return None
+
+    def add_install_script(self, *a, **k):
+        return None
+
+    def add_dist_script(self, *a, **k):
+        return None
+
+    def install_dependency_manifest(self, *a, **k):
+        return None
+
+    def backend(self):
+        return "ninja"
+
+    def version(self):
+        return "1.0.0"
+
+    def can_run_host_binaries(self):
+        return True
+
+
+def stringify(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, GeneratedFile):
+        return value.path()
+    return str(value)
+
+
+def meson_format(template, args):
+    out = template
+    for idx, arg in enumerate(args):
+        out = out.replace("@%d@" % idx, stringify(arg))
+    # @PLAINNAME@/@BASENAME@ appear in custom_target outputs — left alone
+    return out
+
+
+class Interpreter:
+    def __init__(self, root: Path, build_root: Path = None, zig: str = None):
+        self.root = Path(root)
+        self.build_root = Path(build_root) if build_root else self.root / ".clap-meson"
+        self.current_dir = self.root
+        self.variables = {}
+        self.targets = []
+        self.configure_outputs = []  # list of (output_path_in_build, rel_build_dir)
+        self.project_name = ""
+        self.project_version = ""
+        self.options = {}
+        self.dep_registry = {}
+        self.probe_cache = {}
+        self.zig = zig or os.environ.get("CLAP_ZIG") or str(
+            Path.home() / ".cache/clap/toolchains/0.17.1/x86_64-linux/zig"
+        )
+        self.warnings = []
+        self._load_options()
+
+    # -- options --------------------------------------------------------
+    def _load_options(self):
+        for candidate in (self.root / "meson.options", self.root / "meson_options.txt"):
+            if candidate.exists():
+                try:
+                    text = candidate.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for stmt in split_statements(text):
+                    m = _re.match(r"^option\s*\(\s*'([^']+)'(.*)\)\s*$", stmt, _re.S)
+                    if m:
+                        name, rest = m.group(1), m.group(2)
+                        type_m = _re.search(r"type\s*:\s*'(\w+)'", rest)
+                        val_m = _re.search(r"value\s*:\s*(true|false|'[^']*'|\d+)", rest)
+                        default = False
+                        if type_m and type_m.group(1) == "boolean":
+                            default = False
+                        if val_m:
+                            raw = val_m.group(1)
+                            if raw == "true":
+                                default = True
+                            elif raw == "false":
+                                default = False
+                            elif raw.startswith("'"):
+                                default = raw[1:-1]
+                            else:
+                                default = int(raw)
+                        self.options[name] = default
+                break
+
+    def get_option(self, name):
+        return self.options.get(name, False if name != "default_library" else "shared")
+
+    # -- probe machinery --------------------------------------------------
+    def probe_compile(self, source, lang="c", args=None):
+        key = hashlib.sha256((source + lang + "|".join(args or []) + "c").encode()).hexdigest()
+        if key in self.probe_cache:
+            return self.probe_cache[key]
+        result = self._run_probe(source, lang, args or [], link=False)
+        self.probe_cache[key] = result
+        return result
+
+    def probe_link(self, source, lang="c", args=None):
+        key = hashlib.sha256((source + lang + "|".join(args or []) + "l").encode()).hexdigest()
+        if key in self.probe_cache:
+            return self.probe_cache[key]
+        result = self._run_probe(source, lang, args or [], link=True)
+        self.probe_cache[key] = result
+        return result
+
+    def _run_probe(self, source, lang, args, link):
+        import tempfile
+        suffix = ".cpp" if lang in ("cpp", "c++") else ".c"
+        driver_args = [self.zig, "c++" if suffix == ".cpp" else "cc"]
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / ("probe" + suffix)
+                src.write_text(source, encoding="utf-8")
+                out = Path(tmp) / "probe.out"
+                cmd = driver_args + list(args) + [str(src), "-o", str(out)]
+                if not link:
+                    cmd = driver_args + list(args) + ["-c", str(src), "-o", str(out)]
+                proc = subprocess.run(cmd, capture_output=True, timeout=60)
+                return proc.returncode == 0
+        except Exception:
+            return False
+
+    def _build_codegen_tool(self, target):
+        """Compile an executable meson target into a runnable host binary for
+        build-time codegen. Cached by target name."""
+        cache = self.variables.setdefault("__tool_cache", {})
+        if target.name in cache:
+            return cache[target.name]
+        sources = []
+        for item in _flatten(target.sources):
+            text = str(item)
+            if not text.endswith((".c", ".cc", ".cpp")):
+                continue
+            candidate = target.source_dir / text
+            if candidate.exists():
+                sources.append(str(candidate))
+        if not sources:
+            cache[target.name] = None
+            return None
+        tool_dir = self.build_root / "bin"
+        tool_dir.mkdir(parents=True, exist_ok=True)
+        out = tool_dir / target.name
+        cmd = [self.zig, "cc", "-O1"] + sources + ["-o", str(out)]
+        c_args = target.kwargs.get("c_args") or []
+        for a in _flatten(c_args if isinstance(c_args, list) else [c_args]):
+            cmd.insert(-2, stringify(a))
+        inc = target.kwargs.get("include_directories")
+        if inc is not None:
+            for entry in _flatten(inc if isinstance(inc, list) else [inc]):
+                if isinstance(entry, IncludeDirs):
+                    for p in entry.paths:
+                        cmd.insert(-2, "-I" + p)
+        # codegen tools read generated headers from the build dirs — meson
+        # puts both the root and the current build dir on every compile line.
+        for build_inc in (str(self.build_root), str(self.build_dir_for(target.source_dir))):
+            cmd.insert(-2, "-I" + build_inc)
+        # configure outputs other subdirs already generated are visible the
+        # same way — meson tracks the dependency edge explicitly; clap takes
+        # the conservative union since an extra -I never breaks a compile.
+        for out_path, out_dir in self.configure_outputs:
+            if out_dir != str(self.build_dir_for(target.source_dir)):
+                cmd.insert(-2, "-I" + out_dir)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, timeout=180)
+            if proc.returncode == 0 and out.exists():
+                cache[target.name] = str(out)
+                return str(out)
+            self.warnings.append("codegen tool %s compile failed: %s" % (target.name, (proc.stderr or b"")[:200]))
+        except Exception as exc:
+            self.warnings.append("codegen tool %s: %s" % (target.name, exc))
+        cache[target.name] = None
+        return None
+
+    # -- dirs --------------------------------------------------------------
+    def build_dir_for(self, source_dir):
+        try:
+            rel = Path(source_dir).resolve().relative_to(self.root.resolve())
+        except ValueError:
+            rel = Path(".")
+        return self.build_root / rel
+
+    # -- evaluation ---------------------------------------------------------
+    def run(self):
+        self.execute_file(self.root / "meson.build")
+        return self.targets
+
+    def execute_file(self, path):
+        path = Path(path)
+        if not path.exists():
+            raise MesonError("missing meson.build: %s" % path)
+        saved_dir = self.current_dir
+        self.current_dir = path.parent
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        statements = split_statements(text)
+        self.execute_block(statements)
+        self.current_dir = saved_dir
+
+    def execute_block(self, statements):
+        idx = 0
+        n = len(statements)
+        while idx < n:
+            stmt = statements[idx]
+            first = stmt.split(None, 1)[0] if stmt.split(None, 1) else ""
+            stmt[len(first):].strip()
+            if first == "if":
+                idx = self._execute_if(statements, idx)
+            elif first == "foreach":
+                idx = self._execute_foreach(statements, idx)
+            elif first in ("elif", "else", "endif", "endforeach"):
+                idx += 1
+            else:
+                try:
+                    self.execute_statement(stmt)
+                except MesonError as exc:
+                    self.warnings.append(str(exc))
+                except Exception as exc:
+                    self.warnings.append("eval %r: %s" % (stmt[:60], exc))
+                idx += 1
+        return idx
+
+    def _collect_block(self, statements, start):
+        """Return (branches, end_index) for an if starting at start index.
+        branches = list of (kind, condition_or_None, list-of-statements)"""
+        depth = 0
+        branches = []
+        cur_cond = statements[start].split(None, 1)[1] if len(statements[start].split(None, 1)) > 1 else "false"
+        cur_kind = "if"
+        cur_body = []
+        idx = start + 1
+        while idx < len(statements):
+            stmt = statements[idx]
+            first = stmt.split(None, 1)[0] if stmt.split(None, 1) else ""
+            if first in ("if", "foreach"):
+                depth += 1
+                cur_body.append(stmt)
+            elif first in ("endif",):
+                if depth == 0:
+                    branches.append((cur_kind, cur_cond, cur_body))
+                    return branches, idx + 1
+                depth -= 1
+                cur_body.append(stmt)
+            elif first == "endforeach":
+                depth -= 1
+                cur_body.append(stmt)
+            elif first in ("elif", "else") and depth == 0:
+                branches.append((cur_kind, cur_cond, cur_body))
+                cur_kind = first
+                cur_cond = stmt.split(None, 1)[1] if first == "elif" and len(stmt.split(None, 1)) > 1 else None
+                cur_body = []
+            else:
+                cur_body.append(stmt)
+            idx += 1
+        branches.append((cur_kind, cur_cond, cur_body))
+        return branches, idx
+
+    def _execute_if(self, statements, start):
+        branches, end = self._collect_block(statements, start)
+        for kind, cond, body in branches:
+            if kind == "else":
+                self.execute_block(body)
+                break
+            try:
+                value = self.evaluate(parse_expression(cond))
+            except Exception:
+                value = False
+            if value:
+                self.execute_block(body)
+                break
+        return end
+
+    def _execute_foreach(self, statements, start):
+        # foreach x : expr  OR  foreach k, v : dict
+        header = statements[start]
+        m = _re.match(r"^foreach\s+([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)?)\s*:\s*(.*)$", header, _re.S)
+        end = start + 1
+        depth = 0
+        body = []
+        idx = start + 1
+        while idx < len(statements):
+            stmt = statements[idx]
+            first = stmt.split(None, 1)[0] if stmt.split(None, 1) else ""
+            if first in ("foreach", "if"):
+                depth += 1
+                body.append(stmt)
+            elif first == "endforeach":
+                if depth == 0:
+                    end = idx + 1
+                    break
+                depth -= 1
+                body.append(stmt)
+            elif first == "endif":
+                depth -= 1
+                body.append(stmt)
+            else:
+                body.append(stmt)
+            idx += 1
+        else:
+            end = idx
+        if not m:
+            return end
+        varpart = m.group(1)
+        try:
+            iterable = self.evaluate(parse_expression(m.group(2)))
+        except Exception:
+            iterable = []
+        if isinstance(iterable, dict):
+            items = list(iterable.items())
+        elif isinstance(iterable, (list, tuple)):
+            items = [(None, v) for v in iterable]
+        else:
+            items = []
+        names = [v.strip() for v in varpart.split(",")]
+        for key, value in items:
+            if len(names) == 2:
+                self.variables[names[0]] = key
+                self.variables[names[1]] = value
+            else:
+                self.variables[names[0]] = value if key is None else value
+            self.execute_block(body)
+        return end
+
+    # -- statements ---------------------------------------------------------
+    def execute_statement(self, stmt):
+        m = _re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*(\+=|=)\s*(.*)$", stmt, _re.S)
+        if m and not stmt.startswith(("if ", "foreach ")):
+            # careful: keyword-looking identifiers are fine, but guard if/foreach already handled
+            name, op, expr = m.group(1), m.group(2), m.group(3)
+            if name not in ("and", "or", "not", "in"):
+                value = self.evaluate(parse_expression(expr))
+                if op == "+=":
+                    existing = self.variables.get(name)
+                    if isinstance(existing, list) and isinstance(value, list):
+                        self.variables[name] = existing + value
+                    elif isinstance(existing, list):
+                        self.variables[name] = existing + [value]
+                    elif existing is not None:
+                        self.variables[name] = existing + value
+                    else:
+                        self.variables[name] = value
+                else:
+                    self.variables[name] = value
+                return
+        node = parse_expression(stmt)
+        self.evaluate(node)
+
+    # -- expression evaluation ------------------------------------------------
+    def evaluate(self, node):
+        kind = node[0]
+        if kind == "str":
+            return node[1]
+        if kind == "num":
+            return node[1]
+        if kind == "bool":
+            return node[1]
+        if kind == "array":
+            return [self.evaluate(item) for item in node[1]]
+        if kind == "dict":
+            out = {}
+            for k, v in node[1].items():
+                out[self.evaluate(k[1])] = self.evaluate(v)
+            return out
+        if kind == "var":
+            name = node[1]
+            if name in self.variables:
+                return self.variables[name]
+            builtin = self._builtin_variable(name)
+            if builtin is not None:
+                return builtin
+            return ""
+        if kind == "or":
+            return _truthy(self.evaluate(node[1])) or _truthy(self.evaluate(node[2]))
+        if kind == "in":
+            left = self.evaluate(node[1])
+            right = self.evaluate(node[2])
+            try:
+                return left in right
+            except TypeError:
+                return False
+        if kind == "notin":
+            left = self.evaluate(node[1])
+            right = self.evaluate(node[2])
+            try:
+                return left not in right
+            except TypeError:
+                return True
+        if kind == "not":
+            return not _truthy(self.evaluate(node[1]))
+        if kind == "and":
+            return _truthy(self.evaluate(node[1])) and _truthy(self.evaluate(node[2]))
+        if kind == "cmp":
+            op = node[1]
+            left = self.evaluate(node[2])
+            right = self.evaluate(node[3])
+            try:
+                if op == "==":
+                    return _normalize(left) == _normalize(right)
+                if op == "!=":
+                    return _normalize(left) != _normalize(right)
+                if op == "<":
+                    return left < right
+                if op == ">":
+                    return left > right
+                if op == "<=":
+                    return left <= right
+                if op == ">=":
+                    return left >= right
+            except TypeError:
+                return False
+        if kind == "bin":
+            op = node[1]
+            left = self.evaluate(node[2])
+            right = self.evaluate(node[3])
+            if op == "+":
+                if isinstance(left, list) and isinstance(right, list):
+                    return left + right
+                if isinstance(left, list):
+                    return left + [right]
+                if isinstance(right, list):
+                    return [left] + right
+                if isinstance(left, str) or isinstance(right, str):
+                    return stringify(left) + stringify(right)
+                return left + right
+            if op == "-":
+                return left - right
+            if op == "*":
+                return left * right
+            if op == "/":
+                return int(left / right) if isinstance(left, int) and isinstance(right, int) else left / right
+            if op == "%":
+                return left % right
+        if kind == "neg":
+            return -self.evaluate(node[1])
+        if kind == "index":
+            base = self.evaluate(node[1])
+            idx = self.evaluate(node[2])
+            if isinstance(base, dict):
+                return base.get(idx, "")
+            try:
+                return base[int(idx)]
+            except Exception:
+                return ""
+        if kind == "call":
+            return self._call_function(node[1], node[2], node[3])
+        if kind == "method":
+            obj = self.evaluate(node[1])
+            return self._call_method(obj, node[2], node[3], node[4])
+        if kind == "attr":
+            obj = self.evaluate(node[1])
+            return self._get_attr(obj, node[2])
+        raise MesonError("unknown node %r" % (kind,))
+
+    def _eval_or(self, node):
+        return _truthy(self.evaluate(node[1])) or _truthy(self.evaluate(node[2]))
+
+    def _builtin_variable(self, name):
+        if name == "meson":
+            return MesonObject(self)
+        if name == "host_machine":
+            return HostMachine()
+        if name == "build_machine":
+            return BuildMachine()
+        if name == "cdata":
+            return self.variables.get("cdata")
+        return None
+
+    # -- functions -------------------------------------------------------------
+    def _eval_args(self, args, kwargs):
+        return [self.evaluate(a) for a in args], {k: self.evaluate(v) for k, v in kwargs.items()}
+
+    def _call_function(self, name, argnodes, kwargnodes):
+        args, kwargs = self._eval_args(argnodes, kwargnodes)
+        fn = getattr(self, "fn_" + name.replace("-", "_"), None)
+        if fn is None:
+            self.warnings.append("unknown function %s" % name)
+            return None
+        return fn(args, kwargs)
+
+    def _call_method(self, obj, name, argnodes, kwargnodes):
+        args, kwargs = self._eval_args(argnodes, kwargnodes)
+        # strings
+        if isinstance(obj, str):
+            return _string_method(obj, name, args)
+        if isinstance(obj, bool):
+            return obj
+        if isinstance(obj, int):
+            if name == "to_string":
+                return str(obj)
+            return obj
+        if isinstance(obj, list):
+            if name == "length":
+                return len(obj)
+            if name == "get":
+                idx = args[0] if args else 0
+                try:
+                    return obj[int(idx)]
+                except Exception:
+                    return args[1] if len(args) > 1 else ""
+            if name == "contains":
+                return args[0] in obj if args else False
+            if name == "join":
+                sep = args[0] if args else ""
+                return sep.join(stringify(x) for x in obj)
+            return obj
+        if isinstance(obj, dict):
+            if name == "get":
+                return obj.get(args[0], args[1] if len(args) > 1 else "")
+            if name == "keys":
+                return list(obj.keys())
+            if name == "has_key":
+                return args[0] in obj
+            return obj
+        method = getattr(obj, name, None) if obj is not None else None
+        if callable(method):
+            try:
+                return method(*args, **{})
+            except TypeError:
+                try:
+                    return method(*args)
+                except TypeError:
+                    return None
+        if obj is not None and hasattr(obj, name):
+            return getattr(obj, name)
+        self.warnings.append("unknown method %s on %r" % (name, type(obj)))
+        return None
+
+    def _get_attr(self, obj, name):
+        if obj is not None and hasattr(obj, name):
+            attr = getattr(obj, name)
+            if not callable(attr):
+                return attr
+        return None
+
+    # -- builtin function implementations ---------------------------------------
+    def fn_project(self, args, kwargs):
+        name = args[0] if args else ""
+        self.project_name = name
+        self.project_version = str(kwargs.get("version", ""))
+        self.variables["meson"] = MesonObject(self)
+
+    def fn_configuration_data(self, args, kwargs):
+        return ConfData()
+
+    def fn_files(self, args, kwargs):
+        return [str(a) for a in _flatten(args)]
+
+    def fn_include_directories(self, args, kwargs):
+        paths = []
+        for a in _flatten(args):
+            text = str(a)
+            if os.path.isabs(text):
+                paths.append(text)
+            else:
+                paths.append(str((self.current_dir / text).resolve()))
+        return IncludeDirs(paths)
+
+    def fn_subdir(self, args, kwargs):
+        if args:
+            subdir = self.current_dir / str(args[0])
+            if subdir.exists():
+                self.execute_file(subdir / "meson.build")
+
+    def fn_get_option(self, args, kwargs):
+        return self.get_option(str(args[0])) if args else False
+
+    def fn_join_paths(self, args, kwargs):
+        parts = [stringify(a) for a in _flatten(args)]
+        if not parts:
+            return ""
+        out = parts[0]
+        for part in parts[1:]:
+            out = os.path.join(out, part)
+        return out
+
+    def fn_library(self, args, kwargs):
+        return self._make_target(args, kwargs, "library")
+
+    def fn_shared_library(self, args, kwargs):
+        return self._make_target(args, kwargs, "shared_library")
+
+    def fn_static_library(self, args, kwargs):
+        return self._make_target(args, kwargs, "static_library")
+
+    def fn_both_libraries(self, args, kwargs):
+        return self._make_target(args, kwargs, "both_libraries")
+
+    def fn_executable(self, args, kwargs):
+        return self._make_target(args, kwargs, "executable")
+
+    def _make_target(self, args, kwargs, kind):
+        if not args:
+            return None
+        name = str(args[0])
+        sources = _flatten(args[1:])
+        target = MesonTarget(name, kind, sources, kwargs, self.current_dir)
+        self.targets.append(target)
+        return target
+
+    def fn_declare_dependency(self, args, kwargs):
+        return InternalDep(kwargs)
+
+    def fn_dependency(self, args, kwargs):
+        if not args:
+            return NotFound()
+        name = str(args[0])
+        if name in self.dep_registry:
+            return self.dep_registry[name]
+        kwargs.get("required", True)
+        # system deps resolve to a not-found marker unless they are in-tree;
+        # the consumer's link line is where system libs re-enter
+        dep = SystemDep(name)
+        self.dep_registry[name] = dep
+        return dep
+
+    def fn_import(self, args, kwargs):
+        return ImportModule(str(args[0]) if args else "")
+
+    def fn_configure_file(self, args, kwargs):
+        output = kwargs.get("output")
+        input_arg = kwargs.get("input")
+        if isinstance(input_arg, list):
+            input_arg = input_arg[0] if input_arg else None
+        if input_arg is None and args:
+            input_arg = args[0]
+        config = kwargs.get("configuration")
+        if output is None:
+            return None
+        out_rel = str(output)
+        build_dir = self.build_dir_for(self.current_dir)
+        out_path = build_dir / out_rel
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        values = {}
+        if isinstance(config, ConfData):
+            values = dict(config.values)
+        elif isinstance(config, dict):
+            values = dict(config)
+        content = ""
+        if input_arg is not None:
+            input_path = self.current_dir / str(input_arg)
+            if input_path.exists():
+                content = input_path.read_text(encoding="utf-8", errors="ignore")
+            else:
+                alt = self.build_dir_for(self.current_dir) / str(input_arg)
+                if alt.exists():
+                    content = alt.read_text(encoding="utf-8", errors="ignore")
+        if input_arg is None and values and not kwargs.get("command"):
+            # no-input form: meson writes the whole configuration header from
+            # the data object — #define KEY for true, #define KEY value for
+            # scalars, nothing for false. order follows insertion.
+            lines = []
+            for key, value in values.items():
+                if value is False or value is None:
+                    continue
+                if value is True:
+                    lines.append("#define %s" % key)
+                else:
+                    lines.append("#define %s %s" % (key, stringify(value)))
+            content = "\n".join(lines) + "\n"
+        # command form: configure_file(output: x, command: [...]) — not supported in first cut
+        if content:
+            content = _apply_mesondefine(content, values)
+            content = _substitute_at_vars(content, values, self)
+        if kwargs.get("command"):
+            cmd = kwargs["command"]
+            flat = _flatten(cmd if isinstance(cmd, list) else [cmd])
+            argv = [stringify(x) for x in flat]
+            argv = [a.replace("@INPUT@", str(self.current_dir / str(input_arg)) if input_arg else "").replace("@OUTPUT@", str(out_path)) for a in argv]
+            try:
+                subprocess.run(argv, cwd=str(self.current_dir), timeout=60, capture_output=True)
+            except Exception:
+                pass
+        else:
+            out_path.write_text(content, encoding="utf-8")
+        self.configure_outputs.append((str(out_path), str(build_dir)))
+        return GeneratedFile(out_rel, str(self.current_dir), str(build_dir))
+
+    def fn_custom_target(self, args, kwargs):
+        # execute simple literal command shapes (same trust contract as cmake -P)
+        outputs = kwargs.get("output")
+        if isinstance(outputs, str):
+            outputs = [outputs]
+        outputs = outputs or []
+        command = kwargs.get("command") or []
+        if not isinstance(command, list):
+            command = [command]
+        inputs = kwargs.get("input") or []
+        if not isinstance(inputs, list):
+            inputs = [inputs]
+        build_dir = self.build_dir_for(self.current_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        produced = []
+        if len(outputs) == 1 and outputs[0] in ("@OUTPUT@",):
+            pass
+        for out in outputs:
+            produced.append(GeneratedFile(str(out), str(self.current_dir), str(build_dir)))
+        # compile-then-run codegen: command[0] is an executable target the
+        # tree builds. meson builds it for the host and runs it — clap does
+        # the same at adoption time, the same trust contract as cmake -P.
+        first = _flatten(command)[0] if _flatten(command) else None
+        if isinstance(first, MesonTarget):
+            tool = self._build_codegen_tool(first)
+            if tool is not None:
+                flat = [tool] + [stringify(x) for x in _flatten(command)[1:]]
+                input_files = [str(self.current_dir / str(i)) for i in _flatten(inputs)]
+                resolved = []
+                for a in flat[1:]:
+                    if a.strip() == "@INPUT@":
+                        # a bare @INPUT@ expands into one argv element per
+                        # input file — meson never space-joins them.
+                        resolved.extend(input_files)
+                        continue
+                    for idx, inp in enumerate(input_files):
+                        a = a.replace("@INPUT%d@" % idx, inp)
+                    a = a.replace("@INPUT@", input_files[0] if input_files else "")
+                    if outputs:
+                        a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
+                    resolved.append(a)
+                argv = [flat[0]] + resolved
+                out_file = build_dir / str(outputs[0]) if outputs else None
+                if out_file is not None and out_file.exists():
+                    pass
+                elif out_file is not None:
+                    try:
+                        if kwargs.get("capture"):
+                            proc = subprocess.run(argv, cwd=str(build_dir), timeout=120, capture_output=True)
+                            if proc.returncode == 0 and proc.stdout:
+                                out_file.write_bytes(proc.stdout)
+                        else:
+                            subprocess.run(argv, cwd=str(build_dir), timeout=120, capture_output=True)
+                    except Exception as exc:
+                        self.warnings.append("codegen run failed: %s" % exc)
+        # literal-script execution gate: single interpreter + in-tree script
+        flat = [stringify(x) for x in _flatten(command)]
+        if flat and flat[0] in ("python3", "python", "perl", "sh"):
+            script = flat[1] if len(flat) > 1 else ""
+            script_path = (self.current_dir / script)
+            if script and script_path.exists() and not any("@" in a for a in flat[:2]):
+                argv = list(flat)
+                argv = [a.replace("@INPUT@", str(self.current_dir / str(inputs[0])) if inputs else "")
+                        .replace("@OUTPUT@", str(build_dir / str(outputs[0])) if outputs else "") for a in argv]
+                if outputs and (build_dir / str(outputs[0])).exists():
+                    pass
+                else:
+                    try:
+                        subprocess.run(argv, cwd=str(self.current_dir), timeout=90, capture_output=True)
+                    except Exception:
+                        pass
+        return produced if len(produced) != 1 else (produced[0] if produced else None)
+
+    def fn_generator(self, args, kwargs):
+        return None
+
+    def fn_run_command(self, args, kwargs):
+        flat = [stringify(x) for x in _flatten(args)]
+        kwargs.get("check", False)
+        if not flat:
+            return RunResult(1, "", "")
+        try:
+            proc = subprocess.run(flat, cwd=str(self.current_dir), capture_output=True, timeout=60, text=True)
+            return RunResult(proc.returncode, proc.stdout or "", proc.stderr or "")
+        except Exception:
+            return RunResult(1, "", "")
+
+    def fn_error(self, args, kwargs):
+        raise MesonError("meson error(): %s" % " ".join(stringify(a) for a in args))
+
+    def fn_warning(self, args, kwargs):
+        self.warnings.append("meson warning: %s" % " ".join(stringify(a) for a in args))
+
+    def fn_message(self, args, kwargs):
+        return None
+
+    def fn_summary(self, args, kwargs):
+        return None
+
+    def fn_install_headers(self, args, kwargs):
+        return None
+
+    def fn_install_man(self, args, kwargs):
+        return None
+
+    def fn_install_subdir(self, args, kwargs):
+        return None
+
+    def fn_pkgconfig(self, args, kwargs):
+        return None
+
+    def fn_test(self, args, kwargs):
+        return None
+
+    def fn_benchmark(self, args, kwargs):
+        return None
+
+    def fn_vcs_tag(self, args, kwargs):
+        # copy input to output without version substitution beyond fallback
+        return self.fn_configure_file(args, kwargs)
+
+    def fn_subproject(self, args, kwargs):
+        return SubprojectNotFound()
+
+    def fn_gettext(self, args, kwargs):
+        return None
+
+    def fn_env(self, args, kwargs):
+        return {}
+
+    def fn_range(self, args, kwargs):
+        return list(range(int(args[0]) if args else 0))
+
+    def fn_disabler(self, args, kwargs):
+        return Disabler()
+
+    def fn_is_disabler(self, args, kwargs):
+        return isinstance(args[0], Disabler) if args else False
+
+    def fn_set_variable(self, args, kwargs):
+        if len(args) >= 2:
+            self.variables[str(args[0])] = args[1]
+
+    def fn_get_variable(self, args, kwargs):
+        return self.variables.get(str(args[0]), args[1] if len(args) > 1 else "")
+
+    def fn_is_variable(self, args, kwargs):
+        return str(args[0]) in self.variables if args else False
+
+    def fn_unset_variable(self, args, kwargs):
+        if args:
+            self.variables.pop(str(args[0]), None)
+
+    def fn_add_global_arguments(self, args, kwargs):
+        existing = self.variables.get("__global_args", [])
+        existing.extend(stringify(a) for a in _flatten(args))
+        self.variables["__global_args"] = existing
+
+    def fn_add_project_arguments(self, args, kwargs):
+        existing = self.variables.get("__project_args", [])
+        existing.extend(stringify(a) for a in _flatten(args))
+        self.variables["__project_args"] = existing
+
+    def fn_add_languages(self, args, kwargs):
+        return True
+
+    def fn_assert(self, args, kwargs):
+        return None
+
+    def fn_find_program(self, args, kwargs):
+        class _Prog:
+            def __init__(self, name):
+                self._name = str(name)
+            def found(self):
+                import shutil
+                return shutil.which(self._name) is not None
+            def path(self):
+                import shutil
+                return shutil.which(self._name) or self._name
+            def full_path(self):
+                return self.path()
+        return _Prog(args[0] if args else "")
+
+    def fn_environment(self, args, kwargs):
+        return {}
+
+    def fn_build_target(self, args, kwargs):
+        return self._make_target(args, kwargs, str(kwargs.get("target_type", "library")))
+
+    def fn_shared_module(self, args, kwargs):
+        return self._make_target(args, kwargs, "shared_library")
+
+
+class NotFound:
+    def found(self):
+        return False
+
+
+class Disabler:
+    pass
+
+
+class SubprojectNotFound:
+    def get_variable(self, *a):
+        return NotFound()
+
+    def found(self):
+        return False
+
+
+class SystemDep:
+    """A dependency() that names something outside the tree. Meson truth:
+    the name becomes a -l entry at link time when it resolves; clap treats it
+    as a system library spelling, which is correct for pkg-config-visible
+    libs on the host and honestly wrong (like cmake) when absent."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def found(self):
+        return True
+
+    def version(self):
+        return ""
+
+
+class ImportModule:
+    def __init__(self, name):
+        self.name = name
+
+    def __getattr__(self, item):
+        def noop(*a, **k):
+            return None
+        return noop
+
+
+def _truthy(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, str):
+        return value not in ("", "false")
+    if isinstance(value, list):
+        return len(value) > 0
+    return value is not None
+
+
+def _normalize(value):
+    return value
+
+
+def _flatten(items):
+    out = []
+    for item in items:
+        if isinstance(item, (list, tuple)):
+            out.extend(_flatten(item))
+        else:
+            out.append(item)
+    return out
+
+
+def _string_method(text, name, args):
+    if name == "format":
+        return meson_format(text, args)
+    if name == "to_upper":
+        return text.upper()
+    if name == "to_lower":
+        return text.lower()
+    if name == "underscorify":
+        return _re.sub(r"[^A-Za-z0-9]", "_", text)
+    if name == "split":
+        sep = args[0] if args else None
+        return text.split(sep) if sep else text.split()
+    if name == "startswith":
+        return text.startswith(args[0]) if args else False
+    if name == "endswith":
+        return text.endswith(args[0]) if args else False
+    if name == "contains":
+        return args[0] in text if args else False
+    if name == "to_int":
+        try:
+            return int(text)
+        except ValueError:
+            return 0
+    if name == "replace":
+        if len(args) >= 2:
+            return text.replace(str(args[0]), str(args[1]))
+        return text
+    if name == "strip":
+        return text.strip()
+    if name == "substring":
+        start = int(args[0]) if args else 0
+        end = int(args[1]) if len(args) > 1 else None
+        return text[start:end]
+    if name == "length":
+        return len(text)
+    if name == "join":
+        return text.join(stringify(a) for a in args[0]) if args else text
+    if name == "version_compare":
+        cmp_with = str(args[0]) if args else ""
+        def as_key(v):
+            return [int(p) if p.isdigit() else 0 for p in _re.split(r"[.\-]", v)]
+        mine, theirs = as_key(text), as_key(cmp_with.lstrip("<>=!"))
+        length = max(len(mine), len(theirs))
+        mine += [0] * (length - len(mine))
+        theirs += [0] * (length - len(theirs))
+        if cmp_with.startswith(">="):
+            return mine >= theirs
+        if cmp_with.startswith("<="):
+            return mine <= theirs
+        if cmp_with.startswith(">"):
+            return mine > theirs
+        if cmp_with.startswith("<"):
+            return mine < theirs
+        if cmp_with.startswith("!="):
+            return mine != theirs
+        return mine == theirs
+    return text
+
+
+def _substitute_at_vars(content, values, interp):
+    def repl(match):
+        key = match.group(1)
+        if key in values:
+            return stringify(values[key])
+        if key in interp.variables:
+            return stringify(interp.variables[key])
+        return match.group(0)
+    return _re.sub(r"@([A-Za-z0-9_]+)@", repl, content)
+
+
+def _apply_mesondefine(content, values):
+    lines = content.split("\n")
+    out = []
+    for line in lines:
+        m = _re.match(r"^#mesondefine\s+([A-Za-z0-9_]+)\s*$", line)
+        if m:
+            key = m.group(1)
+            if key in values and values[key] not in (False, None):
+                value = values[key]
+                if value is True:
+                    out.append("#define %s" % key)
+                else:
+                    out.append("#define %s %s" % (key, stringify(value)))
+            else:
+                out.append("#undef %s" % key)
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------------------
+# extraction mapping: meson targets -> clap target dicts
+# ---------------------------------------------------------------------------
+
+_SOURCE_SUFFIXES = (".c", ".cc", ".cpp", ".cxx", ".c++", ".s", ".S", ".asm", ".m", ".mm")
+
+
+def extract_targets(interp: Interpreter):
+    """Map interpreted meson targets into clap-shaped target dicts."""
+    results = []
+    root = interp.root.resolve()
+    for target in interp.targets:
+        sources = []
+        missing = []
+        gen_inc = []
+        for item in _flatten(target.sources):
+            if isinstance(item, GeneratedFile):
+                try:
+                    gen_rel = Path(item.build_dir).resolve().relative_to(root).as_posix()
+                    if gen_rel not in gen_inc and gen_rel != ".":
+                        gen_inc.append(gen_rel)
+                except ValueError:
+                    pass
+                continue  # generated outputs contribute their include dir, not units
+            if isinstance(item, MesonTarget):
+                continue
+            text = str(item)
+            if not text.endswith(_SOURCE_SUFFIXES):
+                continue
+            candidate = (target.source_dir / text)
+            if not candidate.exists():
+                alt = root / text
+                if alt.exists():
+                    candidate = alt
+                else:
+                    missing.append(text)
+                    continue
+            try:
+                rel = candidate.resolve().relative_to(root).as_posix()
+            except ValueError:
+                continue
+            sources.append(rel)
+        includes = list(gen_inc)
+        inc_kw = target.kwargs.get("include_directories")
+        raw_inc = []
+        if inc_kw is not None:
+            for entry in _flatten(inc_kw if isinstance(inc_kw, list) else [inc_kw]):
+                if isinstance(entry, IncludeDirs):
+                    raw_inc.extend(entry.paths)
+                elif isinstance(entry, str):
+                    raw_inc.append(entry)
+        for path in raw_inc:
+            if os.path.isabs(path):
+                try:
+                    includes.append(Path(path).resolve().relative_to(root).as_posix())
+                except ValueError:
+                    continue
+            else:
+                includes.append(path)
+        # generated outputs live under the build dir for this target's dir
+        build_dir = interp.build_dir_for(target.source_dir)
+        try:
+            build_rel = build_dir.resolve().relative_to(root).as_posix()
+        except ValueError:
+            build_rel = str(build_dir)
+        c_args = []
+        for key in ("c_args", "cpp_args", "objc_args"):
+            value = target.kwargs.get(key)
+            if value:
+                c_args.extend(stringify(a) for a in _flatten(value if isinstance(value, list) else [value]))
+        defines = []
+        flags = []
+        for arg in c_args:
+            if arg.startswith("-D"):
+                defines.append(arg[2:])
+            else:
+                flags.append(arg)
+        link_names = []
+        dep_inc = []
+        for key in ("link_with", "dependencies"):
+            value = target.kwargs.get(key)
+            if not value:
+                continue
+            for entry in _flatten(value if isinstance(value, list) else [value]):
+                if isinstance(entry, MesonTarget):
+                    link_names.append(entry.name)
+                elif isinstance(entry, InternalDep):
+                    inner = entry.kwargs.get("link_with")
+                    if inner is not None:
+                        for sub in _flatten(inner if isinstance(inner, list) else [inner]):
+                            if isinstance(sub, MesonTarget):
+                                link_names.append(sub.name)
+                    inner_inc = entry.kwargs.get("include_directories")
+                    if inner_inc is not None:
+                        for sub in _flatten(inner_inc if isinstance(inner_inc, list) else [inner_inc]):
+                            if isinstance(sub, IncludeDirs):
+                                dep_inc.extend(sub.paths)
+        for path in dep_inc:
+            if os.path.isabs(path):
+                try:
+                    includes.append(Path(path).resolve().relative_to(root).as_posix())
+                except ValueError:
+                    continue
+            else:
+                includes.append(path)
+        kind = target.kind
+        artifact = "executable"
+        if kind in ("library", "both_libraries", "shared_library"):
+            artifact = "shared" if kind != "both_libraries" else "static"
+        if kind == "static_library":
+            artifact = "static"
+        if kind == "executable":
+            artifact = "executable"
+        if kind == "library":
+            artifact = "static" if interp.get_option("default_library") == "static" else "shared"
+        if sources:
+            results.append({
+                "name": target.name,
+                "artifact": artifact,
+                "sources": sorted(set(sources)),
+                "includes": sorted(set(includes)),
+                "defines": sorted(set(defines)),
+                "link": link_names,
+                "meson_build_include": build_rel,
+                "missing_sources": missing,
+            })
+    return results

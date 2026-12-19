@@ -19676,3 +19676,78 @@ def test_interpreter_script_codegen_executes(tmp_path):
     assert pattern.match('${PERL_EXECUTABLE} generate_errors.pl /inc /out')
     assert not pattern.match('cmake -E echo hi')
     assert not pattern.match('./some-binary --flag')
+
+
+def test_meson_interpreter_extracts_library(tmp_path):
+    """meson trees adopt through the interpreter: project(), variables,
+    foreach, configuration_data and library() all execute truthfully."""
+    (tmp_path / "meson.build").write_text(
+        """project('demo', 'c', version: '1.0')
+cdata = configuration_data()
+cdata.set('HAVE_MEMMOVE', true)
+config_h = configure_file(output: 'config.h', configuration: cdata)
+sources = ['core.c']
+foreach extra : ['util.c', 'io.c']
+  sources += [extra]
+endforeach
+library('demo', sources, config_h)
+""",
+        encoding="utf-8",
+    )
+    for unit in ("core.c", "util.c", "io.c"):
+        (tmp_path / unit).write_text("int main_unit(void){return 0;}\n", encoding="utf-8")
+    import sys as _sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(tmp_path)
+    interp.run()
+    extracted = extract_targets(interp)
+    assert len(extracted) == 1
+    target = extracted[0]
+    assert target["name"] == "demo"
+    assert sorted(target["sources"]) == ["core.c", "io.c", "util.c"]
+    config = tmp_path / ".clap-meson" / "config.h"
+    assert config.exists()
+    assert "#define HAVE_MEMMOVE" in config.read_text(encoding="utf-8")
+
+
+def test_meson_string_methods_and_format(tmp_path):
+    import sys as _sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(tmp_path)
+    (tmp_path / "meson.build").write_text(
+        """project('x', 'c')
+ver = '1.2.3'
+arr = ver.split('.')
+major = arr[0].to_int()
+msg = '@0@.@1@'.format(major, arr[1])
+set_variable('result', msg)
+""",
+        encoding="utf-8",
+    )
+    interp.run()
+    assert interp.variables["result"] == "1.2"
+    assert interp.variables["major"] == 1
+
+
+def test_meson_if_region_execution(tmp_path):
+    import sys as _sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(tmp_path)
+    (tmp_path / "meson.build").write_text(
+        """project('x', 'c')
+if host_machine.system() == 'windows'
+  set_variable('plat', 'win')
+elif host_machine.system() == 'linux'
+  set_variable('plat', 'linux')
+else
+  set_variable('plat', 'other')
+endif
+""",
+        encoding="utf-8",
+    )
+    interp.run()
+    assert interp.variables["plat"] == "linux"
+
