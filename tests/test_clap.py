@@ -11028,6 +11028,24 @@ def test_foreach_unroll_condition_substitution_tolerates_regex_items():
     assert item_value in expanded, expanded
 
 
+def test_spliced_module_sees_its_own_current_list_dir(tmp_path):
+    """cmake evaluates CMAKE_CURRENT_LIST_DIR per file at parse time: inside
+    an included module it is the module's own directory. open62541's
+    arch/posix/posix.cmake configures its umbrella header from
+    ${CMAKE_CURRENT_LIST_DIR}/posix.h.in — the includer-anchored reading
+    points at a template that does not exist."""
+    from clap_compiler.cmake_parse import splice_cmake_includes
+    arch = tmp_path / "arch" / "posix"
+    arch.mkdir(parents=True)
+    (arch / "posix.cmake").write_text(
+        'configure_file("${CMAKE_CURRENT_LIST_DIR}/posix.h.in" "${PROJECT_BINARY_DIR}/out.h")\n'
+    )
+    root = 'include("arch/posix/posix.cmake")\n'
+    spliced = splice_cmake_includes(root, tmp_path)
+    assert str(arch) + "/posix.h.in" in spliced, spliced
+    assert "${CMAKE_CURRENT_LIST_DIR}" not in spliced, spliced
+
+
 def test_file_strings_with_limit_count_captures(tmp_path):
     """cmake's file(STRINGS path var LIMIT_COUNT 1) reads the tree's own
     static version file — paho seeds BUILD_TIMESTAMP exactly this way, and

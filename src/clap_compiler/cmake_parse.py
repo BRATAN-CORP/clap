@@ -5593,6 +5593,13 @@ def splice_cmake_includes(text: str, base_dir, depth: int = 0, seen=None, tree_r
             module_text = target.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             return match.group(0)
+        # CMAKE_CURRENT_LIST_DIR is parse-time truth per FILE: inside the
+        # module it means the module's own directory, never the includer's.
+        # rewrite it before the merge exactly as cmake evaluates it —
+        # open62541's posix.cmake configures its umbrella header from
+        # ${CMAKE_CURRENT_LIST_DIR}/posix.h.in, and the includer-anchored
+        # reading points at a template that does not exist.
+        module_text = module_text.replace("${CMAKE_CURRENT_LIST_DIR}", str(target.parent))
         # return() ends the processing of the file it executes IN — and in
         # an included module that file is the module, never the includer.
         # the guard transform must therefore run before the text merges:
