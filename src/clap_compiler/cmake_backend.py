@@ -375,18 +375,34 @@ def build_cmake(
             )
         )
         if completed.returncode != 0:
-            prune_after_build()
-            return BuildResult(
-                False,
-                list(command),
-                build_dir,
-                diagnostics,
-                "".join(stdout_parts),
-                "".join(stderr_parts),
-                compiler,
-                commands=commands,
-                timing=timing,
-            )
+            if phase == "configure" and "cmake_minimum_required" in (completed.stderr or "") and "CMAKE_POLICY_VERSION_MINIMUM" not in " ".join(command):
+                # cmake 4 dropped compatibility below 3.5, and a generation of
+                # otherwise-healthy trees (libsoundio, libqrencode) declare
+                # cmake_minimum_required(VERSION 2.8.x) — upstream's code is
+                # fine, only the declared floor predates the toolchain. cmake
+                # ships the exact escape hatch for this, and the retry uses
+                # it verbatim rather than patching the tree.
+                retry_command = list(command) + ["-DCMAKE_POLICY_VERSION_MINIMUM=3.5"]
+                commands[-1] = list(retry_command)
+                try:
+                    completed = _run(retry_command, source, run_environment)
+                except OSError as exc:
+                    return _error(str(exc), build_dir, compiler, timing)
+                stdout_parts.append(completed.stdout or "")
+                stderr_parts.append(completed.stderr or "")
+            if completed.returncode != 0:
+                prune_after_build()
+                return BuildResult(
+                    False,
+                    list(command),
+                    build_dir,
+                    diagnostics,
+                    "".join(stdout_parts),
+                    "".join(stderr_parts),
+                    compiler,
+                    commands=commands,
+                    timing=timing,
+                )
     prune_after_build()
     final_command = build_command
     success = True

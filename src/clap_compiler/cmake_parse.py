@@ -4565,7 +4565,11 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
         # names every item of the list as a separate edge.
         expanded_tokens = []
         for tok in tokens[1:]:
-            if tok.lower().strip('"') in ("private", "public", "interface"):
+            # LINK_PUBLIC/LINK_PRIVATE are the pre-2.8.12 keyword spelling —
+            # libsoundio's generation of trees still carries them — and
+            # debug/optimized/general are the configuration keywords; every
+            # one is a linkage specifier, never a library name.
+            if tok.lower().strip('"') in ("private", "public", "interface", "link_private", "link_public", "debug", "optimized", "general"):
                 continue
             if tok.strip().strip('"').startswith("$"):
                 resolved = resolve(tok, pos=match.start())
@@ -4574,7 +4578,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     continue
             expanded_tokens.append(tok)
         for tok in expanded_tokens:
-            if tok.lower().strip('"') in ("private", "public", "interface"):
+            if tok.lower().strip('"') in ("private", "public", "interface", "link_private", "link_public", "debug", "optimized", "general"):
                 continue
             link_name = resolve_name(tok)
             if link_name is None:

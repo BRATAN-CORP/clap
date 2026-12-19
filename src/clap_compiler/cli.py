@@ -10620,10 +10620,14 @@ def _cmake_project_path(path: Path, *, explicit: bool = False) -> Optional[Path]
         # targets keys is a placeholder, not a review — delegating to the
         # real cmake is precisely what the empty manifest means.
         try:
-            placeholder_table = tomllib.loads((candidate / "clap.toml").read_text(encoding="utf-8")).get("project", {})
+            placeholder_doc = tomllib.loads((candidate / "clap.toml").read_text(encoding="utf-8"))
+            placeholder_table = placeholder_doc.get("project", {})
         except Exception:
             placeholder_table = {"sources": True}
-        if "sources" in placeholder_table or "entry" in placeholder_table or "targets" in placeholder_table:
+            placeholder_doc = {}
+        # [[targets]] arrays are top-level TOML, not project-section keys —
+        # the reviewed shape check must look at both levels.
+        if "sources" in placeholder_table or "entry" in placeholder_table or "targets" in placeholder_table or placeholder_doc.get("targets"):
             return None
     return candidate
 
