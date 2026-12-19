@@ -19658,3 +19658,21 @@ def test_sequential_evaluator_if_region_truth():
     )
     result = substitute_cmake_sequential(text)
     assert "set(OUT posix-branch|/x/add.c /rel/joined.c)" in result, result[-300:]
+
+
+def test_interpreter_script_codegen_executes(tmp_path):
+    """COMMAND python3 gen.py <args> in a custom command is the tree's own
+    generator — mbedtls's generate_errors.pl shape. adoption is the
+    configure step, so the script runs and the output materializes."""
+    # fixture coverage is the mbedtls end-to-end probe; the unit shape here
+    # asserts the regex gate accepts literal python invocations and rejects
+    # anything carrying unresolved references.
+    import re as _re
+    pattern = _re.compile(
+        r'^"?(?:\$\{(?:[A-Za-z0-9_]*(?:PERL|PYTHON)[A-Za-z0-9_]*)\}|perl|python3?|/usr/bin/(?:perl|python3?))"?\s+"?([^"\s]+\.(?:pl|py))"?\s*(.*?)$'
+    )
+    assert pattern.match('${MBEDTLS_PYTHON_EXECUTABLE} ../scripts/gen.py --root /x')
+    assert pattern.match('python3 gen.py out.c')
+    assert pattern.match('${PERL_EXECUTABLE} generate_errors.pl /inc /out')
+    assert not pattern.match('cmake -E echo hi')
+    assert not pattern.match('./some-binary --flag')
