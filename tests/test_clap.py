@@ -13886,6 +13886,38 @@ def test_adopt_cmake_extraction_survives_language_binding_units(tmp_path, monkey
     assert "core.c" in manifest
 
 
+def test_cmake_set_property_append_sources_is_target_sources():
+    """set_property(TARGET t APPEND PROPERTY SOURCES x.c) is target_sources
+    spelled through the property surface — cmake appends to the target's
+    source list exactly. mbedtls 2.x programs carry their test-support
+    units this way: ssl_client2 is hollow without ssl_test_lib.c."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_executable(ssl_client2 ssl_client2.c)\n"
+        "set_property(TARGET ssl_client2 APPEND PROPERTY SOURCES\n"
+        "    ssl_test_lib.c ../test/query_config.c)\n"
+    )
+    targets = parse_cmake_targets(text)
+    assert targets[0]["sources"] == ["ssl_client2.c", "ssl_test_lib.c", "../test/query_config.c"]
+
+
+def test_cmake_object_reference_resolves_cross_file_declared_target():
+    """$<TARGET_OBJECTS:name> composes across files — the object library
+    declares in a sibling CMakeLists the per-file scan cannot see, and the
+    tree-wide declared vocabulary is proof the target exists. mbedtls 2.x
+    composes tests/'s mbedtls_test into every programs/ executable exactly
+    this way; without the vocabulary the consumer links hollow."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    text = (
+        "add_executable(ssl_client2 ssl_client2.c $<TARGET_OBJECTS:mbedtls_test>)\n"
+        "target_link_libraries(ssl_client2 mbedtls)\n"
+    )
+    targets = parse_cmake_targets(text, external_declared={"mbedtls_test"})
+    assert "mbedtls_test" in targets[0]["link"]
+    bare = parse_cmake_targets(text)
+    assert "mbedtls_test" not in bare[0]["link"]
+
+
 def test_cmake_target_property_compile_definitions_ferries_into_object_library():
     """$<TARGET_PROPERTY:name,COMPILE_DEFINITIONS> resolves at generate time
     in cmake — every target_compile_definitions anywhere in the file already
