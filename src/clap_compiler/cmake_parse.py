@@ -303,7 +303,14 @@ def extract_cmake_functions(text: str) -> dict:
     for match in pattern.finditer(text):
         name = match.group(1).lower()
         params = [p for p in _re.split(r"\s+", match.group(2).strip()) if p]
-        functions[name] = (params, match.group(3))
+        # macro-ness is semantic, not stylistic: a macro executes in the
+        # caller's scope, so its PARENT_SCOPE writes at file top level are
+        # real cross-file exports (lws's exports_to_parent_scope), while a
+        # function's are caller-visible returns inside the same stream. the
+        # invocation site cannot tell them apart — the keyword lives only
+        # in the definition — so the vocabulary carries it.
+        is_macro = bool(_re.match(r"(?im)^\s*macro\s*\(", match.group(0)))
+        functions[name] = (params, match.group(3), is_macro)
     return functions
 
 
@@ -1052,7 +1059,20 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
                 _psm.group(1)
                 for _psm in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s+[^\n]*?\s+PARENT_SCOPE\s*\)", result)
             }
-            result = _re.sub(r"(?im)(^\s*(?:set|unset)\s*\([^)\n]*?)\s+PARENT_SCOPE(\s*\))", r"\1\2", result)
+            if is_macro:
+                # a macro executes in the caller's scope by cmake design —
+                # and when the caller is a child FILE's top level, the
+                # PARENT_SCOPE write is a real cross-file export: lws's
+                # exports_to_parent_scope macro is how lib/core hands the
+                # accumulated SOURCES list to lib/CMakeLists.txt. stripping
+                # the keyword here destroys the export marker the upward
+                # overlay filters on, and the library target extracts empty.
+                # evaluation and capture both already read the keyword as
+                # scope metadata rather than value content, so preserving
+                # it costs nothing inside the file.
+                pass
+            else:
+                result = _re.sub(r"(?im)(^\s*(?:set|unset)\s*\([^)\n]*?)\s+PARENT_SCOPE(\s*\))", r"\1\2", result)
             if not is_macro:
                 # cmake function scope is per-invocation: a plain set()
                 # inside a function body never escapes to the caller.
@@ -1227,8 +1247,14 @@ def inline_cmake_functions(text: str, functions: dict, depth: int = 0) -> str:
             pos = close + 1
         return "".join(out)
 
-    for name, (params, body) in functions.items():
-        stripped = substitute_calls(stripped, name, params, body, name in macro_names)
+    for name, entry in functions.items():
+        params, body = entry[0], entry[1]
+        # definition-site truth first: the vocabulary carries macro-ness
+        # because the invocation file never contains the keyword — lws
+        # defines exports_to_parent_scope in the root and invokes it in
+        # lib/core, where the call-site text scan is blind by construction.
+        entry_is_macro = len(entry) > 2 and entry[2]
+        stripped = substitute_calls(stripped, name, params, body, entry_is_macro or name in macro_names)
     if changed:
         # nested calls: the inlined body may itself call known functions.
         return inline_cmake_functions(stripped, functions, depth + 1)
