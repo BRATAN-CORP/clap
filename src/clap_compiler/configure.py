@@ -705,14 +705,18 @@ def run_configure(
             if width.isdigit() and width not in {"0", "1"}:
                 merged.setdefault(key + "_CODE", f"#define {key} {width}")
         merged.update(values)
-        text = substitute_template(template_path.read_text(encoding="utf-8"), merged)
+        # surrogateescape round-trips non-utf8 bytes exactly — proj ships
+        # templates carrying binary fragments, and cmake's own substitution
+        # is byte-mechanical, never encoding-strict. the strict read crashed
+        # the whole configure step before a single output materialized.
+        text = substitute_template(template_path.read_text(encoding="utf-8", errors="surrogateescape"), merged)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         # restat semantics: unchanged content does not rewrite the file, so
         # downstream compile edges keyed on mtime stay no-op — a configure
         # that re-stamps an identical header rebuilds the world for nothing.
-        if output_path.is_file() and output_path.read_text(encoding="utf-8") == text:
+        if output_path.is_file() and output_path.read_text(encoding="utf-8", errors="surrogateescape") == text:
             continue
-        output_path.write_text(text, encoding="utf-8")
+        output_path.write_text(text, encoding="utf-8", errors="surrogateescape")
         written.append(output_path)
     return written
 
