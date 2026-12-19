@@ -13619,6 +13619,40 @@ def test_foreign_dependency_adoption_follows_cmake_membership(tmp_path):
     assert "toolmain.c" not in manifest  # main-carrier, dropped before the vote
 
 
+def test_foreign_dependency_adoption_carries_configure_file_truth(tmp_path):
+    """a dependency's generated headers are its interface — orcania-cfg.h is
+    included by orcania.h itself, spelled through the file's own set()
+    constants (configure_file(${INC_DIR}/x.h.in ${PROJECT_BINARY_DIR}/x.h)).
+    a flat adoption that never materializes the configure output leaves the
+    consumer's compile dead on the first include line."""
+    dep = tmp_path / "dep"
+    dep.mkdir()
+    (dep / "include").mkdir()
+    (dep / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(orcania VERSION 2.3.4)\n"
+        "set(INC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)\n"
+        "set(SOURCES core.c)\n"
+        'add_library(core STATIC "${SOURCES}")\n'
+        "configure_file(${INC_DIR}/cfg.h.in ${PROJECT_BINARY_DIR}/cfg.h)\n"
+    )
+    (dep / "core.c").write_text('#include "include/cfgdep.h"\nint core_answer(void){ return 42; }\n')
+    (dep / "include" / "cfg.h.in").write_text(
+        "#define VERSION_MAJOR @PROJECT_VERSION_MAJOR@\n"
+        "#define VERSION_MINOR @PROJECT_VERSION_MINOR@\n"
+    )
+    from clap_compiler.cli import _adopt_foreign_dependency
+    assert _adopt_foreign_dependency(dep, "dep")
+    manifest = (dep / "clap.toml").read_text()
+    assert 'input = "include/cfg.h.in"' in manifest
+    # cmake writes into the build tree; adoption writes in place of it —
+    # the PROJECT_BINARY_DIR spelling roots at the tree root, never at a
+    # literal __clap_root__ directory.
+    assert 'output = "cfg.h"' in manifest
+    assert "__clap_root__" not in manifest
+    assert 'PROJECT_VERSION_MAJOR = "2"' in manifest
+
+
 def test_check_lib_success_writes_the_library_onto_the_link(tmp_path, monkeypatch):
     """AC_CHECK_LIB succeeding means the library belongs on the final link —
     the probe answering through -lutil and the binary not linking it is the

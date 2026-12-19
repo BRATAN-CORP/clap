@@ -13228,6 +13228,128 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         except OSError:
             return "unwritable"
         return 0
+    # configure_file truth: a dependency's generated headers are as much
+    # its interface as its sources — orcania-cfg.h is included by orcania.h
+    # itself, and a flat adoption that never materializes it leaves the
+    # consumer's compile dead on the first line. the same extraction the
+    # main-tree translation runs applies here verbatim: configure pairs
+    # from every reachable cmake file, substitutions scoped to what the
+    # template references, values from the capture layer.
+    from .cmake_parse import parse_cmake_configure_files
+    configure_chunks = []
+    seen_outputs = set()
+    var_pattern = re.compile(r"(?:@|\$\{)([A-Za-z0-9_]+)(?:@|\})")
+    for cmake_file in depth_ordered:
+        try:
+            cmake_text = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
+        except OSError:
+            continue
+        # file_vars carries the INHERITED vocabulary only — the file's own
+        # capture lands in the children, never in itself. configure paths
+        # are spelled through the file's own set() constants constantly
+        # (orcania's INC_DIR exactly), so the preset is the file's own
+        # capture layered over the inheritance.
+        preset = {}
+        for key, value in (file_vars.get(cmake_file) or {}).items():
+            if isinstance(value, list):
+                if len(value) == 1:
+                    preset[key] = value[0]
+            elif isinstance(value, str):
+                preset[key] = value
+        try:
+            own_capture = capture_cmake_variables(cmake_text, base_dir=cmake_file.parent, preset_vars=preset)
+        except (ValueError, TypeError, OSError):
+            own_capture = {}
+        for key, value in own_capture.items():
+            if isinstance(value, list):
+                if len(value) == 1:
+                    preset[key] = value[0]
+            elif isinstance(value, str):
+                preset[key] = value
+        try:
+            parsed = parse_cmake_configure_files(cmake_text, preset_vars=preset)
+        except (ValueError, TypeError):
+            continue
+        pairs = parsed.get("files") or []
+        captured_vars = dict(parsed.get("vars") or {})
+        for key, value in preset.items():
+            captured_vars.setdefault(key, value)
+        def _subst_path(spell):
+            # configure_file spells paths through variables constantly —
+            # orcania's ${INC_DIR}/orcania-cfg.h.in is the canonical shape.
+            # the capture anchors resolve absolutely; the binary-dir family
+            # roots at the tree exactly like the main-tree translation,
+            # because adoption writes the outputs in place of a build dir.
+            def _rep(match):
+                var = match.group(1)
+                if var.endswith("BINARY_DIR") or var in ("PROJECT_BINARY_DIR", "CMAKE_BINARY_DIR"):
+                    return str(cmake_file.parent if var == "CMAKE_CURRENT_BINARY_DIR" else dep_root)
+                value = captured_vars.get(var)
+                if isinstance(value, list):
+                    value = value[0] if len(value) == 1 else None
+                if value is None or "$" in str(value):
+                    return match.group(0)
+                return str(value)
+            return re.sub(r"\$\{([A-Za-z0-9_+-]+)\}", _rep, spell)
+
+        for in_spell, out_spell in pairs:
+            if not in_spell or not out_spell:
+                continue
+            in_spell = _subst_path(in_spell)
+            out_spell = _subst_path(out_spell)
+            if "$" in in_spell or "$" in out_spell:
+                continue
+            # the parse sentinel marks tree-root-anchored outputs —
+            # cmake's ${PROJECT_BINARY_DIR}/x.h lands at the root exactly
+            # because adoption writes in place of a build dir.
+            if out_spell.startswith("__clap_root__/"):
+                out_spell = out_spell[len("__clap_root__/"):]
+            if in_spell.startswith("__clap_root__/"):
+                in_spell = str(dep_root) + "/" + in_spell[len("__clap_root__/"):]
+            in_abs = Path(in_spell) if os.path.isabs(in_spell) else (cmake_file.parent / in_spell).resolve()
+            try:
+                in_rel = in_abs.relative_to(dep_root.resolve()).as_posix()
+            except ValueError:
+                continue
+            if not (dep_root / in_rel).is_file():
+                continue
+            out_abs = Path(out_spell) if os.path.isabs(out_spell) else (cmake_file.parent / out_spell).resolve()
+            try:
+                out_rel = out_abs.relative_to(dep_root.resolve()).as_posix()
+            except ValueError:
+                out_rel = out_spell
+            if out_rel in seen_outputs or out_rel.endswith((".cmake", ".pc")):
+                continue
+            seen_outputs.add(out_rel)
+            try:
+                template_text = (dep_root / in_rel).read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            cmakedefine_refs = set()
+            for entry_line in template_text.splitlines():
+                cm_match = re.match(r"^\s*#\s*cmakedefine\d*\s+([A-Za-z0-9_]+)", entry_line)
+                if cm_match:
+                    cmakedefine_refs.add(cm_match.group(1))
+            entry_vars = sorted((set(var_pattern.findall(template_text)) | cmakedefine_refs) & set(captured_vars))
+            # a value still carrying ${...} is an unresolved derivation, not
+            # truth — substituting it verbatim writes the literal reference
+            # into the generated header, which is worse than the honest
+            # cmake-default empty.
+            entry_vars = [v for v in entry_vars if "${" not in str(captured_vars[v])]
+            chunk = f'[[configure]]\ninput = "{in_rel}"\noutput = "{out_rel}"'
+            if entry_vars:
+                var_lines = "\n".join(
+                    '{} = "{}"'.format(
+                        var_name,
+                        str(captured_vars[var_name]).replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace('"', '\\"'),
+                    )
+                    for var_name in entry_vars
+                )
+                chunk += f"\n[configure.vars]\n{var_lines}"
+            configure_chunks.append(chunk)
+    configure_suffix = ""
+    if configure_chunks:
+        configure_suffix = "\n\n" + "\n\n".join(configure_chunks) + "\n"
     quoted = ", ".join(f'"{source}"' for source in sources)
     quoted_includes = ", ".join(f'"{item}"' for item in includes)
     toml_text = (
@@ -13238,6 +13360,8 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         f"sources = [{quoted}]\n"
         f"includes = [{quoted_includes}]\n"
     )
+    if configure_suffix:
+        toml_text = toml_text.rstrip("\n") + "\n" + configure_suffix
     try:
         (dep_root / "clap.toml").write_text(toml_text, encoding="utf-8")
     except OSError:
