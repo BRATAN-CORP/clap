@@ -11027,8 +11027,18 @@ def _cmake(args, source: Optional[Path], program_args=None) -> int:
             if coverage_report_path:
                 print(f"Coverage report written to {coverage_report_path}")
         else:
+            # ninja re-emits failed compile output on its own stdout — the
+            # subprocess stderrs merge there, never into cmake's stderr, so a
+            # build-phase failure carries its diagnostics in stdout exactly.
+            # SDL's wayland-scanner errors surfaced as a bare "CMake build
+            # failed" before this ordering; the tail cap keeps the failure
+            # readable when the log is thousands of units deep.
+            failure_text = result.stderr or ""
+            if not failure_text and result.stdout:
+                stdout_lines = result.stdout.splitlines()
+                failure_text = "\n".join(stdout_lines[-120:])
             print(
-                result.stderr or result.error or "CMake build failed", file=sys.stderr
+                failure_text or result.error or "CMake build failed", file=sys.stderr
             )
         if getattr(args, "timing", False):
             _print_timing(timing)
