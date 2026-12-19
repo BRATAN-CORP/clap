@@ -10614,7 +10614,17 @@ def _cmake_project_path(path: Path, *, explicit: bool = False) -> Optional[Path]
         # like hiredis, and driving them through cmake ignores the reviewed
         # layout the clap.toml pins (or fails outright on ancient
         # cmake_minimum_required versions modern cmake refuses).
-        return None
+        # the intentionally-empty manifest pins nothing, though: adoption
+        # writes exactly name+warnings for a cmake tree the extraction
+        # cannot faithfully translate, and a manifest without sources or
+        # targets keys is a placeholder, not a review — delegating to the
+        # real cmake is precisely what the empty manifest means.
+        try:
+            placeholder_table = tomllib.loads((candidate / "clap.toml").read_text(encoding="utf-8")).get("project", {})
+        except Exception:
+            placeholder_table = {"sources": True}
+        if "sources" in placeholder_table or "entry" in placeholder_table or "targets" in placeholder_table:
+            return None
     return candidate
 
 
