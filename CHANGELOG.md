@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.196.0
+
+2026-12-18
+
+The linkage-vocabulary wave: nghttp3 closes end-to-end, protobuf-c extraction from zero to the full graph.
+
+- **nghttp3 closes end-to-end** — libnghttp3.so, the static archive and the qpack example binary link with zero errors. cmake's legacy directory-scoped `link_libraries()` command applies its edges to every target the directory creates, and it is now in the extraction vocabulary exactly with that scope; system-library items flow into the libraries surface.
+- **Recursive use-site expansion** — cmake expands captured values recursively at the use site: mbedtls's `${MBEDTLS_TARGET_PREFIX}mbedtls` target-name derivation now resolves instead of staying a literal reference forever, and never-assigned nested names are default-build empty exactly as cmake reads them.
+- **get_filename_component PATH/NAME modes** — protobuf-c's MAIN_DIR derivation resolves; extraction went from zero targets to the full graph and libprotobuf-c.a archives end-to-end. PATH-family modes are pure string manipulation in cmake; only ABSOLUTE/REALPATH resolve against the base directory.
+- enet joins the validated catalog (zero-edit, libenet.a clean); ngtcp2's core library archives (the crypto helper layer is host truth — gnutls is not on the host).
+
 ## 0.195.0
 
 2026-12-18
