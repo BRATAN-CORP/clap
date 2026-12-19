@@ -5228,6 +5228,31 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # fails every one of these checks exactly as a developer
                 # utility should.
                 consumed_roots = set()
+                # the scan is pairwise over every excluded project x every
+                # cmake file, and lws's hundreds of minimal-example projects
+                # made the naive shape quadratic — minutes of pure scanning.
+                # inverted, it is linear: each file is read once and scanned
+                # once for every consumption spelling it carries, and the
+                # per-project verdicts become set membership. the evidence
+                # vocabulary is the tree's own: find_package/FetchContent
+                # naming the project, or namespaced target spellings.
+                evidence_names = {}
+                evidence_texts = {}
+                mention_probe = re.compile(
+                    r'(?i)(?:find_package\s*\(\s*"?([A-Za-z0-9_+-]+)|FetchContent_Declare\s*\(\s*"?([A-Za-z0-9_+-]+)|([A-Za-z0-9_+-]+)::)'
+                )
+                scan_file_parents = {}
+                for scan_file in cmake_files:
+                    try:
+                        scan_file_parents[scan_file] = scan_file.parent.resolve()
+                        evidence_texts[scan_file] = spliced_cmake_text(scan_file)
+                    except OSError:
+                        evidence_texts[scan_file] = ""
+                    names = evidence_names.setdefault(scan_file, set())
+                    for mention in mention_probe.finditer(evidence_texts[scan_file]):
+                        for group in mention.groups():
+                            if group:
+                                names.add(group)
                 for excluded_file in standalone_excluded:
                     try:
                         head_text = excluded_file.read_text(encoding="utf-8", errors="ignore")[:4000]
@@ -5244,23 +5269,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # consumers spell absl:: target names. both spellings are
                     # the tree's own consumption vocabulary.
                     consumption_names = {proj_name, excluded_file.parent.name}
-                    consumption_patterns = []
-                    for consumption_name in consumption_names:
-                        consumption_patterns.extend((
-                            re.compile(r'(?i)find_package\s*\(\s*"?' + re.escape(consumption_name) + r'[\s")]'),
-                            re.compile(r'(?i)FetchContent_Declare\s*\(\s*"?' + re.escape(consumption_name) + r'[\s")]'),
-                            re.compile(re.escape(consumption_name) + r"::"),
-                        ))
                     for other_file in cmake_files:
                         if other_file == excluded_file:
                             continue
-                        try:
-                            if other_file.parent.resolve() == nested_root or nested_root in other_file.parent.resolve().parents:
-                                continue
-                            other_text = spliced_cmake_text(other_file)
-                        except OSError:
+                        resolved_parent = scan_file_parents.get(other_file)
+                        if resolved_parent is not None and (resolved_parent == nested_root or nested_root in resolved_parent.parents):
                             continue
-                        if any(pat.search(other_text) for pat in consumption_patterns):
+                        if evidence_names.get(other_file, set()) & consumption_names:
                             consumed_roots.add(excluded_file)
                             break
                 standalone_excluded = [cf for cf in standalone_excluded if cf not in consumed_roots]
@@ -5272,10 +5287,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # guaranteed-broken half-state — the children either stand
                 # with their root or fall with it.
                 excluded_roots = [cf.parent.resolve() for cf in standalone_excluded]
+                parent_resolutions = {}
+                def _resolved_parent(cf):
+                    resolved = parent_resolutions.get(cf)
+                    if resolved is None:
+                        resolved = parent_resolutions[cf] = cf.parent.resolve()
+                    return resolved
                 cmake_files = [
                     cf for cf in cmake_files
                     if not any(
-                        cf.parent.resolve() == excl_root or excl_root in cf.parent.resolve().parents
+                        _resolved_parent(cf) == excl_root or excl_root in _resolved_parent(cf).parents
                         for excl_root in excluded_roots
                     )
                 ]
@@ -6801,24 +6822,25 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # gtest.cc and family, and a coverage gate that counts the
             # included family as missing misjudges the extraction. a unit
             # another unit includes by name drops out of the denominator.
-            include_probe_cache = {}
+            # the naive shape asked every unit's name against every other
+            # unit's text — quadratic in a thousand-unit tree (lws scans were
+            # minutes). inverted it is linear: each unit is read once, every
+            # include spelling it carries is one regex pass, and the verdict
+            # for a unit is set membership on its own stem.
+            include_scan = re.compile(r'include\s*[<"]([^<">]+)[">]')
+            included_names = set()
+            for other in non_main_units:
+                try:
+                    other_text = other.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for inc_match in include_scan.finditer(other_text):
+                    inc_path = inc_match.group(1)
+                    included_names.add(inc_path)
+                    included_names.add(inc_path.rsplit("/", 1)[-1])
             def is_included_unit(unit_path):
                 stem = unit_path.name
-                needle = f'"{stem}"'
-                needle_slash = f"/{stem}"
-                needle_angle = f"<{stem}"
-                for other in non_main_units:
-                    if other == unit_path:
-                        continue
-                    try:
-                        if other not in include_probe_cache:
-                            include_probe_cache[other] = other.read_text(encoding="utf-8", errors="ignore")
-                        text = include_probe_cache[other]
-                        if needle in text or needle_slash in text or needle_angle in text:
-                            return True
-                    except OSError:
-                        continue
-                return False
+                return stem in included_names
             non_main_units = [path for path in non_main_units if not is_included_unit(path)]
             # trees carry their tests, examples, benchmarks and fuzzers in
             # conventionally named directories, and those units are never part
@@ -6840,13 +6862,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     return True
                 words = re.split(r"[-_.]", lowered)
                 return any(word in aux_dirs for word in words)
+            _directory_resolved = directory.resolve()
             def is_aux_unit(path):
                 # the harness verdict belongs to the tree's own layout only:
                 # parts above the project root are the host's directory names
                 # (pytest's tmp lives under test_* exactly), never the
                 # project's harness.
                 try:
-                    rel_parts = path.resolve().relative_to(directory.resolve()).parts
+                    rel_parts = path.resolve().relative_to(_directory_resolved).parts
                 except (ValueError, OSError):
                     rel_parts = path.parts
                 # exact matches keep the historical contract on every part
@@ -6915,16 +6938,27 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             except NameError:
                 _excluded_unit_roots = []
             if _excluded_unit_roots:
+                # resolve once per unit, not once per unit per root — the
+                # pairwise shape multiplied a filesystem round-trip by every
+                # excluded project in the tree.
                 non_main_units = [
                     path for path in non_main_units
                     if not any(
-                        (directory / path).resolve() == root or root in (directory / path).resolve().parents
+                        resolved_unit == root or root in resolved_unit.parents
                         for root in _excluded_unit_roots
+                        for resolved_unit in [(directory / path).resolve()]
                     )
                 ]
+            # stem membership is a set lookup, not a pairwise scan: units x
+            # targets x sources was cubic in the cmake truth of a large tree.
+            voted_stems = {
+                Path(unit).stem
+                for target in cmake_targets
+                for unit in target["sources"]
+            }
             voted = sum(
                 1 for path in non_main_units
-                if any(Path(path).stem == Path(unit).stem for target in cmake_targets for unit in target["sources"])
+                if Path(path).stem in voted_stems
             )
             confident = bool(cmake_targets) and (not non_main_units or voted >= max(1, len(non_main_units) // 2))
             # A CMake entry point can live under build/cmake. Do not guess
