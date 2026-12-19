@@ -7322,6 +7322,51 @@ def parse_cmake_target_include_dirs(text: str, base_dir=None, preset_vars=None) 
     return out
 
 
+def scan_compile_probe_vars(text: str) -> set:
+    """result variables of cmake's compile-probe family that the executable
+    extraction cannot answer: check_c_source_compiles and its kin carry the
+    probe source inline (or worse, variable-held through macro indirection),
+    so no static extraction can compile them — but the result variable is
+    probe vocabulary all the same. the distinction decides region truth:
+    expat's HAVE_OFF_T is never any probe's result, so its undefined-is-false
+    reading is exact cmake truth, while curl's HAVE_IN_ADDR_T is answered by
+    a real configure probe the extraction merely cannot see — and executing
+    if(NOT HAVE_IN_ADDR_T) literally would bake a typedef the system headers
+    already provide. probe vocabulary convicts the region as undecidable,
+    which is the honest static reading."""
+    import re as _re
+    stripped = _strip_cmake_comments(text)
+    out = set()
+    # the compile-and-run probes spell the source first — inline C carrying
+    # parentheses of its own — and the result variable LAST. after the
+    # evaluator's multiline join each command is one logical line ending in
+    # its own close paren, so a greedy capture to the line-final paren spans
+    # the nested source exactly, and the result variable is its last token.
+    for family in (
+        r"check_(?:c|cxx)_source_(?:compiles|runs)",
+        r"check_(?:struct_has_member|type_exists|c_compiler_flag|cxx_compiler_flag|compiler_flag)",
+    ):
+        for match in _re.finditer(
+            r"(?im)^\s*" + family + r"\s*\((.*)\)\s*$",
+            stripped,
+        ):
+            tokens = match.group(1).split()
+            if tokens:
+                candidate = tokens[-1].strip().strip('"')
+                if _re.match(r"^[A-Za-z0-9_]+$", candidate):
+                    out.add(candidate)
+    # try_compile(VAR ...) spells the result variable FIRST — the legacy
+    # whole-file probe shape curl's curl_internal_test macro wraps: the
+    # source lives in a sibling file the static extraction cannot
+    # recompile, but the variable is probe vocabulary all the same.
+    for match in _re.finditer(
+        r'(?im)^\s*try_compile\s*\(\s*"?([A-Za-z0-9_]+)"?',
+        stripped,
+    ):
+        out.add(match.group(1))
+    return out
+
+
 def parse_cmake_checks(text: str, base_dir=None) -> list:
     """the probe vocabulary of cmake's ConfigureChecks idiom:
     check_include_file, check_include_files, check_function_exists,
