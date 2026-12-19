@@ -7217,6 +7217,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                 # fleet tree, which is exactly the default.
                                 base_name = target_name
                     macro = re.sub(r"[^A-Za-z0-9]", "_", base_name).upper()
+                    # EXPORT_MACRO_NAME overrides the macro stem outright:
+                    # libebml spells generate_export_header(ebml
+                    # EXPORT_MACRO_NAME EBML_DLL_API) and the consumers
+                    # compile against exactly that spelling, never the
+                    # target-derived default.
+                    macro_match = re.search(r"EXPORT_MACRO_NAME\s+(\S+)", geh.group(1))
+                    export_name = macro + "_EXPORT"
+                    static_stem = macro
+                    if macro_match:
+                        # the export macro is the exact spelling — cmake names
+                        # the file's central define EBML_DLL_API itself, and
+                        # the no-export/deprecated family derives from it.
+                        macro = re.sub(r"[^A-Za-z0-9]", "_", macro_match.group(1)).upper()
+                        export_name = macro
                     try:
                         cmake_rel = cmake_file.parent.relative_to(directory).as_posix()
                     except ValueError:
@@ -7227,14 +7241,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     header_text = (
                         f"#ifndef {guard}\n#define {guard}\n\n"
                         f"#ifdef {macro}_STATIC_DEFINE\n"
-                        f"#  define {macro}_EXPORT\n"
+                        f"#  define {export_name}\n"
                         f"#  define {macro}_NO_EXPORT\n"
                         f"#else\n"
-                        f"#  ifndef {macro}_EXPORT\n"
+                        f"#  ifndef {export_name}\n"
                         f"#    if defined(_WIN32) || defined(__CYGWIN__)\n"
-                        f"#      define {macro}_EXPORT __declspec(dllexport)\n"
+                        f"#      define {export_name} __declspec(dllexport)\n"
                         f"#    else\n"
-                        f"#      define {macro}_EXPORT __attribute__((visibility(\"default\")))\n"
+                        f"#      define {export_name} __attribute__((visibility(\"default\")))\n"
                         f"#    endif\n"
                         f"#  endif\n"
                         f"#  ifndef {macro}_NO_EXPORT\n"
@@ -7256,7 +7270,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         f"   DEPRECATED_EXPORT is EXPORT + DEPRECATED in one marker, and\n"
                         f"   rabbitmq-c's amqp.h annotates its legacy surface exactly this way. */\n"
                         f"#ifndef {macro}_DEPRECATED_EXPORT\n"
-                        f"#  define {macro}_DEPRECATED_EXPORT {macro}_EXPORT {macro}_DEPRECATED\n"
+                        f"#  define {macro}_DEPRECATED_EXPORT {export_name} {macro}_DEPRECATED\n"
                         f"#endif\n"
                         f"#ifndef {macro}_DEPRECATED_NO_EXPORT\n"
                         f"#  define {macro}_DEPRECATED_NO_EXPORT {macro}_NO_EXPORT {macro}_DEPRECATED\n"
