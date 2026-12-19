@@ -13862,6 +13862,30 @@ def test_adopt_cmake_tree_falls_back_to_passthrough_when_extraction_thin(tmp_pat
     assert "[[targets]]" not in manifest  # passthrough shape, cmake drives
 
 
+def test_adopt_cmake_extraction_survives_language_binding_units(tmp_path, monkeypatch):
+    """language bindings (jni/qml/python glue under bindings/) are never
+    compiled by the C build — cmake carries them for other runtimes.
+    counting them in the coverage denominator convicts honest extractions:
+    czmq's 42-unit library sat under 32 jni + 40 qml binding units and the
+    gate read the correct extraction as thin."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "set(lib_sources core.c util.c extra.c)\n"
+        "add_library(core ${lib_sources})\n"
+    )
+    for name in ("core", "util", "extra"):
+        (tmp_path / f"{name}.c").write_text(f"int {name}(void){{ return 1; }}\n")
+    jni = tmp_path / "bindings" / "jni" / "src"
+    jni.mkdir(parents=True)
+    for i in range(6):
+        (jni / f"org_example_Binding{i}.c").write_text("/* jni glue */\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "[[targets]]" in manifest
+    assert "core.c" in manifest
+
+
 def test_cmake_parse_set_accumulation_idiom():
     """set(VAR ${VAR} more.c) is cmake's list-building idiom — the prior
     value participates. hiredis builds hiredis_sources exactly this way."""
