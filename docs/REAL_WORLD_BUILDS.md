@@ -33,6 +33,7 @@ $ ./tests
 Validated end to end:
 
 - **googletest 1.15** (four libraries, assertions pass)
+- **wayland** (the display-server protocol itself: libwayland-client.so, libwayland-server.so and wayland-scanner all build, and the scanner — compiled at adoption through the compile-then-run machinery — generates the tree's own protocol headers from wayland.xml)
 - **libxkbcommon** (the keyboard-composition library every wayland and X11 stack links — libxkbcommon.so archives zero-error through meson adoption, with unfound optional dependencies dropping their targets exactly like -Dfeature=disabled users get)
 - **dav1d** (the production AV1 decoder — libdav1d.so plus the dav1d CLI and both fuzzers build zero-error through meson adoption, with project-wide arguments, per-target source-directory includes and pkg-config dependency truth all executing; the CLI runs and demands input honestly)
 - **fribidi** (the first meson-native tree: the meson interpreter executes the build logic — all six unicode tab files generate at adoption by compiling and running the tree's own gen-*-tab tools, and libfribidi.so plus the test binaries build zero-error with the reorder/par-direction tests passing)
