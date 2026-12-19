@@ -4719,6 +4719,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     if candidate in namespaced_system:
                         mapped = namespaced_system[candidate]
                         candidates_expanded = mapped if isinstance(mapped, list) else [mapped]
+                    elif "::" in candidate and candidate.rsplit("::", 1)[1].startswith("lib"):
+                        # the find-module idiom: Find*.cmake creates a
+                        # namespaced imported target for the SYSTEM library it
+                        # located, spelled X::libY by convention — CURL::libpsl
+                        # is libpsl exactly. not a guess about the tree: the
+                        # namespace marks it as an import, and the lib prefix
+                        # is the system library's own name.
+                        candidates_expanded = [candidate.rsplit("::", 1)[1][3:]]
                     elif "::" in candidate:
                         continue
                     for candidate in candidates_expanded:
@@ -4775,6 +4783,10 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                         _nss = _namespaced_system_libs()
                         if candidate in _nss:
                             candidate = _nss[candidate]
+                        elif "::" in candidate and candidate.rsplit("::", 1)[1].startswith("lib"):
+                            candidate = candidate.rsplit("::", 1)[1][3:]
+                            if isinstance(candidate, list):
+                                continue
                         elif "::" in candidate:
                             continue
                         libs = target.setdefault("libraries", [])
