@@ -3243,6 +3243,18 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                     continue
                 if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
                     continue  # set() keywords, never values
+                if token.startswith("$<") and token.endswith(">"):
+                    genex_evaluated = _eval_genex(token, lambda piece: expand_embedded(piece) if "$" in piece else piece)
+                    if genex_evaluated is not None and not str(genex_evaluated).startswith("$<"):
+                        # statically evaluable genex resolves against host
+                        # truth at capture time exactly like cmake at generate
+                        # time — mimalloc's config-conditional unity-or-full
+                        # sources choice: no build type means the else branch,
+                        # and quoting the whole token changes nothing about it.
+                        for piece in str(genex_evaluated).replace(";", " ").split():
+                            if piece.strip():
+                                items.append(piece.strip())
+                        continue
                 if literal_quoted:
                     items.append(token)
                 elif token.startswith("$<") and token.endswith(">"):
@@ -3718,6 +3730,96 @@ def _positional_assignment_events(text: str) -> dict:
             if name:
                 events.setdefault(name, []).append((pos, "unset", ""))
     return events
+
+
+def _split_genex_args(body):
+    """comma-split a genex argument body respecting nested $<...> depth —
+    the IF branches themselves carry nested generator expressions."""
+    parts, depth, current = [], 0, []
+    i = 0
+    while i < len(body):
+        if body.startswith("$<", i):
+            depth += 1
+            current.append("$<")
+            i += 2
+            continue
+        ch = body[i]
+        if ch == ">" and depth:
+            depth -= 1
+            current.append(ch)
+        elif ch == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+        else:
+            current.append(ch)
+        i += 1
+    parts.append("".join(current))
+    return parts
+
+
+def _eval_genex(expr, expand_ref):
+    """evaluate a nested generator expression against host truth, exactly
+    like cmake at generate time for a single-config build with no build
+    type: $<CONFIG:Release> is FALSE because the configuration is empty —
+    mimalloc's $<IF:$<OR:$<CONFIG:Release>,...>,src/static.c,${mi_sources}>
+    resolves to the full unit list, never the unity TU. expand_ref is the
+    caller's variable-reference expansion for embedded ${VAR}. returns
+    None when the expression is not a statically evaluable genex."""
+    expr = expr.strip()
+    if not (expr.startswith("$<") and expr.endswith(">")):
+        return None
+    inner = expr[2:-1]
+    # nested depth-aware extraction of head:arguments at the top level
+    depth = 0
+    split_at = None
+    for i, ch in enumerate(inner):
+        if inner.startswith("$<", i):
+            depth += 1
+        elif ch == ">" and depth:
+            depth -= 1
+        elif ch == ":" and depth == 0:
+            split_at = i
+            break
+    if split_at is None:
+        return None
+    head = inner[:split_at].upper()
+    args_body = inner[split_at + 1:]
+    args = _split_genex_args(args_body)
+
+    def truthy(value):
+        if value is None:
+            return False
+        falsey = ("", "0", "OFF", "NO", "FALSE", "N", "IGNORE", "NOTFOUND")
+        return not (str(value).upper() in falsey or str(value).endswith("-NOTFOUND"))
+
+    def eval_operand(piece):
+        piece = piece.strip()
+        if piece.startswith("$<"):
+            return _eval_genex(piece, expand_ref)
+        return expand_ref(piece)
+
+    if head == "CONFIG" and args:
+        # single-config truth: no build type means the empty configuration,
+        # which matches nothing — exactly cmake's generate-time answer.
+        return "0"
+    if head == "BOOL" and args:
+        return "1" if truthy(eval_operand(args[0])) else "0"
+    if head == "NOT" and args:
+        return "0" if truthy(eval_operand(args[0])) else "1"
+    if head in ("AND", "OR"):
+        values = [truthy(eval_operand(piece)) for piece in args]
+        return ("1" if all(values) else "0") if head == "AND" else ("1" if any(values) else "0")
+    if head in ("EQUAL", "STREQUAL") and len(args) == 2:
+        left, right = eval_operand(args[0]), eval_operand(args[1])
+        return "1" if str(left) == str(right) else "0"
+    if head == "IF" and len(args) == 3:
+        branch = args[1] if truthy(eval_operand(args[0])) else args[2]
+        return eval_operand(branch) if branch.strip().startswith("$<") else expand_ref(branch)
+    if head in ("BUILD_INTERFACE", "INSTALL_INTERFACE"):
+        return expand_ref(args[0]) if head == "BUILD_INTERFACE" and args else ""
+    if head in ("0", "1") or head in ("FALSE", "TRUE"):
+        return "1" if head in ("1", "TRUE") else "0"
+    return None
 
 
 def _replay_items_at(events, var, pos, strip_item, _inherited_seed=None):
