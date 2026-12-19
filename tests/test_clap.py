@@ -11009,6 +11009,33 @@ def test_cmake_parse_cxx_plus_extension_is_source(tmp_path):
     assert "cxxext" in names
 
 
+def test_parent_scope_export_is_not_a_local_write(tmp_path):
+    """cmake scope truth: set(X value PARENT_SCOPE) writes only the parent
+    scope — the file-local binding is unchanged. lws inlines
+    export_to_parent_intermediate() into set(SOURCES ${SOURCES}
+    PARENT_SCOPE), and treating that as a local set re-keys the mutation
+    stream away from append-only inheritance."""
+    from clap_compiler import cmake_parse
+    for name in ("core1.c", "core2.c", "display.c"):
+        (tmp_path / name).write_text("int x;\n")
+    text = (
+        "list(APPEND SOURCES display.c)\n"
+        "set(SOURCES ${SOURCES} PARENT_SCOPE)\n"
+        "add_library(websockets STATIC ${SOURCES})\n"
+    )
+    targets = cmake_parse.parse_cmake_targets(
+        text,
+        base_dir=tmp_path,
+        preset_vars={"SOURCES": ["core1.c", "core2.c"]},
+    )
+    assert targets, "the add_library must extract"
+    sources = targets[0]["sources"]
+    assert "core1.c" in sources and "core2.c" in sources, (
+        f"the export write must not erase the inherited scope: {sources}"
+    )
+    assert "display.c" in sources, f"the file's own append must land: {sources}"
+
+
 def test_config_conditional_genex_resolves_else_branch_without_build_type(tmp_path):
     """cmake generate-time truth for a single-config build with no build
     type: $<CONFIG:Release> is FALSE because the configuration is empty.

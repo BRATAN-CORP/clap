@@ -3720,6 +3720,19 @@ def _positional_assignment_events(text: str) -> dict:
         if cmd == "set":
             parts = body.split(None, 1)
             if len(parts) == 2:
+                if _re.search(r"(?:^|\s)PARENT_SCOPE(?:\s|$)", parts[1]):
+                    # cmake scope truth: set(X value PARENT_SCOPE) writes
+                    # the PARENT scope only — the file-local binding is
+                    # exactly what it was before the statement, unchanged.
+                    # recording it as a local write turns the export into a
+                    # reset of the local stream: lws's inlined
+                    # export_to_parent_intermediate() expands to
+                    # set(SOURCES ${SOURCES} PARENT_SCOPE), and treating
+                    # that as a local set re-keyed the whole mutation
+                    # stream away from append-only inheritance, hollowing
+                    # the library target to the one unit the file appends
+                    # itself.
+                    continue
                 events.setdefault(parts[0].strip('"'), []).append((pos, "set", parts[1]))
         elif cmd == "list":
             parts = body.split(None, 2)
