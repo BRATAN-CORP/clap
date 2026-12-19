@@ -1633,6 +1633,7 @@ def build(
     unity: int = 0,
     per_file_flags: Optional[Dict] = None,
     pch: Optional[Path] = None,
+    cpp_override: Optional[bool] = None,
 ) -> BuildResult:
     files = [Path(file).resolve() for file in files]
     output = Path(output).resolve()
@@ -1657,6 +1658,12 @@ def build(
         )
 
     cpp = any(is_cpp_file(path) for path in files)
+    if cpp_override is not None:
+        # cmake's linker-language truth: the driver is the highest-preference
+        # language among the target's own sources AND every static library it
+        # links. the caller knows the sibling graph; this function only sees
+        # its own translation units, so the composition answer rides in.
+        cpp = cpp_override
     if not dry_run:
         output.parent.mkdir(parents=True, exist_ok=True)
     cwd = Path.cwd() if cwd is None else Path(cwd)

@@ -10993,6 +10993,43 @@ def test_multi_target_build_produces_every_artifact_in_bin(tmp_path, monkeypatch
     assert "client:42" in out
 
 
+def test_c_executable_linking_cpp_static_library_uses_cxx_driver(tmp_path, monkeypatch):
+    """cmake's linker-language truth: a C executable linking a C++ static
+    library links with the C++ driver, because the archive's objects
+    reference the C++ runtime the C driver never pulls. edlib's
+    helloWorld.c → edlib.cpp shape fails with undefined std:: symbols
+    otherwise."""
+    (tmp_path / "clap.toml").write_text(
+        """[project]
+name = "mixed"
+
+[[targets]]
+name = "cpplib"
+artifact = "static"
+sources = ["lib.cpp"]
+
+[[targets]]
+name = "app"
+sources = ["app.c"]
+link = ["cpplib"]
+"""
+    )
+    (tmp_path / "lib.cpp").write_text(
+        "#include <string>\n"
+        "extern \"C\" int answer_len(void) { std::string s = \"abcdef\"; return (int)s.size(); }\n"
+    )
+    (tmp_path / "app.c").write_text(
+        "extern int answer_len(void);\n"
+        "int main(void) { return answer_len() == 6 ? 0 : 1; }\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    app = tmp_path / "bin" / ("app.exe" if os.name == "nt" else "app")
+    assert app.is_file()
+    rc = subprocess.run([str(app)], capture_output=True).returncode
+    assert rc == 0
+
+
 def test_multi_target_run_requires_only_when_ambiguous(tmp_path, monkeypatch, capsys):
     _write_multi_target_project(tmp_path)
     monkeypatch.chdir(tmp_path)

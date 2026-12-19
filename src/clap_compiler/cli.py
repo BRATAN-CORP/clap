@@ -13888,6 +13888,34 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
     if profile_name and not args.output and not (project and project.output):
         output = output.with_name(f"{output.stem}-{profile_name}{output.suffix}")
     cpp = any(is_cpp_file(path) for path in sources)
+    if not cpp and project is not None and project.link and siblings:
+        # cmake's linker-language truth: the driver is the highest-preference
+        # language among the target's own sources AND every static library it
+        # links — a C executable linking a C++ archive links with the C++
+        # driver, because the archive's objects reference the C++ runtime
+        # the C driver never pulls. edlib's helloWorld.c → edlib.cpp shape
+        # is exactly this, and real cmake links it with CXX.
+        closure_seen = set()
+
+        def _cpp_closure(root):
+            for dep in getattr(siblings.get(root), "link", []) or []:
+                if dep not in closure_seen:
+                    closure_seen.add(dep)
+                    _cpp_closure(dep)
+
+        link_roots = []
+        for dependency in project.link:
+            if dependency not in closure_seen:
+                closure_seen.add(dependency)
+                link_roots.append(dependency)
+            _cpp_closure(dependency)
+        for dep_name in closure_seen:
+            sibling = siblings.get(dep_name)
+            if sibling is None:
+                continue
+            if any(is_cpp_file(Path(str(unit))) for unit in getattr(sibling, "sources", []) or []):
+                cpp = True
+                break
     preferred_compiler = args.compiler or (project.compiler if project else None)
     bootstrap_likely = (
         not args.offline
@@ -14673,6 +14701,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 unity=_unity_batch_size(args, project),
                 per_file_flags=_per_file_flags(project),
                 pch=resolved_pch,
+                cpp_override=cpp,
             )
     timing["compile"] = round(time.monotonic() - compile_started, 6)
     timing_steps = []
