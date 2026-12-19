@@ -7469,11 +7469,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     if not re.match(r"^[A-Za-z0-9_+-]+$", target_name):
                         continue
                     export_rel = target_name.lower() + "_export.h"
+                    export_root_anchored = False
                     efn = re.search(r"EXPORT_FILE_NAME\s+(\S+)", geh.group(1))
                     if efn:
                         export_rel = efn.group(1).strip().strip('"')
                         for binprefix in ("${CMAKE_CURRENT_BINARY_DIR}/", "${PROJECT_BINARY_DIR}/", "${CMAKE_BINARY_DIR}/"):
                             if export_rel.startswith(binprefix):
+                                # the binary-dir anchor decides where the header
+                                # lands: CURRENT is the file's own directory
+                                # mirrored into the build, PROJECT/CMAKE are the
+                                # build ROOT — which in the adoption reading is
+                                # the tree root, never the subdirectory the
+                                # generate call happens to sit in. cpr's
+                                # ${PROJECT_BINARY_DIR}/cpr_generated_includes/cpr/cprexport.h
+                                # is the canonical spelling: written beside the
+                                # configure outputs at the root, included as
+                                # <cpr/cprexport.h> through the root-level dir.
+                                export_root_anchored = binprefix != "${CMAKE_CURRENT_BINARY_DIR}/"
                                 export_rel = export_rel[len(binprefix):]
                                 break
                         else:
@@ -7483,6 +7495,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             # own variable name.
                             binvar = re.match(r"^\$\{[A-Za-z0-9_+-]*BINARY_DIR\}/", export_rel)
                             if binvar:
+                                export_root_anchored = True
                                 export_rel = export_rel[binvar.end():]
                         if export_rel.startswith("$"):
                             continue
@@ -7535,7 +7548,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         cmake_rel = cmake_file.parent.relative_to(directory).as_posix()
                     except ValueError:
                         continue
-                    out_dir = directory if cmake_rel == "." else cmake_file.parent
+                    out_dir = directory if (cmake_rel == "." or export_root_anchored) else cmake_file.parent
                     out_path = out_dir / export_rel
                     guard = macro + "_EXPORT_H"
                     header_text = (
