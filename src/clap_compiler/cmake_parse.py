@@ -346,6 +346,23 @@ def extract_cmake_functions(text: str) -> dict:
 
 
 
+def _cmake_intmath_tree(expr_text):
+    """parse a cmake math(EXPR) expression into an AST with integer division:
+    cmake truncates / exactly like C, where python's float division would
+    silently drift (1/10 must be 0, never 0.1)."""
+    import ast as _ast_im
+    tree = _ast_im.parse(re.sub(r"\s+", " ", expr_text.strip()), mode="eval")
+
+    class _intdiv(_ast_im.NodeTransformer):
+        def visit_BinOp(self, node):
+            self.generic_visit(node)
+            if isinstance(node.op, _ast_im.Div):
+                node.op = _ast_im.FloorDiv()
+            return node
+
+    return _intdiv().visit(tree)
+
+
 def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
     """cmake is imperative: a variable's value at a use site is whatever the
     assignments ABOVE it produced. flat capture + global substitution gets
@@ -754,9 +771,20 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
         # the unrolled-loop accumulation chains (nghttp2's HexVersion nibble
         # walk) compute per-iteration values exactly this way, and a capture
         # blind to the arithmetic leaves the accumulator stuck at its seed.
-        math_match = _re.match(r'^\s*math\s*\(\s*EXPR\s+"?([A-Za-z0-9_+-]+)"?\s+"([^"]+)"\s*\)\s*$', line, _re.I)
+        math_match = _re.match(r'^\s*math\s*\(\s*EXPR\s+"?([A-Za-z0-9_+-]+)"?\s+"([^"]+)"(?:\s+OUTPUT_FORMAT\s+(HEXADECIMAL|DECIMAL))?\s*\)\s*$', line, _re.I)
         if math_match:
             expr_text = math_match.group(2)
+            # cmake expands variables inside the expression before evaluating
+            # it — libde265's NUMERIC_VERSION chain spells ${_maj_bcd} over
+            # values math itself just computed. substitution against the
+            # running state is exact for the integer literals this gate then
+            # admits; anything still holding a reference simply never enters.
+            def _math_subst(match):
+                held = variables.get(match.group(1))
+                if held and len(held) == 1 and _re.match(r"^-?[0-9]+$", held[0]):
+                    return held[0]
+                return match.group(0)
+            expr_text = _re.sub(r"\$\{([A-Za-z0-9_+-]+)\}", _math_subst, expr_text)
             if _re.match(r"^[0-9+\-*/%()\s<>&|^~]+$", expr_text):
                 try:
                     import ast as _ast_math
@@ -767,8 +795,21 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
                                     _ast_math.BitXor, _ast_math.Invert, _ast_math.USub, _ast_math.UAdd,
                                     _ast_math.FloorDiv, _ast_math.Pow)
                     if all(isinstance(node, allowed_math) for node in _ast_math.walk(tree_math)):
+                        # cmake math division is integer division — the / in
+                        # the BCD chains means trunc exactly like C, and
+                        # python's float / would silently drift the result.
+                        class _intdiv(_ast_math.NodeTransformer):
+                            def visit_BinOp(self, node):
+                                self.generic_visit(node)
+                                if isinstance(node.op, _ast_math.Div):
+                                    node.op = _ast_math.FloorDiv()
+                                return node
+                        tree_math = _intdiv().visit(tree_math)
                         value = eval(compile(tree_math, "<math>", "eval"), {"__builtins__": {}}, {})
-                        variables[math_match.group(1)] = [str(int(value))]
+                        if math_match.group(3) and math_match.group(3).upper() == "HEXADECIMAL":
+                            variables[math_match.group(1)] = [hex(int(value))]
+                        else:
+                            variables[math_match.group(1)] = [str(int(value))]
                 except Exception:
                     pass
             out_lines.append(line)
@@ -2887,7 +2928,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         r"|string\s*\(\s*STRIP\s+\S+\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*TOUPPER\s+\"?([^\")\s]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)"
         r"|string\s*\(\s*REGEX\s+REPLACE\s+\"([^\"]+)\"\s+\"([^\"]*)\"\s+\"?([A-Za-z0-9_+-]+)\"?\s+(\"[^\"]*\"|\S+)\s*\)"
-        r"|unset\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?(?:\s+CACHE)?\s*\)|math\s*\(\s*EXPR\s+\"?([A-Za-z0-9_+-]+)\"?\s+\"([^\"]+)\"\s*\)"
+        r"|unset\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?(?:\s+CACHE)?\s*\)|math\s*\(\s*EXPR\s+\"?([A-Za-z0-9_+-]+)\"?\s+\"([^\"]+)\"(?:\s+OUTPUT_FORMAT\s+(?:HEXADECIMAL|DECIMAL))?\s*\)"
         r"|execute_process\s*\(\s*COMMAND\s+getconf\s+([A-Za-z0-9_]+)[^)]*?OUTPUT_VARIABLE\s+\"?([A-Za-z0-9_+-]+)\"?[^)]*\))"
         r"|list\s*\(\s*REMOVE_ITEM\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
     )
@@ -3132,9 +3173,10 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                     # inside the quoted form is a separator exactly like a space
                     # (libxml2 spells its version-number arithmetic across four
                     # lines), while python's parser reads it as a hard stop.
-                    tree = _ast.parse(_re.sub(r"\s+", " ", expr_resolved.strip()), mode="eval")
+                    tree = _cmake_intmath_tree(expr_resolved)
                     if all(isinstance(node, (_ast.Expression, _ast.BinOp, _ast.UnaryOp, _ast.Constant, _ast.Add, _ast.Sub, _ast.Mult, _ast.Div, _ast.Mod, _ast.USub, _ast.UAdd, _ast.FloorDiv)) for node in _ast.walk(tree)):
-                        variables[match.group(23)] = [str(int(eval(compile(tree, "<math>", "eval"), {"__builtins__": {}}, {})))]
+                        _mv = int(eval(compile(tree, "<math>", "eval"), {"__builtins__": {}}, {}))
+                        variables[match.group(23)] = [hex(_mv) if "OUTPUT_FORMAT" in match.group(0) and "HEXADECIMAL" in match.group(0).upper() else str(_mv)]
                 except (SyntaxError, ZeroDivisionError, ValueError, TypeError):
                     pass
             continue
@@ -3532,7 +3574,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
     # fixpoint above every operand is a literal, which is exactly when cmake
     # would evaluate the expression.
     import ast as _ast2
-    for math_match in _re.finditer(r'(?im)^\s*math\s*\(\s*EXPR\s+"?([A-Za-z0-9_+-]+)"?\s+"([^"]+)"\s*\)', stripped):
+    for math_match in _re.finditer(r'(?im)^\s*math\s*\(\s*EXPR\s+"?([A-Za-z0-9_+-]+)"?\s+"([^"]+)"(?:\s+OUTPUT_FORMAT\s+(?:HEXADECIMAL|DECIMAL))?\s*\)', stripped):
         out_var, expr2 = math_match.group(1), math_match.group(2)
         if variables.get(out_var):
             continue
@@ -3543,9 +3585,10 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         if "NANX" in resolved2 or not _re.match(r"^[0-9+\-*/%()\s]+$", resolved2):
             continue
         try:
-            tree2 = _ast2.parse(_re.sub(r"\s+", " ", resolved2.strip()), mode="eval")
+            tree2 = _cmake_intmath_tree(resolved2)
             if all(isinstance(node, (_ast2.Expression, _ast2.BinOp, _ast2.UnaryOp, _ast2.Constant, _ast2.Add, _ast2.Sub, _ast2.Mult, _ast2.Div, _ast2.Mod, _ast2.USub, _ast2.UAdd, _ast2.FloorDiv)) for node in _ast2.walk(tree2)):
-                variables[out_var] = [str(int(eval(compile(tree2, "<math>", "eval"), {"__builtins__": {}}, {})))]
+                _mv2 = int(eval(compile(tree2, "<math>", "eval"), {"__builtins__": {}}, {}))
+                variables[out_var] = [hex(_mv2) if "HEXADECIMAL" in math_match.group(0).upper() else str(_mv2)]
         except (SyntaxError, ZeroDivisionError, ValueError, TypeError):
             pass
     # string(REGEX MATCH pattern out input) — the match-or-empty derivation.
