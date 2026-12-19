@@ -7246,6 +7246,14 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
             probes.append(probe)
     for match in _re.finditer(r'(?im)^\s*check_include_file\s*\(\s*"?([^"\s)]+)"?\s+([A-Za-z0-9_]+)', stripped):
         emit("include", match.group(1), match.group(2))
+    for match in _re.finditer(r'(?im)^\s*check_include_file_cxx\s*\(\s*"?([^"\s)]+)"?\s+([A-Za-z0-9_]+)', stripped):
+        # cmake's CheckIncludeFileCXX is the C++-compiler sibling — same
+        # header-presence contract, same answer vocabulary; the system
+        # headers glog probes (unistd.h, pwd.h, sys/syscall.h) expose the
+        # same surface to both languages. glog spells its ENTIRE posix
+        # feature surface this way — without it HAVE_UNISTD_H never seeds,
+        # unistd.h stays unincluded, and close/dup compile undeclared.
+        emit("include", match.group(1), match.group(2))
     for match in _re.finditer(r'(?im)^\s*check_include_files\s*\(\s*(?:"([^"]+)"|([^\s;)]+))\s*;?\s*([A-Za-z0-9_]+)', stripped):
         # the plural form is an AND-probe over a header list — clap's
         # include kind answers one header at a time, so the honest

@@ -5292,6 +5292,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # parse_cmake_checks scans for.
             probe_builtin_names = {
                 "check_symbol_exists", "check_include_file", "check_include_files",
+                "check_include_file_cxx", "check_cxx_symbol_exists",
                 "check_function_exists", "check_library_exists", "check_type_size",
                 "check_c_source_compiles", "check_cxx_source_compiles",
                 "check_struct_has_member", "check_c_source_runs",
@@ -13124,6 +13125,7 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
         pass
     probe_builtin_names = {
         "check_symbol_exists", "check_include_file", "check_include_files",
+        "check_include_file_cxx", "check_cxx_symbol_exists",
         "check_function_exists", "check_library_exists", "check_type_size",
         "check_c_source_compiles", "check_cxx_source_compiles",
         "check_struct_has_member", "check_c_source_runs",
