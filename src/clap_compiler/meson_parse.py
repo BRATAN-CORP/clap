@@ -372,6 +372,9 @@ class InternalDep:
     def __init__(self, kwargs):
         self.kwargs = kwargs
 
+    def found(self):
+        return True
+
 
 
 def _prefix_text(value):
@@ -649,7 +652,18 @@ class MesonObject:
         return self.interp.project_name
 
     def project_version(self):
-        return self.interp.project_version
+        interp = self.interp
+        best = None
+        for scope_dir, _name, version in interp.project_scopes:
+            try:
+                if str(interp.current_dir).startswith(scope_dir):
+                    if best is None or len(scope_dir) >= len(best[0]):
+                        best = (scope_dir, version)
+            except TypeError:
+                continue
+        if best is not None:
+            return best[1]
+        return interp.project_version
 
     def get_compiler(self, lang, **kwargs):
         return Compiler(self.interp, lang)
@@ -684,8 +698,8 @@ class MesonObject:
     def is_subproject(self):
         return False
 
-    def override_dependency(self, *a, **k):
-        return None
+    def override_dependency(self, name, dep=None, **k):
+        self.interp.dep_registry[str(name)] = dep
 
     def add_install_script(self, *a, **k):
         return None
@@ -732,6 +746,7 @@ class Interpreter:
         self.configure_outputs = []  # list of (output_path_in_build, rel_build_dir)
         self.project_name = ""
         self.project_version = ""
+        self.project_scopes = []
         self.options = {}
         self.dep_registry = {}
         self.probe_cache = {}
@@ -1298,8 +1313,16 @@ class Interpreter:
     # -- builtin function implementations ---------------------------------------
     def fn_project(self, args, kwargs):
         name = args[0] if args else ""
-        self.project_name = name
-        self.project_version = str(kwargs.get("version", ""))
+        version = str(kwargs.get("version", ""))
+        # meson truth: each project() scope — the main tree and every
+        # subproject — keeps its own name/version. meson.project_version()
+        # answers for the project whose directory contains the file asking,
+        # so a subproject's project() never clobbers the main tree's version
+        # for files back in the parent.
+        self.project_scopes.append((str(self.current_dir), name, version))
+        if self.current_dir == self.root or not self.project_name:
+            self.project_name = name
+            self.project_version = version
         self.variables["meson"] = MesonObject(self)
 
     def fn_configuration_data(self, args, kwargs):
@@ -1685,7 +1708,25 @@ class Interpreter:
         return GeneratedFile(str(output), str(self.current_dir), str(build_dir))
 
     def fn_subproject(self, args, kwargs):
-        return SubprojectNotFound()
+        # meson truth: subproject() executes subprojects/<name>/meson.build in
+        # the same interpreter universe and hands back an object whose
+        # get_variable reads what the subproject exported. empty wraps (an
+        # uninitialized submodule) honestly answer not-found.
+        name = str(args[0]) if args else ""
+        sub_dir = self.root / "subprojects" / name
+        interp = self
+
+        class _Subproject:
+            def found(self):
+                return (sub_dir / "meson.build").exists()
+
+            def get_variable(self, varname, default=None):
+                return interp.variables.get(str(varname), default if default is not None else "")
+
+        if not (sub_dir / "meson.build").exists():
+            return SubprojectNotFound()
+        self.execute_file(str(sub_dir / "meson.build"))
+        return _Subproject()
 
     def fn_gettext(self, args, kwargs):
         return None
@@ -1904,6 +1945,50 @@ class ImportModule:
         self.name = name
         self._interp = interp
 
+    def _mkenums(self, name, kwargs=None):
+        # full mkenums: the tree carries its own glib-mkenums template files
+        # (c_template/h_template) — execute glib-mkenums once per output with
+        # --template exactly like meson's gnome module does.
+        interp = self._interp
+        kwargs = kwargs or {}
+        if interp is None:
+            return MkenumsResult()
+        import shutil
+        if not shutil.which("glib-mkenums"):
+            return MkenumsResult()
+        sources = kwargs.get("sources", [])
+        if not isinstance(sources, list):
+            sources = [sources]
+        hdrs = []
+        for s in sources:
+            path = Path(s)
+            if not path.is_absolute():
+                path = interp.current_dir / path
+            hdrs.append(str(path))
+        build_dir = interp.build_dir_for(interp.current_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        produced = []
+        for template_key, out_name in (("c_template", f"{name}.c"), ("h_template", f"{name}.h")):
+            template = kwargs.get(template_key)
+            if template is None:
+                continue
+            tpath = Path(str(template))
+            if not tpath.is_absolute():
+                tpath = interp.current_dir / str(template)
+            if not tpath.exists():
+                continue
+            try:
+                proc = subprocess.run(
+                    ["glib-mkenums", "--template", str(tpath)] + hdrs,
+                    capture_output=True, timeout=120,
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    (build_dir / out_name).write_bytes(proc.stdout)
+                    produced.append(GeneratedFile(out_name, str(interp.current_dir), str(build_dir)))
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return MkenumsResult(produced)
+
     def _mkenums_simple(self, name, kwargs=None):
         interp = self._interp
         kwargs = kwargs or {}
@@ -2010,6 +2095,8 @@ class ImportModule:
             return lambda *a, **k: _PythonInstallation()
         if self.name == "gnome" and item == "mkenums_simple":
             return self._mkenums_simple
+        if self.name == "gnome" and item == "mkenums":
+            return self._mkenums
         if self.name == "fs" and item == "copyfile":
             return self._fs_copyfile
         def noop(*a, **k):
@@ -2269,6 +2356,28 @@ def extract_targets(interp: Interpreter):
                         for sub in _flatten(inner_inc if isinstance(inner_inc, list) else [inner_inc]):
                             if isinstance(sub, IncludeDirs):
                                 dep_inc.extend(sub.paths)
+                    # declare_dependency(sources:) splices the dependency's own
+                    # units into every consumer — gvdb is exactly that shape:
+                    # a copylib carried as sources on the dependency object.
+                    inner_src = entry.kwargs.get("sources")
+                    if inner_src is not None:
+                        for sub in _flatten(inner_src if isinstance(inner_src, list) else [inner_src]):
+                            text = str(sub)
+                            if not text.endswith(_SOURCE_SUFFIXES):
+                                continue
+                            dep_unit = text
+                            if os.path.isabs(dep_unit):
+                                try:
+                                    dep_unit = Path(dep_unit).resolve().relative_to(root).as_posix()
+                                except ValueError:
+                                    pass
+                            else:
+                                for anchor in (target.source_dir, root):
+                                    if (anchor / dep_unit).exists():
+                                        dep_unit = (anchor / dep_unit).resolve().relative_to(root).as_posix()
+                                        break
+                            if dep_unit not in sources and not os.path.isabs(dep_unit):
+                                sources.append(dep_unit)
         for path in dep_inc:
             if os.path.isabs(path):
                 try:
