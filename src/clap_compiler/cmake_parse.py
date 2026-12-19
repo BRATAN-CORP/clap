@@ -1352,17 +1352,28 @@ def cmake_unconditional_text(text: str) -> str:
     kept = []
     depth = 0
     in_quotes = False
+    string_kept = False
     for line in lines:
         stripped = line.strip()
         # a line opening inside a multiline quoted string is string content,
         # never a command: probe bodies carry C source whose own if/endif
         # spellings must not move the region depth (libjpeg-turbo's
         # check_c_source_compiles fragments swallowed the rest of the file).
+        # it is still content of the command that opened the string though —
+        # when that command survives, the string's lines must survive with
+        # it: dropping them unterminates the quote and the capture downstream
+        # swallows every following assignment into the phantom string
+        # (libzmq's `set(ZMQ_CV_IMPL ... CACHE STRING "Choose ... Valid
+        # values are\nstl11, ...")` lost its closing line and took the
+        # ZMQ_USE_CV_IMPL_STL11 chain down with it).
         if in_quotes:
+            if string_kept:
+                kept.append(line)
             for ci, ch in enumerate(line):
                 if ch == chr(34) and (ci == 0 or line[ci - 1] != chr(92)):
                     in_quotes = not in_quotes
             continue
+        line_kept = False
         if _re.match(r"(?i)^if\s*\(", stripped):
             depth += 1
         elif _re.match(r"(?i)^endif\s*\(", stripped) or _re.match(r"(?i)^endif\s*$", stripped):
@@ -1371,9 +1382,12 @@ def cmake_unconditional_text(text: str) -> str:
             pass
         elif depth == 0:
             kept.append(line)
+            line_kept = True
         for ci, ch in enumerate(line):
             if ch == chr(34) and (ci == 0 or line[ci - 1] != chr(92)):
                 in_quotes = not in_quotes
+                if in_quotes:
+                    string_kept = line_kept
     return "\n".join(kept) + "\n"
 
 
