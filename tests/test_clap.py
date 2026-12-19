@@ -14004,6 +14004,25 @@ def test_adopt_check_link_namespaced_targets_resolve_to_host_libraries(tmp_path)
     assert '"crypto"' in manifest
 
 
+def test_configure_template_non_utf8_bytes_roundtrip(tmp_path):
+    """proj ships configure templates carrying binary fragments — cmake's
+    substitution is byte-mechanical, never encoding-strict. surrogateescape
+    round-trips the bytes exactly where a strict read crashed the whole
+    configure step."""
+    from clap_compiler.configure import run_configure
+    template = tmp_path / "bin.h.in"
+    template.write_bytes(b"#define X @XVAL@\n\x87\x88binary\n")
+    written = run_configure(
+        [{"input": "bin.h.in", "output": "bin.h", "vars": {"XVAL": "1"}}],
+        {},
+        tmp_path,
+    )
+    assert written, "the configure writes the output"
+    out = (tmp_path / "bin.h").read_bytes()
+    assert b"\x87\x88binary" in out
+    assert b"#define X 1" in out
+
+
 def test_cmake_c_standard_defaults_to_gnu_dialect(tmp_path):
     """C_EXTENSIONS defaults ON in cmake — a tree declaring C_STANDARD 90
     compiles through gnu90, never strict c90. kuba--/zip relies on exactly
