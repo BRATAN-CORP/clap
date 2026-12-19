@@ -589,6 +589,18 @@ class MesonObject:
     def is_cross_build(self):
         return False
 
+    def project_source_root(self):
+        return str(self.interp.root)
+
+    def project_build_root(self):
+        return str(self.interp.build_root)
+
+    def global_build_root(self):
+        return str(self.interp.build_root)
+
+    def is_subproject(self):
+        return False
+
     def override_dependency(self, *a, **k):
         return None
 
@@ -1350,8 +1362,17 @@ class Interpreter:
             flat = _flatten(cmd if isinstance(cmd, list) else [cmd])
             argv = [stringify(x) for x in flat]
             argv = [a.replace("@INPUT@", str(self.current_dir / str(input_arg)) if input_arg else "").replace("@OUTPUT@", str(out_path)) for a in argv]
+            # python scripts run through the host interpreter when the file
+            # is not directly executable — meson does the same resolution.
+            if argv and argv[0].endswith(".py") and not os.access(argv[0], os.X_OK):
+                argv = [sys.executable] + argv
             try:
-                subprocess.run(argv, cwd=str(self.current_dir), timeout=60, capture_output=True)
+                proc = subprocess.run(argv, cwd=str(self.current_dir), timeout=120, capture_output=True)
+                # capture: true — stdout IS the output file content.
+                if kwargs.get("capture") and proc.returncode == 0 and proc.stdout:
+                    out_path.write_bytes(proc.stdout)
+                    self.configure_outputs.append((str(out_path), str(build_dir)))
+                    return GeneratedFile(out_rel, str(self.current_dir), str(build_dir))
             except Exception:
                 pass
         else:
