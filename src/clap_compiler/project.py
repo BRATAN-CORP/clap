@@ -642,11 +642,23 @@ def load_project(start: Path) -> Optional[Project]:
         if not isinstance(configure_output, str) or not configure_output.strip():
             raise ProjectError(f"{config_path}: every [[configure]] entry needs an output path")
         for value, kind in ((input_value, "input"), (configure_output, "output")):
-            rel = Path(value)
+            # normalize first: cmake's own path arithmetic collapses
+            # algebra/cuda/../../x into x, and a path whose dot-dots cancel
+            # inside the tree never leaves the project — osqp writes its
+            # algebra outputs exactly this way. the containment verdict
+            # belongs to the resolved path, never the raw spelling.
+            import posixpath
+            normalized = posixpath.normpath(value)
+            rel = Path(normalized)
             if rel.is_absolute() or ".." in rel.parts:
                 raise ProjectError(f"{config_path}: configure {kind} {value!r} must stay inside the project")
             if kind == "input" and not (root / rel).is_file():
                 raise ProjectError(f"{config_path}: configure input template not found: {value!r}")
+            if normalized != value:
+                if kind == "input":
+                    input_value = normalized
+                else:
+                    configure_output = normalized
         raw_vars = entry.get("vars", {})
         if not isinstance(raw_vars, dict) or not all(isinstance(k, str) and isinstance(v, (str, int, bool)) for k, v in raw_vars.items()):
             raise ProjectError(f"{config_path}: configure vars must be a table of string/integer/boolean values")

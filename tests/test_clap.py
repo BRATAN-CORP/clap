@@ -11009,6 +11009,22 @@ def test_cmake_parse_cxx_plus_extension_is_source(tmp_path):
     assert "cxxext" in names
 
 
+def test_configure_output_dotdot_cancelling_inside_tree_is_contained(tmp_path):
+    """cmake path arithmetic collapses algebra/cuda/../../x into x — a
+    spelling whose dot-dots cancel inside the tree never leaves the
+    project, and osqp writes its algebra outputs exactly this way."""
+    import clap_compiler.project as project
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "t"\n'
+        '[[configure]]\ninput = "x.in"\noutput = "a/b/../../x.h"\n'
+    )
+    (tmp_path / "x.in").write_text("// template\n")
+    (tmp_path / "a" / "b").mkdir(parents=True)
+    loaded = project.load_project(tmp_path / "clap.toml")
+    outputs = [entry["output"] for entry in loaded.configure]
+    assert outputs == ["x.h"], f"the normalized output is the containment truth: {outputs}"
+
+
 def test_directory_scoped_link_libraries_translates_namespaced_system_targets(tmp_path):
     """cmake's own spelling for system libraries translates in the legacy
     directory-scoped link_libraries form exactly like target_link_libraries:
