@@ -118,6 +118,27 @@ def _foreign_platform_unit(path: Path) -> bool:
     # only inside the cross SDK.
     if any(part in ("esp32", "esp31", "esp8266", "esp-idf", "xtensa", "rp2040", "stm32", "nrf5", "nrf52") for part in path_parts):
         return True
+    # cpu-architecture directory partitions are the same conviction spelled
+    # by the host truth: openh264's codec/common/loongarch compiles only on
+    # LoongArch hosts — the units reach for intrinsics no other target's
+    # compiler defines, and upstream's cmake gates the directory on the host
+    # processor exactly. the host's own family stays (x86 sources build on
+    # x86_64), every other arch partition is foreign here.
+    import platform as _plat_arch
+    host_machine = _plat_arch.machine().lower()
+    host_arches = {host_machine}
+    if host_machine in ("x86_64", "amd64"):
+        host_arches |= {"x86_64", "amd64", "x86", "i386", "i486", "i586", "i686"}
+    elif host_machine.startswith(("arm", "aarch64")):
+        host_arches |= {"arm", "aarch64", "arm64"}
+    all_arches = {"x86_64", "amd64", "x86", "i386", "i486", "i586", "i686",
+                  "arm", "aarch64", "arm64", "riscv", "riscv32", "riscv64",
+                  "mips", "mips64", "mipsel", "powerpc", "ppc", "ppc64", "ppc64le",
+                  "sparc", "sparc64", "loongarch", "loongarch64", "s390", "s390x",
+                  "sh4", "m68k", "alpha", "hppa"}
+    foreign_arches = all_arches - host_arches
+    if any(part in foreign_arches for part in path_parts):
+        return True
     import sys as _sys_fp
     foreign_headers = _FOREIGN_PLATFORM_HEADERS
     if not _sys_fp.platform.startswith("win"):
