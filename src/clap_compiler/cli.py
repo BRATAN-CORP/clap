@@ -5709,8 +5709,8 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # an in-tree operation, so the build root reads as the
                     # project root exactly the way CMAKE_BINARY_DIR-relative
                     # outputs already land in-tree.
-                    inherited_vars.setdefault("PROJECT_BINARY_DIR", ["."])
-                    inherited_vars.setdefault("CMAKE_BINARY_DIR", ["."])
+                    inherited_vars.setdefault("PROJECT_BINARY_DIR", [str(directory)])
+                    inherited_vars.setdefault("CMAKE_BINARY_DIR", [str(directory)])
                     # PROJECT_SOURCE_DIR is the project() directory — the
                     # tree root here — for every file in the descent chain.
                     # without the seed the file-local approximation anchored
