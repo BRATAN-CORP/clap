@@ -10993,6 +10993,55 @@ def test_multi_target_build_produces_every_artifact_in_bin(tmp_path, monkeypatch
     assert "client:42" in out
 
 
+def test_cmake_parse_cxx_plus_extension_is_source(tmp_path):
+    """capnp spells every translation unit .c++ — a suffix vocabulary that
+    omits it reads the entire tree as zero targets."""
+    (tmp_path / "unit.c++").write_text("int unit() { return 1; }\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(cxxext C CXX)\n"
+        "set(UNITS unit.c++)\n"
+        "add_library(cxxext STATIC ${UNITS})\n"
+    )
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    targets = parse_cmake_targets((tmp_path / "CMakeLists.txt").read_text(), base_dir=tmp_path)
+    names = [t["name"] for t in targets]
+    assert "cxxext" in names
+
+
+def test_cmake_quoted_define_unescapes_interior_quotes(tmp_path):
+    """inside a quoted cmake argument \" is a literal quote in the value:
+    capnp defines VERSION=\"2.0-dev\" and the preprocessor must receive a
+    clean quoted string, not stray backslashes."""
+    (tmp_path / "unit.c").write_text("int unit(void) { return 1; }\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(quotedef C)\n"
+        "add_library(quotedef STATIC unit.c)\n"
+        "set(VERSION \"2.0-dev\")\n"
+        "target_compile_definitions(quotedef PRIVATE \"VERSION=\\\"${VERSION}\\\"\")\n"
+    )
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    targets = parse_cmake_targets((tmp_path / "CMakeLists.txt").read_text(), base_dir=tmp_path)
+    assert 'VERSION="2.0-dev"' in targets[0].get("defines", [])
+
+
+def test_cmake_target_compile_features_sets_cpp_std_floor(tmp_path):
+    """cxx_std_N is a floor and cmake compiles at the highest requirement
+    anywhere in the closure — capnp's kj declares cxx_std_23 through
+    target_compile_features and never sets CMAKE_CXX_STANDARD at all."""
+    (tmp_path / "unit.c++").write_text("int unit() { return 1; }\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(featstd C CXX)\n"
+        "add_library(featstd STATIC unit.c++)\n"
+        "target_compile_features(featstd PUBLIC cxx_std_23)\n"
+    )
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    targets = parse_cmake_targets((tmp_path / "CMakeLists.txt").read_text(), base_dir=tmp_path)
+    assert targets[0]["cpp_std"] == "c++23"
+
+
 def test_child_scope_capture_inherits_parent_expansions(tmp_path):
     """cmake executes parent scopes before children are even entered, so a
     variable the parent computed from its own directory anchors must already

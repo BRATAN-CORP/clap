@@ -3962,7 +3962,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # downstream resolution sees one uniform shape.
                 if _posix.isabs(item) and base_dir is not None:
                     item = _posix.relpath(_posix.normpath(item), str(base_dir))
-                if _re.search(r"\.(c|cc|cpp|cxx|s)$", item.lower()):
+                if _re.search(r"\.(c|cc|cpp|cxx|c\+\+|s)$", item.lower()):
                     if item not in out:
                         out.append(item)
         return out
@@ -4412,6 +4412,12 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             # quotes (PACKAGE_NAME="XZ Utils") are payload and survive.
             if len(raw_tok) >= 2 and raw_tok.startswith('"') and raw_tok.endswith('"') and '=' not in raw_tok.split('"', 1)[0]:
                 raw_tok = raw_tok[1:-1]
+                # inside a quoted cmake argument the backslash is the escape
+                # character: \" is a literal quote in the value, not part of
+                # the spelling. capnp defines VERSION=\"2.0-dev\" — keeping
+                # the backslashes hands the preprocessor a stray-escape
+                # syntax error where cmake passes a clean quoted string.
+                raw_tok = raw_tok.replace('\\\\', '\x00').replace('\\"', '"').replace('\x00', '\\')
             tokens.append(raw_tok)
         if not tokens:
             continue
@@ -4781,6 +4787,31 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             target.setdefault("cpp_std", f"c++{cxx_std}")
         if c_std:
             target.setdefault("c_std", f"c{c_std}")
+
+    # target_compile_features is the modern spelling of the same truth:
+    # cxx_std_N is a floor, not an exact pin — cmake picks the highest
+    # requirement anywhere in the link closure, so a same-file scan takes
+    # the maximum spelled for the target itself. capnp's kj declares
+    # cxx_std_23 this way and never touches CMAKE_CXX_STANDARD at all.
+    for feat_match in _re.finditer(r'(?im)^\s*target_compile_features\s*\(\s*([A-Za-z0-9_+-]+)([^)]*)\)', stripped):
+        feat_target = feat_match.group(1)
+        feat_body = feat_match.group(2)
+        best = 0
+        for std_feat in _re.finditer(r'cxx_std_(\d+)', feat_body):
+            best = max(best, int(std_feat.group(1)))
+        if not best:
+            continue
+        for target in targets:
+            if target.get("name") != feat_target:
+                continue
+            existing = target.get("cpp_std")
+            existing_num = 0
+            if existing:
+                num_match = _re.search(r'(\d+)', str(existing))
+                if num_match:
+                    existing_num = int(num_match.group(1))
+            if best > existing_num:
+                target["cpp_std"] = f"c++{best}"
 
     if include_interface:
         # zero-source libraries are interface targets in cmake truth — the
