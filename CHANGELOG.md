@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.201.0
+
+The configure-generation truth wave: `file(STRINGS path var LIMIT_COUNT n)` captures the tree's static version files (paho-mqtt-c's BUILD_TIMESTAMP chain — the eclipse MQTT client now adopts and builds end to end), foreach unroll condition substitution treats regex-carrying iteration values as opaque text (pcre2 no longer crashes adoption with a python escape error), and included cmake modules evaluate `CMAKE_CURRENT_LIST_DIR` at the module's own directory exactly as cmake parses it (open62541's architecture-header generation chain). Validated end to end on this release: paho-mqtt-c rc=0 joins the catalog alongside the 86-tree green sweep.
+
 ## 0.200.0
 
 The scope-truth and generator-expression wave.
