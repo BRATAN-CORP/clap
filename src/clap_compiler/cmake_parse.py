@@ -5478,6 +5478,15 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
                 if out.startswith(root_prefix):
                     out = "__clap_root__/" + out[len(root_prefix):]
                     break
+            else:
+                # project-named binary dirs — libssh writes
+                # ${libssh_BINARY_DIR}/include/libssh/libssh_version.h —
+                # anchor at the tree root exactly like PROJECT_BINARY_DIR:
+                # cmake creates one binary dir per project() and the
+                # top-level one IS the tree root in a single-project build.
+                project_binvar = _re.match(r"^\$\{[A-Za-z0-9_+-]+_BINARY_DIR\}/", out)
+                if project_binvar:
+                    out = "__clap_root__/" + out[project_binvar.end():]
         # variable-held path components resolve statically when the capture
         # knows them — leveldb routes its port header through exactly such a
         # variable (${PROJECT_BINARY_DIR}/${LEVELDB_PORT_CONFIG_DIR}/...).
@@ -5514,6 +5523,15 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
                 if out.startswith(root_prefix):
                     out = "__clap_root__/" + out[len(root_prefix):]
                     break
+            else:
+                # project-named binary dirs — libssh writes
+                # ${libssh_BINARY_DIR}/include/libssh/libssh_version.h —
+                # anchor at the tree root exactly like PROJECT_BINARY_DIR:
+                # cmake creates one binary dir per project() and the
+                # top-level one IS the tree root in a single-project build.
+                project_binvar = _re.match(r"^\$\{[A-Za-z0-9_+-]+_BINARY_DIR\}/", out)
+                if project_binvar:
+                    out = "__clap_root__/" + out[project_binvar.end():]
         # the dollar rejection lives AFTER substitution: a variable-held
         # input path (${SOURCES_DIR}/x.h.in — catch2's exact shape) is only
         # invisible when substitution could not resolve it.

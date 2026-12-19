@@ -7886,7 +7886,33 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     elif probe.get("headers") and len(probe["headers"]) > 1:
                         lines.append("headers = [" + ", ".join(f'"{h}"' for h in probe["headers"]) + "]")
                     if probe.get("link"):
-                        lines.append("link = [" + ", ".join(f'"{lib}"' for lib in probe["link"]) + "]")
+                        # a namespaced X::Y spelling is a find_package imported
+                        # target, never a linker spelling — upstream cmake
+                        # resolves it through the package's import machinery,
+                        # and the host library it lands on is fixed truth for
+                        # the canonical packages. unknown namespaces carry no
+                        # such truth: the entry drops rather than writing a
+                        # -lX::Y the linker answers with failure — libssh's
+                        # OpenSSL::Crypto-constrained probes answered false
+                        # for strtoull on a host where the function exists
+                        # exactly here.
+                        namespaced_link_truth = {
+                            "OpenSSL::Crypto": "crypto",
+                            "OpenSSL::SSL": "ssl",
+                            "ZLIB::ZLIB": "z",
+                            "Threads::Threads": "pthread",
+                            "CURL::libcurl": "curl",
+                        }
+                        resolved_link = []
+                        for lib in probe["link"]:
+                            if "::" in lib:
+                                mapped = namespaced_link_truth.get(lib)
+                                if mapped and mapped not in resolved_link:
+                                    resolved_link.append(mapped)
+                            elif lib not in resolved_link:
+                                resolved_link.append(lib)
+                        if resolved_link:
+                            lines.append("link = [" + ", ".join(f'"{lib}"' for lib in resolved_link) + "]")
                     if probe.get("defines"):
                         lines.append("defines = [" + ", ".join(f'"{d}"' for d in probe["defines"]) + "]")
                     if probe.get("lang") == "cxx":

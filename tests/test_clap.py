@@ -13981,6 +13981,46 @@ def test_cmake_set_property_append_sources_is_target_sources():
     assert targets[0]["sources"] == ["ssl_client2.c", "ssl_test_lib.c", "../test/query_config.c"]
 
 
+def test_adopt_check_link_namespaced_targets_resolve_to_host_libraries(tmp_path):
+    """a namespaced X::Y spelling in CMAKE_REQUIRED_LIBRARIES is a
+    find_package imported target, never a linker spelling — upstream cmake
+    resolves OpenSSL::Crypto to the host libcrypto through the import
+    machinery. writing -lOpenSSL::Crypto answers every constrained probe
+    with failure — libssh's strtoull read false on a host where the
+    function exists exactly this way."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x C)\n"
+        "set(CMAKE_REQUIRED_LIBRARIES OpenSSL::Crypto)\n"
+        "check_function_exists(strtoull HAVE_STRTOULL)\n"
+        "add_library(core STATIC core.c)\n"
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    from clap_compiler.cli import _init
+    rc = _init(tmp_path, adopt=True)
+    assert rc == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "OpenSSL::Crypto" not in manifest
+    assert '"crypto"' in manifest
+
+
+def test_cmake_configure_output_project_named_binary_dir_roots_at_tree():
+    """cmake creates one binary dir per project() — ${libssh_BINARY_DIR}/x.h
+    in a single-project build IS the tree root exactly like
+    PROJECT_BINARY_DIR. libssh generates libssh_version.h into
+    include/libssh/ exactly this way, and an extraction blind to the
+    project-named anchor never writes the configure pair."""
+    from clap_compiler.cmake_parse import parse_cmake_configure_files
+    text = (
+        "project(libssh)\n"
+        "configure_file(version.h.cmake ${libssh_BINARY_DIR}/include/libssh/version.h @ONLY)\n"
+        "configure_file(config.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config.h)\n"
+    )
+    files = parse_cmake_configure_files(text)["files"]
+    assert ("version.h.cmake", "__clap_root__/include/libssh/version.h") in files
+    assert ("config.h.cmake", "config.h") in files
+
+
 def test_cmake_object_reference_resolves_cross_file_declared_target():
     """$<TARGET_OBJECTS:name> composes across files — the object library
     declares in a sibling CMakeLists the per-file scan cannot see, and the
