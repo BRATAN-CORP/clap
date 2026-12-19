@@ -187,6 +187,8 @@ Validated end to end:
 - **tomlcpp** (zero-edit)
 - **kilo** (zero-edit — antirez's terminal text editor builds as a working binary)
 - **dmt** (zero-edit)
+- **open62541** (`clap cmake` — the OPC UA industrial IoT stack, libopen62541.a)
+- **box2c** and **microui** (extraction)
 - **meshoptimizer** (extraction — the GPU geometry optimization library, libmeshoptimizer.a)
 - **inih** and **argparse**
 - **SDL3** (delegation — the game-development multimedia layer, libSDL3.so with the full X11/GL runtime)
