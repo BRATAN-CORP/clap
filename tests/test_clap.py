@@ -11009,6 +11009,31 @@ def test_cmake_parse_cxx_plus_extension_is_source(tmp_path):
     assert "cxxext" in names
 
 
+def test_append_only_stream_inherits_scope_and_stays_positional(tmp_path):
+    """cmake truth: list(APPEND) mutates the scope's CURRENT value — the
+    inherited one. lws's lib/CMakeLists.txt appends its own units onto the
+    173 its children exported, and a replay that starts from empty erases
+    the entire inheritance."""
+    from clap_compiler import cmake_parse
+    for name in ("core1.c", "core2.c", "display.c"):
+        (tmp_path / name).write_text("int x;\n")
+    text = (
+        "list(APPEND SOURCES display.c)\n"
+        "add_library(websockets STATIC ${SOURCES})\n"
+    )
+    targets = cmake_parse.parse_cmake_targets(
+        text,
+        base_dir=tmp_path,
+        preset_vars={"SOURCES": ["core1.c", "core2.c"]},
+    )
+    assert targets, "the add_library must extract"
+    sources = targets[0]["sources"]
+    assert "core1.c" in sources and "core2.c" in sources, (
+        f"inherited units must survive the append-only replay: {sources}"
+    )
+    assert "display.c" in sources, f"the file's own append must land: {sources}"
+
+
 def test_tree_declared_target_is_internal_link_edge(tmp_path):
     """cmake resolves a target_link_libraries name against the target
     namespace, never the linker path — a name the tree declares anywhere
