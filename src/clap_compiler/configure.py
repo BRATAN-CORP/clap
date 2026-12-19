@@ -136,6 +136,10 @@ def _cache_key(compiler: List[str], flags: List[str], check: Dict, probe: str) -
     # struct presence probes false-negatived wholesale). cached zeros from
     # the narrow-candidate era must re-probe once.
     digest.update(b"wcv2" if check["kind"] == "type_size" else b"")
+    # probe language is answer-changing truth exactly like the compiler:
+    # condition_variable exists for the c++ driver and not for cc, so a
+    # cached answer must never cross the language boundary.
+    digest.update(b"langcxx" if check.get("lang") == "cxx" else b"")
     digest.update(probe.encode())
     return digest.hexdigest()[:24]
 
@@ -199,7 +203,12 @@ def _accum_compile(trial, compiler_command, compile_flags, probe_dir):
         if cache_key in _ACCUM_COMPILE_CACHE:
             return _ACCUM_COMPILE_CACHE[cache_key]
     tag = abs(hash(tuple(trial))) % 999999
-    probe_source = probe_dir / f"acc-{tag}-{_threading.current_thread().ident}.c"
+    # the suffix is the language: zig's c++ driver reads a .c file as C
+    # exactly like clang does, so a C++ probe accumulating into a .c file
+    # fails every header for the wrong reason — zmq's condition_variable
+    # probe died here, and with it the whole CV_IMPL selection chain.
+    acc_suffix = ".cc" if any(piece == "c++" for piece in compiler_command) else ".c"
+    probe_source = probe_dir / f"acc-{tag}-{_threading.current_thread().ident}{acc_suffix}"
     probe_object = probe_dir / f"acc-{tag}-{_threading.current_thread().ident}.o"
     result = False
     try:

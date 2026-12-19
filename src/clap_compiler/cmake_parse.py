@@ -7434,7 +7434,7 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
     probes = []
     seen = set()
 
-    def emit(kind, subject, var, headers=None, link=None):
+    def emit(kind, subject, var, headers=None, link=None, lang=None):
         # an empty subject is not a probe — variable-held sources that never
         # resolved would otherwise emit validation-breaking noise.
         if not var or not subject.strip().strip('"') or (kind, var) in seen:
@@ -7445,6 +7445,8 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
             probe["headers"] = headers
         if link:
             probe["link"] = link
+        if lang:
+            probe["lang"] = lang
         probes.append(probe)
 
     # CMAKE_EXTRA_INCLUDE_FILES is cmake's own documented escape hatch for
@@ -7560,8 +7562,8 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
         # same surface to both languages. glog spells its ENTIRE posix
         # feature surface this way — without it HAVE_UNISTD_H never seeds,
         # unistd.h stays unincluded, and close/dup compile undeclared.
-        emit("include", match.group(1), match.group(2))
-    for match in _re.finditer(r'(?im)^\s*check_include_files\s*\(\s*(?:"([^"]+)"|([^\s;)]+))\s*;?\s*([A-Za-z0-9_]+)', stripped):
+        emit("include", match.group(1), match.group(2), lang="cxx")
+    for match in _re.finditer(r'(?im)^\s*check_include_files\s*\(\s*(?:"([^"]+)"|([^\s;)]+))\s*;?\s*([A-Za-z0-9_]+)([^)\n]*)', stripped):
         # the plural form is an AND-probe over a header list — clap's
         # include kind answers one header at a time, so the honest
         # translation probes all of them in one translation unit.
@@ -7572,7 +7574,12 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
         # independently in practice.
         headers = [h.strip() for h in (match.group(1) or match.group(2) or "").split(";") if h.strip() and "$" not in h]
         if headers:
-            emit("include", headers[0], match.group(3), headers=headers)
+            # LANGUAGE CXX is positional probe truth exactly like the header
+            # list: zmq's check_include_files(condition_variable ... LANGUAGE
+            # CXX) asks the C++ compiler — condition_variable does not exist
+            # in C, and probing it as one answers false for the wrong reason.
+            plural_lang = "cxx" if match.group(4) and "CXX" in match.group(4).upper() else None
+            emit("include", headers[0], match.group(3), headers=headers, lang=plural_lang)
     # CMAKE_REQUIRED_LIBRARIES is positional probe state exactly like
     # CMAKE_REQUIRED_INCLUDES: cmake's check macros link every probe after
     # the set against what it holds, and the answers invert without it —
