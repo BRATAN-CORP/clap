@@ -7451,6 +7451,47 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # reads the quoted literal directly because a quoted cmake
                 # string is scalar truth, never a list.
                 still_missing = missing - certainly_empty
+                # probe-conditional branch selection: zlib-ng convicts
+                # ZCONF_PTRDIFF_LINE in both arms of if(NEED_PTRDIFF_T)/else —
+                # either static pick is a coin flip, but the host probe chain
+                # convicts the condition exactly: the derivation idiom
+                # if(NOT HAVE_PTRDIFF_T) set(NEED_PTRDIFF_T 1) makes the
+                # derived name false exactly when the probe answers true, and
+                # the plain if(PROBE) set(X 1) idiom mirrors it directly.
+                def _branch_probe_truth(cond_var):
+                    def _truthy(val):
+                        return bool(val) and str(val).upper() not in ("", "0", "OFF", "FALSE", "NO")
+                    if cond_var in probe_facts:
+                        return _truthy(probe_facts[cond_var])
+                    for derived_match in re.finditer(
+                        r"(?ims)^\s*if\s*\(\s*(NOT\s+)?([A-Za-z0-9_]+)\s*\)(.*?)^\s*endif",
+                        all_cmake_raw,
+                    ):
+                        body = derived_match.group(3)
+                        if not re.search(r'(?im)^\s*set\s*\(\s*"?' + re.escape(cond_var) + r'\b', body):
+                            continue
+                        probe_name = derived_match.group(2)
+                        if probe_name not in probe_facts:
+                            continue
+                        probe_truth = _truthy(probe_facts[probe_name])
+                        return (not probe_truth) if derived_match.group(1) else probe_truth
+                    return None
+                for v in list(still_missing):
+                    branch_match = re.search(
+                        r'(?ims)^\s*if\s*\(\s*([A-Za-z0-9_]+)\s*\)\s*\n\s*set\s*\(\s*"?'
+                        + re.escape(v)
+                        + r'"?\s+"((?:[^"\\]|\\.){1,500})"\s*\)\s*\n?\s*else\s*\(\s*\)\s*\n\s*set\s*\(\s*"?'
+                        + re.escape(v)
+                        + r'"?\s+"((?:[^"\\]|\\.){1,500})"\s*\)',
+                        all_cmake_raw,
+                    )
+                    if branch_match:
+                        branch_truth = _branch_probe_truth(branch_match.group(1))
+                        if branch_truth is not None:
+                            chosen = branch_match.group(2) if branch_truth else branch_match.group(3)
+                            configure_vars.setdefault(v, chosen)
+                            still_missing.discard(v)
+                            continue
                 for v in list(still_missing):
                     qm = re.search(
                         r'(?ims)^\s*set\s*\(\s*"?' + re.escape(v) + r'"?\s+"((?:[^"\\]|\\.){1,2000})"\s*\)',
