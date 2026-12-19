@@ -16220,6 +16220,34 @@ def test_generate_export_header_emits_standard_template(tmp_path, monkeypatch):
     assert "CBOR_EXPORT" in text
     assert "CBOR_STATIC_DEFINE" in text
     assert "visibility" in text
+
+
+def test_generate_export_header_export_macro_name_is_exact(tmp_path, monkeypatch):
+    """EXPORT_MACRO_NAME names the export macro itself — libebml spells
+    generate_export_header(ebml EXPORT_MACRO_NAME EBML_DLL_API) and every
+    consumer annotates classes with bare EBML_DLL_API. cmake does not suffix
+    it: the central define is the exact spelling, and the no-export family
+    derives from it."""
+    import clap_compiler.cli as cli
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\nproject(ebml CXX)\n"
+        "include(GenerateExportHeader)\n"
+        "add_library(ebml ebml.cpp)\n"
+        "generate_export_header(ebml EXPORT_MACRO_NAME EBML_DLL_API)\n"
+    )
+    (tmp_path / "ebml.cpp").write_text("int ebml_x(void) { return 1; }\n")
+    monkeypatch.chdir(tmp_path)
+    rc = cli.main(["init", "--adopt", "."])
+    assert rc == 0
+    header = tmp_path / "ebml_export.h"
+    assert header.is_file(), "export header not emitted"
+    text = header.read_text()
+    assert "#  define EBML_DLL_API\n" in text or "define EBML_DLL_API " in text
+    assert "EBML_DLL_API_NO_EXPORT" in text
+    # the exact macro must exist as a definition, not only as a stem —
+    # the _EXPORT-suffixed spelling is never the export macro itself
+    # (the include guard legitimately carries the substring).
+    assert "\n#  define EBML_DLL_API_EXPORT\n" not in text
 def test_extraction_path_joins_multiline_commands_consistently():
     """a cmake command is its balanced parens — the lexer truth. extraction
     convicts undefined probes false in single-line conditions already;
