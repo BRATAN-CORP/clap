@@ -2077,6 +2077,11 @@ def _expand_source_arguments(values):
     would otherwise be swept into the link.
     """
     noise_dirs = {"build", "vendor", ".git", "node_modules", "__pycache__"}
+    # the non-product conviction is the same truth the adoption scan holds:
+    # a unit under test/, example/ or cmake/ is a harness or a probe, never
+    # the product — and a blind tree expansion that sweeps it in links the
+    # harness's own main() against the user's (datasketches' catch_runner).
+    noise_dirs |= {"test", "tests", "testing", "example", "examples", "sample", "samples", "benchmark", "benchmarks", "cmake"}
     expanded = []
     for value in values or []:
         path = Path(value)

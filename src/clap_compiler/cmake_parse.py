@@ -3637,6 +3637,21 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         if not existing or not any(str(v).strip() for v in existing):
             variables[_fl_key] = _fl_entries
 
+    # string(TIMESTAMP var fmt) is configure-time truth exactly: cmake stamps
+    # the date the configure runs, and adoption IS the configure step —
+    # hyperscan's BUILD_DATE wants exactly today. the format specifiers are
+    # strftime's own vocabulary, which is what cmake documents. the idiom
+    # lives inside if/else fallbacks whose region truth is irrelevant —
+    # whichever branch executes, the variable ends up a date stamp, and the
+    # execute_process alternative is configure-runtime knowledge regardless.
+    for ts_match in _re.finditer(r'(?im)^\s*string\s*\(\s*TIMESTAMP\s+([A-Za-z0-9_+-]+)\s+"?([^")\s]+)"?', text):
+        if ts_match.group(1) not in variables:
+            try:
+                import datetime as _dt
+                variables[ts_match.group(1)] = [_dt.datetime.now().strftime(ts_match.group(2))]
+            except (ValueError, TypeError):
+                continue
+
     return variables
 
 
@@ -5485,6 +5500,17 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
             if val and "$" not in val:
                 folded = val.upper() if match.group(1).upper() == "TOUPPER" else val.lower()
                 variables[match.group(3)] = folded
+        for match in _re.finditer(r'(?im)^\s*string\s*\(\s*TIMESTAMP\s+([A-Za-z0-9_+-]+)\s+"?([^")\s]+)"?', stripped):
+            # string(TIMESTAMP var fmt) is configure-time truth exactly:
+            # cmake stamps the date the configure runs, and adoption IS the
+            # configure step — hyperscan's BUILD_DATE wants exactly today.
+            # the format specifiers are strftime's own vocabulary, which is
+            # what cmake documents, so the evaluation is the same call.
+            try:
+                import datetime as _dt
+                variables[match.group(1)] = _dt.datetime.now().strftime(match.group(2))
+            except (ValueError, TypeError):
+                pass
         for match in _re.finditer(r"(?im)^\s*set\s*\(\s*([A-Za-z0-9_+${}-]+)\s+([^)]*?)\)", stripped, _re.S):
             body = match.group(2).strip()
             # the cache form — set(VAR value CACHE TYPE "docstring") — puts the
@@ -5524,6 +5550,29 @@ def parse_cmake_configure_files(text: str, preset_vars=None) -> dict:
         inner = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", value)
         if inner and inner.group(1) in variables:
             variables[var] = variables[inner.group(1)]
+
+    # embedded references inside a scalar value expand recursively — cmake
+    # re-scans every expansion result, so set(HS_VERSION ${HS_MAJOR}.x)
+    # carries the digits, never the reference spelling (hyperscan's version
+    # chain). the recursion cap mirrors the capture fixed point: a cyclic
+    # reference settles unresolved instead of looping.
+    def _expand_value(val, depth=0):
+        if depth > 6 or "${" not in val:
+            return val
+        def _one(m):
+            inner_val = variables.get(m.group(1))
+            if inner_val is None or "${" in str(inner_val) and depth > 5:
+                return m.group(0)
+            if inner_val is None:
+                return m.group(0)
+            return str(inner_val)
+        return _expand_value(_re.sub(r"\$\{([A-Za-z0-9_+-]+)\}", _one, val), depth + 1)
+    for var in list(variables):
+        value = variables[var]
+        if isinstance(value, str) and "${" in value:
+            expanded = _expand_value(value)
+            if "${" not in expanded:
+                variables[var] = expanded
 
     # project(x VERSION ${VAR}) — the version arrives by indirection in
     # exactly the trees that read it from a file; resolve against the capture.
