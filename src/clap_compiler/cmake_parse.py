@@ -4791,7 +4791,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                             # them with the platform prefix the schema already
                             # honours keeps them off linux link lines while
                             # preserving them for windows targets.
-                            if cand.lower() in _WINDOWS_ONLY_SYSTEM_LIBS:
+                            if cand.lower() in _WINDOWS_ONLY_SYSTEM_LIBS or cand.lower().endswith(".lib"):
                                 cand = "windows:" + cand
                             libs.append(cand)
     # link_libraries(x) — the legacy directory-scoped form — applies its
@@ -4843,7 +4843,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                         elif "::" in candidate:
                             continue
                         libs = target.setdefault("libraries", [])
-                        if candidate.lower() in _WINDOWS_ONLY_SYSTEM_LIBS:
+                        if candidate.lower() in _WINDOWS_ONLY_SYSTEM_LIBS or candidate.lower().endswith(".lib"):
                             candidate = "windows:" + candidate
                         if candidate not in libs:
                             libs.append(candidate)

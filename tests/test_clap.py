@@ -19597,3 +19597,21 @@ def test_cmake_adoption_cross_file_derived_conditional_accumulation(tmp_path, mo
         "the root-derived HAVE_CRYPTO must reach the child evaluation, and the "
         "conditional accumulation must recompute rather than freeze"
     )
+
+
+def test_cmake_lib_suffix_spelling_convicts_off_posix(tmp_path):
+    """a .lib-suffixed link entry is unambiguous msvc linker input —
+    freetype-gl spells target_link_libraries(makefont
+    "legacy_stdio_definitions.lib") unconditionally, and on a posix link
+    line it is a foreign-platform artifact exactly like advapi32."""
+    from clap_compiler import cmake_parse
+
+    (tmp_path / "x.c").write_text("int x;\n")
+    text = (
+        "add_library(x STATIC x.c)\n"
+        'target_link_libraries(x "legacy_stdio_definitions.lib")\n'
+    )
+    targets = cmake_parse.parse_cmake_targets(text, base_dir=tmp_path)
+    libs = targets[0].get("libraries") or []
+    assert "legacy_stdio_definitions.lib" not in libs
+    assert any(entry.startswith("windows:") for entry in libs)
