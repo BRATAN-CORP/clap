@@ -19696,7 +19696,6 @@ library('demo', sources, config_h)
     )
     for unit in ("core.c", "util.c", "io.c"):
         (tmp_path / unit).write_text("int main_unit(void){return 0;}\n", encoding="utf-8")
-    import sys as _sys
     sys.path.insert(0, "src")
     from clap_compiler.meson_parse import Interpreter, extract_targets
     interp = Interpreter(tmp_path)
@@ -19712,7 +19711,6 @@ library('demo', sources, config_h)
 
 
 def test_meson_string_methods_and_format(tmp_path):
-    import sys as _sys
     sys.path.insert(0, "src")
     from clap_compiler.meson_parse import Interpreter
     interp = Interpreter(tmp_path)
@@ -19732,7 +19730,6 @@ set_variable('result', msg)
 
 
 def test_meson_if_region_execution(tmp_path):
-    import sys as _sys
     sys.path.insert(0, "src")
     from clap_compiler.meson_parse import Interpreter
     interp = Interpreter(tmp_path)

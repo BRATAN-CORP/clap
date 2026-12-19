@@ -1579,7 +1579,16 @@ def extract_targets(interp: Interpreter):
     """Map interpreted meson targets into clap-shaped target dicts."""
     results = []
     root = interp.root.resolve()
+    # meson permits a library and an executable to share a name (libdav1d.so
+    # and dav1d never collide on disk); the clap manifest keys targets by
+    # name, so the executable yields with a -cli suffix like distros spell it.
+    name_kinds = {}
     for target in interp.targets:
+        name_kinds.setdefault(target.name, set()).add(target.kind)
+    for target in interp.targets:
+        kinds = name_kinds.get(target.name) or set()
+        if len(kinds) > 1 and target.kind == "executable":
+            target.name = target.name + "-cli"
         sources = []
         missing = []
         gen_inc = []
