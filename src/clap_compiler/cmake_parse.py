@@ -4160,6 +4160,42 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                             if cand.lower() in _WINDOWS_ONLY_SYSTEM_LIBS:
                                 cand = "windows:" + cand
                             libs.append(cand)
+    # link_libraries(x) — the legacy directory-scoped form — applies its
+    # edges to every target the directory creates, by cmake semantics
+    # exactly. nghttp3's examples link the library this way and carry no
+    # target_link_libraries anywhere: the extraction produced consumers
+    # whose link lines named no library at all.
+    directory_link_tokens = []
+    for match in _re.finditer(r"(?im)^\s*(?<!target_)link_libraries\s*\((.*?)\)", stripped, _re.S):
+        for tok in _re.split(r"\s+", match.group(1).strip()):
+            tok = tok.strip().strip('"')
+            if tok and not tok.startswith("$<"):
+                directory_link_tokens.append((tok, match.start()))
+    if directory_link_tokens:
+        for target in by_name.values():
+            for tok, pos in directory_link_tokens:
+                link_name = resolve_name(tok)
+                if link_name is None and external_names:
+                    literal = tok
+                    if literal in external_names:
+                        link_name = literal
+                    elif "::" in literal and literal.rsplit("::", 1)[1] in external_names:
+                        link_name = literal.rsplit("::", 1)[1]
+                if link_name and link_name != target.get("name") and link_name not in target["link"]:
+                    target["link"].append(link_name)
+                elif link_name is None:
+                    resolved = resolve(tok, pos=pos) if tok.startswith("$") else [tok]
+                    for candidate in resolved:
+                        candidate = candidate.strip().strip('"')
+                        if not candidate or candidate in tree_target_names or candidate.startswith("-"):
+                            continue
+                        if candidate.lower() in ("optimized", "debug", "general"):
+                            continue
+                        libs = target.setdefault("libraries", [])
+                        if candidate.lower() in _WINDOWS_ONLY_SYSTEM_LIBS:
+                            candidate = "windows:" + candidate
+                        if candidate not in libs:
+                            libs.append(candidate)
     # target_sources(t PRIVATE x.cc) — modern cmake appends sources after
     # creation rather than listing them in add_library; yaml-cpp's shape.
     # generator-expression entries stay invisible by the usual honesty.
