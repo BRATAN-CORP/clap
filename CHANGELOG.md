@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.211.0
+
+Composition-closeout wave: cpr+curl — the flagship C++ dependency stack — builds end-to-end from git pins, the consumer binary answering `cpr::Get` through the clap-built libcurl. Cross-dependency include wiring lets sibling dependencies see each other's headers; the project-named variable family (`cpr_VERSION`, `cpr_BINARY_DIR`) seeds exactly like cmake; math(EXPR) reads hex literals; dependency interface surfaces honor target-level scope truth; `cmake_dependent_option` evaluates variable-held defaults and bare conditions; `check_struct_has_member` reads quoted member spellings; and dependency system link libraries propagate to consumers because zig's lld does not walk DT_NEEDED chains through system search paths.
+
 ## 0.210.0
 
 Probe-isolation and adoption-truth wave: try_compile source probes no longer receive foreign `-D` defines (cmake truth: only CMAKE_REQUIRED_DEFINITIONS reaches them), fixing the inverted HAVE_IN_ADDR_T answer that buried curl 8.11 under typedef collisions — curl 8.11.1 now builds end-to-end with a byte-correct generated curl_config.h. Compile-probe result variables join the evaluation vocabulary so unexecutable probes convict undecidable instead of executing inverted. Build-time probe answers now override baked-empty SIZEOF fragments, adoption of large trees runs 2.4x faster (libwebsockets 2m35s to 1m5s), plain `clap build` honors the delegation placeholder, export headers anchor at PROJECT_BINARY_DIR correctly, and probe facts reconcile after final-pass extraction corrections.
