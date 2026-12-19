@@ -15001,6 +15001,25 @@ def test_cmake_probe_extraction_vocabulary():
     assert by_var["HAVE_MMAP"]["headers"] == ["sys/mman.h"]
 
 
+def test_cmake_check_include_file_cxx_probe_extraction():
+    """check_include_file_cxx is the C++-compiler sibling of the standard
+    include probe — same contract, same answer vocabulary. glog spells its
+    entire posix feature surface this way: without the extraction
+    HAVE_UNISTD_H never seeds and close/dup compile undeclared."""
+    from clap_compiler.cmake_parse import parse_cmake_checks
+    text = (
+        'check_include_file_cxx (unistd.h HAVE_UNISTD_H)\n'
+        'check_include_file_cxx (sys/syscall.h HAVE_SYS_SYSCALL_H)\n'
+        'check_include_file("dlfcn.h" HAVE_DLFCN_H)\n'
+    )
+    probes = parse_cmake_checks(text)
+    by_var = {probe["var"]: probe for probe in probes}
+    assert by_var["HAVE_UNISTD_H"]["kind"] == "include"
+    assert by_var["HAVE_UNISTD_H"]["subject"] == "unistd.h"
+    assert by_var["HAVE_SYS_SYSCALL_H"]["kind"] == "include"
+    assert by_var["HAVE_DLFCN_H"]["kind"] == "include"
+
+
 def test_cmake_conditional_assignment_is_not_a_substitution_fact(tmp_path, monkeypatch):
     """a probe-shaped guard no probe answers is cmake's own undefined-is-false:
     in a tree probing nothing, if(NOT HAVE_OFF_T) executes exactly as the
