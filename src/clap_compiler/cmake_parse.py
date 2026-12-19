@@ -7616,14 +7616,14 @@ def parse_cmake_checks(text: str, base_dir=None) -> list:
         # empty, and platform.hpp generates with zero poller macros.
         cxx_headers = [h.strip() for h in (match.group(2) or match.group(3) or "").split(";") if h.strip()]
         emit("symbol", match.group(1), match.group(4), headers=cxx_headers)
-    for match in _re.finditer(r'(?im)^\s*check_struct_has_member\s*\(\s*"([^"]+)"\s+([A-Za-z0-9_.]+)\s+(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
+    for match in _re.finditer(r'(?im)^\s*check_struct_has_member\s*\(\s*"([^"]+)"\s+(?:"([A-Za-z0-9_.]+)"|([A-Za-z0-9_.]+))\s+(?:"([^"]+)"|([A-Za-z0-9_./-]+))\s*\)?\s*([A-Za-z0-9_]+)\s*\)', stripped):
         # xz's stat spelling is the canonical shape: the type is always
         # quoted ("struct stat"), the member may nest dot-walks
         # (st_atim.tv_nsec), headers may be a ;-list. the probe compiles a
         # member reference exactly like cmake's own — the nested truth is
         # per-segment, and only the full chain answering means presence.
-        member_headers = [h.strip() for h in (match.group(3) or match.group(4) or "").split(";") if h.strip()]
-        probe_entry = {"kind": "struct_member", "subject": match.group(2), "var": match.group(5), "struct_type": match.group(1)}
+        member_headers = [h.strip() for h in (match.group(4) or match.group(5) or "").split(";") if h.strip()]
+        probe_entry = {"kind": "struct_member", "subject": match.group(2) or match.group(3), "var": match.group(6), "struct_type": match.group(1)}
         if member_headers:
             probe_entry["headers"] = member_headers
         if (probe_entry["kind"], probe_entry["var"]) not in seen:
