@@ -35,6 +35,7 @@ Validated end to end:
 - **googletest 1.15** (four libraries, assertions pass)
 - **pixman** (the pixel-composition library underneath cairo and X — libpixman-1.so plus the mmx/sse2 simd archives build zero-error with 206 exported symbols)
 - **libxmlb** (the compressed XML library underneath fwupd and appstream — full zero-error conversion with no clap changes needed)
+- **glib** (the foundation of the entire GNOME/gtk ecosystem — libglib-2.0.so archives with 1971 exported symbols alongside libgobject-2.0.so, libgmodule-2.0.so, libgthread-2.0.so, libgirepository-2.0.so and libgnulib.a; visibility macros and version headers generate at adoption through the tree's own python tools; remainder is the gdbus xml-to-c codegen shape)
 - **libdrm** (the direct rendering manager interface underneath every linux gpu stack — libdrm.so archives zero-error; optional dependencies like valgrind no longer poison their consumers when absent)
 - **libass** (the subtitle renderer inside mpv, vlc, and ffmpeg — libass.so archives zero-error with the x86 nasm path correctly disabled, matching meson's own answer when the assembler is unavailable to the pipeline)
 - **cairo** (the 2D graphics library underneath GTK, firefox, and the linux desktop — libcairo.so archives zero-error with pthread and atomic config probes resolved against host libraries; the xlib/xrender backends compile through dependency-aware function probes)
