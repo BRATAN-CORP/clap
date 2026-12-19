@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.202.0 — the reachability wave
+## 0.202.0
+
+The reachability wave.
 
 - **aux_source_directory rewrite + list(REMOVE_ITEM) execution**: the cmake builtin glob rewrites to the file(GLOB) vocabulary, and REMOVE_ITEM executes in all three truth layers (capture walk, positional replay, sequential evaluator) with same-file spelling comparison — zlog rc=0, both libraries carry exactly their 23 units.
 - **add_subdirectory reachability closure**: cmake execution is reachability — files no chain references never enter the build. cgreen's dead-leaf samples/ no longer invents uncompilable targets; vendored-dependency consumption (protobuf/abseil) intact.
