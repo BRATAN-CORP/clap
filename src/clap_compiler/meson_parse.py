@@ -373,6 +373,12 @@ class InternalDep:
         self.kwargs = kwargs
 
 
+
+def _prefix_text(value):
+    if isinstance(value, list):
+        return "\n".join(stringify(v) for v in value)
+    return stringify(value) if value else ""
+
 class Compiler:
     def __init__(self, interp, lang):
         self.interp = interp
@@ -390,7 +396,7 @@ class Compiler:
 
     def has_function(self, func, args=None, kwargs=None):
         kwargs = kwargs or {}
-        includes = kwargs.get("prefix") or ""
+        includes = _prefix_text(kwargs.get("prefix"))
         if includes:
             # meson truth: with a prefix the headers carry the declaration —
             # the probe takes the function's address, and a fake prototype
@@ -406,7 +412,7 @@ class Compiler:
 
     def has_header_symbol(self, header, symbol, args=None, kwargs=None):
         kwargs = kwargs or {}
-        prefix = kwargs.get("prefix") or ""
+        prefix = _prefix_text(kwargs.get("prefix"))
         source = (
             prefix + "\n#include <%s>\nint main(void){void *p=(void*)(long)&%s;(void)p;return 0;}\n" % (header, symbol)
         )
@@ -414,7 +420,7 @@ class Compiler:
 
     def has_type(self, typename, args=None, kwargs=None):
         kwargs = kwargs or {}
-        prefix = kwargs.get("prefix") or ""
+        prefix = _prefix_text(kwargs.get("prefix"))
         if not prefix:
             prefix = "#include <sys/types.h>\n#include <stdio.h>\n#include <stdlib.h>\n"
         source = prefix + "\nvoid exists(void){%s x;(void)x;}\nint main(void){return 0;}\n" % typename
@@ -466,7 +472,15 @@ class Compiler:
         return list(args)
 
     def find_library(self, name, **kwargs):
-        return SystemDep(str(name))
+        # cc.find_library('m') is a linker probe, not a pkg-config lookup —
+        # libm has no .pc file yet every posix linker resolves -lm.
+        probe = "int main(void){return 0;}\n"
+        found = self.interp.probe_link(probe, self.lang, ["-l" + str(name)])
+        dep = SystemDep(str(name), check=False)
+        dep._found_override = found
+        if found and str(name) not in dep.link_libs:
+            dep.link_libs.append(str(name))
+        return dep
 
     def has_link_argument(self, arg):
         return True
@@ -1090,7 +1104,7 @@ class Interpreter:
         method = getattr(obj, name, None) if obj is not None else None
         if callable(method):
             try:
-                return method(*args, **{})
+                return method(*args, kwargs=kwargs)
             except TypeError:
                 try:
                     return method(*args)
@@ -1472,11 +1486,17 @@ class SystemDep:
     as a system library spelling, which is correct for pkg-config-visible
     libs on the host and honestly wrong (like cmake) when absent."""
 
-    def __init__(self, name):
+    def __init__(self, name, check=True):
         self.name = name
         self.include_dirs = []
         self.link_libs = []
-        self._resolve()
+        self._found_override = None
+        # threads is a meson builtin spelling: posix threads exist wherever
+        # zig targets linux — pkg-config has no 'threads' pc file.
+        if name in ("threads", "thread"):
+            self._found_override = True
+        if check:
+            self._resolve()
 
     def _resolve(self):
         import shutil
@@ -1498,6 +1518,8 @@ class SystemDep:
             pass
 
     def found(self):
+        if self._found_override is not None:
+            return self._found_override
         import shutil
         pkgconfig = shutil.which("pkg-config")
         if pkgconfig is None:
@@ -1797,6 +1819,16 @@ def extract_targets(interp: Interpreter):
             if arg.startswith("-D"):
                 if arg[2:] not in defines:
                     defines.append(arg[2:])
+        # meson truth: a dependency() that does not resolve hard-errors the
+        # configure when required (the default). the adoption cannot fail
+        # the whole tree for one absent optional library, so the target that
+        # spells the missing dep drops out instead — exactly what a user
+        # passing -Dfeature=disabled would get, and honest because such a
+        # target cannot compile here regardless.
+        deps_kw = target.kwargs.get("dependencies")
+        dep_entries = _flatten(deps_kw if isinstance(deps_kw, list) else [deps_kw]) if deps_kw else []
+        if any(isinstance(entry, SystemDep) and not entry.found() for entry in dep_entries):
+            continue
         kind = target.kind
         artifact = "executable"
         if kind in ("library", "both_libraries", "shared_library"):
