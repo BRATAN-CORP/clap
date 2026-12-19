@@ -7083,6 +7083,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             from .cmake_parse import parse_cmake_configure_files
             configure_vars = {}
             evaluated_tree_parts = []
+            evaluated_by_file = {}
             configure_assigned = set()
             configure_pairs = []
             # include()d modules execute their configure_file commands inline
@@ -7332,6 +7333,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         break
                     evaluated_file_text = evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=(frozenset(probe_facts) | frozenset(compile_probe_vocab)) if probe_facts is not None else None)
                     evaluated_tree_parts.append(evaluated_file_text)
+                    evaluated_by_file[cmake_file] = evaluated_file_text
                     captured = capture_cmake_variables(
                         cmake_unconditional_text(evaluated_file_text),
                         base_dir=cmake_file.parent,
@@ -7393,7 +7395,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         parse_preset.setdefault(_anchor, [str(cmake_file.parent)])
                     for _anchor in ("CMAKE_BINARY_DIR", "CMAKE_SOURCE_DIR", "PROJECT_BINARY_DIR", "PROJECT_SOURCE_DIR"):
                         parse_preset.setdefault(_anchor, [str(directory)])
-                    parsed = parse_cmake_configure_files(cmake_text, preset_vars=parse_preset)
+                    # the evaluated text is the cmake-truthful scan surface:
+                    # convicted-dead conditional arms no longer execute their
+                    # configure_file calls — pcre2's EBCDIC chain copies the
+                    # right chartables variant exactly because the dead elseif
+                    # arms stopped overwriting it — while unknown conditions
+                    # stay visible through preserve_unknown.
+                    parse_text = evaluated_by_file.get(cmake_file) or cmake_text
+                    parsed = parse_cmake_configure_files(parse_text, preset_vars=parse_preset)
                 except OSError:
                     continue
                 for inp, out in parsed["files"]:
