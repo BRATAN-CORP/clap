@@ -2070,6 +2070,34 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                         else:
                             _merged = _existing + [p for p in _litems if p not in _existing]
                         facts[_lname] = ";".join(_merged)
+                    elif list_tokens[0].upper() == "REMOVE_ITEM" and len(list_tokens) > 2:
+                        # cmake deletes by exact string — but the ./ spelling
+                        # is not a difference anyone means: glob captures
+                        # normalize it away while the tree's REMOVE_ITEM
+                        # keeps the literal spelling (zlog drops its
+                        # windows-only unit exactly this way), so compare
+                        # both forms the way the filesystem reads them.
+                        _lname = list_tokens[1]
+                        _drop = set()
+                        for tok in list_tokens[2:]:
+                            tok = tok.strip('"')
+                            if not tok or tok.startswith("$"):
+                                continue
+                            _drop.add(tok)
+                            if tok.startswith("./"):
+                                _drop.add(tok[2:])
+                            else:
+                                _drop.add("./" + tok)
+                        if _drop:
+                            _cur = facts.get(_lname) or ""
+                            if not _cur and preset and _lname in preset:
+                                _pv = preset[_lname]
+                                if isinstance(_pv, (list, tuple)):
+                                    _cur = ";".join(str(p) for p in _pv)
+                                else:
+                                    _cur = str(_pv)
+                            _existing = [p for p in _cur.split(";") if p] if _cur else []
+                            facts[_lname] = ";".join(p for p in _existing if p not in _drop)
             elif head == "string" and "(" in stripped and ")" in stripped:
                 # string(COMPARE op s1 s2 out) computes host-independent
                 # boolean truth at configure time — the is_top_project idiom
@@ -2119,6 +2147,31 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 proj_tokens = proj_body.split()
                 if proj_tokens and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", proj_tokens[0]):
                     facts.setdefault(proj_tokens[0] + "_SOURCE_DIR", str(base_dir))
+            elif head == "aux_source_directory" and base_dir is not None and ")" in stripped:
+                # aux_source_directory(dir var) is cmake's builtin glob: the
+                # directory's own source files, non-recursive, exactly the
+                # vocabulary file(GLOB) already proves deterministic at
+                # adoption time. zlog composes its entire library through it.
+                aux_body = stripped[stripped.index("(") + 1:stripped.rindex(")")]
+                aux_tokens = aux_body.split()
+                if len(aux_tokens) >= 2:
+                    aux_dir = aux_tokens[0].strip('"')
+                    aux_var = aux_tokens[1].strip('"')
+                    if "${" in aux_dir:
+                        aux_dir = _re.sub(r"\$\{([A-Za-z0-9_]+)\}", lambda m: facts.get(m.group(1), str(base_dir) if m.group(1) in ("CMAKE_SOURCE_DIR", "CMAKE_CURRENT_SOURCE_DIR", "PROJECT_SOURCE_DIR", "CMAKE_CURRENT_LIST_DIR") else ""), aux_dir)
+                    import os as _os_aux
+                    if not _os_aux.path.isabs(aux_dir):
+                        aux_dir = str(base_dir) + "/" + aux_dir
+                    collected = []
+                    try:
+                        for entry in sorted(_os_aux.listdir(aux_dir)):
+                            if entry.lower().endswith((".c", ".cc", ".cpp", ".cxx", ".c++", ".m", ".mm", ".s", ".asm")) and _os_aux.path.isfile(aux_dir + "/" + entry):
+                                collected.append("./" + entry)
+                    except OSError:
+                        pass
+                    if collected and _re.match(r"^[A-Za-z0-9_+-]+$", aux_var):
+                        facts[aux_var] = ";".join(collected)
+                        defined_names.add(aux_var)
             elif head == "file" and base_dir is not None and ")" in stripped:
                 # file(GLOB var patterns...) resolves against the tree at
                 # configure time in cmake itself — expanding it here is
@@ -2836,6 +2889,7 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
         r"|string\s*\(\s*REGEX\s+REPLACE\s+\"([^\"]+)\"\s+\"([^\"]*)\"\s+\"?([A-Za-z0-9_+-]+)\"?\s+(\"[^\"]*\"|\S+)\s*\)"
         r"|unset\s*\(\s*\"?([A-Za-z0-9_+-]+)\"?(?:\s+CACHE)?\s*\)|math\s*\(\s*EXPR\s+\"?([A-Za-z0-9_+-]+)\"?\s+\"([^\"]+)\"\s*\)"
         r"|execute_process\s*\(\s*COMMAND\s+getconf\s+([A-Za-z0-9_]+)[^)]*?OUTPUT_VARIABLE\s+\"?([A-Za-z0-9_+-]+)\"?[^)]*\))"
+        r"|list\s*\(\s*REMOVE_ITEM\s+\"?([A-Za-z0-9_+-]+)\"?\s+([^)]*?)\)"
     )
     import glob as _glob
     import posixpath as _posix
@@ -3383,6 +3437,36 @@ def capture_cmake_variables(text: str, base_dir=None, preset_vars=None, probe_fa
                     variables.setdefault(lname, [])
                     if token not in variables[lname]:
                         variables[lname].append(token)
+        elif match.group(27) is not None:
+            # list(REMOVE_ITEM var item...) deletes by exact string in cmake
+            # — zlog drops its windows-only unit inside if(NOT WIN32), and a
+            # capture that never performs the removal compiles windows.h on
+            # linux. the ./ spelling nuisance is not a string difference
+            # anyone means: glob captures normalize it away while upstream
+            # keeps the literal spelling, so compare both forms exactly the
+            # way the filesystem reads them.
+            rname = match.group(27)
+            if rname in variables:
+                drop = set()
+                for token in _re.split(r"\s+", match.group(28).strip()):
+                    token = token.strip().strip('"').strip("'")
+                    token = expand_embedded(token)
+                    if not token or token.startswith("$"):
+                        continue
+                    drop.add(token)
+                    if token.startswith("./"):
+                        drop.add(token[2:])
+                    else:
+                        drop.add("./" + token)
+                if drop:
+                    import posixpath as _pp
+                    def _cap_drop(item):
+                        for piece in drop:
+                            bare = piece[2:] if piece.startswith("./") else piece
+                            if item in (piece, bare, "./" + bare) or item.endswith("/" + bare) or _pp.normpath(item) == _pp.normpath(piece):
+                                return True
+                        return False
+                    variables[rname] = [item for item in variables[rname] if not _cap_drop(item)]
         elif match.group(5) is not None:
             hits = glob_expand(match.group(7), recursive="RECURSE" in match.group(5))
             if hits:
@@ -3774,6 +3858,12 @@ def _positional_assignment_events(text: str) -> dict:
             parts = body.split(None, 2)
             if len(parts) >= 3 and parts[0].upper() == "APPEND":
                 events.setdefault(parts[1].strip('"'), []).append((pos, "append", parts[2]))
+            elif len(parts) >= 3 and parts[0].upper() == "REMOVE_ITEM":
+                # list(REMOVE_ITEM x item...) deletes by exact string in
+                # cmake — zlog drops its windows-only unit this way, and an
+                # event stream that never records it compiles windows.h on
+                # linux.
+                events.setdefault(parts[1].strip('"'), []).append((pos, "remove_item", parts[2]))
         elif cmd == "unset":
             name = body.split()[0].strip('"') if body.split() else ""
             if name:
@@ -3888,6 +3978,14 @@ def _replay_items_at(events, var, pos, strip_item, _inherited_seed=None):
     mutations = [event for event in events.get(var, []) if event[0] <= pos]
     if not mutations:
         return None
+    if any(event[1] == "remove_item" for event in mutations) and not any(event[1] == "set" for event in events.get(var, [])):
+        # a removal rides on the value the mutation stream started from. when
+        # that base never came through a set() the replay can see — zlog's
+        # SRCS is born in file(GLOB), which this vocabulary does not model —
+        # the replayed answer is empty-minus-nothing, a complete-looking lie
+        # that shadows the capture walk which DID perform the removal.
+        # declining is the honest verdict: the caller falls back to capture.
+        return None
     items = []
     if not any(event[1] == "set" for event in events.get(var, [])):
         # a pure mutation stream — appends and unsets with no resetting
@@ -3931,6 +4029,27 @@ def _replay_items_at(events, var, pos, strip_item, _inherited_seed=None):
             for item in extracted:
                 if item not in items:
                     items.append(item)
+        elif op == "remove_item":
+            # cmake compares item strings exactly, but spelling nuisance is
+            # not a string difference anyone means: glob expansions carry
+            # the absolute /tree/./file form while the tree's REMOVE_ITEM
+            # keeps the literal ./file spelling (zlog drops its windows-only
+            # unit exactly this way). the honest comparison is same-file:
+            # normalized exact, or the absolute item ending at the relative
+            # spelling's own path.
+            def _drop_matches(item, drop):
+                import posixpath as _pp
+                for piece in drop:
+                    bare = piece[2:] if piece.startswith("./") else piece
+                    if item in (piece, bare, "./" + bare):
+                        return True
+                    if item.endswith("/" + bare):
+                        return True
+                    if _pp.normpath(item) == _pp.normpath(piece):
+                        return True
+                return False
+            drop = [item for item in extracted]
+            items = [item for item in items if not _drop_matches(item, drop)]
         elif op == "unset":
             items = []
     # replay truth must be complete truth. a bare variable reference riding
@@ -5396,6 +5515,28 @@ def find_package_library_stems(name: str):
     if len(entry) > 2:
         stems.extend(entry[2])
     return stems
+
+
+def rewrite_aux_source_directory(text: str) -> str:
+    """aux_source_directory(dir var) is exactly file(GLOB) over the
+    directory's own source files in cmake — non-recursive, the fixed
+    compile-extension vocabulary. rewriting to the glob spelling lets every
+    downstream scan read one vocabulary instead of two; zlog composes its
+    whole library through the builtin."""
+    import re as _re_aux
+
+    def _expand(match):
+        aux_dir = match.group(1).strip().strip('"')
+        aux_var = match.group(2).strip().strip('"')
+        exts = ("c", "cc", "cpp", "cxx", "c++", "C", "s", "S", "asm")
+        patterns = " ".join(f'"{aux_dir}/*.{ext}"' for ext in exts)
+        return f"file(GLOB {aux_var} {patterns})"
+
+    return _re_aux.sub(
+        r"(?im)^\s*aux_source_directory\s*\(\s*\"?([^\s\")]+)\"?\s+\"?([A-Za-z0-9_+-]+)\"?\s*\)",
+        lambda m: _expand(m),
+        text,
+    )
 
 
 def rewrite_codegen_accumulator_calls(text: str) -> str:
