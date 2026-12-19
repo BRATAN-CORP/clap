@@ -5913,10 +5913,44 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     _inh_inlined = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
                     _inh_uncond = _uncond_inh(_eval_fix_inh(_inh_inlined, preset=preset, preserve_unknown=True, probe_facts=probe_facts, external_assigned=tree_assigned, convict_undefined=True, probe_vocabulary=frozenset(probe_facts) if probe_facts is not None else None))
                     export_names = set()
+                    # cmake execution truth: a child scope is born with every
+                    # parent variable already expanded at the parent's own
+                    # execution point. capturing the child without that
+                    # inheritance expands embedded parent references to empty
+                    # — catch2's set(SOURCES_DIR ${CATCH_DIR}/src/catch2) in
+                    # the root was correct, but the child's ${SOURCES_DIR}/
+                    # benchmark entries baked as /benchmark/... because the
+                    # capture ran before the descent overlay existed. depth
+                    # ordering guarantees ancestors captured already; thread
+                    # their values into the capture preset, nearest scope
+                    # first, exactly like the later descent overlay.
+                    _capture_preset = dict(preset)
+                    try:
+                        _anc_chain = []
+                        _cursor = cmake_file.parent.resolve()
+                        while True:
+                            _parent = _cursor.parent
+                            if _parent == _cursor:
+                                break
+                            _anc_chain.append(_parent)
+                            _cursor = _parent
+                            if _parent == directory.resolve():
+                                break
+                        _by_dir = {}
+                        for _done_file, _done_cap in file_captures.items():
+                            _by_dir.setdefault(_done_file.parent.resolve(), _done_cap)
+                        for _anc in _anc_chain:
+                            _anc_cap = _by_dir.get(_anc)
+                            if not _anc_cap:
+                                continue
+                            for _ak, _av in _anc_cap.items():
+                                _capture_preset.setdefault(_ak, list(_av) if isinstance(_av, list) else _av)
+                    except OSError:
+                        pass
                     captured = capture_cmake_variables(
                         _inh_uncond,
                         base_dir=cmake_file.parent,
-                        preset_vars=preset,
+                        preset_vars=_capture_preset,
                         probe_facts=probe_facts,
                         export_names=export_names,
                     )

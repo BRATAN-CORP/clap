@@ -10993,6 +10993,42 @@ def test_multi_target_build_produces_every_artifact_in_bin(tmp_path, monkeypatch
     assert "client:42" in out
 
 
+def test_child_scope_capture_inherits_parent_expansions(tmp_path):
+    """cmake executes parent scopes before children are even entered, so a
+    variable the parent computed from its own directory anchors must already
+    be expanded when the child file is captured. catch2 spells exactly this:
+    the root sets SOURCES_DIR from CMAKE_CURRENT_SOURCE_DIR and the child
+    file embeds ${SOURCES_DIR}/benchmark/... — a capture that expands the
+    embedded reference without the parent context bakes /benchmark/... and
+    no target extraction survives."""
+    (tmp_path / "libsrc").mkdir()
+    (tmp_path / "libsrc" / "core.c").write_text("int libcore(void) { return 7; }\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(childinherit C)\n"
+        "set(LIB_DIR ${CMAKE_CURRENT_SOURCE_DIR})\n"
+        "add_subdirectory(libsrc)\n"
+    )
+    (tmp_path / "libsrc" / "CMakeLists.txt").write_text(
+        "set(LIB_UNITS ${LIB_DIR}/libsrc/core.c)\n"
+        "add_library(libcore STATIC ${LIB_UNITS})\n"
+    )
+    from clap_compiler.cli import main as cli_main
+    import sys
+    old = sys.argv
+    sys.argv = ["clap", "init", "--adopt", str(tmp_path)]
+    try:
+        try:
+            cli_main()
+        except SystemExit:
+            pass
+    finally:
+        sys.argv = old
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "libcore" in manifest
+    assert "libsrc/core.c" in manifest
+
+
 def test_c_executable_linking_cpp_static_library_uses_cxx_driver(tmp_path, monkeypatch):
     """cmake's linker-language truth: a C executable linking a C++ static
     library links with the C++ driver, because the archive's objects
