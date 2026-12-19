@@ -37,7 +37,7 @@ _TOKEN_RE = _re.compile(
   | (?P<string>'(?:\\.|[^'\\])*'|'''[\s\S]*?''')
   | (?P<number>\d+)
   | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
-  | (?P<op>==|!=|<=|>=|\+=|[-+*/%<>=()[\]{},.:])
+  | (?P<op>==|!=|<=|>=|\+=|[-+*/%<>=?()[\]{},.:])
 """,
     _re.VERBOSE,
 )
@@ -78,7 +78,14 @@ class _Parser:
             raise MesonError("expected %r got %r" % (op, val))
 
     def parse_expr(self):
-        return self.parse_or()
+        node = self.parse_or()
+        if self.peek() == ("op", "?"):
+            self.next()
+            yes = self.parse_expr()
+            self.expect_op(":")
+            no = self.parse_expr()
+            return ("ternary", node, yes, no)
+        return node
 
     def parse_or(self):
         left = self.parse_and()
@@ -383,18 +390,27 @@ class Compiler:
 
     def has_function(self, func, args=None, kwargs=None):
         kwargs = kwargs or {}
-        prefix = ""
-        for header in (kwargs.get("prefix") or "").split("\n"):
-            prefix += header + "\n"
-        includes = ""
-        if "prefix" in kwargs and kwargs["prefix"]:
-            includes = kwargs["prefix"] + "\n"
-        source = (
-            includes
-            + "char %s(void);\nint main(void){%s();return 0;}\n" % (func, func)
-        )
+        includes = kwargs.get("prefix") or ""
+        if includes:
+            # meson truth: with a prefix the headers carry the declaration —
+            # the probe takes the function's address, and a fake prototype
+            # would collide with the real one (strndup's restrict signature).
+            source = (
+                includes + "\n"
+                + "int main(void){void *p=(void*)(long)&%s;return p!=0?0:1;}\n" % func
+            )
+        else:
+            source = "char %s(void);\nint main(void){%s();return 0;}\n" % (func, func)
         # link required for function presence
         return self.interp.probe_link(source, self.lang)
+
+    def has_header_symbol(self, header, symbol, args=None, kwargs=None):
+        kwargs = kwargs or {}
+        prefix = kwargs.get("prefix") or ""
+        source = (
+            prefix + "\n#include <%s>\nint main(void){void *p=(void*)(long)&%s;(void)p;return 0;}\n" % (header, symbol)
+        )
+        return self._probe_compile(source)
 
     def has_type(self, typename, args=None, kwargs=None):
         kwargs = kwargs or {}
@@ -445,6 +461,15 @@ class Compiler:
 
     def get_supported_arguments(self, args):
         return [a for a in args if self.has_argument(a)]
+
+    def get_supported_link_arguments(self, args):
+        return list(args)
+
+    def find_library(self, name, **kwargs):
+        return SystemDep(str(name))
+
+    def has_link_argument(self, arg):
+        return True
 
     def run(self, *a, **k):
         return RunResult(1, "", "")
@@ -968,9 +993,19 @@ class Interpreter:
             if op == "*":
                 return left * right
             if op == "/":
-                return int(left / right) if isinstance(left, int) and isinstance(right, int) else left / right
+                # meson overloads / as the path joiner for strings — the
+                # division by zero noise on prefix / 'libdir' was this.
+                if isinstance(left, str) or isinstance(right, str):
+                    return os.path.join(stringify(left), stringify(right))
+                if isinstance(left, int) and isinstance(right, int):
+                    if right == 0:
+                        raise MesonError("division by zero")
+                    return int(left / right)
+                return left / right
             if op == "%":
                 return left % right
+        if kind == "ternary":
+            return self.evaluate(node[2]) if _truthy(self.evaluate(node[1])) else self.evaluate(node[3])
         if kind == "neg":
             return -self.evaluate(node[1])
         if kind == "index":
@@ -1134,6 +1169,11 @@ class Interpreter:
             return None
         name = str(args[0])
         sources = _flatten(args[1:])
+        # meson accepts sources both positionally and as the sources: kwarg —
+        # graphene spells the whole library through the kwarg form.
+        kw_sources = kwargs.get("sources")
+        if kw_sources is not None:
+            sources = sources + _flatten(kw_sources if isinstance(kw_sources, list) else [kw_sources])
         target = MesonTarget(name, kind, sources, kwargs, self.current_dir)
         self.targets.append(target)
         return target
@@ -1434,6 +1474,28 @@ class SystemDep:
 
     def __init__(self, name):
         self.name = name
+        self.include_dirs = []
+        self.link_libs = []
+        self._resolve()
+
+    def _resolve(self):
+        import shutil
+        pkgconfig = shutil.which("pkg-config")
+        if pkgconfig is None or not self.found():
+            return
+        try:
+            proc = subprocess.run([pkgconfig, "--cflags", self.name], capture_output=True, timeout=15, text=True)
+            if proc.returncode == 0:
+                for token in (proc.stdout or "").split():
+                    if token.startswith("-I"):
+                        self.include_dirs.append(token[2:])
+            proc = subprocess.run([pkgconfig, "--libs", self.name], capture_output=True, timeout=15, text=True)
+            if proc.returncode == 0:
+                for token in (proc.stdout or "").split():
+                    if token.startswith("-l"):
+                        self.link_libs.append(token[2:])
+        except Exception:
+            pass
 
     def found(self):
         import shutil
@@ -1605,6 +1667,17 @@ def extract_targets(interp: Interpreter):
         kinds = name_kinds.get(target.name) or set()
         if len(kinds) > 1 and target.kind == "executable":
             target.name = target.name + "-cli"
+    # same-kind duplicates across subdirs (fuzz/keymap vs test/keymap) get a
+    # positional suffix — the manifest keys targets by name and upstream
+    # output paths never collide since the dirs differ.
+    seen_names = {}
+    for target in interp.targets:
+        if target.name in seen_names:
+            anchor = seen_names[target.name]
+            anchor[0] += 1
+            target.name = "%s-%d" % (target.name, anchor[0])
+        else:
+            seen_names[target.name] = [1]
         sources = []
         missing = []
         gen_inc = []
@@ -1672,6 +1745,8 @@ def extract_targets(interp: Interpreter):
                 flags.append(arg)
         link_names = []
         dep_inc = []
+        system_inc = []
+        link_libs = []
         for key in ("link_with", "dependencies"):
             value = target.kwargs.get(key)
             if not value:
@@ -1679,6 +1754,14 @@ def extract_targets(interp: Interpreter):
             for entry in _flatten(value if isinstance(value, list) else [value]):
                 if isinstance(entry, MesonTarget):
                     link_names.append(entry.name)
+                elif isinstance(entry, SystemDep):
+                    if entry.found():
+                        for inc_path in entry.include_dirs:
+                            if inc_path not in system_inc:
+                                system_inc.append(inc_path)
+                        for lib in entry.link_libs:
+                            if lib not in link_libs:
+                                link_libs.append(lib)
                 elif isinstance(entry, InternalDep):
                     inner = entry.kwargs.get("link_with")
                     if inner is not None:
@@ -1724,15 +1807,35 @@ def extract_targets(interp: Interpreter):
             artifact = "executable"
         if kind == "library":
             artifact = "static" if interp.get_option("default_library") == "static" else "shared"
+        # configure outputs land in a handful of canonical build dirs tree-
+        # wide; meson's own dependency edges would spell exactly which, and
+        # the conservative union never breaks a compile — graphene-config.h
+        # generates under include/'s build dir while the library compiles in
+        # src/'s.
+        for out_path, out_dir in interp.configure_outputs:
+            try:
+                cfg_rel = Path(out_dir).resolve().relative_to(root).as_posix()
+                if cfg_rel not in includes and cfg_rel != ".":
+                    includes.append(cfg_rel)
+            except ValueError:
+                pass
         if sources:
             results.append({
                 "name": target.name,
                 "artifact": artifact,
                 "sources": sorted(set(sources)),
                 "includes": sorted(set(includes)),
+                "system_includes": sorted(set(system_inc)),
                 "defines": sorted(set(defines)),
                 "link": link_names,
+                "libraries": sorted(set(link_libs)),
                 "meson_build_include": build_rel,
                 "missing_sources": missing,
             })
+    # link entries naming codegen or otherwise unextracted targets would
+    # fail the manifest's referential integrity — meson truth is that those
+    # edges carry ordering, not objects.
+    extracted_names = {entry["name"] for entry in results}
+    for entry in results:
+        entry["link"] = [name for name in entry["link"] if name in extracted_names]
     return results

@@ -4846,6 +4846,9 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str):
         for path in target["includes"]:
             if path not in incs:
                 incs.append(path)
+        for path in target.get("system_includes", []):
+            if path not in incs:
+                incs.append(path)
         if incs:
             lines.append("includes = [" + ", ".join(f'"{d}"' for d in incs) + "]")
         if target.get("defines"):
@@ -4856,6 +4859,8 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str):
             lines.append(f"defines = [{quoted_defines}]")
         if target.get("link"):
             lines.append("link = [" + ", ".join(f'"{link}"' for link in target["link"]) + "]")
+        if target.get("libraries"):
+            lines.append("libraries = [" + ", ".join(f'"{lib}"' for lib in target["libraries"]) + "]")
         chunks.append("\n".join(lines))
     targets_block = "\n\n".join(chunks)
     toml_path.write_text(
