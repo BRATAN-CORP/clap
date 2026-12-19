@@ -14004,6 +14004,35 @@ def test_adopt_check_link_namespaced_targets_resolve_to_host_libraries(tmp_path)
     assert '"crypto"' in manifest
 
 
+def test_adopt_project_version_family_reaches_subdirectory_templates(tmp_path):
+    """project() executes once in the root, yet cmake substitutes its
+    version family in every directory it enters — libssh's
+    include/libssh/libssh_version.h.cmake spells @libssh_VERSION_MAJOR@
+    without the file ever naming project(), and the capture vocabulary of
+    that file cannot carry what it never saw."""
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(mylib VERSION 0.12.3 LANGUAGES C)\n"
+        "add_library(core STATIC core.c)\n"
+        "add_subdirectory(sub)\n"
+    )
+    (tmp_path / "sub" / "CMakeLists.txt").write_text(
+        "configure_file(version.h.cmake ${PROJECT_BINARY_DIR}/version.h)\n"
+    )
+    (tmp_path / "sub" / "version.h.cmake").write_text(
+        "#define MAJOR @mylib_VERSION_MAJOR@\n#define MINOR @mylib_VERSION_MINOR@\n"
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (tmp_path / "core.h").write_text("int core_answer(void);\n")
+    from clap_compiler.cli import _init
+    rc = _init(tmp_path, adopt=True)
+    assert rc == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'mylib_VERSION_MAJOR = "0"' in manifest
+    assert 'mylib_VERSION_MINOR = "12"' in manifest
+
+
 def test_adopt_configure_output_dir_with_system_header_collision_never_joins(tmp_path):
     """a configured output landing next to the tree's own headers shadows
     the system header of the same name project-wide the moment its

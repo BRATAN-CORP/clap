@@ -7039,6 +7039,21 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         parse_preset.setdefault(_anchor, [str(cmake_file.parent)])
                     for _anchor in ("CMAKE_BINARY_DIR", "CMAKE_SOURCE_DIR", "PROJECT_BINARY_DIR", "PROJECT_SOURCE_DIR"):
                         parse_preset.setdefault(_anchor, [str(directory)])
+                    # project() executes once in the root file, yet its
+                    # version family is visible in every directory cmake
+                    # enters — include/libssh/CMakeLists.txt substitutes
+                    # @libssh_VERSION_MAJOR@ without ever naming project().
+                    # seed the tree-wide scan outcome into each file exactly
+                    # like the binary/source anchors.
+                    for _proj in re.finditer(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)[^)\n]*?\bVERSION\s+([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", _all_cmake_text):
+                        _pname = _proj.group(1)
+                        parse_preset.setdefault(_pname + "_VERSION_MAJOR", [_proj.group(2)])
+                        parse_preset.setdefault(_pname + "_VERSION_MINOR", [_proj.group(3)])
+                        parse_preset.setdefault(_pname + "_VERSION_PATCH", [_proj.group(4) or "0"])
+                        parse_preset.setdefault("PROJECT_VERSION_MAJOR", [_proj.group(2)])
+                        parse_preset.setdefault("PROJECT_VERSION_MINOR", [_proj.group(3)])
+                        parse_preset.setdefault("PROJECT_VERSION_PATCH", [_proj.group(4) or "0"])
+                        break
                     parsed = parse_cmake_configure_files(cmake_text, preset_vars=parse_preset)
                 except OSError:
                     continue
@@ -7174,6 +7189,22 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     match_seed = {k: v for k, v in seed_capture.items() if k.startswith("CMAKE_MATCH_") or k in unconditional_math_outputs}
                     inherited = dict(file_vars.get(cmake_file) or {})
                     inherited.update(match_seed)
+                    # project() executes once in the root file, yet its
+                    # version family is visible in every directory cmake
+                    # enters — include/libssh/CMakeLists.txt substitutes
+                    # @libssh_VERSION_MAJOR@ without ever naming project(),
+                    # and the capture vocabulary of that file cannot carry
+                    # what it never saw. seed the tree-wide scan exactly
+                    # like the binary/source anchors.
+                    for _proj in re.finditer(r"(?im)^\s*project\s*\(\s*([A-Za-z0-9_+-]+)[^)\n]*?\bVERSION\s+([0-9]+)\.([0-9]+)(?:\.([0-9]+))?", _all_cmake_text):
+                        _pname = _proj.group(1)
+                        inherited.setdefault(_pname + "_VERSION_MAJOR", [_proj.group(2)])
+                        inherited.setdefault(_pname + "_VERSION_MINOR", [_proj.group(3)])
+                        inherited.setdefault(_pname + "_VERSION_PATCH", [_proj.group(4) or "0"])
+                        inherited.setdefault("PROJECT_VERSION_MAJOR", [_proj.group(2)])
+                        inherited.setdefault("PROJECT_VERSION_MINOR", [_proj.group(3)])
+                        inherited.setdefault("PROJECT_VERSION_PATCH", [_proj.group(4) or "0"])
+                        break
                     evaluated_file_text = evaluate_cmake_fixpoint(unrolled_text, preserve_unknown=True, probe_facts=evaluation_facts, external_assigned=tree_assigned, convict_undefined=True)
                     evaluated_tree_parts.append(evaluated_file_text)
                     captured = capture_cmake_variables(
