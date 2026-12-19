@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.198.0
+
+The cross-file and coverage-truth wave.
+
+- **cross-file target truth** — modern cmake splits a target across files: a bare add_library() declaration in the root (valid since cmake 3.11) plus target_sources() contributions in subdirectories. the parse layer now creates declaration stubs when target_sources references externally-declared names, and duplicate same-name extractions union their sources, link edges, defines and object refs instead of first-wins. nng extracts and libnng.a archives; the nng/libwebsockets/civetweb/libcoap zero-extraction class cracks open.
+- **find_library seeds the linkable name** — a system library found in a standard linker path links as -l<name> exactly, so the inherited variable now carries the library name instead of a truthy placeholder that dissolved the edge. physicsfs closes end to end: the test binary links system readline.
+- **conditional-content genex in capture** — `$<$<BOOL:${WIN32}>:content>` resolves the operand through captured variables first, then host truth (WIN32/APPLE/CYGWIN/MSVC/MINGW false, UNIX/LINUX true on this host); false branches contribute nothing instead of poisoning the list with literal genex text.
+- **catastrophic-evaluation guard in the subdirectory scan** — macro-inlined expansion can corrupt region balancing and the evaluation then massacres the file; an evaluation that destroys depth-zero text (output under a third of a large input) is broken, not thorough, and the raw text survives instead.
+- **coverage-vote truth** — unittest/unittests/fuzztest join the source-scan harness vocabulary matching the cmake scan, and vendored copies (third_party/deps/vendor/...) no cmake file references no longer count against extraction coverage: civetweb bundles four duktape versions for downstream consumers and compiles none, and counting them convicted an extraction that was already the byte-exact cmake truth. civetweb extraction zero -> correct; libcoap zero-extraction -> compile stage.
+- catalog additions this wave: libogg, libxmp, libconfig, physicsfs, tinyalsa — all validated end to end.
+
 ## 0.197.0
 
 The codegen-executor wave: the generate_cmakein class closes end to end.
