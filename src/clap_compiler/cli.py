@@ -13880,6 +13880,46 @@ def _requested_build_mode(args):
     return next((mode for mode in ("release", "debug") if profile.get(mode)), None)
 
 
+def _dependency_composition_is_cpp(project, _depth=0) -> bool:
+    """cmake's linker-language truth extended across the dependency boundary:
+    a C executable whose dependency archives contain C++ objects links with
+    the C++ driver, because those objects reference the C++ runtime the C
+    driver never pulls. the sibling-link closure covers intra-project edges;
+    this walk answers the same question for path/git dependencies — czmq is a
+    C library but comp-czmq still links libzmq's C++ objects, and the link
+    fails with undefined std::__1 symbols under the C driver."""
+    if project is None or _depth > 8:
+        return False
+    try:
+        if getattr(project, "targets", None):
+            from .project import materialize_targets as _mt
+
+            candidates = _mt(project)
+        else:
+            candidates = [project]
+    except Exception:
+        candidates = [project]
+    for candidate in candidates:
+        if any(is_cpp_file(Path(str(unit))) for unit in getattr(candidate, "sources", []) or []):
+            return True
+    for name, entry in (getattr(project, "dependencies", None) or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        dep_root = None
+        if entry.get("path"):
+            dep_root = Path(entry["path"])
+        elif entry.get("git"):
+            cached = _git_dep_cache_path(name, entry)
+            if (cached / "clap.toml").is_file():
+                dep_root = cached
+        if dep_root is None or not dep_root.is_dir():
+            continue
+        dep_project = load_project(dep_root)
+        if dep_project is not None and _dependency_composition_is_cpp(dep_project, _depth + 1):
+            return True
+    return False
+
+
 def _resolve_path_dependencies(project, args, target, dependencies=None):
     """build a project's path dependencies in place and flatten their
     archives/includes into the consuming build.
@@ -14772,6 +14812,14 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             if any(is_cpp_file(Path(str(unit))) for unit in getattr(sibling, "sources", []) or []):
                 cpp = True
                 break
+    if not cpp and project is not None and getattr(project, "dependencies", None):
+        # the same linker-language truth across the dependency boundary: the
+        # sibling closure cannot see path/git dependencies, but their archives
+        # link exactly like sibling ones. comp-czmq is the anatomy — main.c is
+        # C, czmq is C, yet the link references libzmq's C++ objects and the C
+        # driver leaves every std::__1 symbol undefined.
+        if _dependency_composition_is_cpp(project):
+            cpp = True
     preferred_compiler = args.compiler or (project.compiler if project else None)
     bootstrap_likely = (
         not args.offline
