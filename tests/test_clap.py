@@ -11009,6 +11009,29 @@ def test_cmake_parse_cxx_plus_extension_is_source(tmp_path):
     assert "cxxext" in names
 
 
+def test_config_conditional_genex_resolves_else_branch_without_build_type(tmp_path):
+    """cmake generate-time truth for a single-config build with no build
+    type: $<CONFIG:Release> is FALSE because the configuration is empty.
+    mimalloc chooses between the unity TU and the full unit list through
+    $<IF:$<OR:$<CONFIG:Release>,...>,src/static.c,${mi_sources}> — the
+    honest static answer is the full list."""
+    from clap_compiler import cmake_parse
+    for name in ("a.c", "b.c", "static.c"):
+        (tmp_path / name).write_text("int x;\n")
+    text = (
+        "set(mi_sources a.c b.c)\n"
+        'set(mi_static_sources "$<IF:$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>,static.c,${mi_sources}>")\n'
+        "add_library(mimalloc-static STATIC ${mi_static_sources})\n"
+    )
+    targets = cmake_parse.parse_cmake_targets(text, base_dir=tmp_path)
+    assert targets, "the library target must extract"
+    sources = targets[0]["sources"]
+    assert "a.c" in sources and "b.c" in sources, (
+        f"the else branch — the full unit list — is the no-build-type truth: {sources}"
+    )
+    assert "static.c" not in sources, f"the unity TU is release-config only: {sources}"
+
+
 def test_append_only_stream_inherits_scope_and_stays_positional(tmp_path):
     """cmake truth: list(APPEND) mutates the scope's CURRENT value — the
     inherited one. lws's lib/CMakeLists.txt appends its own units onto the
