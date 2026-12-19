@@ -7380,6 +7380,149 @@ def execute_cmake_codegen(text: str, base_dir, seed_vars=None) -> dict:
 
     accumulators = {}
 
+    def truthy_value(val):
+        if isinstance(val, list):
+            val = val[0] if val else ""
+        text = str(val)
+        if not text:
+            return False
+        return text.upper() not in ("0", "OFF", "FALSE", "NO", "NOTFOUND", "N", "IGNORE") and not text.endswith("-NOTFOUND")
+
+    def eval_condition(expr, variables):
+        """the static subset of cmake's condition language, exactly the
+        forms configure-time codegen chains spell: bare variables, quoted
+        literals, AND/OR/NOT, STREQUAL/MATCHES/EQUAL comparisons, EXISTS
+        and DEFINED probes. host truth seeds the rest: UNIX/WIN32/APPLE are
+        configure-time host facts cmake itself evaluates identically."""
+        import sys as _cgsys
+        expr = expr.strip()
+        raw_tokens = _cg_re.findall(r'"((?:[^"\\]|\\.)*)"|([()])|([A-Za-z0-9_+./${}-]+)|(\S+)', expr)
+        flat = []
+        for quoted, paren, word, other in raw_tokens:
+            if quoted:
+                flat.append(("lit", quoted))
+            elif paren == "(":
+                flat.append(("lp", "("))
+            elif paren == ")":
+                flat.append(("rp", ")"))
+            elif word:
+                flat.append(("tok", word))
+            elif other:
+                flat.append(("tok", other))
+        pos = [0]
+
+        def host_fact(name):
+            upper = name.upper()
+            if upper == "UNIX":
+                return not _cgsys.platform.startswith("win")
+            if upper == "WIN32":
+                return _cgsys.platform.startswith("win")
+            if upper == "APPLE":
+                return _cgsys.platform == "darwin"
+            if upper in ("LINUX",):
+                return _cgsys.platform.startswith("linux")
+            return None
+
+        def resolve_word(word):
+            if "${" in word:
+                word = expand(word, variables)
+            hf = host_fact(word)
+            if hf is not None:
+                return hf
+            if word.upper() in ("ON", "TRUE", "YES", "Y"):
+                return True
+            if word.upper() in ("OFF", "FALSE", "NO", "NOTFOUND", "N", "IGNORE", "0"):
+                return False
+            if word in variables:
+                return truthy_value(variables[word])
+            # an unknown bare word is a literal string in cmake truth —
+            # truthy unless it spells a false constant (handled above).
+            return True
+
+        def peek():
+            return flat[pos[0]] if pos[0] < len(flat) else (None, None)
+
+        def take():
+            tok = peek()
+            pos[0] += 1
+            return tok
+
+        def parse_expr():
+            value = parse_term()
+            while peek()[1] is not None and str(peek()[1]).upper() == "OR":
+                take()
+                rhs = parse_term()
+                value = bool(value) or bool(rhs)
+            return value
+
+        def parse_term():
+            value = parse_factor()
+            while peek()[1] is not None and str(peek()[1]).upper() == "AND":
+                take()
+                rhs = parse_factor()
+                value = bool(value) and bool(rhs)
+            return value
+
+        def parse_factor():
+            kind, val = peek()
+            if val is not None and str(val).upper() == "NOT":
+                take()
+                return not parse_factor()
+            if kind == "lp":
+                take()
+                inner = parse_expr()
+                if peek()[0] == "rp":
+                    take()
+                elif str(peek()[1]) == ")":
+                    take()
+                return inner
+            # comparison or bare word: collect words until AND/OR/NOT/paren
+            words = []
+            while pos[0] < len(flat):
+                k2, v2 = peek()
+                if k2 in ("lp", "rp") or v2 is None or str(v2).upper() in ("AND", "OR"):
+                    break
+                take()
+                words.append(v2)
+            if not words:
+                return False
+            if len(words) == 1:
+                return resolve_word(str(words[0]))
+            if len(words) >= 3 and str(words[0]).upper() == "EXISTS":
+                path = expand(str(words[1]), variables)
+                if not _cg_os.path.isabs(path):
+                    path = _cg_os.path.join(base, path)
+                return _cg_os.path.exists(path)
+            if len(words) >= 3 and str(words[0]).upper() == "DEFINED":
+                return str(words[1]) in variables
+            if len(words) == 3:
+                left, op, right = str(words[0]), str(words[1]).upper(), str(words[2])
+                left_v = expand(left, variables) if "${" in left else (variables.get(left) if left in variables else left)
+                right_v = expand(right, variables) if "${" in right else (variables.get(right) if right in variables and not right.startswith(('"', "'")) else right)
+                if isinstance(left_v, list):
+                    left_v = ";".join(str(x) for x in left_v)
+                if isinstance(right_v, list):
+                    right_v = ";".join(str(x) for x in right_v)
+                left_s, right_s = str(left_v), str(right_v)
+                if op == "STREQUAL":
+                    return left_s == right_s
+                if op == "EQUAL":
+                    try:
+                        return float(left_s) == float(right_s)
+                    except ValueError:
+                        return False
+                if op == "MATCHES":
+                    try:
+                        return _cg_re.search(right_s, left_s) is not None
+                    except _cg_re.error:
+                        return False
+            return resolve_word(str(words[0]))
+
+        try:
+            return bool(parse_expr())
+        except Exception:
+            return False
+
     def run_block(lines, start, end, variables):
         i = start
         while i < end:
@@ -7408,6 +7551,23 @@ def execute_cmake_codegen(text: str, base_dir, seed_vars=None) -> dict:
                     else:
                         accumulators.setdefault(rel, []).append(content)
                     continue
+                if mode == "READ" and len(parts) >= 3:
+                    # file(READ path var) seeds the whole file as one string —
+                    # freetype's ftconfig chain reads the template, rewrites
+                    # the probe-driven undef lines in place, and writes the
+                    # result back out. without the read the accumulator
+                    # produces an empty header.
+                    resolved = resolve_path(parts[1][0], variables)
+                    if resolved is None:
+                        continue
+                    _rel, norm = resolved
+                    var_name = parts[2][0]
+                    try:
+                        with open(norm, encoding="utf-8", errors="ignore") as handle:
+                            variables[var_name] = handle.read()
+                    except OSError:
+                        variables[var_name] = ""
+                    continue
                 if mode == "STRINGS" and len(parts) >= 3:
                     resolved = resolve_path(parts[1][0], variables)
                     if resolved is None:
@@ -7425,6 +7585,13 @@ def execute_cmake_codegen(text: str, base_dir, seed_vars=None) -> dict:
             if m:
                 pattern, replacement, out_var, input_text = m.groups()
                 input_expanded = expand(input_text, variables)
+                # cmake unescapes the quoted replacement before its regex
+                # engine reads it: "#define \\1 1" spells the template
+                # `#define \1 1` whose \1 is the backreference — feeding
+                # the raw spelling to python re reads the backslash as an
+                # escape and the substitution writes a literal backslash-one
+                # instead of the captured group.
+                replacement = replacement.replace("\\\\", "\\")
                 try:
                     variables[out_var] = _cg_re.sub(pattern, replacement, input_expanded)
                 except _cg_re.error:
@@ -7455,9 +7622,10 @@ def execute_cmake_codegen(text: str, base_dir, seed_vars=None) -> dict:
                             variables[key] = val
                 i = j
                 continue
-            m = _cg_re.match(r"^if\s*\(\s*([A-Za-z0-9_]+)\s*\)\s*$", line)
+            m = _cg_re.match(r"^if\s*\((.*)\)\s*$", line, _cg_re.S)
             if m:
-                cond_var = m.group(1)
+                cond_var = None
+                cond_expr = m.group(1)
                 depth = 1
                 j = i
                 else_at = None
@@ -7470,8 +7638,7 @@ def execute_cmake_codegen(text: str, base_dir, seed_vars=None) -> dict:
                     elif probe.startswith("else") and depth == 1 and else_at is None:
                         else_at = j
                     j += 1
-                cond_val = variables.get(cond_var)
-                truthy = bool(cond_val) and str(cond_val).upper() not in ("", "0", "OFF", "FALSE", "NO", "NOTFOUND")
+                truthy = eval_condition(cond_expr, variables)
                 if truthy:
                     run_block(lines, i, (else_at if else_at is not None else j - 1), variables)
                 elif else_at is not None:
@@ -7483,7 +7650,28 @@ def execute_cmake_codegen(text: str, base_dir, seed_vars=None) -> dict:
                 variables[m.group(1)] = expand(m.group(2), variables)
                 continue
 
-    lines = text.splitlines()
+    # logical lines: cmake commands span physical lines freely — freetype's
+    # string(REGEX REPLACE ...) chains break across four lines each, and a
+    # per-physical-line executor never even sees the command. join lines
+    # until the parentheses balance, keeping comment-only lines out of the
+    # count exactly like cmake's own parser does.
+    raw_lines = text.splitlines()
+    lines = []
+    pending = ""
+    depth = 0
+    for raw in raw_lines:
+        stripped = raw.strip()
+        if not pending and (not stripped or stripped.startswith("#")):
+            lines.append(raw)
+            continue
+        pending = (pending + " " + stripped) if pending else stripped
+        depth += stripped.count("(") - stripped.count(")")
+        if depth <= 0:
+            lines.append(pending)
+            pending = ""
+            depth = 0
+    if pending:
+        lines.append(pending)
     seed = dict(seed_vars or {})
     run_block(lines, 0, len(lines), seed)
     return {rel: "".join(pieces) for rel, pieces in accumulators.items()}

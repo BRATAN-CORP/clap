@@ -7537,6 +7537,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     for var_name, var_val in (file_vars.get(cmake_file) or {}).items():
                         if var_val:
                             seed.setdefault(var_name, var_val[0] if isinstance(var_val, list) else var_val)
+                    # probe answers are configure-time host truth exactly like
+                    # the anchors: freetype's ftconfig chain convicts
+                    # if(HAVE_FCNTL_H) before rewriting the template's undef
+                    # lines, and a seed without the probe outcome drops the
+                    # whole feature-test family to undef.
+                    for probe_key, probe_answer in probe_facts.items():
+                        seed.setdefault(probe_key, probe_answer)
                     try:
                         produced = _exec_codegen(codegen_text, base_dir=cmake_file.parent, seed_vars=seed)
                     except (OSError, ValueError, TypeError, re.error):
