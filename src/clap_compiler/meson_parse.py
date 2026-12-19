@@ -407,8 +407,28 @@ class Compiler:
             )
         else:
             source = "char %s(void);\nint main(void){%s();return 0;}\n" % (func, func)
-        # link required for function presence
-        return self.interp.probe_link(source, self.lang)
+        # link required for function presence — honoring the dependencies
+        # kwarg exactly like meson: XRenderCreateLinearGradient only links
+        # when -lXrender rides along.
+        return self.interp.probe_link(source, self.lang, args=self._dep_flags(kwargs))
+
+    def _dep_flags(self, kwargs):
+        flags = []
+        deps = (kwargs or {}).get("dependencies")
+        if deps is None:
+            return flags
+        if not isinstance(deps, list):
+            deps = [deps]
+        for dep in deps:
+            if isinstance(dep, SystemDep):
+                dep._resolve()
+                for lib in dep.link_libs:
+                    text = str(lib)
+                    if text.startswith("-l") or text.startswith("-L"):
+                        flags.append(text)
+                    elif text:
+                        flags.append("-l" + text)
+        return flags
 
     def has_header_symbol(self, header, symbol, args=None, kwargs=None):
         kwargs = kwargs or {}
@@ -441,11 +461,29 @@ class Compiler:
             return table[key]
         return -1
 
+    def _source_text(self, source):
+        # cc.compiles/cc.links accept files() objects — meson compiles the
+        # file contents, not the path string.
+        if isinstance(source, list):
+            if len(source) == 1:
+                source = source[0]
+            else:
+                parts = [self._source_text(s) for s in source]
+                return "\n".join(p for p in parts if p)
+        text = str(source)
+        candidate = self.interp.current_dir / text
+        if "\n" not in text and len(text) < 300 and candidate.exists():
+            try:
+                return candidate.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                pass
+        return text
+
     def compiles(self, source, args=None, kwargs=None):
-        return self._probe_compile(source)
+        return self._probe_compile(self._source_text(source))
 
     def links(self, source, args=None, kwargs=None):
-        return self.interp.probe_link(source, self.lang)
+        return self.interp.probe_link(self._source_text(source), self.lang)
 
     def get_id(self):
         return "clang"
