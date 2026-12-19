@@ -1453,3 +1453,19 @@ googletest archives. The one remaining target (`db_bench_sqlite3`) wants
 `-lbenchmark` plus sqlite3 — google-benchmark composes the same way, and
 the residual edge is the duplicate-main shape of linking a benchmark
 harness into a binary that carries its own.
+
+## libzip — validated end to end, cli tools write real archives
+
+[libzip](https://github.com/libzip/libzip) extracts its full conditional
+source surface: the crypto backend (`zip_crypto_openssl.c`), the winzip
+aes units, and the compression algorithm family all live behind the
+root-derived `if(HAVE_CRYPTO)` / `if(HAVE_LIBBZ2)` cascade — the tree
+shape where a parent file derives feature switches through its own
+find_package chain and child directories accumulate sources behind them.
+`libzip.a` archives with zero errors and the three cli tools — `ziptool`,
+`zipcmp`, `zipmerge` — build and run. behavioral proof across
+implementations: a clap-built `ziptool` writes a zip archive that the
+system `unzip` reads back with correct contents. the remaining edge is
+the zipsh shell binary's command table — a `cmake -P` script execution
+inside a macro-wrapped `add_custom_command`, the multi-stage codegen
+class documented in the changelog.
