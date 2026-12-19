@@ -13524,7 +13524,65 @@ def _interface_surface(dep_project, dep_root):
         if include_root.is_dir():
             includes.append(str(include_root))
         includes.append(str(dep_root))
+    shadow = _install_shadow_include_root(dep_root)
+    if shadow is not None and str(shadow) not in includes:
+        includes.append(str(shadow))
     return includes, list(dep_project.interface_defines), list(dep_project.interface_link)
+
+
+def _install_shadow_include_root(dep_root):
+    """cmake install(FILES x.h DESTINATION include/cjson) is the tree's own
+    declaration of its INSTALLED header layout — cJSON ships cJSON.h at its
+    root yet consumers spell <cjson/cJSON.h> exactly because the install
+    rule places it there. vendored composition has no install step, so the
+    spelling resolves nowhere without help. materialize the layout as
+    copies under .clap-install-shadow/ exactly as install() would flatten
+    them, and hand consumers the shadow root as an additional include
+    surface — the in-tree spelling keeps resolving through the real roots
+    ahead of it."""
+    import re as _re
+    import shutil as _shutil
+    shadow_root = dep_root / ".clap-install-shadow"
+    try:
+        cmake_files = [p for p in dep_root.rglob("CMakeLists.txt") if ".clap" not in p.parts and len(p.relative_to(dep_root).parts) <= 4]
+    except OSError:
+        return None
+    materialized = False
+    prefix_pattern = _re.compile(
+        r"^(?:\$\{CMAKE_INSTALL_(?:FULL_)?INCLUDEDIR\}|\$\{CMAKE_INSTALL_PREFIX\}/\S*|include)/?"
+    )
+    for cmake_file in cmake_files[:24]:
+        try:
+            text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for match in _re.finditer(r'(?is)\binstall\s*\(\s*FILES\s+([^)]+?)\s+DESTINATION\s+["\']?([^\s")\']+)', text):
+            names_blob = match.group(1)
+            dest = match.group(2).strip().strip('"').strip("'")
+            suffix = prefix_pattern.sub("", dest)
+            suffix = suffix.strip("/")
+            for token in _re.findall(r"[A-Za-z0-9_+./-]+\.(?:h|hpp|hxx|hh)", names_blob):
+                if token.startswith("$") or "/" in token.strip("./"):
+                    # subdir spellings install into the destination wholesale
+                    # exactly like bare ones — only the basename matters for
+                    # the flattened layout, but the source resolution must
+                    # stay relative to the rule's own directory.
+                    pass
+                candidate = cmake_file.parent / token
+                if not candidate.is_file():
+                    continue
+                target_dir = shadow_root / suffix if suffix else shadow_root
+                try:
+                    target_dir.mkdir(parents=True, exist_ok=True)
+                    target_file = target_dir / Path(token).name
+                    if not target_file.is_file() or target_file.read_bytes() != candidate.read_bytes():
+                        _shutil.copyfile(candidate, target_file)
+                    materialized = True
+                except OSError:
+                    continue
+    if not materialized:
+        return None
+    return shadow_root
 
 
 def _requested_build_mode(args):
@@ -14546,6 +14604,25 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
         for dep_archive in dep_archives:
             if dep_archive not in link_flags:
                 link_flags.append(dep_archive)
+        if dep_provided:
+            # a sibling target's propagated libraries entries can spell the
+            # dependency's own target names — mosquitto_pub links
+            # libmosquitto.a whose libraries carry "cjson", and the sibling
+            # propagation emitted -lcjson before the dependency resolution
+            # ran. the archive already links; the -l spelling sends the
+            # linker hunting a system library nothing installed. the
+            # project.libraries loop filters its own entries above; the
+            # sibling channel predates resolution, so the sweep is the
+            # honest single point: once the dependency answers the name,
+            # every -l spelling of it leaves the link line.
+            provided_flags = {library_flag(toolchain, name) for name in dep_provided}
+            provided_flags.update(
+                library_flag(toolchain, bare)
+                for name in dep_provided
+                for bare in [_platform_library_name(name, _target_platform(target))]
+                if bare is not None
+            )
+            link_flags[:] = [flag for flag in link_flags if flag not in provided_flags]
         dep_shared_artifacts.extend(
             archive for archive in dep_archives
             if archive.lower().endswith((".dll", ".so", ".dylib"))

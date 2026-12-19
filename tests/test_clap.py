@@ -14004,6 +14004,35 @@ def test_adopt_check_link_namespaced_targets_resolve_to_host_libraries(tmp_path)
     assert '"crypto"' in manifest
 
 
+def test_namespaced_openssl_ssl_carries_crypto_transitively(tmp_path):
+    """OpenSSL::SSL's imported interface links OpenSSL::Crypto in cmake —
+    a consumer spelling only OpenSSL::SSL still links libcrypto, in
+    dependency order. mosquitto's BN_* symbols resolve exactly because
+    the import chain carries it."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    targets = parse_cmake_targets(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x C)\n"
+        "add_library(core STATIC core.c)\n"
+        "target_link_libraries(core PRIVATE OpenSSL::SSL)\n"
+    )
+    assert targets, "the library extracts"
+    assert targets[0].get("libraries") == ["ssl", "crypto"]
+
+
+def test_dir_definitions_escaped_quotes_unescape_to_string_literal(tmp_path):
+    """cmake unescapes \\\\" inside add_definitions arguments — the compiler
+    argv carries embedded quotes, never backslash fragments. mosquitto's
+    -DVERSION=\\\\"2.1.4\\\\" is a string literal; the backslash form
+    is a preprocessor syntax error."""
+    from clap_compiler.cmake_parse import parse_cmake_dir_defines
+    defines = parse_cmake_dir_defines(
+        'set(VERSION 2.1.4)\nadd_definitions (-DVERSION=\\"${VERSION}\\")\n'
+    )
+    version_defines = [d for d in defines if d.startswith("VERSION")]
+    assert version_defines == ['VERSION="2.1.4"'], version_defines
+
+
 def test_configure_template_non_utf8_bytes_roundtrip(tmp_path):
     """proj ships configure templates carrying binary fragments — cmake's
     substitution is byte-mechanical, never encoding-strict. surrogateescape
