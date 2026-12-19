@@ -12939,7 +12939,18 @@ def _derive_include_dirs(directory: Path, sources, header_index):
     # match a tree file, so scanning them is exact rather than noisy.
     angled_pattern = re.compile(r'^\s*#\s*include\s*<([^>]+)>', re.M)
     needed = set()
-    for rel in sources:
+    scan_units = list(sources)
+    # headers are includers too: a tree header reaching for a sibling-dir
+    # header by quoted spelling resolves exactly like a source's include —
+    # monocypher's src/optional/monocypher-ed25519.h includes "monocypher.h"
+    # one directory up, the .c itself only includes its own sibling header,
+    # and a scan blind to headers never earns src/. upstream makefiles pass
+    # -Isrc for exactly this graph.
+    for header_base, header_dir in header_index.items():
+        header_rel = header_base if header_dir in ("", ".") else header_dir + "/" + header_base
+        if header_rel not in scan_units:
+            scan_units.append(header_rel)
+    for rel in scan_units:
         source_path = directory / rel
         try:
             text = source_path.read_text(encoding="utf-8", errors="ignore")
