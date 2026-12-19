@@ -11009,6 +11009,20 @@ def test_cmake_parse_cxx_plus_extension_is_source(tmp_path):
     assert "cxxext" in names
 
 
+def test_file_strings_with_limit_count_captures(tmp_path):
+    """cmake's file(STRINGS path var LIMIT_COUNT 1) reads the tree's own
+    static version file — paho seeds BUILD_TIMESTAMP exactly this way, and
+    a scan that required the closing paren right after the variable name
+    missed the whole idiom."""
+    from clap_compiler import cmake_parse
+    (tmp_path / "version.date").write_text("2026-12-12T09:38:36Z\n")
+    capture = cmake_parse.capture_cmake_variables(
+        "file(STRINGS version.date BUILD_TIMESTAMP LIMIT_COUNT 1)\n",
+        base_dir=tmp_path,
+    )
+    assert capture.get("BUILD_TIMESTAMP") == ["2026-12-12T09:38:36Z"], capture.get("BUILD_TIMESTAMP")
+
+
 def test_configure_output_dotdot_cancelling_inside_tree_is_contained(tmp_path):
     """cmake path arithmetic collapses algebra/cuda/../../x into x — a
     spelling whose dot-dots cancel inside the tree never leaves the
