@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.206.0
+
+The composition-layout wave.
+
+- **install-layout shadows close the dependency-layout gap**: consumers spell headers by the INSTALLED layout (`<cjson/cJSON.h>`) while vendored dependencies carry the tree layout — the install(FILES..DESTINATION) rules in the dependency's own cmake materialize as flattened copies under `.clap-install-shadow/` exactly like install() places them. mosquitto+cjson composes end to end through `clap add --git`.
+- **quoted-define unescape in every define channel**: cmake unescapes `\"` inside add_definitions arguments — `-DVERSION=\"2.1.4\"` is a string literal, never backslash fragments; grouping-quote stripping no longer amputates escaped payload quotes.
+- **the dep-provided link sweep**: a sibling target's propagated libraries can spell the dependency's own target names — once the dependency answers the name, every `-l` spelling of it leaves the link line; the archive already links.
+- **OpenSSL::SSL carries crypto transitively** — the imported-target interface chain is cmake truth; BN_* symbols resolve exactly because the import chain links it.
+- **the gnu dialect truth**: C_EXTENSIONS/CXX_EXTENSIONS default ON in cmake — C_STANDARD 90 compiles as gnu90, not strict c90; inline and the posix feature macros exist exactly there. kzip closes end to end.
+- **cmake math(EXPR) truth**: integer division truncates like C, variables substitute from the running state, OUTPUT_FORMAT HEXADECIMAL emits the hex spelling — libde265's NUMERIC_VERSION BCD chain computes, and the H.265 codec archives end to end.
+- **project() version visibility**: the version family (including bare PROJECT_VERSION and PROJECT_NAME) reaches every directory cmake enters — libssh's subdirectory templates substitute, and libssh archives end to end.
+- **configured-output collision-shadow conviction**: a configured output landing beside the tree's own headers never drags its directory into the include surface when a system-header collision lives there — libssh's include/libssh/poll.h no longer shadows `<poll.h>`.
+- **configure templates carrying binary fragments survive** — surrogateescape round-trips non-utf8 bytes exactly where the strict read crashed the whole step; PROJ's libproj.a archives.
+- catalog additions validated end to end: libssh, libde265, kzip, nanopb, libtelnet, mosquitto (composition), portaudio, libsamplerate.
+
 ## 0.205.0
 
 The dependency-composition wave.
