@@ -13321,6 +13321,15 @@ def _adopt_foreign_dependency(dep_root: Path, name: str):
             if out_rel in seen_outputs or out_rel.endswith((".cmake", ".pc")):
                 continue
             seen_outputs.add(out_rel)
+            # a header generated into a subdirectory is include surface the
+            # tree never carries literally — jansson's jansson_config.h lands
+            # in include/ exactly because cmake adds the binary include dir
+            # to every compile line. adoption writes in place of the binary
+            # dir, so the output's directory joins the includes.
+            if out_rel.endswith((".h", ".hpp")) and "/" in out_rel:
+                out_dir = out_rel.rsplit("/", 1)[0]
+                if out_dir not in includes:
+                    includes.append(out_dir)
             try:
                 template_text = (dep_root / in_rel).read_text(encoding="utf-8", errors="ignore")
             except OSError:
