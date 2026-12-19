@@ -18934,3 +18934,18 @@ def test_dir_defines_substitute_variable_values(tmp_path):
     )
     defines = parse_cmake_dir_defines(text)
     assert 'VERSION="1.7.2"' in defines
+
+
+def test_compile_features_variable_spelled_target_resolves(tmp_path):
+    # coro writes target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_20)
+    # — the variable-spelled name is the project() truth exactly like cmake.
+    (tmp_path / "x.cc").write_text("int x(void) { return 0; }\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(libx CXX)\n"
+        "add_library(${PROJECT_NAME} x.cc)\n"
+        "target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_20)\n"
+    )
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    targets = parse_cmake_targets((tmp_path / "CMakeLists.txt").read_text(), base_dir=tmp_path)
+    assert targets and targets[0].get("cpp_std") == "c++20"

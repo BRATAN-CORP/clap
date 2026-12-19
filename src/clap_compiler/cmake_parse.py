@@ -5164,9 +5164,25 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # requirement anywhere in the link closure, so a same-file scan takes
     # the maximum spelled for the target itself. capnp's kj declares
     # cxx_std_23 this way and never touches CMAKE_CXX_STANDARD at all.
-    for feat_match in _re.finditer(r'(?im)^\s*target_compile_features\s*\(\s*([A-Za-z0-9_+-]+)([^)]*)\)', stripped):
+    for feat_match in _re.finditer(r'(?im)^\s*target_compile_features\s*\(\s*((?:\$\{[A-Za-z0-9_+-]+\}|[A-Za-z0-9_+-])+)([^)]*)\)', stripped):
         feat_target = feat_match.group(1)
         feat_body = feat_match.group(2)
+        if feat_target.startswith("$"):
+            # variable-spelled target names are the tree's own vocabulary —
+            # coro writes target_compile_features(${PROJECT_NAME} ...) where
+            # PROJECT_NAME is the project() truth exactly like cmake. the
+            # project-scan seeds it in the capture below; unresolvable
+            # indirections stay out exactly like everywhere else.
+            proj_vars = capture_cmake_variables(text, base_dir=base_dir) if "capture_cmake_variables" in globals() else {}
+            ref = _re.match(r"^\$\{([A-Za-z0-9_+-]+)\}$", feat_target)
+            resolved = None
+            if ref:
+                vals = proj_vars.get(ref.group(1)) or []
+                if len(vals) == 1 and _re.match(r"^[A-Za-z0-9_+-]+$", vals[0]):
+                    resolved = vals[0]
+            if resolved is None:
+                continue
+            feat_target = resolved
         best = 0
         for std_feat in _re.finditer(r'cxx_std_(\d+)', feat_body):
             best = max(best, int(std_feat.group(1)))
