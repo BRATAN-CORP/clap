@@ -6,6 +6,7 @@ of `set(VAR a.c b.c)`, `add_executable(name ...)`, `add_library(name ...)`
 and `target_sources(name ...)`, and that is exactly the part adoption
 needs: which translation units the project itself says it is made of."""
 import re
+import os as _os
 
 _HOST_FALSE_BUILTINS = frozenset({"WIN32", "APPLE", "CYGWIN", "MSVC", "MINGW"})
 _HOST_TRUE_BUILTINS = frozenset({"UNIX", "LINUX"})
@@ -63,6 +64,36 @@ _WINDOWS_ONLY_SYSTEM_LIBS = frozenset({
     "wldap32", "normaliz", "winspool", "comctl32", "dwmapi", "uxtheme",
     "setupapi", "sspi",
 })
+
+# cmake's own spelling for system libraries: the namespaced imported
+# targets find_package creates. ZLIB::ZLIB is by definition the system zlib
+# the package located, so the link translation is the system library
+# exactly, not a guess. shared by the target_link_libraries scan and the
+# legacy directory-scoped link_libraries form.
+_NAMESPACED_SYSTEM_LIBS = {
+    "ZLIB::ZLIB": "z",
+    "Threads::Threads": "pthread",
+    "OpenSSL::SSL": "ssl",
+    "OpenSSL::Crypto": "crypto",
+    "CURL::libcurl": "curl",
+    "LibXml2::LibXml2": "xml2",
+    "BZip2::BZip2": "bz2",
+    "LibLZMA::LibLZMA": "lzma",
+    "zstd::libzstd": "zstd",
+    "zstd::libzstd_static": "zstd",
+    "zstd::libzstd_shared": "zstd",
+}
+def _namespaced_system_libs():
+    mapping = dict(_NAMESPACED_SYSTEM_LIBS)
+    # Iconv::Iconv is host-conditional: glibc carries iconv inside libc and
+    # no separate libiconv exists to link — the namespaced target maps to
+    # nothing there. only a standalone libiconv (macOS, musl setups) earns -l.
+    if any(
+        _os.path.exists(_os.path.join(d, "libiconv.so")) or _os.path.exists(_os.path.join(d, "libiconv.a")) or _os.path.exists(_os.path.join(d, "libiconv.dylib"))
+        for d in ("/usr/lib/x86_64-linux-gnu", "/usr/lib", "/usr/local/lib", "/lib/x86_64-linux-gnu")
+    ):
+        mapping["Iconv::Iconv"] = "iconv"
+    return mapping
 
 
 def _unquote(token: str) -> str:
@@ -4367,29 +4398,7 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     # definition the system zlib find_package located, so the
                     # link translation is the system library exactly, not a
                     # guess. unknown namespaces stay invisible as before.
-                    namespaced_system = {
-                        "ZLIB::ZLIB": "z",
-                        "Threads::Threads": "pthread",
-                        "OpenSSL::SSL": "ssl",
-                        "OpenSSL::Crypto": "crypto",
-                        "CURL::libcurl": "curl",
-                        "LibXml2::LibXml2": "xml2",
-                        "BZip2::BZip2": "bz2",
-                        "LibLZMA::LibLZMA": "lzma",
-                        "zstd::libzstd": "zstd",
-                        "zstd::libzstd_static": "zstd",
-                        "zstd::libzstd_shared": "zstd",
-                    }
-                    # Iconv::Iconv is host-conditional: glibc carries iconv
-                    # inside libc and no separate libiconv exists to link —
-                    # the namespaced target maps to nothing there. only a
-                    # standalone libiconv (macOS, musl setups) earns the -l.
-                    import os as _os_iconv
-                    if any(
-                        _os_iconv.path.exists(_os_iconv.path.join(d, "libiconv.so")) or _os_iconv.path.exists(_os_iconv.path.join(d, "libiconv.a")) or _os_iconv.path.exists(_os_iconv.path.join(d, "libiconv.dylib"))
-                        for d in ("/usr/lib/x86_64-linux-gnu", "/usr/lib", "/usr/local/lib", "/lib/x86_64-linux-gnu")
-                    ):
-                        namespaced_system["Iconv::Iconv"] = "iconv"
+                    namespaced_system = _namespaced_system_libs()
                     if candidate in namespaced_system:
                         candidate = namespaced_system[candidate]
                     elif "::" in candidate:
@@ -4437,6 +4446,17 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                         if not candidate or candidate in tree_target_names or candidate.startswith("-"):
                             continue
                         if candidate.lower() in ("optimized", "debug", "general"):
+                            continue
+                        # the namespaced imported-target spellings translate
+                        # exactly like the target_link_libraries scan —
+                        # gperftools writes directory-scoped
+                        # link_libraries(Threads::Threads) and the raw
+                        # namespace otherwise reaches the linker as a
+                        # library that exists nowhere.
+                        _nss = _namespaced_system_libs()
+                        if candidate in _nss:
+                            candidate = _nss[candidate]
+                        elif "::" in candidate:
                             continue
                         libs = target.setdefault("libraries", [])
                         if candidate.lower() in _WINDOWS_ONLY_SYSTEM_LIBS:
