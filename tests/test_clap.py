@@ -13862,6 +13862,29 @@ def test_adopt_cmake_tree_falls_back_to_passthrough_when_extraction_thin(tmp_pat
     assert "[[targets]]" not in manifest  # passthrough shape, cmake drives
 
 
+def test_adopt_cmake_extraction_drops_foreign_platform_units(tmp_path, monkeypatch):
+    """evaluation over-includes the arms of platform if-chains it cannot
+    prove, and the windows arm compiles unguarded windows.h on posix
+    exactly nowhere — cmake never compiles it here either. ebur128's
+    once-selection is the canonical shape: once.windows.c sits in the
+    if(WIN32) arm the static evaluation cannot convict inside an inlined
+    function body, and the depth-zero unguarded include is the proof."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "add_library(core core.c once.posix.c once.windows.c)\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void){ return 1; }\n")
+    (tmp_path / "once.posix.c").write_text("int once_posix(void){ return 1; }\n")
+    (tmp_path / "once.windows.c").write_text(
+        "#include <windows.h>\nint once_win(void){ return 1; }\n"
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "once.posix.c" in manifest
+    assert "once.windows.c" not in manifest
+
+
 def test_adopt_cmake_extraction_survives_language_binding_units(tmp_path, monkeypatch):
     """language bindings (jni/qml/python glue under bindings/) are never
     compiled by the C build — cmake carries them for other runtimes.

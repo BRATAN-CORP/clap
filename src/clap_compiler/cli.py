@@ -6719,6 +6719,24 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # object-library targets past the cutoff would otherwise leave
             # dangling references the validation gate rejects.
             emitted_names = {target["name"] for target in cmake_targets[:512]}
+            # foreign-platform conviction on extracted sources: evaluation
+            # over-includes the arms of platform if-chains it cannot prove,
+            # and the windows arm of ebur128's once-selection compiles
+            # unguarded windows.h on posix exactly nowhere — cmake never
+            # compiles it here either. the depth-zero unguarded-include
+            # conviction is the same truth autotools adoption already
+            # applies; a unit the host cannot compile is never the honest
+            # extraction answer.
+            from .adoption import _foreign_platform_unit
+            for target in cmake_targets:
+                kept_sources = []
+                for unit in target.get("sources", []):
+                    candidates = [directory / unit, directory / unit.lstrip("./")]
+                    unit_path = next((cand for cand in candidates if cand.is_file()), None)
+                    if unit_path is not None and _foreign_platform_unit(unit_path):
+                        continue
+                    kept_sources.append(unit)
+                target["sources"] = kept_sources
             for target in cmake_targets:
                 rewritten = []
                 for edge in target.get("link", []):
