@@ -13653,6 +13653,29 @@ def test_foreign_dependency_adoption_carries_configure_file_truth(tmp_path):
     assert 'PROJECT_VERSION_MAJOR = "2"' in manifest
 
 
+def test_foreign_dependency_configure_output_dir_joins_includes(tmp_path):
+    """a header generated into a subdirectory is include surface the tree
+    never carries literally — jansson's jansson_config.h lands in include/
+    exactly because cmake adds the binary include dir to every compile
+    line, and a compile that never sees the directory dies on the first
+    include."""
+    dep = tmp_path / "dep"
+    dep.mkdir()
+    (dep / "cmake").mkdir()
+    (dep / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x VERSION 1.0.0)\n"
+        "add_library(core STATIC core.c)\n"
+        "configure_file(cmake/fgen.h.cmake include/fgen.h)\n"
+    )
+    (dep / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (dep / "cmake" / "fgen.h.cmake").write_text("#define FGEN 1\n")
+    from clap_compiler.cli import _adopt_foreign_dependency
+    assert _adopt_foreign_dependency(dep, "dep")
+    manifest = (dep / "clap.toml").read_text()
+    assert '"include"' in manifest
+
+
 def test_check_lib_success_writes_the_library_onto_the_link(tmp_path, monkeypatch):
     """AC_CHECK_LIB succeeding means the library belongs on the final link —
     the probe answering through -lutil and the binary not linking it is the
