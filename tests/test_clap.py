@@ -11009,6 +11009,25 @@ def test_cmake_parse_cxx_plus_extension_is_source(tmp_path):
     assert "cxxext" in names
 
 
+def test_foreach_unroll_condition_substitution_tolerates_regex_items():
+    """pcre2's test loops carry regex fragments as iteration values — the
+    bare-token substitution inside unrolled if() conditions must treat the
+    item as opaque text, because a template replacement would parse a regex
+    escape as a python escape and crash the whole unroll."""
+    from clap_compiler import cmake_parse
+    item_value = "^\\R\\d+"
+    text = (
+        "set(items " + item_value + " plain)\n"
+        "foreach(item IN LISTS items)\n"
+        "  if(item STREQUAL plain)\n"
+        "    set(hit yes)\n"
+        "  endif()\n"
+        "endforeach()\n"
+    )
+    expanded = cmake_parse.unroll_cmake_foreach(text)
+    assert item_value in expanded, expanded
+
+
 def test_file_strings_with_limit_count_captures(tmp_path):
     """cmake's file(STRINGS path var LIMIT_COUNT 1) reads the tree's own
     static version file — paho seeds BUILD_TIMESTAMP exactly this way, and
