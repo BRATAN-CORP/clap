@@ -7581,13 +7581,19 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if inc and inc not in rooted_includes:
                     rooted_includes.append(inc)
             declared_includes = rooted_includes
+            cmake_include_dirs = declared_includes or _derive_include_dirs(directory, all_target_sources, inputs.headers)
             for _, out_rel in written_pairs:
+                # configured-output dirs are a necessary include surface but
+                # never a complete one — folding them into declared_includes
+                # before the or-shadow let a lone "." suppress the entire
+                # derivation, and simdjson's library compiled with neither
+                # include/ nor src/ exactly that way. they union into the
+                # result instead.
                 out_dir = str(Path(out_rel).parent).replace("\\", "/")
                 if not out_dir:
                     out_dir = "."
-                if out_dir not in declared_includes:
-                    declared_includes.append(out_dir)
-            cmake_include_dirs = declared_includes or _derive_include_dirs(directory, all_target_sources, inputs.headers)
+                if out_dir not in cmake_include_dirs:
+                    cmake_include_dirs.append(out_dir)
             includes_line = ""
             if cmake_include_dirs:
                 includes_line = "includes = [" + ", ".join(f'"{d}"' for d in cmake_include_dirs) + "]\n"
@@ -12625,6 +12631,23 @@ def _derive_include_dirs(directory: Path, sources, header_index):
         # include earned them.
         segments = {part.lower() for part in Path(extra).parts}
         if segments & {"msvc", "msvc_compat", "win32", "windows", "visualc"}:
+            continue
+        # a directory carrying a basename collision with the system header
+        # vocabulary is a shadow trap for every consumer compiled with the
+        # global flag set: libxml2's include/private holds a string.h, and
+        # test programs spelling <string.h> for libc resolve the private
+        # copy instead. the headers inside stay reachable through their
+        # prefix spellings (private/string.h) exactly like cmake's per-target
+        # scoping intends — the directory itself never earns a root.
+        shadowing = False
+        try:
+            for header_file in (directory / extra).glob("*.h"):
+                if _is_system_header(header_file.name):
+                    shadowing = True
+                    break
+        except OSError:
+            pass
+        if shadowing:
             continue
         if extra not in include_dirs:
             include_dirs.append(extra)
