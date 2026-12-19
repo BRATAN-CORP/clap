@@ -7004,3 +7004,168 @@ def parse_makefile_inc(text: str) -> dict:
         else:
             variables.setdefault(name, items)
     return variables
+
+
+def execute_cmake_codegen(text: str, base_dir, seed_vars=None) -> dict:
+    """Interpret the static-codegen subset of cmake exactly as ordered writes.
+
+    zlib-ng's generate_cmakein shape — file(STRINGS) a template into a list,
+    foreach-line a string(REGEX REPLACE), file(APPEND) the result — is static
+    text all the way down, and cmake executes it as ordered writes at configure
+    time. this walks the evaluated text the same way: foreach iterates the
+    list variable's items, string(REGEX REPLACE) applies the regex to the
+    loop variable's current value, if() reads the simple truth of a variable
+    name, and file(APPEND/WRITE/REMOVE) accumulate content per output path.
+    returns {posix rel path: text}. anything outside the subset is skipped —
+    the executor writes only what it can prove, never guesses.
+    """
+    import os as _cg_os
+    import re as _cg_re
+    base = _cg_os.fspath(base_dir) if base_dir is not None else "."
+
+    def expand(value, variables):
+        def repl(match):
+            name = match.group(1)
+            val = variables.get(name)
+            if val is None:
+                return ""
+            if isinstance(val, list):
+                return ";".join(str(x) for x in val)
+            return str(val)
+        return _cg_re.sub(r"\$\{([A-Za-z0-9_]+)\}", repl, value)
+
+    def split_args(body):
+        args = []
+        for match in _cg_re.finditer(r'"((?:[^"\\]|\\.)*)"|(\S+)', body):
+            if match.group(1) is not None:
+                piece = match.group(1)
+                piece = piece.replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+                args.append((piece, True))
+            else:
+                args.append((match.group(2), False))
+        return args
+
+    def resolve_path(raw, variables):
+        expanded = expand(raw, variables).strip().strip('"')
+        if not expanded or expanded.startswith("$"):
+            return None
+        if not _cg_os.path.isabs(expanded):
+            expanded = _cg_os.path.join(base, expanded)
+        norm = _cg_os.path.normpath(expanded)
+        try:
+            rel = _cg_os.path.relpath(norm, base)
+        except ValueError:
+            return None
+        if rel.startswith(".."):
+            return None
+        return rel.replace(_cg_os.sep, "/"), norm
+
+    accumulators = {}
+
+    def run_block(lines, start, end, variables):
+        i = start
+        while i < end:
+            line = lines[i].strip()
+            i += 1
+            if not line:
+                continue
+            m = _cg_re.match(r"^file\s*\((.*)\)\s*$", line, _cg_re.I | _cg_re.S)
+            if m:
+                inner = m.group(1)
+                parts = split_args(inner)
+                if not parts:
+                    continue
+                mode = parts[0][0].upper()
+                if mode in ("APPEND", "WRITE", "REMOVE") and len(parts) >= 2:
+                    resolved = resolve_path(parts[1][0], variables)
+                    if resolved is None:
+                        continue
+                    rel, _norm = resolved
+                    if mode == "REMOVE":
+                        accumulators.pop(rel, None)
+                        continue
+                    content = "".join(expand(piece, variables) if not quoted else expand(piece, variables) for piece, quoted in [(p, q) for p, q in parts[2:]])
+                    if mode == "WRITE":
+                        accumulators[rel] = [content]
+                    else:
+                        accumulators.setdefault(rel, []).append(content)
+                    continue
+                if mode == "STRINGS" and len(parts) >= 3:
+                    resolved = resolve_path(parts[1][0], variables)
+                    if resolved is None:
+                        continue
+                    _rel, norm = resolved
+                    var_name = parts[2][0]
+                    try:
+                        with open(norm, encoding="utf-8", errors="ignore") as handle:
+                            variables[var_name] = [ln.rstrip("\n") for ln in handle]
+                    except OSError:
+                        variables[var_name] = []
+                    continue
+                continue
+            m = _cg_re.match(r'^string\s*\(\s*REGEX\s+REPLACE\s+"(.*?)"\s+"((?:[^"\\]|\\.)*)"\s+(\S+)\s+"(.*?)"\s*\)\s*$', line, _cg_re.S)
+            if m:
+                pattern, replacement, out_var, input_text = m.groups()
+                input_expanded = expand(input_text, variables)
+                try:
+                    variables[out_var] = _cg_re.sub(pattern, replacement, input_expanded)
+                except _cg_re.error:
+                    pass
+                continue
+            m = _cg_re.match(r"^foreach\s*\(\s*(\S+)\s+IN\s+LISTS\s+(\S+)\s*\)\s*$", line, _cg_re.I)
+            if m:
+                loop_var, list_var = m.groups()
+                depth = 1
+                j = i
+                while j < end and depth:
+                    probe = lines[j].strip().lower()
+                    if probe.startswith("foreach"):
+                        depth += 1
+                    elif probe.startswith("endforeach"):
+                        depth -= 1
+                    j += 1
+                body_end = j - 1
+                items = variables.get(list_var) or []
+                if isinstance(items, str):
+                    items = [items]
+                for item in items:
+                    child = dict(variables)
+                    child[loop_var] = item
+                    run_block(lines, i, body_end, child)
+                    for key, val in child.items():
+                        if key != loop_var and key in variables and not isinstance(val, list):
+                            variables[key] = val
+                i = j
+                continue
+            m = _cg_re.match(r"^if\s*\(\s*([A-Za-z0-9_]+)\s*\)\s*$", line)
+            if m:
+                cond_var = m.group(1)
+                depth = 1
+                j = i
+                else_at = None
+                while j < end and depth:
+                    probe = lines[j].strip().lower()
+                    if probe.startswith("if"):
+                        depth += 1
+                    elif probe.startswith("endif"):
+                        depth -= 1
+                    elif probe.startswith("else") and depth == 1 and else_at is None:
+                        else_at = j
+                    j += 1
+                cond_val = variables.get(cond_var)
+                truthy = bool(cond_val) and str(cond_val).upper() not in ("", "0", "OFF", "FALSE", "NO", "NOTFOUND")
+                if truthy:
+                    run_block(lines, i, (else_at if else_at is not None else j - 1), variables)
+                elif else_at is not None:
+                    run_block(lines, else_at + 1, j - 1, variables)
+                i = j
+                continue
+            m = _cg_re.match(r'^set\s*\(\s*([A-Za-z0-9_]+)\s+"?([^")]*)"\s*\)\s*$', line)
+            if m:
+                variables[m.group(1)] = expand(m.group(2), variables)
+                continue
+
+    lines = text.splitlines()
+    seed = dict(seed_vars or {})
+    run_block(lines, 0, len(lines), seed)
+    return {rel: "".join(pieces) for rel, pieces in accumulators.items()}

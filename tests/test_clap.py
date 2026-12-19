@@ -18471,3 +18471,33 @@ def test_inline_namespacing_preserves_command_names():
     out = inline_cmake_functions(text, {"reader": ([], body)})
     assert "file(READ" in out, out
     assert "file__in" in out  # the loop variable itself IS renamed
+
+
+def test_cmake_codegen_executor_strings_foreach_regex_append(tmp_path):
+    # zlib-ng's generate_cmakein shape: file(STRINGS) a template into a
+    # list, foreach-line a regex replace, file(APPEND) the result — static
+    # text all the way down, executed as ordered writes exactly like cmake.
+    (tmp_path / "input.in").write_text("#ifdef HAVE_UNISTD_H\nplain line\n#ifdef NEED_PTRDIFF_T\n", encoding="utf-8")
+    text = (
+        'file(REMOVE ./out.h.cmakein)\n'
+        'file(STRINGS ./input.in _lines)\n'
+        'foreach(_line IN LISTS _lines)\n'
+        '  string(REGEX REPLACE "#ifdef HAVE_UNISTD_H.*" "@UNISTD@" _line "${_line}")\n'
+        '  file(APPEND ./out.h.cmakein "${_line}\\n")\n'
+        'endforeach()\n'
+    )
+    from clap_compiler.cmake_parse import execute_cmake_codegen
+    out = execute_cmake_codegen(text, base_dir=tmp_path)
+    assert out.get("out.h.cmakein") == "@UNISTD@\nplain line\n#ifdef NEED_PTRDIFF_T\n"
+
+
+def test_cmake_codegen_executor_remove_resets_and_write_overwrites(tmp_path):
+    from clap_compiler.cmake_parse import execute_cmake_codegen
+    text = (
+        'file(WRITE ./x.h "first")\n'
+        'file(APPEND ./x.h "-appended")\n'
+        'file(REMOVE ./x.h)\n'
+        'file(APPEND ./x.h "fresh")\n'
+    )
+    out = execute_cmake_codegen(text, base_dir=tmp_path)
+    assert out.get("x.h") == "fresh"
