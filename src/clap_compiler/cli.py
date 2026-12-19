@@ -6949,7 +6949,32 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             evaluated_tree_parts = []
             configure_assigned = set()
             configure_pairs = []
-            for cmake_file in cmake_files:
+            # include()d modules execute their configure_file commands inline
+            # in cmake truth, exactly like the includer's own text — but the
+            # module's input templates resolve against the MODULE's directory
+            # (CMAKE_CURRENT_LIST_DIR), which inlining into the includer
+            # would re-anchor at the wrong path. scan the modules the tree
+            # actually includes: open62541's arch/posix/posix.cmake carries
+            # the umbrella architecture header generation nothing else can see.
+            _module_by_stem = {}
+            for _mod in (inputs.cmake_modules or []):
+                _module_by_stem.setdefault(_mod.stem, _mod)
+            _included_modules = []
+            try:
+                _all_cmake_text = "\n".join(
+                    spliced_cmake_text(_cf) for _cf in cmake_files[:64]
+                )
+            except OSError:
+                _all_cmake_text = ""
+            for _inc in re.findall(r"(?im)^\s*include\s*\(\s*\"?([A-Za-z0-9_+.\/${}-]+)", _all_cmake_text):
+                _stem = _inc.strip().strip('"').split("/")[-1]
+                if _stem.endswith(".cmake"):
+                    _stem = _stem[:-len(".cmake")]
+                _hit = _module_by_stem.get(_stem)
+                if _hit is not None and _hit not in _included_modules and _hit not in cmake_files:
+                    _included_modules.append(_hit)
+            configure_scan_files = list(cmake_files) + _included_modules
+            for cmake_file in configure_scan_files:
                 try:
                     cmake_text = spliced_cmake_text(cmake_file)
                     parse_preset = dict(file_vars.get(cmake_file) or {})
@@ -6958,7 +6983,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # carry them, yet configure_file spells them constantly
                     # (zlib-ng's zconf chain input). seed the builtins exactly
                     # as cmake does: current = the file's own directory.
-                    for _anchor in ("CMAKE_CURRENT_BINARY_DIR", "CMAKE_CURRENT_SOURCE_DIR"):
+                    for _anchor in ("CMAKE_CURRENT_BINARY_DIR", "CMAKE_CURRENT_SOURCE_DIR", "CMAKE_CURRENT_LIST_DIR"):
                         parse_preset.setdefault(_anchor, [str(cmake_file.parent)])
                     for _anchor in ("CMAKE_BINARY_DIR", "CMAKE_SOURCE_DIR", "PROJECT_BINARY_DIR", "PROJECT_SOURCE_DIR"):
                         parse_preset.setdefault(_anchor, [str(directory)])
