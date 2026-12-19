@@ -2335,13 +2335,24 @@ def cmake_sequential_evaluate(text: str, preset=None, probe_facts=None, external
                 # cmake_dependent_option(NAME "doc" default "condition" force)
                 # is fixed module vocabulary: the condition holds -> the
                 # normal default; otherwise the forced value.
-                dep_match = _re.match(r'\s*([A-Za-z0-9_]+)\s+"[^"]*"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s+"([^"]+)"\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*', stripped[stripped.index("(") + 1:stripped.rindex(")")])
+                dep_match = _re.match(r'\s*([A-Za-z0-9_]+)\s+"[^"]*"\s+(\S+)\s+(?:"([^"]+)"|(\S+))\s+(ON|OFF|TRUE|FALSE|YES|NO|1|0)\s*', stripped[stripped.index("(") + 1:stripped.rindex(")")])
                 if dep_match:
-                    dep_verdict = _cond_verdict(dep_match.group(3))
-                    if dep_verdict is True:
-                        facts[dep_match.group(1)] = dep_match.group(2)
+                    dep_verdict = _cond_verdict(dep_match.group(3) or dep_match.group(4))
+                    dep_default = dep_match.group(2)
+                    # the default is canonically variable-held — curl spells
+                    # cmake_dependent_option(CURL_USE_OPENSSL "doc"
+                    # ${_openssl_default} ...) where the variable is the
+                    # backend-selection outcome one region above. dereference
+                    # exactly like the option() path; a truthy literal string
+                    # is garbage either way, matching cmake's dereference at
+                    # the declaration position.
+                    dep_var_ref = _re.match(r"^\$\{([A-Za-z0-9_]+)\}$", dep_default)
+                    if dep_var_ref:
+                        dep_default = facts.get(dep_var_ref.group(1)) or None
+                    if dep_default is not None and dep_verdict is True:
+                        facts[dep_match.group(1)] = dep_default
                     elif dep_verdict is False:
-                        facts[dep_match.group(1)] = dep_match.group(4)
+                        facts[dep_match.group(1)] = dep_match.group(5)
             out_lines.append(raw_line)
             i += 1
 
