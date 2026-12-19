@@ -103,6 +103,16 @@ def _foreign_platform_unit(path: Path) -> bool:
             return False
         head = text[:8000]
         return any(directive in head for directive in _FOREIGN_ASM_DIRECTIVES)
+    import sys as _sys_fp
+    foreign_headers = _FOREIGN_PLATFORM_HEADERS
+    if not _sys_fp.platform.startswith("win"):
+        # windows.h unguarded at preprocessor depth zero is the unit's own
+        # platform binding exactly like emscripten.h: no posix host compiles
+        # it, so any upstream build system excludes the unit on posix —
+        # binn's src/win32/dllmain.c is the canonical shape. the mingw
+        # cross-compile workflow names windows targets explicitly and never
+        # passes through host adoption truth.
+        foreign_headers = foreign_headers + ("windows.h",)
     depth = 0
     for line in text.splitlines():
         stripped = line.strip()
@@ -115,7 +125,7 @@ def _foreign_platform_unit(path: Path) -> bool:
             depth = max(0, depth - 1)
         elif depth == 0:
             match = _re_fp.match(r'include\s*[<"]([^>"]+)[>"]', body)
-            if match and match.group(1).replace("\\", "/").rsplit("/", 1)[-1].lower() in _FOREIGN_PLATFORM_HEADERS:
+            if match and match.group(1).replace("\\", "/").rsplit("/", 1)[-1].lower() in foreign_headers:
                 return True
     return False
 
