@@ -618,8 +618,8 @@ def meson_format(template, args):
 
 class Interpreter:
     def __init__(self, root: Path, build_root: Path = None, zig: str = None):
-        self.root = Path(root)
-        self.build_root = Path(build_root) if build_root else self.root / ".clap-meson"
+        self.root = Path(root).resolve()
+        self.build_root = (Path(build_root) if build_root else self.root / ".clap-meson").resolve()
         self.current_dir = self.root
         self.variables = {}
         self.targets = []
@@ -716,10 +716,47 @@ class Interpreter:
             candidate = target.source_dir / text
             if candidate.exists():
                 sources.append(str(candidate))
+        # link_with static libraries compile INTO the tool — meson links the
+        # objects; for a one-shot codegen binary compiling the leaf units in
+        # is the same result. wayland_scanner's wl_list_* live in
+        # wayland-util.c exactly this way.
+        def leaf_sources(entry, depth):
+            if depth > 3 or not isinstance(entry, MesonTarget):
+                return
+            for item in _flatten(entry.sources):
+                text = str(item)
+                if text.endswith((".c", ".cc", ".cpp")):
+                    leaf = entry.source_dir / text
+                    if leaf.exists() and str(leaf) not in sources:
+                        sources.append(str(leaf))
+            inner = entry.kwargs.get("link_with")
+            if inner:
+                for sub in _flatten(inner if isinstance(inner, list) else [inner]):
+                    leaf_sources(sub, depth + 1)
+            inner_deps = entry.kwargs.get("dependencies")
+            if inner_deps:
+                for sub in _flatten(inner_deps if isinstance(inner_deps, list) else [inner_deps]):
+                    if isinstance(sub, InternalDep):
+                        innermost = sub.kwargs.get("link_with")
+                        if innermost:
+                            for leaf_entry in _flatten(innermost if isinstance(innermost, list) else [innermost]):
+                                leaf_sources(leaf_entry, depth + 1)
+        link_with = target.kwargs.get("link_with")
+        if link_with:
+            for entry in _flatten(link_with if isinstance(link_with, list) else [link_with]):
+                leaf_sources(entry, 0)
+        tool_deps = target.kwargs.get("dependencies")
+        if tool_deps:
+            for entry in _flatten(tool_deps if isinstance(tool_deps, list) else [tool_deps]):
+                if isinstance(entry, InternalDep):
+                    inner = entry.kwargs.get("link_with")
+                    if inner:
+                        for sub in _flatten(inner if isinstance(inner, list) else [inner]):
+                            leaf_sources(sub, 0)
         if not sources:
             cache[target.name] = None
             return None
-        tool_dir = self.build_root / "bin"
+        tool_dir = (self.build_root / "bin").resolve()
         tool_dir.mkdir(parents=True, exist_ok=True)
         out = tool_dir / target.name
         cmd = [self.zig, "cc", "-O1"] + sources + ["-o", str(out)]
@@ -732,6 +769,24 @@ class Interpreter:
                 if isinstance(entry, IncludeDirs):
                     for p in entry.paths:
                         cmd.insert(-2, "-I" + p)
+        # dependencies of the tool carry their pkg-config include dirs onto
+        # the compile line exactly like a meson compile of the target would.
+        deps_kw = target.kwargs.get("dependencies")
+        link_flags = []
+        if deps_kw:
+            for entry in _flatten(deps_kw if isinstance(deps_kw, list) else [deps_kw]):
+                if isinstance(entry, SystemDep) and entry.found():
+                    for inc_path in entry.include_dirs:
+                        cmd.insert(-2, "-I" + inc_path)
+                    for lib in entry.link_libs:
+                        link_flags.append("-l" + lib)
+                elif isinstance(entry, InternalDep):
+                    inner_inc = entry.kwargs.get("include_directories")
+                    if inner_inc is not None:
+                        for sub in _flatten(inner_inc if isinstance(inner_inc, list) else [inner_inc]):
+                            if isinstance(sub, IncludeDirs):
+                                for p in sub.paths:
+                                    cmd.insert(-2, "-I" + p)
         # codegen tools read generated headers from the build dirs — meson
         # puts both the root and the current build dir on every compile line.
         for build_inc in (str(self.build_root), str(self.build_dir_for(target.source_dir))):
@@ -742,6 +797,8 @@ class Interpreter:
         for out_path, out_dir in self.configure_outputs:
             if out_dir != str(self.build_dir_for(target.source_dir)):
                 cmd.insert(-2, "-I" + out_dir)
+        for flag in link_flags:
+            cmd.insert(-2, flag)
         try:
             proc = subprocess.run(cmd, capture_output=True, timeout=180)
             if proc.returncode == 0 and out.exists():
@@ -1133,7 +1190,18 @@ class Interpreter:
         return ConfData()
 
     def fn_files(self, args, kwargs):
-        return [str(a) for a in _flatten(args)]
+        # files() pins the declaration directory: a files() list made in the
+        # root keeps resolving there no matter which subdir later consumes
+        # it — wayland_protocol_xml is declared in the root and consumed in
+        # src/ exactly this way.
+        out = []
+        for a in _flatten(args):
+            text = str(a)
+            if os.path.isabs(text):
+                out.append(text)
+            else:
+                out.append(str(self.current_dir / text))
+        return out
 
     def fn_include_directories(self, args, kwargs):
         paths = []
@@ -1297,7 +1365,7 @@ class Interpreter:
             tool = self._build_codegen_tool(first)
             if tool is not None:
                 flat = [tool] + [stringify(x) for x in _flatten(command)[1:]]
-                input_files = [str(self.current_dir / str(i)) for i in _flatten(inputs)]
+                input_files = [str(i) if os.path.isabs(str(i)) else str(self.current_dir / str(i)) for i in _flatten(inputs)]
                 resolved = []
                 for a in flat[1:]:
                     if a.strip() == "@INPUT@":
@@ -1325,6 +1393,37 @@ class Interpreter:
                             subprocess.run(argv, cwd=str(build_dir), timeout=120, capture_output=True)
                     except Exception as exc:
                         self.warnings.append("codegen run failed: %s" % exc)
+        # interpreter-script command head: embed.py spelling command heads
+        # execute through the interpreter matching their extension, exactly
+        # like the cmake script-codegen contract.
+        flat0 = [stringify(x) for x in _flatten(command)]
+        if flat0 and isinstance(first, object) and not isinstance(first, MesonTarget):
+            head = flat0[0]
+            if head.endswith(".py") and (self.current_dir / head).exists() or (head.endswith(".py") and __import__("shutil").which(head)):
+                script = head if os.path.isabs(head) else str(self.current_dir / head)
+                out_file = build_dir / str(outputs[0]) if outputs else None
+                input_files = [str(i) if os.path.isabs(str(i)) else str(self.current_dir / str(i)) for i in _flatten(inputs)]
+                resolved = []
+                for a in flat0[1:]:
+                    if a.strip() == "@INPUT@":
+                        resolved.extend(input_files)
+                        continue
+                    for idx, inp in enumerate(input_files):
+                        a = a.replace("@INPUT%d@" % idx, inp)
+                    a = a.replace("@INPUT@", input_files[0] if input_files else "")
+                    if outputs:
+                        a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
+                    resolved.append(a)
+                if out_file is not None and not out_file.exists():
+                    try:
+                        if kwargs.get("capture"):
+                            proc = subprocess.run(["python3", script] + resolved, cwd=str(build_dir), timeout=120, capture_output=True)
+                            if proc.returncode == 0 and proc.stdout:
+                                out_file.write_bytes(proc.stdout)
+                        else:
+                            subprocess.run(["python3", script] + resolved, cwd=str(build_dir), timeout=120, capture_output=True)
+                    except Exception:
+                        pass
         # literal-script execution gate: single interpreter + in-tree script
         flat = [stringify(x) for x in _flatten(command)]
         if flat and flat[0] in ("python3", "python", "perl", "sh"):
@@ -1440,17 +1539,32 @@ class Interpreter:
         return None
 
     def fn_find_program(self, args, kwargs):
+        interp = self
+
         class _Prog:
             def __init__(self, name):
                 self._name = str(name)
+
             def found(self):
                 import shutil
-                return shutil.which(self._name) is not None
+                if shutil.which(self._name) is not None:
+                    return True
+                return (interp.current_dir / self._name).exists()
+
             def path(self):
                 import shutil
-                return shutil.which(self._name) or self._name
+                hit = shutil.which(self._name)
+                if hit:
+                    return hit
+                candidate = interp.current_dir / self._name
+                return str(candidate) if candidate.exists() else self._name
+
             def full_path(self):
                 return self.path()
+
+            def __str__(self):
+                return self.path()
+
         return _Prog(args[0] if args else "")
 
     def fn_environment(self, args, kwargs):
@@ -1619,7 +1733,7 @@ def _string_method(text, name, args):
         cmp_with = str(args[0]) if args else ""
         def as_key(v):
             return [int(p) if p.isdigit() else 0 for p in _re.split(r"[.\-]", v)]
-        mine, theirs = as_key(text), as_key(cmp_with.lstrip("<>=!"))
+        mine, theirs = as_key(text), as_key(cmp_with.lstrip("<>=!").strip())
         length = max(len(mine), len(theirs))
         mine += [0] * (length - len(mine))
         theirs += [0] * (length - len(theirs))
