@@ -349,6 +349,11 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
         variables.setdefault("CMAKE_CURRENT_LIST_DIR", [anchor])
         variables.setdefault("PROJECT_BINARY_DIR", [anchor])
         variables.setdefault("CMAKE_BINARY_DIR", [anchor])
+        # the binary dir is the source tree in adoption exactly like the
+        # source anchors — configure outputs spell
+        # ${CMAKE_CURRENT_BINARY_DIR}/zconf.h as their canonical output
+        # path, and an unexpanded reference there drops the pair entirely.
+        variables.setdefault("CMAKE_CURRENT_BINARY_DIR", [anchor])
     # project(x VERSION a.b.c) decomposes into the fixed version family —
     # the same vocabulary capture_cmake_variables seeds, and the version
     # chains compute from exactly these scalars (nghttp2's HexVersion reads

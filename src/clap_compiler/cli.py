@@ -7278,6 +7278,76 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 for source in list(cmake_files) + list(function_sources)
                 if source.is_file()
             )
+            # file(APPEND) codegen accumulation: zlib-ng's generate_cmakein
+            # shape — file(STRINGS) a template, foreach-line string(REGEX
+            # REPLACE), file(APPEND) the result — is static text all the way
+            # down, and cmake executes it as ordered writes. the trigger is
+            # honest: only when a configure input is missing does the tree
+            # need codegen to produce it. scan each file's evaluated and
+            # substituted text in order — file(REMOVE) resets the accumulator
+            # exactly like cmake — and write the accumulated content before
+            # the configure scan reads it.
+            missing_inputs = [
+                in_rel for in_rel, _ in configure_pairs[:32]
+                if in_rel and not (directory / in_rel).is_file()
+            ]
+            if missing_inputs:
+                from .cmake_parse import substitute_cmake_sequential as _seq_codegen, evaluate_cmake_fixpoint as _eval_codegen, inline_cmake_functions as _inline_codegen
+                for cmake_file in depth_ordered:
+                    try:
+                        codegen_text = _seq_codegen(
+                            _eval_codegen(
+                                _inline_codegen(spliced_cmake_text(cmake_file), cmake_functions),
+                                convict_undefined=True,
+                                drop_dead=True,
+                            ),
+                            base_dir=cmake_file.parent,
+                        )
+                    except (OSError, ValueError, TypeError):
+                        continue
+                    accumulators = {}
+                    for codegen_line in codegen_text.splitlines():
+                        file_cmd = re.match(r'^\s*file\s*\(\s*(APPEND|WRITE|REMOVE)\s+"?([^"\s)]+)"?\s*(.*?)\)\s*$', codegen_line.strip(), re.I)
+                        if not file_cmd:
+                            continue
+                        mode, raw_path, content = file_cmd.group(1).upper(), file_cmd.group(2), file_cmd.group(3)
+                        if "$" in raw_path or not raw_path:
+                            continue
+                        if os.path.isabs(raw_path):
+                            try:
+                                rel_path = os.path.relpath(raw_path, str(directory))
+                            except ValueError:
+                                continue
+                        else:
+                            rel_path = os.path.normpath(os.path.join(
+                                os.path.relpath(str(cmake_file.parent), str(directory)), raw_path
+                            )) if str(cmake_file.parent) != str(directory) else raw_path
+                        if rel_path.startswith(".."):
+                            continue
+                        if mode == "REMOVE":
+                            accumulators.pop(rel_path, None)
+                            continue
+                        # quoted content is one argument in cmake; \n inside
+                        # it is cmake's newline escape. unquoted tokens join
+                        # with nothing — file(APPEND x a b) appends "ab".
+                        pieces = []
+                        for content_match in re.finditer(r'"((?:[^"\\]|\\.)*)"|(\S+)', content):
+                            if content_match.group(1) is not None:
+                                pieces.append(content_match.group(1).replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\"))
+                            else:
+                                pieces.append(content_match.group(2))
+                        text_piece = "".join(pieces)
+                        if mode == "WRITE":
+                            accumulators[rel_path] = [text_piece]
+                        else:
+                            accumulators.setdefault(rel_path, []).append(text_piece)
+                    for rel_path, pieces in accumulators.items():
+                        try:
+                            target = directory / rel_path
+                            target.parent.mkdir(parents=True, exist_ok=True)
+                            target.write_text("".join(pieces), encoding="utf-8")
+                        except OSError:
+                            continue
             written_pairs = []
             for in_rel, out_rel in configure_pairs[:32]:
                 # the cap is noise control, not architecture: foreach-driven
