@@ -5616,6 +5616,20 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                 probe_facts = {}
             except Exception:
                 probe_facts = {}
+            # a final-pass replacement leaves the facts wiped: the wipe exists
+            # to deny convergence on facts that produced a corrected extraction,
+            # but when the pass cap lands exactly on the correcting pass the
+            # bake downstream reads an empty truth — every type-size fragment
+            # renders blank even though the probes answered. curl-8.11's probe
+            # set mutates on all three passes exactly this way. the answering
+            # pass is content-cached for every unchanged probe, so the cost of
+            # the reconciliation is only the genuinely replaced probes.
+            if not probe_facts and cmake_probes:
+                try:
+                    if zig_path:
+                        probe_facts = run_checks(cmake_probes, compiler_command, list(flags), cache_path)
+                except Exception:
+                    probe_facts = {}
             # derive-a-value probe loops are fixed cmake vocabulary in
             # everything but name: foreach(V ${LIST}) around a source-compiles
             # probe, then if(PROBE) set(TARGET ${V}) break() — the first
