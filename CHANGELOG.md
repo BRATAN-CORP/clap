@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.209.0
+
+The codegen-trigger wave.
+
+- **The cmake codegen executor runs on file(WRITE) vocabulary, not only missing inputs**: freetype's ftconfig.h chain never configure_file()s at all — cmake file(READ)s builds/unix/ftconfig.h.in, string(REGEX REPLACE)s the probe-conditional undef lines (HAVE_FCNTL_H/HAVE_UNISTD_H) and file(WRITE)s the result over the include path. The executor already interpreted exactly that shape; only the trigger missed it. freetype — the font rendering library behind virtually every screen on earth — builds end-to-end through extraction: libfreetype.a with the probe-corrected ftconfig.h.
+- **Foreign-cpu-architecture directory partitions convict**: units under a directory named for a non-host cpu architecture (arm/aarch64/riscv/mips/powerpc/sparc/loongarch/s390 and family) compile only on that host — openh264's codec/common/loongarch reaches for LASX intrinsics no other target's compiler defines, and upstream's cmake gates the directory on the host processor exactly. The host's own family stays.
+- **The real-world catalog keeps growing**: opus (libopus.a), little-cms (extraction), double-conversion (extraction), gflags, harfbuzz and bullet3 through the delegation shape, libpcap and wolfssl through delegation, libsoundio through extraction, and libqrencode's two-level dependency composition generating real PNG QR codes — all validated end-to-end in this window.
+
 ## 0.208.0
 
 The conviction-cascade wave.
