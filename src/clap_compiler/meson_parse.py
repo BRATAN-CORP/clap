@@ -2280,7 +2280,7 @@ def extract_targets(interp: Interpreter):
         dep_entries = _flatten(deps_kw if isinstance(deps_kw, list) else [deps_kw]) if deps_kw else []
         if any(
             isinstance(entry, SystemDep) and not entry.found()
-            and entry.required not in (False, "disabled")
+            and entry.required not in (False, "disabled", "auto")
             for entry in dep_entries
         ):
             continue
