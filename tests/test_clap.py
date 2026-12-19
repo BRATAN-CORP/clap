@@ -11009,6 +11009,24 @@ def test_cmake_parse_cxx_plus_extension_is_source(tmp_path):
     assert "cxxext" in names
 
 
+def test_tree_declared_target_is_internal_link_edge(tmp_path):
+    """cmake resolves a target_link_libraries name against the target
+    namespace, never the linker path — a name the tree declares anywhere
+    is an internal edge even when the target materializes only past the
+    cross-file merge. nng_testing is declared zero-source in the root and
+    filled by subdirectory contributions; the extraction-time vocabulary
+    cannot see it in time."""
+    (tmp_path / "unit.c").write_text("int unit(void) { return 1; }\n")
+    text = (
+        "add_executable(consumer_unit unit.c)\n"
+        "target_link_libraries(consumer_unit deferred_lib)\n"
+    )
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    targets = parse_cmake_targets(text, base_dir=tmp_path, external_declared={"deferred_lib"})
+    assert targets[0]["link"] == ["deferred_lib"]
+    assert not targets[0].get("libraries")
+
+
 def test_cmake_quoted_define_unescapes_interior_quotes(tmp_path):
     """inside a quoted cmake argument \" is a literal quote in the value:
     capnp defines VERSION=\"2.0-dev\" and the preprocessor must receive a

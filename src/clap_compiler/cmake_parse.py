@@ -4114,6 +4114,17 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                     base = literal.rsplit("::", 1)[1]
                     if base in by_name:
                         link_name = base
+            if link_name is None:
+                literal = tok.strip().strip('"')
+                if literal in tree_target_names:
+                    # a name the tree declares as a target anywhere — dead
+                    # regions included — is an internal edge by construction,
+                    # never a system library: cmake resolves the name against
+                    # the target namespace, not the linker path. nng_testing
+                    # is declared zero-source in the root and materializes
+                    # only past the cross-file merge, so the extraction-time
+                    # vocabulary (external_names) cannot see it in time.
+                    link_name = literal
             if link_name is None and external_names:
                 literal = tok.strip().strip('"')
                 if literal in external_names:
