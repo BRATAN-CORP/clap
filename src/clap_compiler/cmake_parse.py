@@ -4644,6 +4644,22 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             if item not in target["sources"]:
                 target["sources"].append(item)
 
+    # set_property(TARGET t APPEND PROPERTY SOURCES x.c) is target_sources
+    # spelled through the property surface — cmake appends to the target's
+    # source list exactly. mbedtls 2.x programs carry their test-support
+    # units this way: ssl_client2 is hollow without ssl_test_lib.c.
+    for match in _re.finditer(r"set_property\s*\(\s*TARGET\s+((?:\$\{[A-Za-z0-9_+-]+\}|[A-Za-z0-9_+.: -]+?))\s+APPEND\s+PROPERTY\s+SOURCES\s+(.*?)\)", stripped, _re.S | _re.I):
+        tokens = match.group(2).split()
+        literal_ts = match.group(1).strip()
+        resolved_ts = resolve_name(literal_ts) or (literal_ts if literal_ts in by_name else None)
+        if resolved_ts is None:
+            continue
+        target = by_name[resolved_ts]
+        body = [tok for tok in tokens if tok.strip().strip('"')]
+        for item in sources_of(body, pos=match.start()):
+            if item not in target["sources"]:
+                target["sources"].append(item)
+
     # TARGET_PROPERTY genex ferries usage requirements backward into object
     # libraries: glog compiles glog_internal units with
     # $<TARGET_PROPERTY:glog,COMPILE_DEFINITIONS> — cmake resolves this at
@@ -5135,7 +5151,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 object_match = objref.match(token.strip().strip('"'))
                 if object_match:
                     ref = object_match.group(1)
-                    if ref in by_name and ref != resolved_name and ref not in target.setdefault("link", []):
+                    # cross-file truth: the object library declares in a
+                    # sibling file the per-file scan cannot see — mbedtls 2.x
+                    # composes tests/CMakeLists.txt's mbedtls_test into every
+                    # programs/ executable exactly this way. the tree-wide
+                    # declared vocabulary is proof the target exists exactly
+                    # like the target_sources cross-file case.
+                    ref_known = ref in by_name or (external_declared and ref in external_declared)
+                    if ref_known and ref != resolved_name and ref not in target.setdefault("link", []):
                         target["link"].append(ref)
                         target.setdefault("object_refs", []).append(ref)
 
