@@ -7340,6 +7340,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             if export_rel.startswith(binprefix):
                                 export_rel = export_rel[len(binprefix):]
                                 break
+                        else:
+                            # project-named binary dirs — glog spells
+                            # EXPORT_FILE_NAME ${glog_BINARY_DIR}/glog/export.h,
+                            # the same build-root anchor under the project's
+                            # own variable name.
+                            binvar = re.match(r"^\$\{[A-Za-z0-9_+-]*BINARY_DIR\}/", export_rel)
+                            if binvar:
+                                export_rel = export_rel[binvar.end():]
                         if export_rel.startswith("$"):
                             continue
                     # BASE_NAME overrides the macro stem: rabbitmq-c spells
@@ -7381,10 +7389,12 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     export_name = macro + "_EXPORT"
                     if macro_match:
                         # the export macro is the exact spelling — cmake names
-                        # the file's central define EBML_DLL_API itself, and
-                        # the no-export/deprecated family derives from it.
-                        macro = re.sub(r"[^A-Za-z0-9]", "_", macro_match.group(1)).upper()
-                        export_name = macro
+                        # the file's central define EBML_DLL_API itself. the
+                        # no-export/deprecated family keeps deriving from the
+                        # BASE_NAME stem: glog's EXPORT_MACRO_NAME GLOG_EXPORT
+                        # still pairs with GLOG_NO_EXPORT, never
+                        # GLOG_EXPORT_NO_EXPORT.
+                        export_name = re.sub(r"[^A-Za-z0-9]", "_", macro_match.group(1)).upper()
                     try:
                         cmake_rel = cmake_file.parent.relative_to(directory).as_posix()
                     except ValueError:
