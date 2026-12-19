@@ -18894,3 +18894,43 @@ def test_list_remove_item_drops_windows_only_unit(tmp_path):
     assert any("zlog.c" in piece and "win" not in piece for piece in sources)
     assert not any("win" in piece for piece in sources)
     assert not any("chk-conf" in piece for piece in sources)
+
+
+def test_unreachable_cmake_file_dead_leaf_excluded(tmp_path):
+    # cmake execution is reachability: files no add_subdirectory chain
+    # references never enter the build. cgreen's samples/ carries a
+    # CMakeLists upstream never wires in — its sample does not even link
+    # the library — and scanning it invents an uncompilable target.
+    (tmp_path / "lib.c").write_text("int libf(void) { return 0; }\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x C)\n"
+        "add_library(x lib.c)\n"
+    )
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    (samples / "sample.c").write_text("int main(void) { return 0; }\n")
+    (samples / "CMakeLists.txt").write_text("add_executable(sample sample.c)\n")
+    import subprocess, sys
+    out = subprocess.run(
+        [sys.executable, "-m", "clap_compiler", "init", "--adopt", str(tmp_path)],
+        capture_output=True, text=True, timeout=120,
+        env={"PYTHONPATH": "/home/ubuntu/repos/clap-review/src", "PATH": "/usr/bin:/bin"},
+    )
+    content = (tmp_path / "clap.toml").read_text()
+    assert 'name = "sample"' not in content
+
+
+def test_dir_defines_substitute_variable_values(tmp_path):
+    # cgreen spells add_definitions(-DVERSION="${APPLICATION_VERSION}") —
+    # the flat scan drops every token still carrying a $, and the whole
+    # utils surface compiles against VERSION.
+    from clap_compiler.cmake_parse import parse_cmake_dir_defines
+    text = (
+        "set(APPLICATION_VERSION_MAJOR \"1\")\n"
+        "set(APPLICATION_VERSION_MINOR \"7\")\n"
+        "set(APPLICATION_VERSION ${APPLICATION_VERSION_MAJOR}.${APPLICATION_VERSION_MINOR}.2)\n"
+        "add_definitions(-DVERSION=\"${APPLICATION_VERSION}\")\n"
+    )
+    defines = parse_cmake_dir_defines(text)
+    assert 'VERSION="1.7.2"' in defines
