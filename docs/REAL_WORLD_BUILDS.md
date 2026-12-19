@@ -89,6 +89,7 @@ Validated end to end:
 - **quickjs-ng** (qjs executes real JavaScript — closures, arithmetic and array methods evaluate correctly)
 - **harfbuzz** (the text shaper's libraries archive through the delegation path)
 - **libdeflate 1.x** (zero-edit, zero compile errors, deflate roundtrip byte-exact)
+- **libucl 0.10** (zero-edit cmake extraction — `libucl.a` plus the ucl_tool/ucl_chargen/ucl_objdump utilities all build with zero errors; the universal configuration language parser behind rspamd and a generation of mail infrastructure)
 - **pigz** (the makefile rule-line vote shape — compresses to gzip python's zlib reads byte-exact and decompresses back round-trip)
 - **whereami** (zero-edit, angled in-tree include resolution)
 - **dyad** (static-perfect adoption, the stream API works)
@@ -1462,13 +1463,16 @@ aes units, and the compression algorithm family all live behind the
 root-derived `if(HAVE_CRYPTO)` / `if(HAVE_LIBBZ2)` cascade — the tree
 shape where a parent file derives feature switches through its own
 find_package chain and child directories accumulate sources behind them.
-`libzip.a` archives with zero errors and the three cli tools — `ziptool`,
-`zipcmp`, `zipmerge` — build and run. behavioral proof across
+`libzip.a` archives with zero errors and all four cli tools — `ziptool`,
+`zipcmp`, `zipmerge`, `zipsh` — build and run. behavioral proof across
 implementations: a clap-built `ziptool` writes a zip archive that the
-system `unzip` reads back with correct contents. the remaining edge is
-the zipsh shell binary's command table — a `cmake -P` script execution
-inside a macro-wrapped `add_custom_command`, the multi-stage codegen
-class documented in the changelog.
+system `unzip` reads back with correct contents. the zipsh shell's
+command table — the chained-codegen shape where a function-wrapped
+`add_custom_command` passes a foreach-accumulated, string-escaped source
+list through `-D` defines into a real `cmake -P` script that regexes the
+command definitions back out of the sources — generates with all 47
+command entries, and the clap-built zipsh interprets `add`/`cat`/`stat`
+against real archives end to end.
 
 ## libdeflate — validated end to end, zero-edit
 
