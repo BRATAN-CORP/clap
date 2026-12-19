@@ -18911,8 +18911,9 @@ def test_unreachable_cmake_file_dead_leaf_excluded(tmp_path):
     samples.mkdir()
     (samples / "sample.c").write_text("int main(void) { return 0; }\n")
     (samples / "CMakeLists.txt").write_text("add_executable(sample sample.c)\n")
-    import subprocess, sys
-    out = subprocess.run(
+    import subprocess
+    import sys
+    subprocess.run(
         [sys.executable, "-m", "clap_compiler", "init", "--adopt", str(tmp_path)],
         capture_output=True, text=True, timeout=120,
         env={"PYTHONPATH": "/home/ubuntu/repos/clap-review/src", "PATH": "/usr/bin:/bin"},
