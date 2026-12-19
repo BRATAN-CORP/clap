@@ -5286,11 +5286,18 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     c_std = None
     for std_match in _re.finditer(r'(?im)^\s*set\s*\(\s*CMAKE_C_STANDARD\s+"?([0-9]+)', stripped):
         c_std = std_match.group(1)
+    # C_EXTENSIONS/CXX_EXTENSIONS default ON in cmake — the compile line is
+    # the gnu dialect unless the tree explicitly opts out. the difference is
+    # load-bearing exactly where the strict spelling hides posix feature
+    # macros and the inline keyword: kuba--/zip declares C_STANDARD 90 yet
+    # compiles inline and S_IFMT through gnu90, never strict c90.
+    c_gnu = not _re.search(r'(?im)^\s*set\s*\(\s*CMAKE_C_EXTENSIONS\s+(?:OFF|NO|FALSE|0)\b', stripped)
+    cxx_gnu = not _re.search(r'(?im)^\s*set\s*\(\s*CMAKE_CXX_EXTENSIONS\s+(?:OFF|NO|FALSE|0)\b', stripped)
     for target in targets:
         if cxx_std:
-            target.setdefault("cpp_std", f"c++{cxx_std}")
+            target.setdefault("cpp_std", f"{'gnu++' if cxx_gnu else 'c++'}{cxx_std}")
         if c_std:
-            target.setdefault("c_std", f"c{c_std}")
+            target.setdefault("c_std", f"{'gnu' if c_gnu else 'c'}{c_std}")
 
     # target_compile_features is the modern spelling of the same truth:
     # cxx_std_N is a floor, not an exact pin — cmake picks the highest

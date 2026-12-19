@@ -14004,6 +14004,42 @@ def test_adopt_check_link_namespaced_targets_resolve_to_host_libraries(tmp_path)
     assert '"crypto"' in manifest
 
 
+def test_cmake_c_standard_defaults_to_gnu_dialect(tmp_path):
+    """C_EXTENSIONS defaults ON in cmake — a tree declaring C_STANDARD 90
+    compiles through gnu90, never strict c90. kuba--/zip relies on exactly
+    this: inline and S_IFMT are gnu-visible, strict c90 hides both."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x C)\n"
+        "set(CMAKE_C_STANDARD 90)\n"
+        "add_library(core STATIC core.c)\n"
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (tmp_path / "core.h").write_text("int core_answer(void);\n")
+    from clap_compiler.cli import _init
+    rc = _init(tmp_path, adopt=True)
+    assert rc == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'c_std = "gnu90"' in manifest
+
+
+def test_cmake_c_extensions_off_means_strict_dialect(tmp_path):
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x C)\n"
+        "set(CMAKE_C_STANDARD 99)\n"
+        "set(CMAKE_C_EXTENSIONS OFF)\n"
+        "add_library(core STATIC core.c)\n"
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (tmp_path / "core.h").write_text("int core_answer(void);\n")
+    from clap_compiler.cli import _init
+    rc = _init(tmp_path, adopt=True)
+    assert rc == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert 'c_std = "c99"' in manifest
+
+
 def test_cmake_math_integer_division_and_hex_format(tmp_path):
     """cmake math(EXPR) truncates division exactly like C — python's float
     division drifts 1/10 to 0.1 — and OUTPUT_FORMAT HEXADECIMAL emits the
@@ -19078,8 +19114,8 @@ def test_cmake_standard_variables_become_per_target_std_fields():
             ]
         )
     )
-    assert targets[0]["cpp_std"] == "c++20"
-    assert targets[0]["c_std"] == "c11"
+    assert targets[0]["cpp_std"] == "gnu++20"
+    assert targets[0]["c_std"] == "gnu11"
 
 
 def test_harness_skip_yields_to_unconditional_subdirectory_edges(tmp_path):
