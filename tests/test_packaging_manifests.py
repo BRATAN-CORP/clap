@@ -8,9 +8,9 @@ ROOT = Path(__file__).parent.parent
 PACKAGING = ROOT / "packaging"
 _PYPROJECT = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 VERSION = re.search(r"^version = \"([^\"]+)\"", _PYPROJECT, re.MULTILINE).group(1)
-PUBLISHED_VERSION = "0.211.0"
-SDIST_SHA256 = "a6c6bd39700437aa947f3ab2c0bb9341f56c0dea86c5f1ae55253a03b2dd6736"
-WHEEL_SHA256 = "cfa71372f710b078217607c03816ea32cc1bafeb33cfcdf958205b1a85a7e5c0"
+PUBLISHED_VERSION = "0.212.0"
+SDIST_SHA256 = "282045709f17841d520be7705ce18379caa24c376ddb4299be988f2985fcc468"
+WHEEL_SHA256 = "953a08666606c65798eba8be29f59ed84bd139d6356ef29624142cbf8981fe86"
 
 
 def sri_sha256(hex_digest):
