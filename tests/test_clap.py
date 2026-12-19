@@ -14004,6 +14004,33 @@ def test_adopt_check_link_namespaced_targets_resolve_to_host_libraries(tmp_path)
     assert '"crypto"' in manifest
 
 
+def test_adopt_configure_output_dir_with_system_header_collision_never_joins(tmp_path):
+    """a configured output landing next to the tree's own headers shadows
+    the system header of the same name project-wide the moment its
+    directory joins the includes — libssh generates
+    include/libssh/libssh_version.h exactly where include/libssh/poll.h
+    already lives, and every angled <poll.h> in the compile resolved the
+    include-guarded empty tree copy."""
+    (tmp_path / "include" / "libssh").mkdir(parents=True)
+    (tmp_path / "include" / "libssh" / "poll.h").write_text("#ifndef POLL_H_\n#define POLL_H_\n#endif\n")
+    (tmp_path / "include" / "libssh" / "version.h.cmake").write_text("#define V 1\n")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.10)\n"
+        "project(x C)\n"
+        "add_library(core STATIC core.c)\n"
+        "configure_file(include/libssh/version.h.cmake ${x_BINARY_DIR}/include/libssh/version.h)\n"
+    )
+    (tmp_path / "core.c").write_text("int core_answer(void){ return 42; }\n")
+    (tmp_path / "core.h").write_text("int core_answer(void);\n")
+    from clap_compiler.cli import _init
+    rc = _init(tmp_path, adopt=True)
+    assert rc == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    includes_lines = [line for line in manifest.splitlines() if line.startswith("includes")]
+    assert includes_lines, "the adoption writes include surface"
+    assert not any("include/libssh" in line for line in includes_lines)
+
+
 def test_cmake_configure_project_named_version_family_substitutes():
     """cmake stamps the project-named version family alongside PROJECT_:
     project(libssh VERSION 0.12.00) sets libssh_VERSION_MAJOR exactly like
