@@ -6807,7 +6807,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             for cmake_file in cmake_files:
                 try:
                     cmake_text = spliced_cmake_text(cmake_file)
-                    parsed = parse_cmake_configure_files(cmake_text, preset_vars=file_vars.get(cmake_file))
+                    parse_preset = dict(file_vars.get(cmake_file) or {})
+                    # the binary/source anchors are cmake builtins — never
+                    # set() in any file, so the capture vocabulary cannot
+                    # carry them, yet configure_file spells them constantly
+                    # (zlib-ng's zconf chain input). seed the builtins exactly
+                    # as cmake does: current = the file's own directory.
+                    for _anchor in ("CMAKE_CURRENT_BINARY_DIR", "CMAKE_CURRENT_SOURCE_DIR"):
+                        parse_preset.setdefault(_anchor, [str(cmake_file.parent)])
+                    for _anchor in ("CMAKE_BINARY_DIR", "CMAKE_SOURCE_DIR", "PROJECT_BINARY_DIR", "PROJECT_SOURCE_DIR"):
+                        parse_preset.setdefault(_anchor, [str(directory)])
+                    parsed = parse_cmake_configure_files(cmake_text, preset_vars=parse_preset)
                 except OSError:
                     continue
                 # the shallow scan inside parse_cmake_configure_files is
@@ -6995,7 +7005,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 try:
                     parsed = {"files": []}
                     cmake_text = spliced_cmake_text(cmake_file)
-                    parsed = parse_cmake_configure_files(cmake_text, preset_vars=file_vars.get(cmake_file))
+                    parse_preset = dict(file_vars.get(cmake_file) or {})
+                    # the binary/source anchors are cmake builtins — never
+                    # set() in any file, so the capture vocabulary cannot
+                    # carry them, yet configure_file spells them constantly
+                    # (zlib-ng's zconf chain input). seed the builtins exactly
+                    # as cmake does: current = the file's own directory.
+                    for _anchor in ("CMAKE_CURRENT_BINARY_DIR", "CMAKE_CURRENT_SOURCE_DIR"):
+                        parse_preset.setdefault(_anchor, [str(cmake_file.parent)])
+                    for _anchor in ("CMAKE_BINARY_DIR", "CMAKE_SOURCE_DIR", "PROJECT_BINARY_DIR", "PROJECT_SOURCE_DIR"):
+                        parse_preset.setdefault(_anchor, [str(directory)])
+                    parsed = parse_cmake_configure_files(cmake_text, preset_vars=parse_preset)
                 except OSError:
                     continue
                 for inp, out in parsed["files"]:
@@ -7007,8 +7027,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         in_rel = in_path.relative_to(directory.resolve()).as_posix()
                     except ValueError:
                         continue
-                    if not in_path.is_file():
-                        continue
+                    # a missing input is NOT a dead pair: generated
+                    # intermediates (zlib-ng's zconf-ng.h.cmakein, written by
+                    # the file(APPEND) codegen chain) do not exist at scan
+                    # time by construction. the pair survives so the codegen
+                    # trigger can see it; the write loop skips whatever stays
+                    # missing after generation, exactly like cmake erroring
+                    # on a genuinely absent template.
                     # cmake writes configure_file output into the build tree
                     # mirroring the source structure: the output lands in
                     # the binary dir OF THE CMAKE FILE THAT DECLARES IT, not
@@ -7292,7 +7317,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 if in_rel and not (directory / in_rel).is_file()
             ]
             if missing_inputs:
-                from .cmake_parse import substitute_cmake_sequential as _seq_codegen, evaluate_cmake_fixpoint as _eval_codegen, inline_cmake_functions as _inline_codegen
+                from .cmake_parse import (
+                    substitute_cmake_sequential as _seq_codegen,
+                    evaluate_cmake_fixpoint as _eval_codegen,
+                    inline_cmake_functions as _inline_codegen,
+                    execute_cmake_codegen as _exec_codegen,
+                )
+                generated = {}
                 for cmake_file in depth_ordered:
                     try:
                         codegen_text = _seq_codegen(
@@ -7305,49 +7336,48 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         )
                     except (OSError, ValueError, TypeError):
                         continue
-                    accumulators = {}
-                    for codegen_line in codegen_text.splitlines():
-                        file_cmd = re.match(r'^\s*file\s*\(\s*(APPEND|WRITE|REMOVE)\s+"?([^"\s)]+)"?\s*(.*?)\)\s*$', codegen_line.strip(), re.I)
-                        if not file_cmd:
-                            continue
-                        mode, raw_path, content = file_cmd.group(1).upper(), file_cmd.group(2), file_cmd.group(3)
-                        if "$" in raw_path or not raw_path:
-                            continue
-                        if os.path.isabs(raw_path):
-                            try:
-                                rel_path = os.path.relpath(raw_path, str(directory))
-                            except ValueError:
-                                continue
+                    # the codegen executor interprets the static-transform
+                    # subset — file(STRINGS) a template, foreach-line a regex
+                    # replace, file(APPEND) the result — exactly as cmake's
+                    # ordered writes. loop variables resolve inside the
+                    # executor; path anchors seed from the capture truth.
+                    seed = {}
+                    for anchor_name, anchor_val in (
+                        ("CMAKE_CURRENT_BINARY_DIR", str(cmake_file.parent)),
+                        ("CMAKE_CURRENT_SOURCE_DIR", str(cmake_file.parent)),
+                        ("CMAKE_BINARY_DIR", str(directory)),
+                        ("CMAKE_SOURCE_DIR", str(directory)),
+                        ("PROJECT_BINARY_DIR", str(directory)),
+                        ("PROJECT_SOURCE_DIR", str(directory)),
+                    ):
+                        seed[anchor_name] = os.path.relpath(anchor_val, str(cmake_file.parent)) if anchor_val != str(cmake_file.parent) else "."
+                    for var_name, var_val in (file_vars.get(cmake_file) or {}).items():
+                        if var_val:
+                            seed.setdefault(var_name, var_val[0] if isinstance(var_val, list) else var_val)
+                    try:
+                        produced = _exec_codegen(codegen_text, base_dir=cmake_file.parent, seed_vars=seed)
+                    except (OSError, ValueError, TypeError, re.error):
+                        continue
+                    for produced_path, produced_text in produced.items():
+                        # rebase the file-local relative path onto the project
+                        # directory; depth order keeps parent-before-child
+                        # append ordering for the rare cross-file collision.
+                        if str(cmake_file.parent) != str(directory):
+                            rebased = os.path.normpath(os.path.join(
+                                os.path.relpath(str(cmake_file.parent), str(directory)), produced_path
+                            )).replace(os.sep, "/")
                         else:
-                            rel_path = os.path.normpath(os.path.join(
-                                os.path.relpath(str(cmake_file.parent), str(directory)), raw_path
-                            )) if str(cmake_file.parent) != str(directory) else raw_path
-                        if rel_path.startswith(".."):
+                            rebased = produced_path
+                        if rebased.startswith(".."):
                             continue
-                        if mode == "REMOVE":
-                            accumulators.pop(rel_path, None)
-                            continue
-                        # quoted content is one argument in cmake; \n inside
-                        # it is cmake's newline escape. unquoted tokens join
-                        # with nothing — file(APPEND x a b) appends "ab".
-                        pieces = []
-                        for content_match in re.finditer(r'"((?:[^"\\]|\\.)*)"|(\S+)', content):
-                            if content_match.group(1) is not None:
-                                pieces.append(content_match.group(1).replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\"))
-                            else:
-                                pieces.append(content_match.group(2))
-                        text_piece = "".join(pieces)
-                        if mode == "WRITE":
-                            accumulators[rel_path] = [text_piece]
-                        else:
-                            accumulators.setdefault(rel_path, []).append(text_piece)
-                    for rel_path, pieces in accumulators.items():
-                        try:
-                            target = directory / rel_path
-                            target.parent.mkdir(parents=True, exist_ok=True)
-                            target.write_text("".join(pieces), encoding="utf-8")
-                        except OSError:
-                            continue
+                        generated[rebased] = generated.get(rebased, "") + produced_text
+                for rel_path, gen_text in generated.items():
+                    try:
+                        target = directory / rel_path
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(gen_text, encoding="utf-8")
+                    except OSError:
+                        continue
             written_pairs = []
             for in_rel, out_rel in configure_pairs[:32]:
                 # the cap is noise control, not architecture: foreach-driven
@@ -7394,6 +7424,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # valueless set as the empty value, so the substitution
                     # is certainly empty even though the tree does assign.
                     or re.search(r'(?im)^\s*set\s*\(\s*"?' + re.escape(v) + r'"?\s*\)', all_cmake_raw)
+                    # the empty-value idiom: `set(VAR "" CACHE STRING ...)`
+                    # — zlib-ng's ZLIB_SYMBOL_PREFIX — defines the name as
+                    # cmake-empty exactly like the valueless form; the CACHE
+                    # tail is metadata, not value.
+                    or re.search(r'(?im)^\s*set\s*\(\s*"?' + re.escape(v) + r'"?\s+""\s*(?:CACHE|\))', all_cmake_raw)
                     # dead-region assignments never execute: jansson's
                     # set(JSON_SSIZE ...) lives inside if(NOT HAVE_SSIZE_T)
                     # which the probe answers kill on every posix host, so
@@ -7418,7 +7453,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 still_missing = missing - certainly_empty
                 for v in list(still_missing):
                     qm = re.search(
-                        r'(?ms)^\s*set\s*\(\s*"?' + re.escape(v) + r'"?\s+"((?:[^"\\]|\\.){1,2000})"\s*\)',
+                        r'(?ims)^\s*set\s*\(\s*"?' + re.escape(v) + r'"?\s+"((?:[^"\\]|\\.){1,2000})"\s*\)',
                         all_cmake_raw,
                     )
                     if qm and len(qm.group(1).splitlines()) <= 16 and not re.match(r"^[^A-Za-z0-9]*$|^0x$", qm.group(1)):
