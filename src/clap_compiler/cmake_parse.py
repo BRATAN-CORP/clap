@@ -3704,9 +3704,14 @@ def unroll_cmake_foreach(text: str, variables=None, depth: int = 0, target_relev
             # reference — everywhere else it is a literal.
             def _subst_condition(match):
                 line_text = match.group(0)
+                # the replacement goes through a lambda, never a template
+                # string: pcre2 loops carry regex fragments as item values,
+                # and a template replacement would read \R \d and friends
+                # as python regex escapes — crashing outright or mangling
+                # the literal cmake meant.
                 return _re.sub(
                     r"(?<![A-Za-z0-9_])" + _re.escape(var) + r"(?![A-Za-z0-9_])",
-                    '"' + item + '"',
+                    lambda _m: '"' + item + '"',
                     line_text,
                 )
             instance = _re.sub(r"(?im)^\s*(?:if|elseif)\s*\([^\n]*", _subst_condition, instance)
