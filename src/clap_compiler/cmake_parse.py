@@ -4227,7 +4227,7 @@ def _replay_items_at(events, var, pos, strip_item, _inherited_seed=None):
     return resolved_items
 
 
-def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None, external_aliases=None, external_declared=None, include_interface=False) -> list:
+def parse_cmake_targets(text: str, external_names=None, external_options=None, base_dir=None, preset_vars=None, probe_facts=None, external_assigned=None, external_aliases=None, external_declared=None, include_interface=False, root_dir=None) -> list:
     """per-target extraction: [{name, kind, sources, link}] — the multi-target
     structure a cmake tree declares. kind is 'exe' or 'static'/'shared'
     (defaulting static when the keyword is absent or variable-dependent —
@@ -4274,6 +4274,14 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # options do: find_file's answer decides IF(HAVE_FETCH_H) on this host,
     # and an evaluation blind to the seed keeps the dead region alive.
     eval_preset = dict(external_options or {})
+    if root_dir is not None:
+        # PROJECT_BINARY_DIR/CMAKE_BINARY_DIR anchor at the tree root in cmake
+        # exactly — never at the declaring file's directory. generated sources
+        # spell through them: pcre2's ${PROJECT_BINARY_DIR}/src/pcre2_chartables.c
+        # resolves to the configure output the tree root materializes, and an
+        # empty substitution relativizes into a ../../ escape that exists nowhere.
+        eval_preset.setdefault("PROJECT_BINARY_DIR", [str(root_dir)])
+        eval_preset.setdefault("CMAKE_BINARY_DIR", [str(root_dir)])
     for seed_key, seed_value in (preset_vars or {}).items():
         if seed_key not in eval_preset:
             eval_preset[seed_key] = seed_value
@@ -4341,7 +4349,10 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
     # the ordered capture lives in capture_cmake_variables — one truth for
     # target extraction and for the directory-scope inheritance the cli
     # threads through add_subdirectory trees.
-    variables = capture_cmake_variables(text, base_dir=base_dir, preset_vars=preset_vars)
+    # eval_preset carries the root-anchor seeds — PROJECT_BINARY_DIR is a
+    # root constant, and the capture vocabulary is what expand_embedded
+    # resolves generated-source spellings against.
+    variables = capture_cmake_variables(text, base_dir=base_dir, preset_vars={key: (value if isinstance(value, list) else [str(value)]) for key, value in eval_preset.items()})
     # variable-held foreach lists — foreach(PROGRAM ${PROGRAMS}) iterating a
     # list accumulated across the file — only become literal once the capture
     # knows the variable. libxml2 links every tool to its library inside

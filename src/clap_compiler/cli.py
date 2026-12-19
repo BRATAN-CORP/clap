@@ -6475,12 +6475,36 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             dir_defines_map = {}
             live_cmake_texts = []
             raw_cmake_texts = []
+            # generated-source truth: a unit cmake itself materializes at
+            # configure time does not exist when adoption scans the tree, and
+            # an existence filter blind to generation drops it — pcre2's
+            # ${PROJECT_BINARY_DIR}/src/pcre2_chartables.c resolves correctly
+            # and still dies because the copy has not run yet. the basenames
+            # every configure_file in the tree writes are the generated
+            # vocabulary: a missing unit spelling one of them is a generated
+            # source, not a typo. the scan is deliberately region-blind —
+            # over-inclusion here only ever keeps a unit whose generation
+            # never fires, and the build names that honestly.
+            generated_basenames = set()
+            for _cf in depth_ordered:
+                try:
+                    _raw_for_generated = spliced_cmake_text(_cf)
+                except OSError:
+                    continue
+                for _gen_match in re.finditer(r"(?im)^\s*configure_file\s*\((.*?)\)", _raw_for_generated, re.S):
+                    _gen_tokens = [tok.strip().strip('"') for tok in re.split(r"\s+", _gen_match.group(1).strip()) if tok.strip()]
+                    if len(_gen_tokens) >= 2:
+                        # variable anchors do not change the basename —
+                        # ${PROJECT_BINARY_DIR}/src/pcre2_chartables.c generates
+                        # pcre2_chartables.c exactly like a literal spelling.
+                        generated_basenames.add(Path(_gen_tokens[1]).name)
             for cmake_file in depth_ordered:
                 try:
                     raw_cmake_texts.append(spliced_cmake_text(cmake_file))
                     file_text_inlined = inline_cmake_functions(spliced_cmake_text(cmake_file), cmake_functions)
                     file_targets = parse_cmake_targets(
                         file_text_inlined,
+                        root_dir=directory,
                         external_names=all_target_names,
                         external_options=merged_options,
                         external_aliases=tree_aliases,
@@ -6569,7 +6593,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             # resolves against the manifest directory exactly.
                             import os as _os
                             rel = _os.path.relpath(str(candidate), str(directory.resolve())).replace(_os.sep, "/")
-                        if rel and (directory / rel).is_file():
+                        if rel and ((directory / rel).is_file() or Path(rel).name in generated_basenames):
                             # a C++20 module implementation unit — first
                             # non-comment token `module;` — is the alternative
                             # compilation surface of a modules build (fmt's
@@ -15327,6 +15351,18 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
     generated_outputs = (
         {entry["output"] for entry in project.generate} if project and project.generate else set()
     )
+    if project and getattr(project, "configure", None):
+        # configure_file outputs are generated exactly like codegen outputs —
+        # the materialization runs a few lines below inside the same build,
+        # so a target source spelled through the binary-dir anchor
+        # (pcre2's ${PROJECT_BINARY_DIR}/src/pcre2_chartables.c) is present
+        # by compile time by construction.
+        for _conf_entry in project.configure:
+            if isinstance(_conf_entry, dict) and _conf_entry.get("output"):
+                _conf_out = Path(_conf_entry["output"])
+                if not _conf_out.is_absolute() and project.root is not None:
+                    _conf_out = Path(project.root) / _conf_out
+                generated_outputs.add(_conf_out.resolve())
     missing_sources = [
         str(path)
         for path in sources
