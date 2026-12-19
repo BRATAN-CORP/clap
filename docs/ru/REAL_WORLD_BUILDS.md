@@ -73,7 +73,7 @@ WiredTiger  WiredTiger.basecfg  WiredTiger.lock  WiredTiger.turtle  ...
 артефакта, cwebp жмёт PNG в валидный RIFF/WEBP), **lua 5.4** (lua + luac
 композятся раздельными инструментами), **re2** (композиция против abseil через
 `clap add --git`), **htslib** с htscodecs, **libevent**, **pcre2**, **libcbor**,
-**snappy**, **tinyxml2**, **oniguruma**, **boringssl** (production TLS-библиотека Google — bssl CLI считает правильные SHA-256 через clap-собранный libcrypto), **nghttp3** (HTTP/3 — qpack запускается), **enet**, **wslay**, **libvterm**, **zlib-ng 2.2** (цепочка generate_cmakein закрыта — file(STRINGS)/foreach/regex-replace/file(APPEND) исполняется как упорядоченные записи точно как cmake, probe-условный выбор ветки выбирает байт-корректную руку NEED_PTRDIFF_T; libzlib.so и libzlibstatic.a архивируются с нулём ошибок), **libsrtp**, **parson** — всё провалидировано
+**snappy**, **tinyxml2**, **oniguruma**, **boringssl** (production TLS-библиотека Google — bssl CLI считает правильные SHA-256 через clap-собранный libcrypto), **nghttp3** (HTTP/3 — qpack запускается), **enet**, **wslay**, **libvterm**, **zlib-ng 2.2** (цепочка generate_cmakein закрыта — file(STRINGS)/foreach/regex-replace/file(APPEND) исполняется как упорядоченные записи точно как cmake, probe-условный выбор ветки выбирает байт-корректную руку NEED_PTRDIFF_T; libzlib.so и libzlibstatic.a архивируются с нулём ошибок), **libsrtp**, **libogg**, **libxmp**, **libconfig**, **physicsfs** (find_library правда линковки по имени — тестовый бинарь линкует системный readline), **parson** — всё провалидировано
 нулевыми правками на референсном Linux-хосте, каталог растёт с каждым релизом.
 
 ## hiredis и cJSON — cmake-деревья без cmake
