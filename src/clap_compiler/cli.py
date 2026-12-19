@@ -6702,7 +6702,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     # cannot carry (box2d's shaders_embedded.h), and product
                     # code never lives wholly inside them — the product is
                     # what the examples demonstrate.
-                    if not any(part.lower() in ("test", "tests", "testing", "example", "examples", "sample", "samples") for part in parts[:-1]):
+                    if not any(part.lower() in ("test", "tests", "testing", "example", "examples", "sample", "samples", "cmake") for part in parts[:-1]):
                         return False
                 return True
             cmake_targets = [target for target in cmake_targets if not _all_units_under_test_dirs(target)]
@@ -8458,7 +8458,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         def _non_product_dir(unit):
             parts = unit.replace("\\", "/").split("/")
             return any(
-                part.lower() in ("test", "tests", "testing", "example", "examples", "sample", "samples", "benchmark", "benchmarks")
+                part.lower() in ("test", "tests", "testing", "example", "examples", "sample", "samples", "benchmark", "benchmarks", "cmake")
                 for part in parts[:-1]
             )
         convicted_sources = [unit for unit in sources if not _non_product_dir(unit)]
