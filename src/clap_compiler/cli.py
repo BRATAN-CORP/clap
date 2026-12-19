@@ -5848,6 +5848,13 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             if len(stems) > 1:
                                 for per_stem in stems:
                                     inherited_vars.setdefault(f"{upper}_{per_stem.upper()}_LIBRARY", [per_stem])
+                                    # the plural per-library spelling is the
+                                    # same module truth — FindOpenSSL exports
+                                    # OPENSSL_CRYPTO_LIBRARIES alongside the
+                                    # singular, and picotls links exactly that
+                                    # spelling. it is a list-valued variable
+                                    # in cmake, hence the list seed.
+                                    inherited_vars.setdefault(f"{upper}_{per_stem.upper()}_LIBRARIES", [per_stem])
                 except OSError:
                     continue
             # include() is textual inclusion in cmake: assignments made in a
