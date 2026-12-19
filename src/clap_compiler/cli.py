@@ -9693,14 +9693,32 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
         # the amalgam CLI as a test runner), and does not need to: the
         # evidence here is the including unit itself being retained.
         inclusion_dropped = []
-        include_unit_re = re.compile(r'(?m)^\s*#\s*include\s*"([^"]+\.(?:c|cc|cpp|cxx|m|mm))"')
+        include_unit_re = re.compile(r'^\s*#\s*include\s*"([^"]+\.(?:c|cc|cpp|cxx|m|mm))"', re.MULTILINE)
+        cond_re = re.compile(r'^\s*#\s*(?:if|ifdef|ifndef)\b')
+        cond_end_re = re.compile(r'^\s*#\s*endif\b')
         for including_rel in list(base_sources):
             try:
                 including_text = (directory / including_rel).read_text(encoding="utf-8", errors="ignore")[:65536]
             except OSError:
                 continue
             includer_dir = Path(including_rel).parent
-            for inc_match in include_unit_re.finditer(including_text):
+            # only unconditional includes convict: a conditional inclusion is
+            # either a build-flag amalgamation that never fires in this build
+            # (lacc's -DAMALGAMATION units must compile independently here) or
+            # a partial-inclusion idiom — lz4hc.c defines LZ4_COMMONDEFS_ONLY
+            # and includes lz4.c inside #ifndef LZ4_SRC_INCLUDED, carrying only
+            # static helpers and zero duplicate external symbols, exactly the
+            # shape where lz4.c must still compile as its own translation unit.
+            depth = 0
+            inc_lines = []
+            for inc_line in including_text.splitlines():
+                if cond_re.match(inc_line):
+                    depth += 1
+                elif cond_end_re.match(inc_line):
+                    depth = max(0, depth - 1)
+                elif depth == 0:
+                    inc_lines.append(inc_line)
+            for inc_match in include_unit_re.finditer("\n".join(inc_lines)):
                 resolved = (includer_dir / inc_match.group(1)).as_posix()
                 for candidate in list(base_sources):
                     if candidate == including_rel or candidate in inclusion_dropped:
