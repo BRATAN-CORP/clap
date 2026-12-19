@@ -2,7 +2,7 @@
 # Submission is maintainer-blocked: the Microsoft CLA must be signed once
 # from the maintainer GitHub account before opening the winget-pkgs PR.
 PackageIdentifier: BratanCorp.CLAPCompiler
-PackageVersion: 0.203.0
+PackageVersion: 0.204.0
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -10,7 +10,7 @@ NestedInstallerFiles:
     PortableCommandAlias: clap
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/BRATAN-CORP/clap/releases/download/v0.203.0/clap-portable.zip
-    InstallerSha256: F577FC4868F65981EA412456A8E033FBBE19D9C599D25C47750B5DB6D880A490
+    InstallerUrl: https://github.com/BRATAN-CORP/clap/releases/download/v0.204.0/clap-portable.zip
+    InstallerSha256: 8AA0C4647ABEBEB7917E7DD9120A3C23B0B8ADA9AFF2F18B95C99FD28722CD9A
 ManifestType: installer
 ManifestVersion: 1.9.0
