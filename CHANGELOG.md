@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.208.0
+
+The conviction-cascade wave.
+
+- **Non-product directory conviction everywhere**: targets whose every unit lives under test/example/sample/benchmark directories are never product artifacts — the cmake-target scan, the adoption flat-scan, and the blind tree expansion behind `clap build .` all hold the same truth, case-insensitively. box2d, chipmunk, rpmalloc, unqlite and clipper2 validate end-to-end on this wave alone.
+- **Embedded cross-SDK port units convict by directory name**: units under esp32/rp2040/stm32/nrf5 paths exist only for their cross toolchain (ESP-IDF's driver/ledc.h, the Pico SDK's hardware/adc.h), and units under cmake/ are probe scaffolding, never product code (openjpeg's TestWindowsFSeek.c).
+- **The autotools wave**: m4 bareword invocation needs no parentheses (`m4_define([MC_MAJOR], 2)` expands inside bare text exactly like the parenthesized form), unbracketed literal bodies capture, quoted AC_DEFINE values carry their quotes into config.h as the C string literal, and `-fcommon` joins the adopted-tree dialect leniency — pre-C99 tentative definitions are the commons contract every autotools-era tree was written against.
+- **string(TIMESTAMP) is configure-time truth**: cmake stamps the date the configure runs and adoption IS the configure step, so hyperscan's BUILD_DATE substitutes exactly today. Embedded references inside captured scalars expand recursively — `set(HS_VERSION ${HS_MAJOR_VERSION}...)` carries the digits, never the reference spelling. hyperscan's hs_version.h generates with correct substitution and all four libraries archive.
+- New validated catalog members: **libtomcrypt** (composition-proven against libtommath — SHA-256 digests correct), **zip**, **printf**, **box2d**, **unqlite**, **clipper2**, **chipmunk**, **rpmalloc**, **torsion**, **qrcodegen**, **jsoncpp**.
+
 ## 0.207.0
 
 The positional-truth wave.
