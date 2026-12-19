@@ -423,6 +423,32 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
         # source lists made substitution dominate adoption wall-clock).
         scan_state = [0, 0]  # position, quote count
 
+        def _expand_nested(value_text, depth=0):
+            # cmake expands recursively: a captured value carrying its own
+            # embedded references resolves them against the state at the USE
+            # site — mbedtls derives its target names as
+            # "${MBEDTLS_TARGET_PREFIX}mbedtls" where the prefix is
+            # text-assigned-later vocabulary expanding empty by default.
+            if depth > 4 or "${" not in value_text:
+                return value_text
+
+            def repl_nested(inner):
+                inner_name = inner.group(1)
+                if inner_name in variables:
+                    inner_value = variables[inner_name]
+                    scalar = " ".join(inner_value) if isinstance(inner_value, list) else inner_value
+                    return _expand_nested(scalar, depth + 1)
+                if inner_name in text_assigned_names:
+                    return ""
+                # a nested reference the text never assigns is default-build
+                # empty in cmake truth — MBEDTLS_TARGET_PREFIX-style -D knobs
+                # — because nothing downstream can rescue a literal
+                # reference spelling either: target names carrying one match
+                # nothing, and source paths carrying one exist nowhere.
+                return ""
+
+            return var_ref.sub(repl_nested, value_text)
+
         def repl(match):
             if match.group(1) not in variables:
                 if match.group(1) in loop_mutated_names:
@@ -450,8 +476,8 @@ def substitute_cmake_sequential(text: str, base_dir=None, preset=None) -> str:
                 scan_state[1] = quotes
                 inside_quotes = quotes % 2 == 1
             if isinstance(value, list):
-                return (";" if inside_quotes else " ").join(value)
-            return value
+                return _expand_nested((";" if inside_quotes else " ").join(value))
+            return _expand_nested(value)
         return var_ref.sub(repl, line)
 
     def as_scalar(val):
