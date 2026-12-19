@@ -19000,3 +19000,19 @@ def test_if_target_substitution_leaves_custom_command_alone(tmp_path):
     )
     targets = parse_cmake_targets(text, base_dir=tmp_path, external_declared={"x"})
     assert targets and targets[0]["name"] == "x"
+
+
+def test_include_derivation_scans_headers_as_includers(tmp_path):
+    # monocypher's src/optional/monocypher-ed25519.h includes "monocypher.h"
+    # one directory up while the .c only includes its own sibling header —
+    # a scan blind to headers-as-includers never earns src/.
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "optional").mkdir()
+    (tmp_path / "src" / "monocypher.h").write_text("int mono(void);\n")
+    (tmp_path / "src" / "monocypher.c").write_text('#include "monocypher.h"\nint mono(void) { return 0; }\n')
+    (tmp_path / "src" / "optional" / "monocypher-ed25519.h").write_text('#include "monocypher.h"\nint ed(void);\n')
+    (tmp_path / "src" / "optional" / "monocypher-ed25519.c").write_text('#include "monocypher-ed25519.h"\nint ed(void) { return 0; }\n')
+    from clap_compiler.cli import _derive_include_dirs
+    headers = {"monocypher.h": "src", "monocypher-ed25519.h": "src/optional"}
+    derived = _derive_include_dirs(tmp_path, ["src/monocypher.c", "src/optional/monocypher-ed25519.c"], headers)
+    assert "src" in derived
