@@ -177,6 +177,7 @@ WiredTiger  WiredTiger.basecfg  WiredTiger.lock  WiredTiger.turtle  ...
 - **tomlcpp**
 - **kilo**
 - **dmt**
+- **open62541**, **box2c**, **microui**
 - **meshoptimizer**
 - **inih**
 - **argparse**
