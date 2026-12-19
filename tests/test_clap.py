@@ -19478,3 +19478,27 @@ add_executable( ${name} main.c )
     exe = next(t for t in targets if t["name"] == "tidy")
     assert lib["sources"] == ["a.c", "b.c"]
     assert exe["sources"] == ["main.c"]
+
+
+def test_adopt_convicts_targets_wholly_under_test_directories(tmp_path, monkeypatch):
+    """a target whose every unit lives under test-directory vocabulary is
+    test infrastructure regardless of link edges — mbedtls's mbedtls_test
+    draws entirely from framework/tests/src and needs generated harness
+    headers the static tree cannot carry."""
+    import textwrap
+    (tmp_path / "CMakeLists.txt").write_text(textwrap.dedent("""
+        cmake_minimum_required(VERSION 3.10)
+        project(x C)
+        add_library(core STATIC src/core.c)
+        add_library(mbedtls_test STATIC framework/tests/src/helpers.c)
+    """))
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "core.c").write_text("int core(void){return 0;}\n")
+    (tmp_path / "framework" / "tests" / "src").mkdir(parents=True)
+    (tmp_path / "framework" / "tests" / "src" / "helpers.c").write_text("int h(void){return 0;}\n")
+    monkeypatch.chdir(tmp_path)
+    from clap_compiler.cli import main
+    assert main(["init", "--adopt", "."]) == 0
+    manifest = (tmp_path / "clap.toml").read_text()
+    assert "mbedtls_test" not in manifest
+    assert '"core"' in manifest or "core" in manifest

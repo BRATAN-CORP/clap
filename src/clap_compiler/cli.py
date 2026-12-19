@@ -6680,6 +6680,23 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             tree_is_framework = bool({target["name"].lower() for target in cmake_targets} & framework_edges)
             if not tree_is_framework:
                 cmake_targets = [target for target in cmake_targets if not _is_harness_target(target)]
+            # a target whose EVERY unit lives under test-directory vocabulary
+            # is test infrastructure regardless of what it links: mbedtls's
+            # mbedtls_test/mbedtls_test_helpers draw entirely from
+            # framework/tests/src and tests/src, they exist only to serve the
+            # test runners, and they need generated harness headers the static
+            # tree cannot carry. product code never lives wholly inside
+            # tests/ — the upstream layout itself is the evidence.
+            def _all_units_under_test_dirs(target):
+                units = target.get("sources", [])
+                if not units:
+                    return False
+                for unit in units:
+                    parts = unit.replace("\\", "/").split("/")
+                    if not any(part in ("test", "tests", "testing") for part in parts[:-1]):
+                        return False
+                return True
+            cmake_targets = [target for target in cmake_targets if not _all_units_under_test_dirs(target)]
             # tree-declared target names are never system libraries, however
             # the declaration is spelled: an add_library(x INTERFACE) flags
             # shell — simdjson-internal-flags, declared inside an include()ed
