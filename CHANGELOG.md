@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.210.0
+
+Probe-isolation and adoption-truth wave: try_compile source probes no longer receive foreign `-D` defines (cmake truth: only CMAKE_REQUIRED_DEFINITIONS reaches them), fixing the inverted HAVE_IN_ADDR_T answer that buried curl 8.11 under typedef collisions — curl 8.11.1 now builds end-to-end with a byte-correct generated curl_config.h. Compile-probe result variables join the evaluation vocabulary so unexecutable probes convict undecidable instead of executing inverted. Build-time probe answers now override baked-empty SIZEOF fragments, adoption of large trees runs 2.4x faster (libwebsockets 2m35s to 1m5s), plain `clap build` honors the delegation placeholder, export headers anchor at PROJECT_BINARY_DIR correctly, and probe facts reconcile after final-pass extraction corrections.
+
 ## 0.209.0
 
 The codegen-trigger wave.
