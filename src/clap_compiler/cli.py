@@ -6319,6 +6319,36 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 except OSError:
                     continue
                 cc_text = _cc_inline(cc_text, _cc_vocab)
+                # codegen define values are computed chains: libzip's
+                # -DSOURCES=${SOURCES_ABS_ESCAPED} resolves through a
+                # foreach accumulation plus a string(REPLACE) escaping —
+                # straight-line exact once the loops are replayed and the
+                # fixed-vocabulary assignments evaluated in order, which is
+                # precisely what the unroll+sequential pair already proves
+                # in the probe pipeline.
+                from .cmake_parse import unroll_cmake_foreach as _cc_unroll, substitute_cmake_sequential as _cc_seq
+                try:
+                    cc_text = _cc_unroll(cc_text, variables={})
+                except Exception:
+                    cc_text = cc_text  # unroll failure keeps the inlined text
+                # anchor truth is split in cmake: PROJECT_SOURCE_DIR is the
+                # tree root wherever the file lives, while
+                # CMAKE_CURRENT_SOURCE_DIR is the file's own directory — the
+                # -P script path in libzip spells the first and the output
+                # paths spell the second, so seeding both from one guess
+                # misplaces every subdir file's references.
+                try:
+                    cc_text = _cc_seq(cc_text, base_dir=cmake_file.parent, preset={
+                        "PROJECT_SOURCE_DIR": str(directory),
+                        "CMAKE_SOURCE_DIR": str(directory),
+                        "CMAKE_BINARY_DIR": str(directory),
+                        "PROJECT_BINARY_DIR": str(directory),
+                    })
+                except Exception:
+                    # an evaluation blowup in one file is not a verdict on the
+                    # rest of the tree — the inlined text still carries the
+                    # literal-argument blocks for every other file.
+                    pass
                 for cc_match in re.finditer(r"(?is)add_custom_(?:command|target)\s*\(", cc_text):
                     depth_cc = 0
                     scan_pos = cc_match.end() - 1
@@ -6367,6 +6397,17 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                         if output_name.startswith(anchor_prefix):
                             output_name = output_name[len(anchor_prefix):]
                             break
+                    # post-evaluation outputs arrive rooted: the sequential
+                    # pass resolves ${CMAKE_CURRENT_BINARY_DIR}/x.h into the
+                    # absolute spelling, which is the same artifact the
+                    # anchor-prefix stripping above handles for the
+                    # unevaluated spelling. rooting back under the declaring
+                    # directory recovers the plain relative name both mean.
+                    if output_name.startswith("/"):
+                        for root_anchor in (str(cmake_file.parent) + "/", str(directory) + "/"):
+                            if output_name.startswith(root_anchor):
+                                output_name = output_name[len(root_anchor):]
+                                break
                     if "/" in output_name or output_name.startswith(".") or "$" in output_name:
                         continue
                     echo_steps = []
@@ -6457,6 +6498,18 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                                                 define = define.replace("${CMAKE_CURRENT_BINARY_DIR}", str(cmake_file.parent))
                                                 define = define.replace("${CMAKE_CURRENT_SOURCE_DIR}", str(cmake_file.parent))
                                                 if "=" in define and "$" not in define:
+                                                    # the \; escaping in the
+                                                    # tree's spelling exists
+                                                    # for the OUTER cmake
+                                                    # custom-command layer —
+                                                    # the list survives being
+                                                    # one shell argument that
+                                                    # way. invoking cmake -P
+                                                    # directly through execvp
+                                                    # has no such layer: the
+                                                    # script's IN LISTS split
+                                                    # needs bare semicolons.
+                                                    define = define.replace("\\\\;", ";").replace("\\;", ";")
                                                     env_args.append("-D" + define)
                                             env_args.extend(["-P", str(resolved_script)])
                                             subprocess.run(
