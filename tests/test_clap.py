@@ -19448,3 +19448,11 @@ configure_file(real.h.in "${PROJECT_BINARY_DIR}/gen/real.h")
         assert src.strip() and out.strip(), (src, out)
     assert any("real.h" in out for _, out in result["files"])
 
+
+
+def test_dir_definitions_empty_value_define_survives():
+    """-DNAME= is a real define — the preprocessor expands NAME to nothing
+    (libgit2's add_definitions(-DPCRE2_EXPORT=) visibility-suppression idiom)."""
+    from clap_compiler.cmake_parse import parse_cmake_dir_defines
+    defines = parse_cmake_dir_defines("add_definitions(-DPCRE2_EXPORT=)\n")
+    assert "PCRE2_EXPORT=" in defines
