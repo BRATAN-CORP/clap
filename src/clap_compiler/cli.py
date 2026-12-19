@@ -8016,7 +8016,28 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 out_dir = str(Path(out_rel).parent).replace("\\", "/")
                 if not out_dir:
                     out_dir = "."
-                if out_dir not in cmake_include_dirs:
+                # a configured output lands next to the tree's own headers
+                # when the project mirrors its source layout into the binary
+                # tree — libssh generates include/libssh/libssh_version.h
+                # exactly where include/libssh/poll.h already lives. joining
+                # that directory project-wide shadows the system poll.h for
+                # every angled <poll.h> in the compile exactly like the
+                # libxml2 string.h trap — the output stays reachable through
+                # the spelling consumers actually use (libssh/libssh_version.h
+                # resolves through the include/ root already present).
+                shadowed = False
+                if out_dir not in ("", "."):
+                    try:
+                        for existing in (directory / out_dir).glob("*.h"):
+                            if Path("/usr/include", existing.name).is_file() or any(
+                                (multiarch / existing.name).is_file()
+                                for multiarch in Path("/usr/include").glob("*-linux-gnu")
+                            ):
+                                shadowed = True
+                                break
+                    except OSError:
+                        pass
+                if not shadowed and out_dir not in cmake_include_dirs:
                     cmake_include_dirs.append(out_dir)
             includes_line = ""
             if cmake_include_dirs:
