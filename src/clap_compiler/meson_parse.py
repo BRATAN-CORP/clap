@@ -1716,18 +1716,24 @@ class Interpreter:
         class _Prog:
             def __init__(self, name):
                 self._name = str(name)
+                # resolve eagerly: current_dir moves on as subdir() walks,
+                # and a program found in tools/ must still resolve there
+                # when a later glib/meson.build command stringifies it.
+                import shutil
+                self._resolved = shutil.which(self._name)
+                if self._resolved is None:
+                    candidate = interp.current_dir / self._name
+                    if candidate.exists():
+                        self._resolved = str(candidate)
 
             def found(self):
-                import shutil
-                if shutil.which(self._name) is not None:
+                if self._resolved is not None:
                     return True
                 return (interp.current_dir / self._name).exists()
 
             def path(self):
-                import shutil
-                hit = shutil.which(self._name)
-                if hit:
-                    return hit
+                if self._resolved is not None:
+                    return self._resolved
                 candidate = interp.current_dir / self._name
                 return str(candidate) if candidate.exists() else self._name
 
