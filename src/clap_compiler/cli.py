@@ -14179,6 +14179,22 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # link (duplicate main). Bare `clap run .` must behave like `clap run`.
             positional_files = []
             args.files = []
+        elif (
+            files_are_all_directories
+            and project is not None
+            and not project.sources
+            and not project.targets
+            and any((Path(value).resolve() / "CMakeLists.txt").is_file() for value in positional_files)
+        ):
+            # the intentionally-empty manifest is adoption's honest answer
+            # for a cmake tree the extraction cannot faithfully translate —
+            # and sweeping the tree blindly compiles probe scaffolding
+            # (openjpeg's cmake/TestWindowsFSeek.c), mbed-era adapters and
+            # every harness main() into one nonsense link. the empty
+            # manifest already says what the truth is: clap cmake drives
+            # this tree, and the build must say so instead of guessing.
+            positional_files = []
+            args.files = []
         else:
             args.files = _expand_source_arguments(positional_files)
             positional_files = args.files
@@ -14438,6 +14454,8 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             )
             if has_test_sources:
                 hint = " There are test files in tests/ — did you mean `clap test tests`?"
+        if project is not None and (project.root / "CMakeLists.txt").is_file():
+            hint += " This tree carries a CMakeLists.txt the extraction could not faithfully translate — `clap cmake` drives it with the real cmake."
         _print_error(
             "No source files. Pass files, define project.sources in clap.toml, "
             "or use one unambiguous main.c/main.cpp-style file in the project root or src/."
