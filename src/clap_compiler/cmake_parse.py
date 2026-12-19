@@ -4078,6 +4078,17 @@ def _replay_items_at(events, var, pos, strip_item, _inherited_seed=None):
                 # the flat capture knows.
                 extracted.append(token)
                 continue
+            if "${" in token:
+                # an embedded reference riding inside a literal is the same
+                # indirection truth as the whole-token form — cmake expands
+                # it at assignment time against the then-live value, which
+                # is exactly the resolver's positional recursion. the
+                # character whitelist below cannot carry it ($ and braces
+                # are not filename characters), and dropping the token
+                # silently emptied every value spelled like
+                # minizip${MZ_LIB_SUFFIX}.
+                extracted.append(token)
+                continue
             if token in ("PARENT_SCOPE", "CACHE", "STRING", "BOOL", "PATH", "FILEPATH", "FORCE", "INTERNAL"):
                 continue
             if _re.match(r"^[A-Za-z0-9_./+=*?: -]+$", token) and token.strip():
@@ -4324,9 +4335,20 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
             replayed = _replay_items_at(assignment_events, match.group(1), pos, None, _inherit_seed(match.group(1)))
             if replayed is not None:
                 values = replayed
+        replay_was_positional = values is not None
         if values is None:
             values = variables.get(match.group(1), [])
-        if not values or len(values) != 1:
+        # a positional replay that answers EMPTY is cmake truth — the empty
+        # list expands to nothing inside a larger token exactly like cmake's
+        # empty string (minizip${MZ_LIB_SUFFIX} with the default-empty suffix
+        # is literally "minizip"). only the final-state fallback keeps the
+        # arity guard: a multi-valued capture cannot embed, but emptiness
+        # can.
+        if values is None or (not replay_was_positional and (not values or len(values) != 1)):
+            return token
+        if not values:
+            return expand_embedded_positional(token[:match.start()] + token[match.end():], pos, depth + 1)
+        if len(values) != 1:
             return token
         return expand_embedded_positional(token[:match.start()] + values[0] + token[match.end():], pos, depth + 1)
 
@@ -4422,7 +4444,13 @@ def parse_cmake_targets(text: str, external_names=None, external_options=None, b
                 # plain set() constant — cjson's "${CJSON_LIB}" is the
                 # canonical spelling. generator expressions and computed
                 # names stay invisible.
-                resolved = resolve(name)
+                # position-aware exactly like the sources below: cmake is
+                # sequential, and a reused scratch variable (tidy re-sets
+                # `name` for every target it declares) resolves to the
+                # assignment live AT THIS CALL, not the file-final state —
+                # the final-state answer collapses every target onto the
+                # last assignment and merges the whole tree into one blob.
+                resolved = resolve(name, pos=match.start())
                 if len(resolved) == 1 and _re.match(r"^[A-Za-z0-9_.+-]+$", resolved[0]):
                     name = resolved[0]
                 else:
