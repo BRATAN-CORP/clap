@@ -7960,15 +7960,35 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                             rooted.append(inc_value)
                     return rooted
 
+                # object-composition compile truth: a composite embedding
+                # $<TARGET_OBJECTS:leaf> units compiles them with the LEAF's
+                # compile surface in cmake — the objects never recompile per
+                # consumer. the flatten carries the units into the composite,
+                # so the composite's compile line must carry the leaf's
+                # scoped includes or libre's re-shared compiles re-objs'
+                # units with neither include/ nor anything else.
+                object_refs_by_name = {}
+                for _tgt in cmake_targets:
+                    if isinstance(_tgt, dict) and _tgt.get("object_refs"):
+                        object_refs_by_name[_tgt["name"]] = list(_tgt["object_refs"])
                 rewritten = []
                 for chunk in targets_block.split("\n\n"):
                     name_match = re.search(r'(?m)^name = "([^"]+)"', chunk)
-                    scoped_entry = scoped_target_includes.get(name_match.group(1)) if name_match else None
-                    if not scoped_entry:
+                    chunk_name = name_match.group(1) if name_match else None
+                    scoped_entry = scoped_target_includes.get(chunk_name) if chunk_name else None
+                    leaf_pairs = []
+                    for _leaf in object_refs_by_name.get(chunk_name, []):
+                        _leaf_entry = scoped_target_includes.get(_leaf)
+                        if _leaf_entry:
+                            leaf_pairs.extend(_leaf_entry["private"] + _leaf_entry["interface"])
+                    if not scoped_entry and not leaf_pairs:
                         rewritten.append(chunk)
                         continue
-                    own_rooted = _root_scoped_includes(scoped_entry["private"] + scoped_entry["interface"])
-                    consumer_rooted = _root_scoped_includes(scoped_entry["interface"])
+                    own_rooted = _root_scoped_includes((scoped_entry["private"] + scoped_entry["interface"]) if scoped_entry else [])
+                    for _leaf_pair in leaf_pairs:
+                        if _leaf_pair not in (scoped_entry["private"] + scoped_entry["interface"] if scoped_entry else []):
+                            own_rooted.extend(x for x in _root_scoped_includes([_leaf_pair]) if x not in own_rooted)
+                    consumer_rooted = _root_scoped_includes(scoped_entry["interface"] if scoped_entry else [])
                     # the project-level set is directory-global truth in cmake
                     # (include_directories applies to every target in scope)
                     # plus the generated-configure output dirs — clap target
