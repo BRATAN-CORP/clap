@@ -13707,11 +13707,41 @@ def _interface_surface(dep_project, dep_root):
     if getattr(dep_project, "interface_declared", False):
         includes = [str(dep_root / entry) for entry in dep_project.interface_includes]
     else:
+        # cmake extraction writes scope truth at the TARGET level: cpr's
+        # interface_includes carries cpr_generated_includes because consumers
+        # spell <cpr/cprver.h> against the configure output. when any library
+        # target carries scope information (a list — even empty — rather than
+        # the None absence marker), the union of those lists IS the consumer
+        # surface; the include/-plus-root convention is the fallback for
+        # manifests that never knew scopes.
         includes = []
-        include_root = dep_root / "include"
-        if include_root.is_dir():
-            includes.append(str(include_root))
-        includes.append(str(dep_root))
+        scoped = []
+        any_scoped = False
+        # single-target projects carry interface_includes on the project
+        # object itself, where the empty-list default means "never declared"
+        # rather than explicit-empty scope truth — reading it as scope
+        # information would silence the include/ convention every flat
+        # adoption depends on. only a real targets table carries the
+        # None-or-list distinction honestly.
+        try:
+            from .project import materialize_targets as _mt_surface
+            surface_targets = _mt_surface(dep_project) if dep_project.targets else []
+        except Exception:
+            surface_targets = []
+        for surface_target in surface_targets:
+            surface_iface = getattr(surface_target, "interface_includes", None)
+            if surface_iface is not None:
+                any_scoped = True
+                for entry in surface_iface:
+                    if entry not in scoped:
+                        scoped.append(entry)
+        if any_scoped:
+            includes = [str(dep_root / entry) for entry in scoped]
+        else:
+            include_root = dep_root / "include"
+            if include_root.is_dir():
+                includes.append(str(include_root))
+            includes.append(str(dep_root))
     shadow = _install_shadow_include_root(dep_root)
     if shadow is not None and str(shadow) not in includes:
         includes.append(str(shadow))
@@ -13945,6 +13975,15 @@ def _resolve_path_dependencies(project, args, target, dependencies=None):
         # build the dependency in place, for the consumer's target — its own
         # incremental cache makes repeat resolution nearly free.
         argv = ["build", str(dep_root)]
+        # cross-dep include wiring: a dependency whose compilation needs a
+        # sibling dependency's headers (cpr spelling #include <curl/curl.h>)
+        # receives every include surface resolved so far. cmake scopes this
+        # through target usage-requirements; clap's dependency unit is the
+        # whole archive, so the union is the honest approximation of the
+        # composition — collisions across deps are loud compile errors,
+        # never silent shadowing.
+        for _sibling_include in include_dirs:
+            argv.extend(["--include", str(_sibling_include)])
         # the dependency builds for the consumer's EFFECTIVE target — the
         # resolved triple, not the raw flags: a target table can pin the
         # cross triple with no --target anywhere on the command line, and a
