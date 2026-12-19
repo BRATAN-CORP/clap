@@ -1,11 +1,11 @@
 $ErrorActionPreference = 'Stop'
 
 $toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
-$version = '0.210.0'
+$version = '0.211.0'
 $wheelName = "clap_compiler-$version-py3-none-any.whl"
 $wheelPath = Join-Path $toolsDir $wheelName
-\$url = 'https://files.pythonhosted.org/packages/6d/f2/7dd50f99ad442c6879ca01a708409c8c4c52d8f5db2796d7c22496c4c092/clap_compiler-0.210.0-py3-none-any.whl'
-\$sha256 = '6b929669a5a627099debda05a6c0e3e82ece14bb3a9e97f8b7f3926a53bda9e5'
+\$url = 'https://files.pythonhosted.org/packages/8f/a7/fddd5e1dd7ea32772cab4239871a4452ce8683444b73e4928891c0d1926d/clap_compiler-0.211.0-py3-none-any.whl'
+\$sha256 = 'cfa71372f710b078217607c03816ea32cc1bafeb33cfcdf958205b1a85a7e5c0'
 
 Get-ChocolateyWebFile `
   -PackageName 'clap-compiler' `
