@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.213.0
+
+ZeroMQ composition wave: czmq+libzmq closes end-to-end — comp-czmq links rc=0 and the binary runs zsock_new/zsock_destroy against the clap-built composition, a production messaging stack with a C++ core behind a C API. Three truths landed: C++ probes compile as C++ everywhere — extraction carries lang for check_include_file_cxx and check_include_files(LANGUAGE CXX), the accumulation compile writes its probe with the driver's language suffix (zig c++ reads .c files as C exactly like clang), and the probe cache key includes the language so an answer never crosses the boundary; unconditional-region stripping now keeps multiline string content exactly when the command owning the string survives — libzmq's CACHE STRING description lost its closing line and the unterminated quote swallowed the entire ZMQ_USE_CV_IMPL_STL11 chain into a phantom string; and cmake's linker-language truth crosses the dependency boundary — a C executable whose dependency archives carry C++ objects links with the C++ driver, because the objects reference the C++ runtime the C driver never pulls.
+
 ## 0.212.0
 
 Amalgam-truth and evaluation-position wave: lz4 and zstd close end-to-end — both CLIs roundtrip compression byte-exact — after amalgam-inclusion conviction learned that only unconditional textual inclusion drops a unit (lz4hc.c's partial inclusion of lz4.c inside #ifndef LZ4_SRC_INCLUDED with LZ4_COMMONDEFS_ONLY carries only static helpers; lacc-style -DAMALGAMATION includes never fire in a clap build). The evaluator gains two position-discipline truths: conditionally-assigned cache-bool declarations no longer seed as position-zero facts, and external_assigned protection no longer covers names the file under evaluation assigns itself — a variable the text assigns is position-bound, and seeding it early re-poisons the very gates that produce it. curl 8.11's CA-bundle autodetect chain now executes correctly in exact-input replication.
