@@ -5055,6 +5055,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                 # as honest as the evaluation it reads.
                 from .cmake_parse import evaluate_cmake_fixpoint as _eval_fix_sub
                 evaluated = _eval_fix_sub(raw_text, preset=merged_options, external_assigned=_options_tree_assigned, convict_undefined=True, preserve_unknown=True)
+                # catastrophic evaluation is broken for the file, never
+                # thorough: macro-inlined expansion can corrupt region
+                # balancing (civetweb's add_c_compiler_flag nesting), and a
+                # verdict that destroys depth-zero unconditional text proves
+                # it. this scan exists to spare directories cmake would not
+                # build — when the evaluation cannot be trusted, everything
+                # is live, which is the honest over-include exactly as the
+                # parse-level guard documents.
+                if len(raw_text) > 2000 and len(evaluated) * 3 < len(raw_text):
+                    evaluated = raw_text
                 _evaluated_cache[cmake_file] = (raw_text, evaluated)
                 sub_pattern = re.compile(r"(?im)^\s*add_subdirectory\s*\(\s*([A-Za-z0-9_./+-]+)")
                 raw_subs = {m.group(1) for m in sub_pattern.finditer(raw_text)}
