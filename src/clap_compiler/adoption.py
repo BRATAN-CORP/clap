@@ -103,6 +103,21 @@ def _foreign_platform_unit(path: Path) -> bool:
             return False
         head = text[:8000]
         return any(directive in head for directive in _FOREIGN_ASM_DIRECTIVES)
+    # platform-specific directory names are the same conviction without
+    # opening the file: a unit under esp32/ exists only for the ESP-IDF
+    # toolchain (mruby's mrbgems/hw-pwm/ports/esp32 reaches for driver/ledc.h,
+    # an sdk header no host carries), and the directory name is upstream's
+    # own platform partition exactly like plat/freertos.
+    try:
+        path_parts = [part.lower() for part in path.parts]
+    except OSError:
+        path_parts = []
+    # rp2040 is the Raspberry Pi Pico SDK partition (hardware/adc.h), stm32
+    # and nrf5 the STM32Cube and Nordic SDKs — the same embedded-toolchain
+    # truth: no host compiler carries their headers, and upstream builds them
+    # only inside the cross SDK.
+    if any(part in ("esp32", "esp-idf", "xtensa", "rp2040", "stm32", "nrf5", "nrf52") for part in path_parts):
+        return True
     import sys as _sys_fp
     foreign_headers = _FOREIGN_PLATFORM_HEADERS
     if not _sys_fp.platform.startswith("win"):
