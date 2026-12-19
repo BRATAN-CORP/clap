@@ -6767,6 +6767,16 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
                     path for path in non_main_units
                     if path.name in live_blob or path.name not in raw_blob
                 ]
+                # vendored copies no cmake file references are external
+                # assets, never scan blindness: civetweb bundles four duktape
+                # versions and three lua trees for downstream consumers, the
+                # default build compiles none of them, and counting them
+                # against coverage convicts an extraction that is already
+                # the byte-exact cmake truth (the library is civetweb.c).
+                non_main_units = [
+                    path for path in non_main_units
+                    if not (set(path.parts) & _VENDORED_DIR_NAMES and path.name not in raw_blob)
+                ]
             voted = sum(
                 1 for path in non_main_units
                 if any(Path(path).stem == Path(unit).stem for target in cmake_targets for unit in target["sources"])

@@ -8691,7 +8691,7 @@ def test_init_adopt_recurses_into_subdirectories(tmp_path):
 
 def test_init_adopt_skips_junk_directories(tmp_path):
     """tests/, examples/, vendor/ and friends are not part of the artifact."""
-    for junk in ("tests", "examples", "contrib", "vendor", "build"):
+    for junk in ("tests", "examples", "contrib", "vendor", "build", "unittest", "fuzztest"):
         (tmp_path / junk).mkdir()
         (tmp_path / junk / "noise.c").write_text("int noise(void) { return 0; }\n")
     (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
