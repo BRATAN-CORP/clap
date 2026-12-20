@@ -2406,6 +2406,19 @@ class Interpreter:
                         return _stamp(ovs[name])
                     if name in self.dep_registry and self.dep_registry[name] is not dep and type(self.dep_registry[name]).__name__ != "SystemDep":
                         return _stamp(self.dep_registry[name])
+                    # meson truth: an explicit fallback: ['sub', 'varname']
+                    # answers the dependency with the subproject's exported
+                    # VARIABLE — weston spells dependency('aml1', fallback:
+                    # ['aml', 'aml_dep']) exactly so, and only checking
+                    # override registrations leaves the probe not-found even
+                    # though the subproject executed and exported the dep.
+                    if isinstance(explicit_fb, list) and len(explicit_fb) > 1 and explicit_fb[1]:
+                        scopes = getattr(self, "_subproject_scopes", {})
+                        sub_scope = scopes.get(sp_key, self.variables)
+                        bound = sub_scope.get(str(explicit_fb[1]))
+                        if bound is not None:
+                            self.dep_registry[name] = bound
+                            return _stamp(bound)
                     if provide is not None and provide[1]:
                         # meson truth: the [provide] binding answers the
                         # dependency with the subproject's exported variable
