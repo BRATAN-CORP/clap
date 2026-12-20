@@ -12,6 +12,8 @@ version, target list and any remaining steps before reusing a recipe.
 
 - **gdk-pixbuf** (meson) — end-to-end: `libgdk_pixbuf-2.0.so` zero-error, all five tools link, gif/png loader plugins archive, and the clap-built `gdk-pixbuf-query-loaders` runs and emits the loader module cache. Host glib correctly answers the dependency (no fallback cascade) once `type_name()` tells the truth.
 
+- **at-spi2-core** (meson) — end-to-end zero-error: `libatspi.so` + `libatk-1.0.so` + `at-spi-bus-launcher` + the bridge/test library family. Copylib dependencies (declare_dependency(sources:)) pin their declaration directory, so dbind splices into consumers anywhere in the tree.
+
 - **expat** (cmake, in `expat/` subdirectory) — zero-edit adoption: `libexpat.a` builds, `xmlwf` links and validates real XML documents. Probe answers are strict and consistent between adoption and build. Residue: fuzz targets (protobuf-generated harness) and the cross-endian test unit stay outside — harness noise, documented honestly.
 
 - **qlibc** (cmake) — zero-edit adoption: `file(GLOB)` source construction extracts natively, four targets build with zero errors, containers API verified correct (qlisttbl lookup).

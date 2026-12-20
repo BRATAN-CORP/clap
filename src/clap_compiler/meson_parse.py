@@ -371,6 +371,7 @@ class MesonTarget:
 class InternalDep:
     def __init__(self, kwargs):
         self.kwargs = kwargs
+        self.declared_in = None
 
     def type_name(self):
         return "internal"
@@ -1552,7 +1553,13 @@ class Interpreter:
         return target
 
     def fn_declare_dependency(self, args, kwargs):
-        return InternalDep(kwargs)
+        dep = InternalDep(kwargs)
+        # meson truth: sources: on a declare_dependency pin the directory the
+        # dependency is declared in — a copylib spelled in dbind/ splices
+        # dbind/dbind.c into consumers anywhere in the tree, never a path
+        # relative to the consumer.
+        dep.declared_in = self.current_dir
+        return dep
 
     def fn_dependency(self, args, kwargs):
         if not args:
@@ -2877,7 +2884,11 @@ def extract_targets(interp: Interpreter):
                                 except ValueError:
                                     pass
                             else:
-                                for anchor in (target.source_dir, root):
+                                anchors = [target.source_dir, root]
+                                declared = getattr(entry, "declared_in", None)
+                                if declared is not None:
+                                    anchors.insert(0, Path(declared))
+                                for anchor in anchors:
                                     if (anchor / dep_unit).exists():
                                         dep_unit = (anchor / dep_unit).resolve().relative_to(root).as_posix()
                                         break
