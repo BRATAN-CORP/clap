@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.221.0
+
+The composition-correctness wave — three classes of silent codegen failure found and killed, plus adoption iteration economics:
+
+- **find_program path spellings never resolve cwd-relative** — shutil.which on a slash-containing spelling (build-aux/meson/gen-visibility-macros.py) "found" the script relative to the process cwd when clap init ran from the tree root, pinning a relative path every subdir'd custom_target then resolved against its own directory. Every such codegen silently no-opped in every meson tree adopted the natural way — gtk's gdkversionmacros.h and gdk-visibility.h never generated in-tree. Path-component spellings now resolve against the source dir exclusively, and codegen stderr is captured into warnings instead of swallowed — the silent except that hid this class for weeks is gone
+- **options are scoped per project** — meson namespaces options per project: get_option inside a subproject answers its own meson.options default, never the parent's same-named one; subproject(default_options:) pins override the subproject's own defaults exactly like the -D command line. glib's subproject('gvdb', default_options: {'tests': false}) no longer materializes gvdb test targets inside every composition
+- **full_path() on generated outputs** — the missing method stringified None into replace.py dictionaries; every wayland-protocols generated test unit carried `#include "None"` (127 compile failures inside the gtk composition)
+- **gnome.mkenums resolves configure_file-copied templates** — harfbuzz's hb-gobject-enums chain (mkenums → fix_get_types → hb-gobject-structs) no longer collapses on a python-repr template path
+- **clap init --adopt --force** — re-translate a tree after upgrading clap without losing generated build-tree artifacts; incremental adoption cycles cost minutes instead of hours
+- gtk's gdkversionmacros generation now executes end-to-end in real adoptions; pipewire and cairo regressions byte-stable through the wave
+
+Suite: 1326 tests green.
+
 ## 0.220.0
 
 meson trees now materialize and correctly evaluate their entire dependency universes:
