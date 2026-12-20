@@ -21705,6 +21705,33 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_adopt_prefers_meson_over_dual_root_cmake(tmp_path):
+    """dual-root trees in the wild are meson-primary ports of the
+    freedesktop universe — harfbuzz spells both meson.build and
+    CMakeLists.txt at the root exactly so, and its contributed cmake
+    carries a fraction of the target truth. adoption prefers the meson
+    interpreter whenever the meson extraction yields anything."""
+    import subprocess
+    import sys
+
+    (tmp_path / "lib.c").write_text("int dual(void){return 0;}\n")
+    (tmp_path / "meson.build").write_text(
+        "project('dualtest', 'c')\nlib = static_library('duallib', 'lib.c')\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\nproject(dualtest C)\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-300:]
+    toml = (tmp_path / "clap.toml").read_text(encoding="utf-8")
+    assert "duallib" in toml, "meson target missing — cmake path won the dual-root tree"
+
+
 def test_meson_dropped_target_surfaces_warning(tmp_path):
     """wave 119: a target dropped for an unresolvable required dependency
     surfaces exactly which dependency to install — silent drops cost weeks
