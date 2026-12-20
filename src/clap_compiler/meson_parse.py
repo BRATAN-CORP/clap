@@ -916,17 +916,38 @@ class MesonObject:
     def is_cross_build(self):
         return False
 
+    def _current_project_dir(self):
+        # meson truth (since 0.56): project_source_root answers the source
+        # root of the project the CALLER belongs to — inside a subproject it
+        # is the subproject's own root, not the superproject's. wayland-
+        # protocols publishes pkgdatadir: meson.project_source_root() in its
+        # declare_dependency and every consumer of the composition walks
+        # protocol xmls beneath it; answering the superproject root resolves
+        # all of them into directories that do not exist.
+        interp = self.interp
+        current = str(interp.current_dir)
+        best = None
+        for scope_dir, _name, _version in getattr(interp, "project_scopes", []):
+            scope_text = str(scope_dir)
+            inside = current == scope_text or current.startswith(scope_text.rstrip("/") + "/")
+            if inside and (best is None or len(scope_text) > len(str(best))):
+                best = scope_dir
+        return Path(best) if best is not None else interp.root
+
     def project_source_root(self):
-        return str(self.interp.root)
+        return str(self._current_project_dir())
 
     def project_build_root(self):
-        return str(self.interp.build_root)
+        project_dir = self._current_project_dir()
+        if project_dir == self.interp.root:
+            return str(self.interp.build_root)
+        return str(self.interp.build_dir_for(project_dir))
 
     def global_build_root(self):
         return str(self.interp.build_root)
 
     def is_subproject(self):
-        return False
+        return self._current_project_dir() != self.interp.root
 
     def override_dependency(self, name, dep=None, **k):
         # meson truth: an override is authoritative for every later lookup
@@ -3042,13 +3063,21 @@ class ImportModule:
             extra += ["--prefix", str(prefix)]
         if kwargs.get("valist_marshallers"):
             extra += ["--valist-marshallers"]
-        if kwargs.get("stdinc") or True:
-            extra += ["--include-header", "glib-object.h"] if False else []
         produced = []
         for mode, out_name in (("--body", f"{name}.c"), ("--header", f"{name}.h")):
+            mode_args = list(extra)
+            if mode == "--body":
+                # meson's gnome.genmarshal passes --prototypes and
+                # --include-header for the body: the generated translation
+                # unit must declare every marshaller before defining it, or
+                # -Wmissing-prototypes (which gtk spells project-wide as an
+                # error) fires on every single one. older host genmarshals
+                # predate prototype emission entirely — exactly the skew the
+                # composition resolution order exists to avoid.
+                mode_args += ["--prototypes", "--include-header", f"{name}.h"]
             try:
                 proc = subprocess.run(
-                    [tool] + extra + [mode] + lst,
+                    [tool] + mode_args + [mode] + lst,
                     capture_output=True, timeout=120,
                 )
                 if proc.returncode == 0 and proc.stdout:
@@ -4061,4 +4090,19 @@ def extract_targets(interp: Interpreter):
     extracted_names = {entry["name"] for entry in results}
     for entry in results:
         entry["link"] = [name for name in entry["link"] if name in extracted_names]
+    # meson truth: the build directory mirrors the whole source tree from
+    # configure time — every -I into a build mirror resolves whether or not
+    # anything was generated there yet. zig errors on a missing include
+    # directory where gcc silently ignores it, so the mirror must exist or
+    # every target spelling include_directories('.') into a mirror nothing
+    # wrote to fails before parsing its first unit.
+    build_root_text = str(interp.build_root)
+    for entry in results:
+        for inc in entry.get("includes", []):
+            inc_text = str(inc)
+            if inc_text.startswith(build_root_text):
+                try:
+                    Path(inc_text).mkdir(parents=True, exist_ok=True)
+                except OSError:
+                    pass
     return results
