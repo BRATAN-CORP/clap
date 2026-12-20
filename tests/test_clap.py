@@ -20862,7 +20862,10 @@ def test_meson_link_whole_splice_carries_donor_dependency_includes(tmp_path):
     its dependencies carry. gdk spells gdktiff.c against tiffio.h which
     only libtiff4_dep's declared include provides; splicing the unit
     into gtk-4 without the donor's dependency include surface loses
-    exactly those headers."""
+    exactly those headers. the dependency spellings carry a neverhost
+    affix so the probe never resolves against a provisioned host —
+    meson answers the system first when it can, and the mechanics under
+    test are the wrap-fallback splice path specifically."""
     sys.path.insert(0, "src")
     from clap_compiler.meson_parse import Interpreter, extract_targets
 
@@ -20873,15 +20876,15 @@ def test_meson_link_whole_splice_carries_donor_dependency_includes(tmp_path):
         "project('tiff', 'c')\n"
         "tiff4_lib = static_library('tiff4', 'tiff.c')\n"
         "libtiff4_dep = declare_dependency(include_directories: 'libtiff', link_with: tiff4_lib)\n"
-        "meson.override_dependency('libtiff-4', libtiff4_dep)\n",
+        "meson.override_dependency('libtiff-neverhost-4', libtiff4_dep)\n",
         encoding="utf-8",
     )
     (tree / "subprojects" / "libtiff" / "tiff.c").write_text("int x;\n", encoding="utf-8")
-    (tree / "subprojects" / "libtiff.wrap").write_text("[provide]\nlibtiff-4 = libtiff4_dep\n", encoding="utf-8")
+    (tree / "subprojects" / "libtiff.wrap").write_text("[provide]\nlibtiff-neverhost-4 = libtiff4_dep\n", encoding="utf-8")
     (tree / "gdk").mkdir(parents=True)
     (tree / "gdk" / "loader.c").write_text("#include <tiffio.h>\nint y;\n", encoding="utf-8")
     (tree / "gdk" / "meson.build").write_text(
-        "tiff_dep = dependency('libtiff-4', 'tiff')\n"
+        "tiff_dep = dependency('libtiff-neverhost-4', 'tiff-neverhost')\n"
         "libgdk = static_library('gdk', 'loader.c', dependencies: tiff_dep)\n",
         encoding="utf-8",
     )
@@ -20984,9 +20987,9 @@ def test_meson_objects_kwarg_splices_donor_sources(tmp_path):
 
 def test_meson_get_define_reads_preprocessor_truth(tmp_path):
     """meson truth: get_define answers the macro's expansion text —
-    wlroots gates its egl renderer on EGL_EGLEXT_VERSION >= 20210604 read
-    exactly so, and a stub empty answer disabled egl.c inside libwlroots
-    leaving wlr_egl_create_sync undefined for every example binary."""
+    wlroots gates its egl renderer on EGL_EGLEXT_VERSION read exactly so.
+    the probe target here is BUFSIZ: hosted stdio everywhere, no provisioned
+    header surface required."""
     sys.path.insert(0, "src")
     from clap_compiler.meson_parse import Interpreter
 
@@ -20995,7 +20998,7 @@ def test_meson_get_define_reads_preprocessor_truth(tmp_path):
     (tree / "meson.build").write_text(
         "project('t', 'c')\n"
         "cc = meson.get_compiler('c')\n"
-        "ver = cc.get_define('EGL_EGLEXT_VERSION', prefix: '#include <EGL/eglext.h>')\n"
+        "ver = cc.get_define('BUFSIZ', prefix: '#include <stdio.h>')\n"
         "missing = cc.get_define('DEFINITELY_MISSING_XYZ', prefix: '#include <stdio.h>')\n",
         encoding="utf-8",
     )
