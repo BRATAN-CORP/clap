@@ -2051,6 +2051,20 @@ class Interpreter:
                     return dep
                 last = dep
             return last
+        if len(args) > 1 and all(isinstance(a, str) for a in args):
+            # meson truth: multiple positional names are alternative spellings
+            # probed in order — gdk spells dependency('libtiff-4', 'tiff')
+            # exactly so, answering the wrap-provided libtiff-4 wherever the
+            # composition materializes it and falling to the bare system name
+            # otherwise. probing only the first spelling meant a not-found
+            # first candidate never tried the fallback name at all.
+            last = NotFound()
+            for alternative in args:
+                dep = self.fn_dependency([alternative], kwargs)
+                if hasattr(dep, "found") and dep.found():
+                    return dep
+                last = dep
+            return last
         name = str(args[0])
         overrides = getattr(self, "_dep_overrides", {})
         if name in overrides and overrides[name] is not None:
@@ -2170,7 +2184,18 @@ class Interpreter:
                         return _stamp(ovs[name])
                     if name in self.dep_registry and self.dep_registry[name] is not dep and type(self.dep_registry[name]).__name__ != "SystemDep":
                         return _stamp(self.dep_registry[name])
-                    if provide is not None and candidate == provide[0] and provide[1]:
+                    if provide is not None and provide[1]:
+                        # meson truth: the [provide] binding answers the
+                        # dependency with the subproject's exported variable
+                        # no matter which candidate spelling physically
+                        # reached the subproject — gtk's libtiff.wrap spells
+                        # directory = tiff-4.7.0 while the tree on disk is
+                        # subprojects/libtiff, so the executed candidate is
+                        # the derived stem and never textually equals the
+                        # provide's directory spelling. requiring that
+                        # equality left the binding unfired and every
+                        # libtiff-4 probe answered not-found inside the
+                        # composition even though the library archived fine.
                         scopes = getattr(self, "_subproject_scopes", {})
                         sub_scope = scopes.get(candidate, self.variables)
                         bound = sub_scope.get(provide[1])
