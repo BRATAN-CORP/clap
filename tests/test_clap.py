@@ -21583,3 +21583,72 @@ def test_meson_wrap_fetch_matches_directory_spelling(tmp_path):
         if cfg.has_section("wrap-file") and cfg.get("wrap-file", "directory", fallback="") == "abseil-cpp-20240722.0":
             found = cand
     assert found is not None and found.name == "abseil-cpp.wrap"
+
+
+def test_meson_mesondefine_zero_is_defined(tmp_path):
+    """meson truth: a number conf value always defines for #mesondefine —
+    including zero. wayfire conf_data.set('WF_HAS_XWAYLAND', 0) must write
+    '#define WF_HAS_XWAYLAND 0'; python's 0 == False must not convict the
+    integer as boolean-false."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "config.h.in").write_text("#mesondefine FLAG\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "c = configuration_data()\n"
+        "c.set('FLAG', 0)\n"
+        "configure_file(input: 'config.h.in', output: 'config.h', configuration: c)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    written = (tree / ".clap-meson" / "config.h").read_text(encoding="utf-8")
+    assert "#define FLAG 0" in written, written
+
+
+def test_meson_declare_dependency_link_whole_splices_into_consumer(tmp_path):
+    """meson truth: declare_dependency(link_whole: x) propagates whole-archive
+    embedding through the dependency itself — wayfire spells
+    libwayfire = declare_dependency(link_whole: libwayfire_sta) and the
+    executable consumes only the dependency."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    (tree / "src").mkdir(parents=True)
+    (tree / "src" / "core.cpp").write_text("int core_sym(void) { return 1; }\n", encoding="utf-8")
+    (tree / "src" / "meson.build").write_text(
+        "sta = static_library('wfcore', ['core.cpp'])\n"
+        "wfdep = declare_dependency(link_whole: sta)\n",
+        encoding="utf-8",
+    )
+    (tree / "main.cpp").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        "project('t', 'cpp')\n"
+        "subdir('src')\n"
+        "executable('wf', ['main.cpp'], dependencies: wfdep)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    targets = extract_targets(interp)
+    exe = [t for t in targets if t.get("name") == "wf"]
+    assert exe, [t.get("name") for t in targets]
+    joined = " ".join(str(s) for s in (exe[0].get("sources") or []))
+    assert "core.cpp" in joined, joined
+
+
+def test_meson_as_link_whole_promotes_link_with(tmp_path):
+    """meson truth: dependency.as_link_whole() promotes the link_with surface
+    to whole-archive embedding — wayfire spells json.as_link_whole() inside
+    libwayfire's dependencies."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import InternalDep
+
+    dep = InternalDep({"link_with": ["x"]})
+    projected = dep.as_link_whole()
+    assert projected.kwargs.get("link_whole") == ["x"]
+    assert dep.kwargs.get("link_whole") is None
