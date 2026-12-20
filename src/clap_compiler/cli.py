@@ -4943,11 +4943,16 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str, force
     )
     print(f"Created {toml_path} translating {len(extracted)} meson target(s) natively — review, then: clap build .")
     if interp.warnings:
-        print(
-            f"note: {len(interp.warnings)} meson construct(s) untranslated (codegen, custom targets) — "
-            "targets referencing generated sources may be partial",
-            file=sys.stderr,
-        )
+        dropped = [w for w in interp.warnings if w.startswith("target '")]
+        for line in dropped[:20]:
+            print(f"warning: {line}", file=sys.stderr)
+        rest = len(interp.warnings) - len(dropped)
+        if rest > 0:
+            print(
+                f"note: {rest} meson construct(s) untranslated (codegen, custom targets) — "
+                "targets referencing generated sources may be partial",
+                file=sys.stderr,
+            )
     return 0
 
 def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False, force: bool = False) -> int:

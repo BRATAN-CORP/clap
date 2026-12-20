@@ -5094,7 +5094,15 @@ def extract_targets(interp: Interpreter):
                 return False
             return True
 
-        if any(_drop_unresolvable(entry) for entry in dep_entries):
+        dropped_for = [entry for entry in dep_entries if _drop_unresolvable(entry)]
+        if dropped_for:
+            # adoption honesty: a silently missing library cost weeks of
+            # debugging across the composition trees — the user must see
+            # exactly which target dropped and which dependency to install.
+            interp.warnings.append(
+                "target '%s' dropped: required dependency %s not found on host"
+                % (target.name, ", ".join("'%s'" % entry.name for entry in dropped_for))
+            )
             continue
         kind = target.kind
         artifact = "executable"
