@@ -19984,3 +19984,37 @@ meson.override_dependency('testlib-strict', libdep)
     assert loose is not None
     assert type(loose).__name__ == "InternalDep"
     assert loose.found()
+
+
+def test_meson_dependency_array_spelling_tries_alternatives(tmp_path):
+    """dependency(['freetype2', 'freetype'], ...) tries each alternative in
+    order and answers the first that resolves — pango spells freetype
+    exactly so; the array collapsing into a repr'd string silently answered
+    not-found and killed the whole pangoft2 backend of the gtk
+    composition."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import SystemDep
+    # direct surface: array spelling resolves through the alternatives
+    # using a name guaranteed absent and a name pkg-config answers
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        """project('demo', 'c', version: '1.0')
+dep = dependency(['nonexistent-lib-zzz', 'zlib'], required: false)
+executable('demo', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    (tree / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(tree)
+    interp.run()
+    dep = interp.variables.get("dep")
+    import shutil, subprocess
+    has_zlib = subprocess.run(["pkg-config", "--exists", "zlib"]).returncode == 0
+    if has_zlib:
+        assert dep is not None and dep.found()
+    else:
+        # without zlib on the host both alternatives miss — the dep must
+        # still be a proper dependency object, never a repr'd-array ghost
+        assert dep is not None and hasattr(dep, "found")

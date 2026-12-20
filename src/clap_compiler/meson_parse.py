@@ -1753,6 +1753,19 @@ class Interpreter:
     def fn_dependency(self, args, kwargs):
         if not args:
             return NotFound()
+        if isinstance(args[0], list):
+            # meson truth: dependency(['freetype2', 'freetype'], ...) tries
+            # each alternative in order and answers the first that resolves —
+            # pango spells freetype exactly so, and the array collapsing into
+            # a repr'd string silently answered not-found, killing the whole
+            # pangoft2 backend of the gtk composition.
+            last = NotFound()
+            for alternative in args[0]:
+                dep = self.fn_dependency([alternative], kwargs)
+                if hasattr(dep, "found") and dep.found():
+                    return dep
+                last = dep
+            return last
         name = str(args[0])
         overrides = getattr(self, "_dep_overrides", {})
         if name in overrides and overrides[name] is not None:
