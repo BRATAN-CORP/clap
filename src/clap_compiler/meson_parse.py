@@ -3449,7 +3449,21 @@ def extract_targets(interp: Interpreter):
             # dependencies: closure — pipewire_dep chains spa_dep, and every
             # consumer of the outer dep compiles with the inner one's include
             # surface. walk the closure breadth-first instead of the flat list.
-            worklist = list(_flatten(value if isinstance(value, list) else [value]))
+            overrides = getattr(interp, "_dep_overrides", {})
+
+            def _substitute_overridden(item):
+                # composition truth: a probe that answered from the host before
+                # the tree's own override registered is circularity fallout —
+                # gtk's glib → gobject-introspection → cairo → gobject chain
+                # probes gobject mid-glib-execution, where real meson cannot
+                # even order the evaluation. once the tree materializes the
+                # dependency, the override is the only honest answer for every
+                # consumer, regardless of when the probe fired.
+                if isinstance(item, SystemDep) and item.name in overrides and overrides[item.name] is not None:
+                    return overrides[item.name]
+                return item
+
+            worklist = [_substitute_overridden(entry) for entry in _flatten(value if isinstance(value, list) else [value])]
             seen_entries = set()
             closure = []
             while worklist:
@@ -3461,7 +3475,10 @@ def extract_targets(interp: Interpreter):
                 if isinstance(item, InternalDep):
                     nested = item.kwargs.get("dependencies")
                     if nested is not None:
-                        worklist.extend(_flatten(nested if isinstance(nested, list) else [nested]))
+                        worklist.extend(
+                            _substitute_overridden(entry)
+                            for entry in _flatten(nested if isinstance(nested, list) else [nested])
+                        )
             for entry in closure:
                 if isinstance(entry, MesonTarget):
                     link_names.append(entry.name)

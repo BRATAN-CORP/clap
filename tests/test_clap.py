@@ -20283,3 +20283,46 @@ link = ["shell"]
         if "libimpl" in line
     ]
     assert not offender, offender[:1]
+
+
+def test_meson_extraction_substitutes_overrides_for_circular_probes(tmp_path):
+    """composition truth: a probe answering from the host before the tree's
+    own override registered is circularity fallout — gtk's glib →
+    gobject-introspection → cairo → gobject chain probes gobject-2.0
+    mid-glib-execution. once the tree materializes the dependency, the
+    override is the only honest answer for every consumer regardless of
+    when the probe fired."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import (
+        IncludeDirs,
+        InternalDep,
+        Interpreter,
+        MesonTarget,
+        SystemDep,
+        extract_targets,
+    )
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "dep.c").write_text("int dep_v(void) { return 1; }\n", encoding="utf-8")
+    (tree / "use.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.root = tree
+    # the circular probe: answered positive from the host before the override
+    host_answer = SystemDep("gobject-2.0")
+    host_answer._resolved = True
+    host_answer.include_dirs = ["/usr/include/glib-2.0"]
+    host_answer.link_libs = ["gobject-2.0"]
+    # the tree materializes its own gobject later — the override registers
+    internal = InternalDep({"include_directories": IncludeDirs([str(tree / "glib")])})
+    interp._dep_overrides = {"gobject-2.0": internal}
+    user = MesonTarget("user", "executable", ["use.c"], {"dependencies": [host_answer]}, str(tree))
+    user.source_dir = tree
+    interp.targets = [user]
+    results = extract_targets(interp)
+    assert len(results) == 1
+    incs = results[0]["includes"]
+    assert "glib" in incs, incs
+    # the host pkg-config surface is fully displaced — not merged
+    libs = results[0]["libraries"]
+    assert "gobject-2.0" not in libs, libs
