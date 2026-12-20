@@ -2871,7 +2871,11 @@ class Interpreter:
         output_templates = kwargs.get("output") or []
         if isinstance(output_templates, str):
             output_templates = [output_templates]
-        arguments = list(kwargs.get("arguments") or [])
+        # meson truth: generator arguments flatten nested lists — x264 spells
+        # arguments: [asflags, '-DHIGH_BIT_DEPTH=...'] with asflags itself a
+        # list exactly so, and an unflattened list stringifies into a python
+        # repr that kills every include path the assembler needs.
+        arguments = [a for a in _flatten(kwargs.get("arguments") or [])]
         interp = self
 
         class _Generator:
@@ -4970,6 +4974,7 @@ def extract_targets(interp: Interpreter):
         dep_inc = []
         system_inc = []
         link_libs = []
+        dep_link_files = []
         for key in ("link_with", "dependencies"):
             value = target.kwargs.get(key)
             if not value:
@@ -5045,6 +5050,22 @@ def extract_targets(interp: Interpreter):
                         for sub in _flatten(inner if isinstance(inner, list) else [inner]):
                             if isinstance(sub, MesonTarget):
                                 link_names.append(sub.name)
+                            elif isinstance(sub, GeneratedFile):
+                                # meson truth: link_with carries custom-target
+                                # outputs verbatim — accesskit-c spells its
+                                # static library as a custom_target copying the
+                                # cargo-built rust archive into naming-
+                                # convention shape exactly so, and a donor type
+                                # filter that only knows MesonTarget drops the
+                                # entire archive off every consumer's link line
+                                # (the 292-target accesskit cascade in gtk).
+                                # the output materializes at build time like
+                                # every generated artifact — extraction cannot
+                                # existence-check it, only carry the edge.
+                                donor_path = Path(sub.build_dir) / str(sub.output_name)
+                                resolved = str(donor_path.resolve())
+                                if resolved not in dep_link_files:
+                                    dep_link_files.append(resolved)
                     inner_inc = entry.kwargs.get("include_directories")
                     if inner_inc is not None:
                         for sub in _flatten(inner_inc if isinstance(inner_inc, list) else [inner_inc]):
@@ -5365,6 +5386,9 @@ def extract_targets(interp: Interpreter):
                 target_link_args.extend(["-Wl,--whole-archive", donor_path, "-Wl,--no-whole-archive"])
             for gen_obj in generated_objects:
                 target_link_args.append(gen_obj)
+            for dep_file in dep_link_files:
+                if dep_file not in target_link_args:
+                    target_link_args.append(dep_file)
             extra = {}
             for std_key, std_opt in (("c_std", "c_std"), ("cpp_std", "cpp_std")):
                 std_val = _scoped_std(std_opt)

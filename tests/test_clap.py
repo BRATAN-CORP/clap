@@ -22627,3 +22627,83 @@ def test_meson_mkenums_templateless_carries_inline_template_kwargs(tmp_path):
     content = out.read_text()
     assert "NICE_COMPONENT_TYPE_HOST" in content
     assert "g_enum_register_static" in content
+def test_meson_dependency_link_with_carries_custom_target_archives(tmp_path):
+    # accesskit-c spells its consumer-facing library as a custom_target copying
+    # the cargo-built rust archive into naming shape, then declares the
+    # dependency with link_with: <that custom target>. the archive must land on
+    # consumer link lines or every accesskit consumer dies undefined.
+    sub = tmp_path / "subprojects" / "aklib"
+    sub.mkdir(parents=True)
+    (tmp_path / "meson.build").write_text(
+        "project('host', 'c')\n"
+        "dep = dependency('aklib-1.0', required: false)\n"
+        "shared_library('consumer', 'consumer.c', dependencies: [dep])\n"
+    )
+    (tmp_path / "consumer.c").write_text("int consumer_entry(void) { return 0; }\n")
+    (tmp_path / "subprojects" / "aklib-1.0.wrap").write_text(
+        "[wrap-file]\ndirectory = aklib\n\n[provide]\ndependency_names = aklib-1.0\n"
+    )
+    (sub / "meson.build").write_text(
+        "project('aklib', 'c')\n"
+        "inner = custom_target('aklib-static', output: 'libaklib-1.0.a',\n"
+        "  command: ['sh', '-c', 'cp /dev/null @OUTPUT@'])\n"
+        "dep = declare_dependency(link_with: inner)\n"
+        "meson.override_dependency('aklib-1.0', dep)\n"
+    )
+    import subprocess
+    import sys
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+
+    manifest = tomllib.loads((tmp_path / "clap.toml").read_text())
+    consumer = next(t for t in manifest["targets"] if t["name"] == "consumer")
+    link_flags = consumer.get("link_flags") or []
+    assert any("libaklib-1.0.a" in str(flag) for flag in link_flags), link_flags
+
+
+def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
+    """wave 125: generator() arguments flatten nested lists — x264 spells
+    arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; an
+    unflattened list stringifies into a python repr and every include path
+    the assembler needs dies."""
+    (tmp_path / "writer.py").write_text(
+        "import sys\n"
+        "open(sys.argv[1], 'w').write('x')\n"
+    )
+    (tmp_path / "in.txt").write_text("data\n")
+    (tmp_path / "meson.build").write_text(
+        "project('gf', 'c')\n"
+        "python = find_program('python3')\n"
+        "script = find_program('writer.py')\n"
+        "inner = ['-a', '-b']\n"
+        "gen = generator(script, output: '@BASENAME@.out',\n"
+        "  arguments: [inner, '@OUTPUT@', '@INPUT@'])\n"
+        "outs = gen.process('in.txt')\n"
+    )
+    import subprocess
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler import meson_parse
+    calls = []
+    real_run = subprocess.run
+
+    def spy(cmd, *a, **kw):
+        if isinstance(cmd, list):
+            calls.append(list(cmd))
+        return real_run(cmd, *a, **kw)
+
+    subprocess.run = spy
+    try:
+        interp = meson_parse.Interpreter(str(tmp_path))
+        interp.run()
+    finally:
+        subprocess.run = real_run
+    invocations = [c for c in calls if any("writer.py" in str(part) for part in c)]
+    assert invocations, "generator must invoke the program"
+    flat = invocations[0]
+    assert "-a" in flat and "-b" in flat, "nested list items must land as individual argv tokens"
+    assert not any(part.startswith("['") for part in flat), "no python repr tokens may survive"
