@@ -1488,6 +1488,14 @@ command definitions back out of the sources — generates with all 47
 command entries, and the clap-built zipsh interprets `add`/`cat`/`stat`
 against real archives end to end.
 
+## libdisplay-info — validated end to end, zero-edit
+
+[libdisplay-info](https://gitlab.freedesktop.org/emersion/libdisplay-info) — the edid/displayid parser underneath every wayland compositor — converts through the meson interpreter with zero edits: `libdisplay-info.so` archives with zero errors and both diagnostic tools (`di-edid-decode`, `di-print`) build and link.
+
+## libslirp — library archives zero-error
+
+[libslirp](https://gitlab.freedesktop.org/slirp/libslirp) — qemu's user-mode networking stack — converts zero-edit: `libslirp.so` archives with zero compile errors. remainder classified: the test harness links internal symbols the shared library does not export (meson links tests against an internal static variant clap does not yet model).
+
 ## libdeflate — validated end to end, zero-edit
 
 [libdeflate](https://github.com/ebiggers/libdeflate) — the high-performance
