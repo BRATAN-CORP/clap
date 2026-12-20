@@ -21702,6 +21702,35 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_gdbus_codegen_positional_xml(tmp_path):
+    """meson truth: gdbus_codegen accepts xmls positionally AND through
+    sources: — gtk master spells the kwarg, gtk 4.14 spells
+    gnome.gdbus_codegen('gtkdbusgenerated', 'gtkdbusinterfaces.xml')."""
+    sys.path.insert(0, "src")
+    import shutil
+    if shutil.which("gdbus-codegen") is None:
+        import pytest
+        pytest.skip("gdbus-codegen not on host")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "test.xml").write_text(
+        '<node><interface name="org.Test"><method name="M"/></interface></node>\n',
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "gnome = import('gnome')\n"
+        "gnome.gdbus_codegen('gen', 'test.xml', interface_prefix: 'org.', namespace: '_Gtk')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    assert (tree / ".clap-meson" / "gen.h").exists()
+    assert (tree / ".clap-meson" / "gen.c").exists()
+
+
 def test_meson_default_library_reads_in_target_scope(tmp_path):
     """meson truth: default_library resolves in the target's project scope —
     wireplumber spells subproject('lua', default_options:
