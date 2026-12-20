@@ -41,7 +41,8 @@ class _MesonContinue(Exception):
 
 _TOKEN_RE = _re.compile(
     r"""
-    (?P<ws>\s+|\#[^\n]*)
+    (?P<ws>\s+|\\[ \t]*\n|\#[^\n]*)
+  | (?P<fstring>f'''[\s\S]*?'''|f'(?:\\.|[^'\\])*')
   | (?P<string>'''[\s\S]*?'''|'(?:\\.|[^'\\])*')
   | (?P<number>\d+)
   | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
@@ -200,6 +201,8 @@ class _Parser:
         kind, val = self.next()
         if kind == "string":
             return ("str", _unquote(val))
+        if kind == "fstring":
+            return ("fstr", _unquote(val[1:]))
         if kind == "number":
             return ("num", int(val))
         if kind == "name":
@@ -321,6 +324,12 @@ def split_statements(text):
                 current = []
                 if line:
                     statements.append(line)
+            elif current and current[-1] == "\\":
+                # meson truth: backslash-newline is a line continuation and
+                # vanishes whole — xkbcommon wraps a has_header_symbol call
+                # across three lines exactly so. the bracketed-newline fold
+                # below would otherwise strand the backslash as a lone token.
+                current.pop()
             else:
                 current.append(" ")
             continue
@@ -386,12 +395,23 @@ class GeneratedFile:
 
 
 class MesonTarget:
-    def __init__(self, name, kind, sources, kwargs, source_dir):
+    def __init__(self, name, kind, sources, kwargs, source_dir, build_dir=None):
         self.name = name
         self.kind = kind  # library/executable/shared_library/static_library/both
         self.sources = sources
         self.kwargs = kwargs
         self.source_dir = source_dir
+        self.build_dir = build_dir
+
+    def private_dir_include(self):
+        # meson truth: private_dir_include() is the target's own build-side
+        # directory spelled as an include surface — sibling targets consuming
+        # generated private headers reach them through exactly this. xkbcommon
+        # spells wayland_extra_protocols_lib.private_dir_include() for the
+        # scanner outputs of the tools tree.
+        if self.build_dir is not None:
+            return IncludeDirs([str(self.build_dir)])
+        return IncludeDirs([])
 
     def full_path(self):
         # meson truth: full_path() on a build target is where the artifact
@@ -1511,6 +1531,24 @@ class Interpreter:
         kind = node[0]
         if kind == "str":
             return node[1]
+        if kind == "fstr":
+            # meson f-string truth: @name@ substitutes the variable's value
+            # spelled as a string — xkbcommon probes dependency(
+            # f'xkeyboard-config-@v@') for versioned pkg-config names exactly
+            # so, and without the substitution the spelling itself became a
+            # parse failure cascading through the whole file.
+            def _substitute(m):
+                name = m.group(1)
+                if name in self.variables:
+                    value = self.variables[name]
+                else:
+                    value = self._builtin_variable(name)
+                if isinstance(value, bool):
+                    return "true" if value else "false"
+                if isinstance(value, (int, float)):
+                    return str(value)
+                return str(value if value is not None else "")
+            return _re.sub(r"@([A-Za-z_][A-Za-z0-9_]*)@", _substitute, node[1])
         if kind == "num":
             return node[1]
         if kind == "bool":
@@ -1829,7 +1867,7 @@ class Interpreter:
         kw_sources = kwargs.get("sources")
         if kw_sources is not None:
             sources = sources + _flatten(kw_sources if isinstance(kw_sources, list) else [kw_sources])
-        target = MesonTarget(name, kind, sources, kwargs, self.current_dir)
+        target = MesonTarget(name, kind, sources, kwargs, self.current_dir, self.build_dir_for(self.current_dir))
         # meson truth: project arguments belong to the project spelling them
         # and apply to targets created after the call — capture the scope's
         # own at creation. gtk pins GLIB_VERSION_MAX_ALLOWED=2_90 as project
@@ -2407,8 +2445,70 @@ class Interpreter:
                         pass
         return produced if len(produced) != 1 else (produced[0] if produced else None)
 
+    def _run_generated_program(self, exe, argv, gen):
+        # execute a generator step: resolve the program head (a find_program
+        # result, a file path, or a compile-then-run target) and run it so
+        # the declared output materializes in the build mirror.
+        import shutil as _sh
+        out_path = Path(gen.path())
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(exe, MesonTarget):
+            tool = self._build_codegen_tool(exe)
+            head = tool
+        else:
+            text = str(exe) if exe is not None else ""
+            if os.path.isabs(text) and os.path.exists(text):
+                head = text
+            else:
+                head = _sh.which(text)
+        if head is None:
+            return
+        full = [head] + [str(a) for a in argv]
+        try:
+            subprocess.run(full, cwd=str(out_path.parent), timeout=120, capture_output=True)
+        except Exception as exc:
+            self.warnings.append("generator run failed: %s" % exc)
+
     def fn_generator(self, args, kwargs):
-        return None
+        # meson truth: generator() captures a program plus output templates
+        # and arguments; process() later runs it per input producing
+        # generated sources — xkbcommon drives wayland-scanner for xdg-shell
+        # exactly so.
+        exe = args[0] if args else None
+        output_templates = kwargs.get("output") or []
+        if isinstance(output_templates, str):
+            output_templates = [output_templates]
+        arguments = list(kwargs.get("arguments") or [])
+        interp = self
+
+        class _Generator:
+            def process(self_inner, *inputs, **kw):
+                out = []
+                for item in _flatten(inputs):
+                    plain = str(item)
+                    stem = Path(plain).stem
+                    # meson truth: one generator invocation produces every
+                    # output template of the generator — the templates only
+                    # declare what the command writes.
+                    gens = []
+                    for template in output_templates:
+                        name = template.replace("@BASENAME@", stem).replace("@PLAINNAME@", Path(plain).name)
+                        gens.append(GeneratedFile(name, interp.current_dir, interp.build_dir_for(interp.current_dir)))
+                    if not gens:
+                        continue
+                    argv = []
+                    for a in arguments:
+                        text = str(a)
+                        text = text.replace("@INPUT@", plain).replace("@BASENAME@", stem)
+                        text = text.replace("@PLAINNAME@", Path(plain).name).replace("@CURRENT_SOURCE_DIR@", str(interp.current_dir))
+                        if "@OUTPUT@" in text:
+                            text = text.replace("@OUTPUT@", gens[0].path())
+                        argv.append(text)
+                    interp._run_generated_program(exe, argv, gens[0])
+                    out.extend(gens)
+                return out
+
+        return _Generator()
 
     def fn_run_command(self, args, kwargs):
         flat = [stringify(x) for x in _flatten(args)]
@@ -2857,6 +2957,24 @@ class Interpreter:
 
             def full_path(self):
                 return self.path()
+
+            def version(self):
+                # meson truth: program.version() runs the program for its
+                # version banner and parses the first dotted number —
+                # xkbcommon gates the yacc chain on bison.version() exactly
+                # so, and an unknown method here stringified into the chain.
+                resolved = self._resolved
+                if resolved is None:
+                    return ""
+                try:
+                    proc = subprocess.run(
+                        [resolved, "--version"], capture_output=True, timeout=20, text=True
+                    )
+                    banner = (proc.stdout or "") + (proc.stderr or "")
+                except Exception:
+                    return ""
+                hit = _re.search(r"\d+(?:\.\d+)+", banner)
+                return hit.group(0) if hit else ""
 
             def __str__(self):
                 return self.path()
@@ -3441,6 +3559,15 @@ class ImportModule:
         def _pathof(arg):
             if isinstance(arg, GeneratedFile):
                 return arg.path()
+            # meson truth: files() returns an array even for one file, and
+            # fs methods accept File-or-array uniformly — xkbcommon spells
+            # fs.relative_to(files('parser.y'), root) and the scalar path is
+            # what every downstream consumer means. a list input applies the
+            # method elementwise at the call sites below.
+            if isinstance(arg, (list, tuple)):
+                if len(arg) == 1:
+                    return _pathof(arg[0])
+                return [_pathof(a) for a in arg]
             return str(arg)
 
         if item == "name":

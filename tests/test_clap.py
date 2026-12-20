@@ -20606,6 +20606,115 @@ def test_meson_find_program_multi_name_fallback(tmp_path):
     assert stringify(prog).endswith("secondname-probe")
 
 
+def test_meson_fstring_substitution(tmp_path):
+    """meson truth: f-string literals substitute @name@ from scope —
+    xkbcommon probes dependency(f'xkeyboard-config-@v@') for versioned
+    pkg-config spellings exactly so, and without f-string lexing the
+    spelling itself was a parse failure cascading the file silent."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nv = '2.45'\nspelled = f'xkeyboard-config-@v@'\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert interp.variables.get("spelled") == "xkeyboard-config-2.45"
+
+
+def test_meson_line_continuation_backslash(tmp_path):
+    """meson truth: a backslash-newline pair outside strings continues the
+    logical line — xkbcommon's tools/meson.build wraps a has_header_symbol
+    call across three lines exactly so, and the lexer erroring there killed
+    the entire tools subtree."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nvalue = [1, \\\n  2]\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert interp.variables.get("value") == [1, 2]
+
+
+def test_meson_fs_methods_accept_files_list(tmp_path):
+    """meson truth: files() returns an array even for one file, and fs
+    methods accept it uniformly — xkbcommon spells fs.relative_to(
+    files('parser.y'), root) and every downstream consumer means the scalar
+    path. passing the list wholesale stringified a repr into the yacc
+    wrapper argv and bison could never open the input."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    (tree / "x").mkdir(parents=True)
+    (tree / "x" / "parser.y").write_text("%%\nstart: ;\n%%\n", encoding="utf-8")
+    (tree / "meson.build").write_text("project('t', 'c')\nsubdir('x')\n", encoding="utf-8")
+    (tree / "x" / "meson.build").write_text(
+        "fs = import('fs')\nrel = fs.relative_to(files('parser.y'), meson.project_source_root())\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert interp.variables.get("rel") == "x/parser.y"
+
+
+def test_meson_generator_process_runs_program(tmp_path):
+    """meson truth: generator(exe, output:, arguments:) plus process(input)
+    runs the program per input and yields generated files — xkbcommon drives
+    wayland-scanner for xdg-shell exactly so."""
+    sys.path.insert(0, "src")
+    import stat
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    tool = tree / "genone"
+    tool.write_text("#!/bin/sh\ncp \"$1\" \"$2\"\n", encoding="utf-8")
+    tool.chmod(tool.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    (tree / "proto.xml").write_text("<protocol/>\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "g = generator(find_program('genone'), output: '@BASENAME@-out.c', arguments: ['@INPUT@', '@OUTPUT@'])\n"
+        "outs = g.process(files('proto.xml'))\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    produced = list((tree / ".clap-meson-test").rglob("proto-out.c"))
+    assert produced, "generator output never materialized"
+    assert produced[0].read_text(encoding="utf-8") == "<protocol/>\n"
+
+
+def test_meson_program_version_parses_banner(tmp_path):
+    """meson truth: program.version() runs the program for its version
+    banner and parses the first dotted number — xkbcommon gates the yacc
+    chain on bison.version() exactly so."""
+    sys.path.insert(0, "src")
+    import stat
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    tool = tree / "fakebison"
+    tool.write_text("#!/bin/sh\necho 'bison (GNU Bison) 3.8.2'\n", encoding="utf-8")
+    tool.chmod(tool.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nprog = find_program('fakebison')\nv = prog.version()\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert interp.variables.get("v") == "3.8.2"
+
+
 def test_meson_link_whole_splice_preserves_paths_and_includes(tmp_path):
     """compile-truth consequence of source splicing: the consumer compiles
     the whole-linked units, so their spellings must pin to root-relative
