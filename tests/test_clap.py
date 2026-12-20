@@ -20404,3 +20404,32 @@ shared_library('outer', link_whole: inner)
     assert "inner.c" in results["outer"]["sources"]
     # recursive chain: inner itself link_wholes mid — mid's units embed too.
     assert "mid.c" in results["outer"]["sources"]
+
+
+def test_meson_configure_file_preserves_execute_bit(tmp_path):
+    """meson truth: configure_file output keeps the input's execute
+    permission — glib materializes gdbus-codegen from an executable .in and
+    overrides find_program with it, so consumers run the configured script
+    directly as a program. a modeless copy silently never generates."""
+    sys.path.insert(0, "src")
+    import os
+
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    script = tree / "gen.py.in"
+    script.write_text("#!/usr/bin/env python3\nprint('x')\n", encoding="utf-8")
+    script.chmod(0o755)
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+conf = configuration_data()
+configure_file(input: 'gen.py.in', output: 'gen.py', configuration: conf)
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    out = tree / ".clap-meson-test" / "gen.py"
+    assert out.exists()
+    assert os.access(str(out), os.X_OK)
