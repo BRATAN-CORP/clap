@@ -2945,8 +2945,83 @@ class ImportModule:
         interp.configure_outputs.append((str(out), str(build_dir)))
         return GeneratedFile(str(dest), str(interp.current_dir), str(build_dir))
 
+    def _wayland_protocols_dir(self):
+        # the wayland-protocols XML universe lives in the composition's own
+        # subproject when the tree carries it — walk the ancestry exactly
+        # like dependency fallback does.
+        interp = self._interp
+        probe = interp.current_dir
+        while True:
+            candidate = probe / "subprojects" / "wayland-protocols"
+            if candidate.is_dir():
+                return candidate
+            if probe == interp.root or probe.parent == probe:
+                break
+            probe = probe.parent
+        candidate = interp.root / "subprojects" / "wayland-protocols"
+        return candidate if candidate.is_dir() else None
+
+    def _wayland_find_protocol(self, name, **kwargs):
+        state = str(kwargs.get("state", "stable"))
+        version = kwargs.get("version")
+        base = self._wayland_protocols_dir()
+        if base is None:
+            return ""
+        if state == "stable":
+            spelling = "%s-v%s.xml" % (name, version) if version else "%s.xml" % name
+            candidate = base / "stable" / str(name) / spelling
+            if not candidate.exists() and version:
+                # stable xmls spell tablet-v2.xml — the v-prefix form only
+                candidate = base / "stable" / str(name) / ("%s-v%s.xml" % (name, version))
+        else:
+            spelling = "%s-unstable-v%s.xml" % (name, version) if version else "%s-unstable.xml" % name
+            candidate = base / "unstable" / str(name) / spelling
+        return str(candidate) if candidate.exists() else ""
+
+    def _wayland_scan_xml(self, proto_file, **kwargs):
+        # meson's wayland module scan_xml: wayland-scanner turns the protocol
+        # xml into the client-protocol header/code pair, returned [c, h] —
+        # gdk's entire wayland backend compiles against these generated
+        # spellings (tablet-v2-client-protocol.h and kin).
+        interp = self._interp
+        proto_text = stringify(proto_file)
+        proto_path = Path(proto_text)
+        if not proto_path.is_absolute():
+            proto_path = interp.current_dir / proto_text
+        base = proto_path.stem  # tablet-v2
+        build_dir = interp.build_dir_for(interp.current_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        import shutil as _sh
+        scanner = _sh.which("wayland-scanner")
+        h_name = "%s-client-protocol.h" % base
+        c_name = "%s-client-protocol.c" % base
+        h_out = build_dir / h_name
+        c_out = build_dir / c_name
+        if scanner and proto_path.exists():
+            for mode, out in (("client-header", h_out),):
+                if not out.exists():
+                    try:
+                        proc = subprocess.run([scanner, mode, str(proto_path), str(out)], capture_output=True, timeout=60)
+                        if proc.returncode != 0:
+                            interp.warnings.append("wayland-scanner %s rc=%d: %s" % (mode, proc.returncode, (proc.stderr or b"")[:200]))
+                    except Exception as exc:
+                        interp.warnings.append("wayland-scanner failed: %s" % exc)
+            if not c_out.exists():
+                for code_mode in ("private-code", "code"):
+                    try:
+                        proc = subprocess.run([scanner, code_mode, str(proto_path), str(c_out)], capture_output=True, timeout=60)
+                        if proc.returncode == 0:
+                            break
+                    except Exception:
+                        break
+        gen_c = GeneratedFile(c_name, str(interp.current_dir), str(build_dir))
+        gen_h = GeneratedFile(h_name, str(interp.current_dir), str(build_dir))
+        interp.configure_outputs.append((str(h_out), str(build_dir)))
+        return [gen_c, gen_h]
+
     def __getattr__(self, item):
         if self._module_name == "python" and item == "find_installation":
+            return lambda *a, **k: _PythonInstallation()
             return lambda *a, **k: _PythonInstallation()
         if self._module_name == "gnome" and item == "mkenums_simple":
             return self._mkenums_simple
@@ -2954,6 +3029,10 @@ class ImportModule:
             return self._mkenums
         if self._module_name == "gnome" and item == "genmarshal":
             return self._genmarshal
+        if self._module_name == "wayland" and item == "find_protocol":
+            return self._wayland_find_protocol
+        if self._module_name == "wayland" and item == "scan_xml":
+            return self._wayland_scan_xml
         if self._module_name == "fs" and item == "copyfile":
             return self._fs_copyfile
         if self._module_name == "fs":
