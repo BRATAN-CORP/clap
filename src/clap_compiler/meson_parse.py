@@ -422,8 +422,31 @@ class InternalDep:
 
     def get_variable(self, varname=None, default=None, *args, **kwargs):
         variables = self.kwargs.get("variables") or {}
-        if isinstance(variables, dict) and varname is not None and varname in variables:
-            return variables[varname]
+        # meson truth: get_variable(pkgconfig: 'x', internal: 'y') answers
+        # the internal variable for an internal dependency — wayland's
+        # scanner override carries variables: {'wayland_scanner': ...} and
+        # every wayland-protocols-style consumer reaches the composition's
+        # own scanner through exactly this spelling.
+        if isinstance(variables, dict):
+            internal_name = kwargs.get("internal")
+            if internal_name is not None and internal_name in variables:
+                return variables[internal_name]
+            if varname is not None and varname in variables:
+                return variables[varname]
+        # variables spelled as a list of 'key=value' strings — the pkgconfig
+        # generate form — parse into the same lookup surface.
+        if isinstance(variables, list):
+            parsed = {}
+            for entry in variables:
+                text = str(entry)
+                if "=" in text:
+                    key, _, val = text.partition("=")
+                    parsed[key.strip()] = val.strip()
+            internal_name = kwargs.get("internal")
+            if internal_name is not None and internal_name in parsed:
+                return parsed[internal_name]
+            if varname is not None and varname in parsed:
+                return parsed[varname]
         if default is not None:
             return default
         return kwargs.get("default_value", "")
