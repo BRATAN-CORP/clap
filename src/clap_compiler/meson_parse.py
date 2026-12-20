@@ -529,9 +529,41 @@ class Compiler:
         self.lang = lang
 
     def get_define(self, *args, **kwargs):
-        # a define's expansion is compile-time truth the probe layer does not
-        # evaluate; the empty spelling is meson's not-found answer.
-        return ""
+        # meson truth: get_define answers the macro's expansion text —
+        # wlroots gates its egl renderer on EGL_EGLEXT_VERSION >= 20210604
+        # read exactly so, and a stub empty answer disabled egl.c inside
+        # libwlroots leaving wlr_egl_create_sync undefined for every example.
+        # the preprocessor's own -dM dump IS compile-time truth.
+        name = str(args[0]) if args else ""
+        if not name:
+            return ""
+        prefix = _prefix_text(kwargs.get("prefix"))
+        cache_key = "define:%s:%s" % (name, prefix)
+        cached = self.interp.probe_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        import tempfile
+        value = ""
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / "probe.c"
+                src.write_text(prefix + "\n", encoding="utf-8")
+                proc = subprocess.run(
+                    [self.interp.zig, "cc", "-E", "-dM", str(src)],
+                    capture_output=True, timeout=60, text=True,
+                )
+                for line in (proc.stdout or "").splitlines():
+                    parts = line.split(None, 2)
+                    if len(parts) >= 3 and parts[0] == "#define" and parts[1] == name:
+                        value = parts[2].strip()
+                        break
+                    if len(parts) == 2 and parts[0] == "#define" and parts[1] == name:
+                        value = "1"
+                        break
+        except Exception:
+            value = ""
+        self.interp.probe_cache[cache_key] = value
+        return value
 
     def cmd_array(self):
         return []

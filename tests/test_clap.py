@@ -20715,6 +20715,29 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_get_define_reads_preprocessor_truth(tmp_path):
+    """meson truth: get_define answers the macro's expansion text —
+    wlroots gates its egl renderer on EGL_EGLEXT_VERSION >= 20210604 read
+    exactly so, and a stub empty answer disabled egl.c inside libwlroots
+    leaving wlr_egl_create_sync undefined for every example binary."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "ver = cc.get_define('EGL_EGLEXT_VERSION', prefix: '#include <EGL/eglext.h>')\n"
+        "missing = cc.get_define('DEFINITELY_MISSING_XYZ', prefix: '#include <stdio.h>')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert interp.variables.get("ver").isdigit()
+    assert interp.variables.get("missing") == ""
+
+
 def test_meson_has_header_symbol_macro_truth(tmp_path):
     """meson truth: has_header_symbol answers true for macros exactly as
     for functions — sys/sysmacros.h's major/makedev are function-like
