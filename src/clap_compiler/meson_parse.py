@@ -3334,7 +3334,16 @@ class ImportModule:
             def replace_suffix(p, new):
                 base = _pathof(p)
                 root_ext, _dot, _ext = base.rpartition(".")
-                return (root_ext if root_ext else base) + "." + str(new).lstrip(".")
+                stem = root_ext if root_ext else base
+                # meson truth: an empty replacement strips the suffix whole —
+                # gtk's shader codegen spells fs.replace_suffix(shader, '') +
+                # 'op.c' expecting 'gskgpucompositeop.c', and a trailing dot
+                # here corrupts every generated filename away from the
+                # include spelling inside the generated source.
+                replacement = str(new).lstrip(".")
+                if not replacement:
+                    return stem
+                return stem + "." + replacement
             return replace_suffix
         if item == "relative_to":
             def relative_to(p, base):

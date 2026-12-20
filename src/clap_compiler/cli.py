@@ -4884,6 +4884,14 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str, force
             lines.append("link = [" + ", ".join(f'"{link}"' for link in target["link"]) + "]")
         if target.get("libraries"):
             lines.append("libraries = [" + ", ".join(f'"{lib}"' for lib in target["libraries"]) + "]")
+        # meson compile-line truth: c_std/cpp_std scoped per project ride
+        # onto the target — strict ISO mode undefines the unix/linux builtin
+        # macros the gnu dialect predefines, and seatd's union member named
+        # 'unix' compiles only through the -std spelling real meson passes.
+        if target.get("c_std"):
+            lines.append(f'c_std = "{target["c_std"]}"')
+        if target.get("cpp_std"):
+            lines.append(f'cpp_std = "{target["cpp_std"]}"')
         chunks.append("\n".join(lines))
     targets_block = "\n\n".join(chunks)
     toml_path.write_text(
