@@ -21702,6 +21702,29 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_dropped_target_surfaces_warning(tmp_path):
+    """wave 119: a target dropped for an unresolvable required dependency
+    surfaces exactly which dependency to install — silent drops cost weeks
+    of debugging across the composition trees."""
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets  # noqa: E401
+
+    (tmp_path / "lib.c").write_text("int x(void){return 0;}\n")
+    (tmp_path / "meson.build").write_text(
+        "project('droptest', 'c')\n"
+        "dep = dependency('nonexistent-libxyz-123', required: true)\n"
+        "lib = static_library('mylib', 'lib.c', dependencies: [dep])\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(tmp_path)
+    interp.run()
+    entries = extract_targets(interp)
+    assert not any(e["name"] == "mylib" for e in entries), "dropped target should not extract"
+    drops = [w for w in interp.warnings if "mylib" in w and "nonexistent-libxyz-123" in w]
+    assert drops, f"drop not surfaced in warnings: {interp.warnings[-3:]}"
+
+
 def test_meson_single_output_custom_target_indexes_to_self(tmp_path):
     """wave 118: custom_target[0] on a single-output target yields the
     output itself — accesskit-c spells rust_artifacts[0] for its cargo
