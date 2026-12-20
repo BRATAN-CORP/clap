@@ -20715,6 +20715,62 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_provide_binding_survives_directory_spelling_mismatch(tmp_path):
+    """meson truth: the [provide] binding answers the dependency no matter
+    which candidate spelling physically reached the subproject — gtk's
+    libtiff.wrap spells directory = tiff-4.7.0 while the tree on disk is
+    subprojects/libtiff, so the executed candidate is the derived stem and
+    never textually equals the provide's directory spelling."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    (tree / "subprojects" / "libtiff").mkdir(parents=True)
+    (tree / "subprojects" / "libtiff" / "meson.build").write_text(
+        "project('tiff', 'c')\nlibtiff4_dep = declare_dependency()\n",
+        encoding="utf-8",
+    )
+    (tree / "subprojects" / "libtiff.wrap").write_text(
+        "[wrap-file]\ndirectory = tiff-4.7.0\nsource_url = x\nsource_filename = x\nsource_hash = x\n\n"
+        "[provide]\nlibtiff-4 = libtiff4_dep\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nd = dependency('libtiff-4', 'tiff', required: false)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    dep = interp.variables.get("d")
+    assert dep is not None and dep.found(), type(dep).__name__
+
+
+def test_meson_dependency_positional_fallback_names(tmp_path):
+    """meson truth: dependency('libtiff-4', 'tiff') probes each positional
+    name in order and answers the first that resolves — the fallback name
+    must be tried when the first candidate is absent."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    (tree / "subprojects" / "tiff").mkdir(parents=True)
+    (tree / "subprojects" / "tiff" / "meson.build").write_text(
+        "project('tiff', 'c')\n"
+        "tiff_dep = declare_dependency()\n"
+        "meson.override_dependency('tiff', tiff_dep)\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "d = dependency('tiff-nonexistent-first', 'tiff', fallback: 'tiff', required: false)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    dep = interp.variables.get("d")
+    assert dep is not None and dep.found(), type(dep).__name__
+
+
 def test_meson_subproject_never_sees_parent_build_root(tmp_path):
     """meson truth: a subproject target compiles with its own project's
     build tree, never the parent's — real meson keeps project build
