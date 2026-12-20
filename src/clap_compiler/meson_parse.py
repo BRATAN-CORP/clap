@@ -676,7 +676,36 @@ class Compiler:
         return "gcc"
 
     def has_argument(self, arg):
-        return self._probe_compile("int main(void){return 0;}\n", args=[arg])
+        # meson truth: a compiler answers support for a warning flag not by
+        # failing but by diagnosing it — clang compiles cleanly with
+        # -Wduplicated-branches while printing 'unknown warning option', and
+        # a naive success probe answers true for every gcc-only spelling in
+        # existence. meson's own probe treats the diagnostic as the answer:
+        # supported means accepted without complaint.
+        if not isinstance(arg, str) or not arg.startswith("-W"):
+            return self._probe_compile("int main(void){return 0;}\n", args=[arg] if isinstance(arg, str) else [])
+        key = hashlib.sha256(("hasarg" + arg + self.lang).encode()).hexdigest()
+        cache = getattr(self.interp, "_hasarg_cache", None)
+        if cache is None:
+            cache = self.interp._hasarg_cache = {}
+        if key in cache:
+            return cache[key]
+        import subprocess as _sp
+        import tempfile as _tf
+        supported = False
+        try:
+            with _tf.TemporaryDirectory() as tmp:
+                probe_src = Path(tmp) / ("probe" + (".cpp" if self.lang in ("cpp", "c++") else ".c"))
+                probe_src.write_text("int main(void){return 0;}\n", encoding="utf-8")
+                driver = [self.interp.zig, "c++" if probe_src.suffix == ".cpp" else "cc"]
+                proc = _sp.run(driver + [arg, "-c", str(probe_src), "-o", str(Path(tmp) / "probe.o")], capture_output=True, timeout=60)
+                stderr = (proc.stderr or b"").decode(errors="replace").lower()
+                complained = "unknown warning" in stderr or "argument unused" in stderr or "optimization flag" in stderr and "not supported" in stderr
+                supported = proc.returncode == 0 and not complained
+        except Exception:
+            supported = False
+        cache[key] = supported
+        return supported
 
     def has_multi_arguments(self, args):
         return all(self.has_argument(a) for a in args)
@@ -4151,9 +4180,15 @@ def extract_targets(interp: Interpreter):
     for entry in results:
         for inc in entry.get("includes", []):
             inc_text = str(inc)
-            if inc_text.startswith(build_root_text):
+            candidate = Path(inc_text)
+            if not candidate.is_absolute():
+                # extraction spells includes root-relative — the mirror check
+                # must root them before comparing or no relative spelling
+                # ever materializes.
+                candidate = root / inc_text
+            if str(candidate).startswith(build_root_text):
                 try:
-                    Path(inc_text).mkdir(parents=True, exist_ok=True)
+                    candidate.mkdir(parents=True, exist_ok=True)
                 except OSError:
                     pass
     return results

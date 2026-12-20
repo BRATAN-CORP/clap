@@ -20553,6 +20553,34 @@ def test_link_flags_drop_unsupported_exclude_libs(tmp_path):
     assert not any("exclude-libs" in f for f in result)
 
 
+def test_meson_has_argument_unknown_warning_is_unsupported(tmp_path):
+    """meson truth: a compiler answers support for a warning flag not by
+    failing but by diagnosing it — clang compiles cleanly with
+    -Wduplicated-branches while printing 'unknown warning option', and a
+    naive success probe answers true for every gcc-only spelling in
+    existence. supported means accepted without complaint."""
+    sys.path.insert(0, "src")
+    import shutil
+    from clap_compiler.meson_parse import Interpreter
+
+    if not shutil.which("python3"):
+        return
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text("project('t', 'c')\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    zig = getattr(interp, "zig", None)
+    if zig is None or not Path(str(zig)).exists():
+        return
+    interp.run()
+    cc = interp.variables.get("cc")
+    if cc is None:
+        from clap_compiler.meson_parse import Compiler
+        cc = Compiler(interp, "c")
+    assert cc.has_argument("-Wduplicated-branches") is False
+    assert cc.has_argument("-Wno-format-nonliteral") is True
+
+
 def test_meson_find_program_multi_name_fallback(tmp_path):
     """meson truth: multiple positional names are fallback candidates probed
     in order — find_program('glslang', 'glslangValidator') answers
