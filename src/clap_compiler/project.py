@@ -824,6 +824,14 @@ def load_project(start: Path) -> Optional[Project]:
             if artifact_kind in {"static", "shared"} and not stem.startswith("lib"):
                 stem = "lib" + stem
             resolved_output = str((root / "bin" / stem).resolve())
+            # artifact-kind truth: a shared library and an executable sharing
+            # a stem never collide on disk — libinput.so and libinput coexist
+            # in every meson tree spelling both. the collision guard compares
+            # what the build actually writes, suffix included.
+            if artifact_kind == "shared":
+                resolved_output += ".so"
+            elif artifact_kind == "static":
+                resolved_output += ".a"
         previous = seen_target_outputs.get(resolved_output)
         if previous is not None:
             raise ProjectError(

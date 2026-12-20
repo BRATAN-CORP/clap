@@ -8,6 +8,8 @@ version, target list and any remaining steps before reusing a recipe.
 
 - **fontconfig** (meson) — end-to-end: `libfontconfig.so` + static archive + `fc-cache`/`fc-cat`/`fc-conflist` tools + the test-binary family. Multi-output codegen (makealias), gperf grammar chains fed through `cc.preprocess`, and the kwargs-expansion idiom all execute at adoption time.
 
+- **libinput** (meson) — end-to-end: `libinput.so` + the `libinput` CLI binary both archive/link in one build (the same-stem library/executable pair every input-stack tree spells). Probe chain includes libevdev/libwacom/mtdev system wiring.
+
 - **expat** (cmake, in `expat/` subdirectory) — zero-edit adoption: `libexpat.a` builds, `xmlwf` links and validates real XML documents. Probe answers are strict and consistent between adoption and build. Residue: fuzz targets (protobuf-generated harness) and the cross-endian test unit stay outside — harness noise, documented honestly.
 
 - **qlibc** (cmake) — zero-edit adoption: `file(GLOB)` source construction extracts natively, four targets build with zero errors, containers API verified correct (qlisttbl lookup).
