@@ -20715,6 +20715,36 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_link_whole_splice_carries_implicit_own_dir(tmp_path):
+    """meson compile-line truth: every target implicitly compiles with its
+    own source dir on the include path — gtkcssenumtypes.c spells
+    <gtkcss.h> in angle brackets resolved exactly through gtk/css being
+    libgtk_css's own dir. the link_whole splice moves the unit into the
+    consumer, so the static target's implicit dir must travel with it."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    (tree / "css").mkdir(parents=True)
+    (tree / "css" / "gtkcss.h").write_text("#pragma once\n", encoding="utf-8")
+    (tree / "css" / "enums.c").write_text("#include <gtkcss.h>\nint x;\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nsubdir('css')\nlib = shared_library('gtk-4', link_whole: csslib)\n",
+        encoding="utf-8",
+    )
+    (tree / "css" / "meson.build").write_text(
+        "csslib = static_library('gtk_css', sources: ['enums.c'])\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    target = [x for x in targets if x["name"] == "gtk-4"][0]
+    includes = [str(i) for i in target["includes"]]
+    assert any(i.rstrip("/").endswith("css") and "clap-meson" not in i for i in includes), includes
+    assert any("css" in i and "clap-meson" in i for i in includes), includes
+
+
 def test_meson_link_whole_splice_preserves_paths_and_includes(tmp_path):
     """compile-truth consequence of source splicing: the consumer compiles
     the whole-linked units, so their spellings must pin to root-relative
