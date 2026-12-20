@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.224.0
+
+The scoped-truth epoch — six waves completing the wayland/scanner composition chain and the compile-line surface, measured against wlroots, pipewire and the gtk universe:
+
+- **get_variable(pkgconfig:, internal:) answers internal variables** — wayland registers its scanner override carrying variables: {'wayland_scanner': 'wayland-scanner'}, and every wayland-protocols-style consumer reaches the composition's own built scanner through exactly this spelling; list-form 'key=value' variables parse into the same lookup surface
+- **configure_file(format: 'cmake@'/'cmake')** — cmake-style templates process: '#cmakedefine KEY rest' becomes '#define KEY rest' when truthy and '/* #undef KEY */' otherwise, '#cmakedefine01' becomes 1/0. libtiff materializes tiffconf.h this way and a raw copy left literal directives the compiler rejects — 532 of gtk's composition errors were exactly this one file
+- **project(default_options:) pins scoped options, c_std/cpp_std ride onto targets** — strict ISO mode undefines the nonstandard builtin macros (unix, linux) the gnu dialect predefines; seatd's union member literally named 'unix' compiles only through -std=c11 as real meson spells it. the scoped walk stops at the owning project boundary — a parent's strict spelling never propagates into nested subprojects, where it would strangle glibc feature visibility
+- **fs.replace_suffix with empty replacement strips the suffix whole** — gtk's shader codegen spells fs.replace_suffix(shader, '') + 'op.c' expecting 'gskgpucompositeop.c'; a trailing dot corrupted every generated filename away from the include spelling inside the generated source, killing gtk-4 at unit 12 of 914
+- **force-include compile flags survive** — add_project_arguments('-include', builddir/'config.h') arranges glibc feature visibility (O_CLOEXEC, open_memstream, asprintf) in libdrm and across the ecosystem; non-define project arguments now ride onto targets as ordered paired flag tokens
+- **diagnostics truth** — the bare 'error' substring fallback no longer promotes compiler source-echo lines into phantom error entries: identifiers containing 'error' (filter_io_changed_error) are source text, not diagnostics
+
 ## 0.223.0
 
 The composition-machinery epoch — eight correctness waves converging on the gtk endgame, with wlroots and pipewire converted along the way:
