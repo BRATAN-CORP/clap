@@ -21702,6 +21702,49 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_generator_object_outputs_link_as_objects(tmp_path):
+    """wave 116: generator()-produced .o/.obj outputs are link inputs, not
+    compile units — dav1d assembles its x86 asm through nasm_gen.process()
+    exactly so, and the objects carry the simd symbols the library is
+    missing without them."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import GeneratedFile, Interpreter, extract_targets  # noqa: E401
+
+    (tmp_path / "lib.c").write_text("extern int asm_sym(void);\n"
+                                    "int lib_entry(void) { return asm_sym(); }\n")
+    zig = shutil.which("zig")
+    if zig is None:
+        cand = os.path.expanduser("~/.cache/clap/toolchains")
+        for root, _dirs, files in os.walk(cand):
+            if "zig" in files:
+                zig = os.path.join(root, "zig")
+                break
+    src = tmp_path / "asm_unit.c"
+    src.write_text("int asm_sym(void) { return 7; }\n")
+    real = tmp_path / "asm_unit.obj"
+    subprocess.run([zig, "cc", str(src), "-c", "-o", str(real)], check=True)
+
+    (tmp_path / "meson.build").write_text(
+        "project('objtest', 'c')\nlib = static_library('objlib', 'lib.c')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(tmp_path)
+    interp.run()
+    gen_obj = GeneratedFile("asm_unit.obj", tmp_path, tmp_path)
+    for t in interp.targets:
+        if t.name == "objlib":
+            t.sources.append(gen_obj)
+    entries = extract_targets(interp)
+    lib_entry = [e for e in entries if e["name"] == "objlib"]
+    assert lib_entry, "objlib target missing"
+    flags = lib_entry[0].get("link_flags") or []
+    assert any(str(real) in f for f in flags), f"generated object not in link flags: {flags}"
+
+
 def test_meson_link_whole_archive_file_donor_embeds(tmp_path):
     """meson truth: link_whole accepts archive files — accesskit-c builds
     its rust staticlib through cargo and spells link_whole exactly so;
