@@ -1641,6 +1641,42 @@ class Interpreter:
                             subprocess.run(["python3", script] + resolved, cwd=str(build_dir), timeout=120, capture_output=True)
                     except Exception:
                         pass
+        # generic external-program head: any resolvable executable drives the
+        # codegen with the same substitution contract — orcc, glib-mkenums,
+        # and every other system tool meson trees spell directly. this is the
+        # same trust contract as meson itself: adoption executes the tree's
+        # build machinery exactly as a native build would.
+        flat_gen = [stringify(x) for x in _flatten(command)]
+        if flat_gen and not isinstance(first, MesonTarget):
+            head_prog = flat_gen[0]
+            resolved_head = head_prog if os.path.isabs(head_prog) and os.path.exists(head_prog) else __import__("shutil").which(head_prog)
+            already = head_prog in ("python3", "python", "perl", "sh") or head_prog.endswith(".py")
+            if resolved_head and not already and outputs:
+                input_files2 = _input_paths(inputs, self.current_dir)
+                resolved_args = []
+                for a in flat_gen[1:]:
+                    if a.strip() == "@INPUT@":
+                        resolved_args.extend(input_files2)
+                        continue
+                    for idx, inp in enumerate(input_files2):
+                        a = a.replace("@INPUT%d@" % idx, inp)
+                    a = a.replace("@INPUT@", input_files2[0] if input_files2 else "")
+                    a = a.replace("@OUTDIR@", str(build_dir))
+                    for oidx, out in enumerate(outputs):
+                        a = a.replace("@OUTPUT%d@" % oidx, str(build_dir / str(out)))
+                    a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
+                    resolved_args.append(a)
+                missing_out = [build_dir / str(o) for o in outputs if not (build_dir / str(o)).exists()]
+                if missing_out:
+                    try:
+                        if kwargs.get("capture"):
+                            proc = subprocess.run([resolved_head] + resolved_args, cwd=str(build_dir), timeout=120, capture_output=True)
+                            if proc.returncode == 0 and proc.stdout:
+                                missing_out[0].write_bytes(proc.stdout)
+                        else:
+                            subprocess.run([resolved_head] + resolved_args, cwd=str(build_dir), timeout=120, capture_output=True)
+                    except Exception:
+                        pass
         # literal-script execution gate: single interpreter + in-tree script
         flat = [stringify(x) for x in _flatten(command)]
         if flat and flat[0] in ("python3", "python", "perl", "sh"):
@@ -1749,6 +1785,14 @@ class Interpreter:
         name = str(args[0]) if args else ""
         sub_dir = self.root / "subprojects" / name
         interp = self
+        # meson evaluates a subproject exactly once — every later subproject()
+        # call for the same name hands back the first object. re-execution
+        # duplicated every target of gst-plugins-base five times over in the
+        # gstreamer mono-repo, once per consumer plugin subproject.
+        if not hasattr(self, "_subproject_cache"):
+            self._subproject_cache = {}
+        if name in self._subproject_cache:
+            return self._subproject_cache[name]
 
         class _Subproject:
             def found(self):
@@ -1758,9 +1802,13 @@ class Interpreter:
                 return interp.variables.get(str(varname), default if default is not None else "")
 
         if not (sub_dir / "meson.build").exists():
-            return SubprojectNotFound()
+            missing = SubprojectNotFound()
+            self._subproject_cache[name] = missing
+            return missing
         self.execute_file(str(sub_dir / "meson.build"))
-        return _Subproject()
+        result = _Subproject()
+        self._subproject_cache[name] = result
+        return result
 
     def fn_gettext(self, args, kwargs):
         return None
@@ -2576,7 +2624,12 @@ def extract_targets(interp: Interpreter):
                 "includes": list(dict.fromkeys(includes)),
                 "system_includes": sorted(set(system_inc)),
                 "defines": sorted(set(defines)),
-                "link": link_names,
+                # a target never links itself: with subprojects executing once
+                # (meson truth), the dependency a plugin family resolves is the
+                # same object the family library itself carries, and keeping
+                # the self-edge both cycles the build graph and spells the
+                # target's own artifact as a missing input.
+                "link": [n for n in link_names if n != target.name],
                 "libraries": sorted(set(link_libs)),
                 "meson_build_include": build_rel,
                 "missing_sources": missing,
