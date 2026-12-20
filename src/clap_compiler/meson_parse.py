@@ -2600,7 +2600,11 @@ class MkenumsResult(list):
 
 class ImportModule:
     def __init__(self, name, interp=None):
-        self.name = name
+        # NOT self.name: fs.name() is a module method — an instance attribute
+        # here shadows it and __getattr__ never fires, so fs.name evaluated
+        # to the string "fs" and wayland-protocols generated fs-client.h
+        # includes for every protocol.
+        self._module_name = name
         self._interp = interp
 
     def _genmarshal(self, name, kwargs=None):
@@ -2800,17 +2804,17 @@ class ImportModule:
         return GeneratedFile(str(dest), str(interp.current_dir), str(build_dir))
 
     def __getattr__(self, item):
-        if self.name == "python" and item == "find_installation":
+        if self._module_name == "python" and item == "find_installation":
             return lambda *a, **k: _PythonInstallation()
-        if self.name == "gnome" and item == "mkenums_simple":
+        if self._module_name == "gnome" and item == "mkenums_simple":
             return self._mkenums_simple
-        if self.name == "gnome" and item == "mkenums":
+        if self._module_name == "gnome" and item == "mkenums":
             return self._mkenums
-        if self.name == "gnome" and item == "genmarshal":
+        if self._module_name == "gnome" and item == "genmarshal":
             return self._genmarshal
-        if self.name == "fs" and item == "copyfile":
+        if self._module_name == "fs" and item == "copyfile":
             return self._fs_copyfile
-        if self.name == "fs":
+        if self._module_name == "fs":
             fs = self._fs_method(item)
             if fs is not None:
                 return fs

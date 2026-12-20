@@ -19930,3 +19930,15 @@ library('demo', ['demo.c', enums[0]])
     interp.run()
     assert (tmp_path / ".clap-meson" / "demo-enums.h").exists()
     assert (tmp_path / ".clap-meson" / "demo-enums.c").exists()
+
+
+def test_meson_fs_module_name_method_not_shadowed(tmp_path):
+    """import('fs').name is the basename method, never the module's own
+    name string — an instance attribute shadowed it and wayland-protocols
+    generated fs-client.h includes for every protocol."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(tmp_path)
+    fs = interp.fn_import(["fs"], {})
+    assert callable(fs.name)
+    assert fs.name("stable/linux-dmabuf/linux-dmabuf-v1.xml") == "linux-dmabuf-v1.xml"
