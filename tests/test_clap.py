@@ -20018,3 +20018,41 @@ executable('demo', 'main.c')
         # without zlib on the host both alternatives miss — the dep must
         # still be a proper dependency object, never a repr'd-array ghost
         assert dep is not None and hasattr(dep, "found")
+
+
+def test_meson_dict_literal_computed_key_inside_foreach(tmp_path):
+    """a dict literal keyed by a computed expression ('x-@0@'.format(v))
+    must evaluate — the parse-time dict keyed itself by the key node, and
+    any method-call node is a tuple with an args list inside: unhashable,
+    killing every glib/gobject/gio test-harness dict at parse time."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        """project('t', 'c', version: '1.0')
+standards = {'c++11': '-std=c++11', 'c++14': '-std=c++14'}
+tests = {}
+foreach std, arg : standards
+  tests += {
+    'cxx-@0@'.format(std) : {
+      'source' : ['cxx.cpp'],
+    },
+  }
+endforeach
+""",
+        encoding="utf-8",
+    )
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(tree)
+    interp.run()
+    tests = interp.variables.get("tests", {})
+    assert sorted(tests.keys()) == ["cxx-c++11", "cxx-c++14"]
+
+
+def test_meson_generated_file_found_is_true(tmp_path):
+    """custom_target outputs answer .found() true — consumers gate spelling
+    on it exactly like dependency answers."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import GeneratedFile
+    gen = GeneratedFile("g.h", str(tmp_path), str(tmp_path / "build"))
+    assert gen.found() is True
