@@ -20468,6 +20468,63 @@ configure_file(input: 'conf.h.cmake.in', output: 'conf.h', format: 'cmake@', con
     assert "#cmakedefine" not in out
 
 
+def test_diagnostics_source_echo_not_promoted_to_error():
+    """compiler output echoes the offending source line under the diagnostic
+    — 'static void filter_io_changed_error(void *data...)' contains the
+    substring 'error' inside an identifier. the fallback must not promote
+    such echoes into phantom error entries; only severity-token spellings
+    (ld.lld's 'error: undefined symbol') count."""
+    sys.path.insert(0, "src")
+    from clap_compiler.diagnostics import parse
+
+    text = (
+        "/x/filter.c:70:22: error: expected ';' after expression\n"
+        "   70 | static void filter_io_changed_error(void *data, void *port_data)\n"
+        "      |                      ^\n"
+        "1 error generated.\n"
+        "ld.lld: error: undefined symbol: missing_thing\n"
+    )
+    diags = parse(text)
+    errors = [d for d in diags if d.severity == "error"]
+    messages = [d.message for d in errors]
+    assert any("expected ';'" in m for m in messages)
+    assert any("undefined symbol" in m for m in messages)
+    assert not any("filter_io_changed_error(void" in m for m in messages)
+
+
+def test_meson_fs_replace_suffix_empty_strips_whole(tmp_path):
+    """meson truth: fs.replace_suffix with an empty replacement strips the
+    suffix whole — gtk's shader codegen spells fs.replace_suffix(shader, '')
+    + 'op.c' expecting 'gskgpucompositeop.c'; a trailing dot corrupts every
+    generated filename away from the include spelling inside the source."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "x.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+fs = import('fs')
+stem = fs.replace_suffix('gskgpucomposite.glsl', '')
+out = fs.name(stem) + 'op.c'
+kept = fs.replace_suffix('foo.c', 'cc')
+if out != 'gskgpucompositeop.c'
+  error('replace_suffix empty spelling wrong: ' + out)
+endif
+if kept != 'foo.cc'
+  error('replace_suffix nonempty spelling wrong: ' + kept)
+endif
+static_library('x', 'x.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    assert len(targets) == 1
+
+
 def test_meson_project_default_options_c_std_scoped(tmp_path):
     """meson truth: project(default_options: ['c_std=c11']) pins the option
     scoped to the project — strict ISO mode undefines the nonstandard

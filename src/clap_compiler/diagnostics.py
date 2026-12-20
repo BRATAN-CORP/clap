@@ -30,7 +30,14 @@ def parse(text: str) -> List[Diagnostic]:
                 )
             )
             continue
-        if "error" in line.lower():
+        # the fallback exists for linker-shaped failures (ld.lld's
+        # 'error: undefined symbol' carries no file:line:col) — but a bare
+        # substring match promotes compiler source-echo lines into phantom
+        # errors: 'static void filter_io_changed_error(void *data...)'
+        # contains the substring inside an identifier, and every such line
+        # surfaced as its own error entry in machine-readable output.
+        # honest spellings carry the severity as a token, not a substring.
+        if re.match(r"^(error|fatal error)\b", line.lower()) or re.search(r"\berror:\s", line.lower()):
             result.append(Diagnostic("error", line))
     return result
 
