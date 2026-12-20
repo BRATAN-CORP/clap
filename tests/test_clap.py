@@ -19993,7 +19993,6 @@ def test_meson_dependency_array_spelling_tries_alternatives(tmp_path):
     not-found and killed the whole pangoft2 backend of the gtk
     composition."""
     sys.path.insert(0, "src")
-    from clap_compiler.meson_parse import SystemDep
     # direct surface: array spelling resolves through the alternatives
     # using a name guaranteed absent and a name pkg-config answers
     tree = tmp_path / "tree"
@@ -20010,7 +20009,7 @@ executable('demo', 'main.c')
     interp = Interpreter(tree)
     interp.run()
     dep = interp.variables.get("dep")
-    import shutil, subprocess
+    import subprocess
     has_zlib = subprocess.run(["pkg-config", "--exists", "zlib"]).returncode == 0
     if has_zlib:
         assert dep is not None and dep.found()
