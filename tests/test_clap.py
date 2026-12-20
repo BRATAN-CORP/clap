@@ -21702,6 +21702,22 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_unsupported_link_arguments_probe_honestly(tmp_path):
+    """meson truth: get_supported_link_arguments answers what the linker
+    accepts — cairo gates -Wl,-Bsymbolic-functions exactly so, and zig's
+    lld rejects the spelling; the argument must never reach the link."""
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text("project('t', 'c')\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    assert not interp.probe_link("int main(void){return 0;}\n", "c", ["-Wl,-Bsymbolic-functions"])
+
+
 def test_meson_spliced_units_carry_donor_compile_truth(tmp_path):
     """meson truth: whole-linked units compile inside the donor static
     target with the donor's flags — pango spells project-wide
