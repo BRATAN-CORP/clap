@@ -3924,8 +3924,22 @@ class ImportModule:
                 mkenums_tool = self._resolve_gnome_tool(interp, "glib-mkenums")
                 if mkenums_tool is None:
                     continue
+                # meson truth (modules/gnome.py): mkenums carries the
+                # tree's identifier/symbol prefixes onto the glib-mkenums
+                # command line — harfbuzz spells identifier_prefix: 'hb_'
+                # with symbol_prefix: 'hb_gobject' exactly so, and without
+                # them the tool cannot strip the enum prefix: every type
+                # define comes out double-substituted garbage
+                # (HB_X_T_TYPE_HB_X instead of HB_GOBJECT_TYPE_X).
+                prefix_flags = []
+                identifier_prefix = kwargs.get("identifier_prefix")
+                if identifier_prefix:
+                    prefix_flags += ["--identifier-prefix", stringify(identifier_prefix)]
+                symbol_prefix = kwargs.get("symbol_prefix")
+                if symbol_prefix:
+                    prefix_flags += ["--symbol-prefix", stringify(symbol_prefix)]
                 proc = subprocess.run(
-                    [mkenums_tool, "--template", str(tpath)] + hdrs,
+                    [mkenums_tool, "--template", str(tpath)] + prefix_flags + hdrs,
                     capture_output=True, timeout=120,
                 )
                 if proc.returncode == 0 and proc.stdout:

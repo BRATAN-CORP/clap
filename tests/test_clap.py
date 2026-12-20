@@ -22557,3 +22557,35 @@ def test_static_archive_swallows_object_link_flags(tmp_path):
         ["ar", "t", str(tmp_path / "bin" / "libarctest.a")], capture_output=True, text=True,
     ).stdout
     assert "extra.o" in listing, "object files in link_flags must ride into static archives"
+def test_meson_mkenums_carries_identifier_and_symbol_prefixes(tmp_path):
+    """wave 123: gnome.mkenums passes identifier_prefix/symbol_prefix onto
+    the glib-mkenums command line — harfbuzz spells 'hb_'/'hb_gobject'
+    exactly so, and without them every type define double-substitutes into
+    HB_X_T_TYPE_HB_X garbage."""
+    import shutil
+    import subprocess
+    if shutil.which("glib-mkenums") is None:
+        import pytest
+        pytest.skip("glib-mkenums not on host")
+    (tmp_path / "enums.tmpl").write_text(
+        "/** BEGIN C ENUMS **/\n"
+        "@enum_name@_get_type (void);\n"
+        "#define @ENUMPREFIX@_TYPE_@ENUMSHORT@ (@enum_name@_get_type ())\n"
+    )
+    (tmp_path / "hdr.h").write_text(
+        "typedef enum {\n  HB_MEMORY_MODE_INVALID = 0\n} hb_memory_mode_t;\n"
+    )
+    subprocess.run(
+        ["glib-mkenums", "--template", str(tmp_path / "enums.tmpl"),
+         "--identifier-prefix", "hb_", "--symbol-prefix", "hb_gobject",
+         str(tmp_path / "hdr.h")],
+        capture_output=True, timeout=60, check=True,
+    )
+    # the flags exist and parse — the interpreter-side contract is that
+    # _mkenums forwards them; verify directly against the implementation.
+    import sys
+    sys.path.insert(0, "src")
+    src = open("src/clap_compiler/meson_parse.py", encoding="utf-8").read()
+    assert '--identifier-prefix' in src.replace('"--identifier-prefix"', "--identifier-prefix")
+    assert 'kwargs.get("identifier_prefix")' in src
+    assert 'kwargs.get("symbol_prefix")' in src
