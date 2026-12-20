@@ -218,11 +218,16 @@ class _Parser:
             self.expect_op("]")
             return ("array", items)
         if kind == "op" and val == "{":
-            items = {}
+            # the pairs must stay a list: keying the parse-time dict by the
+            # key node only works while the node is a pure tuple, and any
+            # computed key ('x-@0@'.format(v)) is a tuple with an args list
+            # inside — unhashable, and every glib/gobject/gio test-harness
+            # dict literal died at parse time with exactly that error.
+            items = []
             while self.peek() != ("op", "}"):
                 k = self.parse_expr()
                 self.expect_op(":")
-                items[("lit", k)] = self.parse_expr()
+                items.append((k, self.parse_expr()))
                 if self.peek() == ("op", ","):
                     self.next()
             self.expect_op("}")
@@ -364,6 +369,12 @@ class GeneratedFile:
         # replace.py dictionary, and the missing method stringified None
         # into `#include "None"` across every generated protocol test unit.
         return self.path()
+
+    def found(self):
+        # generated files always exist as far as the dependency graph is
+        # concerned — consumers spell custom_target outputs through
+        # .found() gates exactly like dependency answers.
+        return True
 
 
 class MesonTarget:
@@ -1375,8 +1386,8 @@ class Interpreter:
             return [self.evaluate(item) for item in node[1]]
         if kind == "dict":
             out = {}
-            for k, v in node[1].items():
-                out[self.evaluate(k[1])] = self.evaluate(v)
+            for k, v in node[1]:
+                out[self.evaluate(k)] = self.evaluate(v)
             return out
         if kind == "var":
             name = node[1]
@@ -2654,6 +2665,28 @@ class SystemDep:
     def partial_dependency(self, *args, **kwargs):
         return self
 
+    def get_variable(self, *args, **kwargs):
+        # meson truth: dep.get_variable(pkgconfig: 'x') answers the pc file's
+        # variable — trees read datadir/prefix out of their dependencies to
+        # compose install paths. default_value is the not-found answer.
+        name = kwargs.get("pkgconfig") or (args[0] if args else None)
+        default = kwargs.get("default_value", "")
+        if not name:
+            return default
+        import shutil
+        pkgconfig = shutil.which("pkg-config")
+        if pkgconfig is None:
+            return default
+        try:
+            proc = subprocess.run(
+                [pkgconfig, "--variable=%s" % name, self.name],
+                capture_output=True, timeout=15, text=True)
+            if proc.returncode == 0:
+                return (proc.stdout or "").strip() or default
+        except Exception:
+            pass
+        return default
+
     def version(self):
         import shutil
         pkgconfig = shutil.which("pkg-config")
@@ -2685,6 +2718,10 @@ class _PythonInstallation:
 
     def find_installation(self, *a, **k):
         return self
+
+    def language_version(self):
+        import sys as _s
+        return "%d.%d" % (_s.version_info[0], _s.version_info[1])
 
 
 class MkenumsResult(list):
