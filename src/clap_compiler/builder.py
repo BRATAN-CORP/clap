@@ -547,6 +547,14 @@ def normalize_search_path_flags(flags: Sequence[str], cwd: Path) -> List[str]:
     values = list(flags)
     while index < len(values):
         flag = values[index]
+        # zig's bundled lld does not implement --exclude-libs — seatd spells
+        # it for symbol hygiene in its static-private library, and dropping
+        # the flag keeps every symbol resolvable (strictly more permissive),
+        # which is honest degradation: the alternative is the link failing
+        # on the spelling itself before any object is even consulted.
+        if flag.startswith("-Wl,--exclude-libs"):
+            index += 1
+            continue
         prefix = None
         value = None
         for candidate in ("-I", "-L", "/I", "/LIBPATH:"):
@@ -604,11 +612,28 @@ def language_standard(
         chosen = cpp_std or std
         if chosen and _is_c_standard(chosen) and not cpp_std:
             return None
-        return chosen
+        return _first_standard(chosen)
     chosen = c_std or std
     if chosen and _is_cpp_standard(chosen) and not c_std:
         return None
-    return chosen
+    return _first_standard(chosen)
+
+
+def _first_standard(value: Optional[str]) -> Optional[str]:
+    # meson truth: c_std spelled as a comma-separated list is an ordered
+    # preference — the compiler uses the first standard it supports.
+    # wlroots spells 'c23,c11' and libxkbcommon 'gnu99,c99' through exactly
+    # this form; passed through as one token the compiler rejects the
+    # spelling itself and every unit of the project fails before parsing.
+    if value and "," in value:
+        for candidate in value.split(","):
+            candidate = candidate.strip()
+            if candidate and candidate != "none":
+                return candidate
+        return None
+    if value == "none":
+        return None
+    return value
 
 
 def _is_cpp_standard(value: str) -> bool:

@@ -20527,6 +20527,58 @@ static_library('c', 'c.c')
     assert "c_std" not in targets["c"]
 
 
+def test_language_standard_comma_list_picks_first(tmp_path):
+    """meson truth: c_std spelled comma-separated is an ordered preference —
+    the compiler takes the first standard it supports. wlroots spells
+    'c23,c11' and libxkbcommon 'gnu99,c99'; passed through as one token the
+    compiler rejects the spelling itself and every unit of the project
+    fails before parsing."""
+    sys.path.insert(0, "src")
+    from clap_compiler.builder import language_standard
+
+    assert language_standard(None, "gnu99,c99", None, cpp=False) == "gnu99"
+    assert language_standard(None, "c23,c11", None, cpp=False) == "c23"
+    assert language_standard(None, "c11", None, cpp=False) == "c11"
+
+
+def test_link_flags_drop_unsupported_exclude_libs(tmp_path):
+    """zig's bundled lld does not implement --exclude-libs — seatd spells it
+    for symbol hygiene, and dropping the flag keeps every symbol resolvable
+    where the alternative is the link failing on the spelling itself."""
+    sys.path.insert(0, "src")
+    from clap_compiler.builder import normalize_search_path_flags
+
+    result = normalize_search_path_flags(["-Wl,--exclude-libs=ALL", "-lm"], tmp_path)
+    assert "-lm" in result
+    assert not any("exclude-libs" in f for f in result)
+
+
+def test_meson_project_source_root_is_subproject_scoped(tmp_path):
+    """meson truth (since 0.56): project_source_root answers the root of the
+    project the caller belongs to — inside a subproject it is the
+    subproject's own root. wayland-protocols publishes
+    pkgdatadir: meson.project_source_root() and every wlroots consumer walks
+    protocol xmls beneath it; answering the superproject root resolves them
+    into directories that do not exist."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, MesonObject
+
+    tree = tmp_path / "tree"
+    sub = tree / "subprojects" / "sub"
+    sub.mkdir(parents=True)
+    (tree / "meson.build").write_text("project('main', 'c')\nsubproject('sub')\n", encoding="utf-8")
+    (sub / "meson.build").write_text("project('sub', 'c')\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    meson = MesonObject(interp)
+    interp.current_dir = sub
+    assert meson.project_source_root() == str(sub)
+    assert meson.is_subproject() is True
+    interp.current_dir = tree
+    assert meson.project_source_root() == str(tree)
+    assert meson.is_subproject() is False
+
+
 def test_meson_project_args_precede_target_c_args(tmp_path):
     """meson compile-line truth: project arguments precede the target's own
     c_args so target-level suppressions win over project-wide strictness.
