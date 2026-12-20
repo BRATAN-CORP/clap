@@ -21702,6 +21702,38 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_default_library_reads_in_target_scope(tmp_path):
+    """meson truth: default_library resolves in the target's project scope —
+    wireplumber spells subproject('lua', default_options:
+    ['default_library=static']) so the library materializes static and
+    luac's hidden internal symbols resolve at link."""
+    sys.path.insert(0, "src")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "subproject('dep', default_options: ['default_library=static'])\n",
+        encoding="utf-8",
+    )
+    dep = tree / "subprojects" / "dep"
+    dep.mkdir(parents=True)
+    (dep / "meson.build").write_text(
+        "project('dep', 'c')\nlibrary('dep', 'd.c')\n", encoding="utf-8")
+    (dep / "d.c").write_text("int d(void){return 0;}\n", encoding="utf-8")
+    import os
+    from clap_compiler.cli import main as cli_main
+    cwd = os.getcwd()
+    try:
+        os.chdir(tree)
+        assert cli_main(["init", "--adopt", "--force"]) == 0
+    finally:
+        os.chdir(cwd)
+    import re
+    manifest = (tree / "clap.toml").read_text(encoding="utf-8")
+    match = re.search(r'name = "dep"\nartifact = "(\w+)"', manifest)
+    assert match and match.group(1) == "static", manifest[:600]
+
+
 def test_meson_custom_target_build_root_and_compiler_exelist(tmp_path):
     """meson truth: @BUILD_ROOT@ substitutes the project build root and a
     compiler object in a command array contributes its executable list —
