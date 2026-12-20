@@ -15128,6 +15128,7 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
         flags.extend(project.flags)
         link_flags.extend(project.link_flags)
     sibling_shared_artifacts = []
+    deferred_sibling_includes = []
     if project is not None and project.link and siblings:
         # inter-target links resolve to direct archive paths — never -l search:
         # the library naming convention differs per target platform (libcore.a
@@ -15181,10 +15182,15 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # keep the historical everything-propagates contract.
             sibling_interface = getattr(sibling, "interface_includes", None)
             propagated_includes = sibling_interface if sibling_interface is not None else (getattr(sibling, "includes", []) or [])
+            # cmake compile-line truth: the consumer's own include dirs precede
+            # the usage-requirements crossing the link edge. deferring the
+            # append keeps that order — a sibling's config.h must never shadow
+            # the consumer's own (gstreamer's core config.h was winning over
+            # gst-plugins-base units inside their own compilation).
             for sibling_include in propagated_includes:
                 flag = include_flag(toolchain, str(sibling_include))
-                if flag not in flags:
-                    flags.append(flag)
+                if flag not in flags and flag not in deferred_sibling_includes:
+                    deferred_sibling_includes.append(flag)
             # system libraries propagate exactly like the archives do: lld
             # validates transitive shared-library symbols at executable link
             # time, so libpng's z must reach every consumer of png_shared —
@@ -15440,6 +15446,9 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                 return 2
             for dependency_include in dependency_includes:
                 flags.append(include_flag(toolchain, dependency_include))
+        for deferred_flag in deferred_sibling_includes:
+            if deferred_flag not in flags:
+                flags.append(deferred_flag)
         for definition in project.defines:
             flags.append(define_flag(toolchain, definition))
         for definition in _dependency_defines(project, target, include_dev=include_dev, statuses=statuses):
