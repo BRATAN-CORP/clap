@@ -20433,3 +20433,37 @@ configure_file(input: 'gen.py.in', output: 'gen.py', configuration: conf)
     out = tree / ".clap-meson-test" / "gen.py"
     assert out.exists()
     assert os.access(str(out), os.X_OK)
+
+
+def test_meson_foreach_break_continue(tmp_path):
+    """meson truth: break and continue unwind nested blocks to the enclosing
+    foreach — pipewire's gst dependency walk breaks out on the first missing
+    module, and the array-clear logic downstream depends on it."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+brk = []
+foreach x: [1, 2, 3]
+  if x == 2
+    break
+  endif
+  brk += x
+endforeach
+cnt = []
+foreach y: [1, 2, 3]
+  if y == 2
+    continue
+  endif
+  cnt += y
+endforeach
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert interp.variables.get("brk") == [1]
+    assert interp.variables.get("cnt") == [1, 3]
