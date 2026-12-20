@@ -4502,6 +4502,24 @@ def extract_targets(interp: Interpreter):
                     consumer_inc.append(entry_own)
             except Exception:
                 pass
+            # meson truth: link edges propagate transitively through static
+            # libraries — libgsk spells link_with: [libgdk, libgsk_f16c] and
+            # every final link that involves libgsk's objects also links
+            # libgsk_f16c.a. the splice replaces the donor's archive with
+            # compiled-in units, so the donor's static link edges must move
+            # onto the consumer verbatim or the objects that only exist in
+            # the dependency archive (fp16i.o carrying float_to_half4_f16c)
+            # never reach the link line.
+            donor_lw = entry.kwargs.get("link_with")
+            if donor_lw is not None:
+                consumer_lw = target.kwargs.setdefault("link_with", [])
+                if not isinstance(consumer_lw, list):
+                    consumer_lw = [consumer_lw]
+                    target.kwargs["link_with"] = consumer_lw
+                for lw_entry in _flatten(donor_lw if isinstance(donor_lw, list) else [donor_lw]):
+                    if isinstance(lw_entry, MesonTarget) and lw_entry.kind == "static_library":
+                        if lw_entry not in consumer_lw and lw_entry is not target:
+                            consumer_lw.append(lw_entry)
             _splice_link_whole(entry, depth + 1)
 
     for target in interp.targets:
@@ -4673,9 +4691,29 @@ def extract_targets(interp: Interpreter):
                             _substitute_overridden(entry)
                             for entry in _flatten(nested if isinstance(nested, list) else [nested])
                         )
+            # meson truth: a static library's link edges propagate
+            # transitively through other static libraries — nothing links
+            # inside an archive, so meson carries the edges forward to the
+            # final link. expand the static closure breadth-first so a
+            # consumer of libgsk links libgsk_f16c exactly as meson spells it.
+            static_seen = set()
+            static_queue = list(closure)
+            expanded = []
+            while static_queue:
+                item = static_queue.pop(0)
+                expanded.append(item)
+                if isinstance(item, MesonTarget) and item.kind == "static_library" and id(item) not in static_seen:
+                    static_seen.add(id(item))
+                    nested_lw = item.kwargs.get("link_with")
+                    if nested_lw is not None:
+                        for sub in _flatten(nested_lw if isinstance(nested_lw, list) else [nested_lw]):
+                            if isinstance(sub, MesonTarget) and sub.kind == "static_library" and id(sub) not in static_seen:
+                                static_queue.append(sub)
+            closure = expanded
             for entry in closure:
                 if isinstance(entry, MesonTarget):
-                    link_names.append(entry.name)
+                    if entry.name not in link_names:
+                        link_names.append(entry.name)
                 elif isinstance(entry, SystemDep):
                     if entry.found():
                         for inc_path in entry.include_dirs:
