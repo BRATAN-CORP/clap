@@ -20372,3 +20372,35 @@ def test_meson_string_option_without_value_defaults_empty(tmp_path):
     interp._load_options_from(str(tree), overwrite=True)
     assert interp.get_option("ldflags") == ""
     assert interp.get_option("withval") == "set"
+
+
+def test_meson_link_whole_splices_sources_into_consumer(tmp_path):
+    """meson truth: link_whole embeds the whole-linked static libraries'
+    objects inside the consumer — gtk's shared_library('gtk-4') carries no
+    sources of its own, composing libgtk-4.so entirely out of
+    link_whole: [libgtk_static, ...]. extraction splices the units in."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "inner.c").write_text("int inner_fn(void) { return 1; }\n", encoding="utf-8")
+    (tree / "mid.c").write_text("int mid_fn(void) { return 2; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+mid = static_library('mid', 'mid.c')
+inner = static_library('inner', 'inner.c', link_whole: mid)
+shared_library('outer', link_whole: inner)
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    results = {r["name"]: r for r in extract_targets(interp)}
+    # the zero-source consumer must survive extraction — its substance is
+    # the whole-linked composition.
+    assert "outer" in results
+    assert results["outer"]["artifact"] == "shared"
+    assert "inner.c" in results["outer"]["sources"]
+    # recursive chain: inner itself link_wholes mid — mid's units embed too.
+    assert "mid.c" in results["outer"]["sources"]

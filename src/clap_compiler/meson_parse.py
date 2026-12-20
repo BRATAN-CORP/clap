@@ -3345,6 +3345,32 @@ def extract_targets(interp: Interpreter):
     # meson permits a library and an executable to share a name (libdav1d.so
     # and dav1d never collide on disk); the clap manifest keys targets by
     # name, so the executable yields with a -cli suffix like distros spell it.
+    # meson truth: link_whole embeds the whole-linked static libraries'
+    # objects inside the consumer — gtk spells shared_library('gtk-4') with
+    # no sources of its own, composing libgtk-4.so entirely out of
+    # link_whole: [libgtk_static, libgtk_css, libgtk_svg, libgdk, libgsk].
+    # clap's manifest has no object-reuse channel, so the honest spelling is
+    # source splicing: the consumer compiles the units itself, and the
+    # object cache makes the second compile of the same units a hit. walk
+    # chains recursively (a whole-linked target may itself link_whole) with
+    # a cycle guard.
+    def _splice_link_whole(target, depth=0):
+        if depth > 4:
+            return
+        whole = target.kwargs.get("link_whole")
+        if not whole:
+            return
+        for entry in _flatten(whole if isinstance(whole, list) else [whole]):
+            if not isinstance(entry, MesonTarget):
+                continue
+            for src in entry.sources:
+                if src not in target.sources:
+                    target.sources.append(src)
+            _splice_link_whole(entry, depth + 1)
+
+    for target in interp.targets:
+        _splice_link_whole(target)
+
     name_kinds = {}
     for target in interp.targets:
         name_kinds.setdefault(target.name, set()).add(target.kind)
