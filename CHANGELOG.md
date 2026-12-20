@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.225.0
+
+The whale epoch — thirteen waves closing the libxkbcommon parser codegen chain, the wayland scanner composition, and the probe-truth surface. measured: libwlroots-0.21.so archives (9.1MB, 1221 exported symbols, the whole wayland compositor library), wlroots 70 to 109 of 135 targets green, xkbcommon's undefined 'parse' class dead:
+
+- **meson f-strings** — f'xkeyboard-config-@v@' substitutes @name@ from scope; the f-prefix lexed as a bare name token and every such spelling was a parse failure cascading the file silent
+- **line continuations** — backslash-newline inside brackets vanishes whole; the bracketed-newline fold stranded the backslash as a lone token, lex-erroring xkbcommon's tools/ subtree out of existence
+- **files() arrays in fs methods** — files() returns a list even for one file and fs.relative_to/friends mean the scalar path; the list wholesale stringified a repr into the yacc wrapper argv, so bison could never open its input and parser.c never materialized — the undefined 'parse' symbol in xkbcommon's test-internal library
+- **generator().process()** — runs the captured program per input with @INPUT@/@OUTPUT@/@BASENAME@ substitution and yields generated files; xkbcommon drives wayland-scanner for xdg-shell exactly so
+- **program.version()** — parses the first dotted number out of the --version banner; the bison gate in the yacc chain
+- **has_header_symbol answers true for macros** — sys/sysmacros.h's major/makedev are function-like macros and the address-of probe shape answered false for every macro, un-defining MAJOR_IN_SYSMACROS in libdrm and cascading undefined makedev references across wlroots' drm backend — the class previously believed zig glibc noise was this
+- **the link_whole splice carries the static target's implicit own dir** — every meson target implicitly compiles with its own source dir and build mirror on the include path; gtkcssenumtypes.c spells <gtkcss.h> in angle brackets resolved exactly through gtk/css, and the splice moving the unit into the consumer must travel the dir with it — without it gtk-4 died at unit 63 of 914 and 588 downstream link errors cascaded
+- **wayland module staging protocols** — find_protocol answers staging/<name>/<name>-v<version>.xml; gtk's gdk backend reaches ext-background-effect, xdg-system-bell and cursor-shape exactly so. scan_xml resolves the scanner through the composition's program overrides before the host PATH
+- **fallback dependency version truth** — InternalDep.version() answers the fallback subproject's project() version; wlroots gates HAVE_LIBLIFTOFF_0_5 on libliftoff.version() >= 0.5.0 picking the four-argument liftoff_output_apply prototype exactly so
+- **gnome codegen through the composition's own tools** — glib-genmarshal/glib-mkenums/gdbus-codegen resolve through meson.override_find_program before the host PATH; gtk runs its tree's own glib codegen, never a host 2.72 that predates the prototypes wholesale
+- **drop rule consults dependency overrides** — circular compositions substitute host answers with the composition's own; targets must never drop for a host-negative probe the tree itself overrides
+- **project arguments precede target c_args** — glib's gnulib spells -Wno-format-nonliteral per-target against the project's -Werror=format=2 exactly so; the inverted order re-enabled what the suppression disabled
+- **meson.project_source_root() is subproject-scoped** — longest-prefix project scope match; wayland-protocols' pkgdatadir depends on it, wlroots' client-protocol headers 13 to 56
+- **comma-list c_std picks the first non-none candidate** — wlroots 'c23,c11' and libxkbcommon 'gnu99,c99' are ordered preference lists, not literal standard names
+
+Suite: 1371 tests green.
+
 ## 0.224.0
 
 The scoped-truth epoch — six waves completing the wayland/scanner composition chain and the compile-line surface, measured against wlroots, pipewire and the gtk universe:
