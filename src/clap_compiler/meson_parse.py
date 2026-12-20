@@ -374,6 +374,15 @@ class MesonTarget:
         self.kwargs = kwargs
         self.source_dir = source_dir
 
+    def full_path(self):
+        # meson truth: full_path() on a build target is where the artifact
+        # lands — used by test() spellings and install logic; the adoption
+        # truth is the build-side name.
+        return self.name
+
+    def path(self):
+        return self.name
+
 
 class InternalDep:
     def __init__(self, kwargs):
@@ -385,6 +394,18 @@ class InternalDep:
 
     def found(self):
         return True
+
+    def partial_dependency(self, *args, **kwargs):
+        # meson truth: a partial projection of an internal dependency is the
+        # same dependency with a subset of its surface — the compile truth
+        # consumers need is already whole, so the projection is identity.
+        return self
+
+    def version(self):
+        return ""
+
+    def name(self):
+        return ""
 
 
 
@@ -796,6 +817,15 @@ class MesonObject:
 
     def get_compiler(self, lang, **kwargs):
         return Compiler(self.interp, lang)
+
+    def override_find_program(self, name, replacement=None):
+        # meson truth: an override answers every later find_program of the
+        # same name — glib pins its own gdbus-codegen this way so nested
+        # subprojects use the tree-built tool.
+        if not hasattr(self.interp, "_program_overrides"):
+            self.interp._program_overrides = {}
+        self.interp._program_overrides[str(name)] = replacement
+        return None
 
     def current_source_dir(self):
         return str(self.interp.current_dir)
@@ -2109,6 +2139,12 @@ class Interpreter:
     def fn_summary(self, args, kwargs):
         return None
 
+    def fn_install_data(self, args, kwargs):
+        return None
+
+    def fn_add_test_setup(self, args, kwargs):
+        return None
+
     def fn_install_headers(self, args, kwargs):
         return None
 
@@ -2406,6 +2442,9 @@ class Interpreter:
 
     def fn_find_program(self, args, kwargs):
         interp = self
+        overrides = getattr(self, "_program_overrides", {})
+        if args and str(args[0]) in overrides and overrides[str(args[0])] is not None:
+            return overrides[str(args[0])]
 
         class _Prog:
             def __init__(self, name):
@@ -2559,6 +2598,9 @@ class SystemDep:
             return proc.returncode == 0
         except Exception:
             return False
+
+    def partial_dependency(self, *args, **kwargs):
+        return self
 
     def version(self):
         import shutil
