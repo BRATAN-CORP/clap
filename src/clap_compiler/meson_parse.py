@@ -27,6 +27,14 @@ class MesonError(Exception):
     pass
 
 
+class _MesonBreak(Exception):
+    """control-flow sentinel: break unwinds nested blocks to the foreach."""
+
+
+class _MesonContinue(Exception):
+    """control-flow sentinel: continue unwinds nested blocks to the foreach."""
+
+
 # ---------------------------------------------------------------------------
 # Lexer / parser for meson expressions
 # ---------------------------------------------------------------------------
@@ -1271,6 +1279,10 @@ class Interpreter:
                 idx = self._execute_foreach(statements, idx)
             elif first in ("elif", "else", "endif", "endforeach"):
                 idx += 1
+            elif stmt.strip() == "break":
+                raise _MesonBreak()
+            elif stmt.strip() == "continue":
+                raise _MesonContinue()
             else:
                 try:
                     self.execute_statement(stmt)
@@ -1379,7 +1391,12 @@ class Interpreter:
                 self.variables[names[1]] = value
             else:
                 self.variables[names[0]] = value if key is None else value
-            self.execute_block(body)
+            try:
+                self.execute_block(body)
+            except _MesonBreak:
+                break
+            except _MesonContinue:
+                continue
         return end
 
     # -- statements ---------------------------------------------------------
