@@ -20715,6 +20715,32 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_has_header_symbol_macro_truth(tmp_path):
+    """meson truth: has_header_symbol answers true for macros exactly as
+    for functions — sys/sysmacros.h's major/makedev are function-like
+    macros, and the address-of probe shape alone answered false for every
+    macro, un-defining MAJOR_IN_SYSMACROS in libdrm and cascading
+    undefined makedev references across wlroots."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "macro_hit = cc.has_header_symbol('sys/sysmacros.h', 'major')\n"
+        "func_hit = cc.has_header_symbol('stdio.h', 'printf')\n"
+        "absent = cc.has_header_symbol('stdio.h', 'definitely_not_here_xyz')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert interp.variables.get("macro_hit") is True
+    assert interp.variables.get("func_hit") is True
+    assert interp.variables.get("absent") is False
+
+
 def test_meson_wayland_module_staging_protocol(tmp_path):
     """meson wayland module truth: staging protocols spell
     staging/<name>/<name>-v<version>.xml — gtk's gdk backend reaches
