@@ -2533,6 +2533,13 @@ class Interpreter:
                     a = a.replace("@INPUT%d@" % idx, inp)
                 a = a.replace("@INPUT@", input_files[0] if input_files else "")
                 a = a.replace("@OUTPUT@", str(out_path))
+                # meson truth: @BASENAME@/@PLAINNAME@ inside command arguments
+                # substitute the input file's stem/name — weston spells glslang's
+                # --variable-name @BASENAME@ exactly so, and the literal text
+                # otherwise lands inside the generated header as a C identifier.
+                _base0 = os.path.basename(input_files[0]) if input_files else ''
+                _stem0 = _base0.rsplit('.', 1)[0] if '.' in _base0 else _base0
+                a = a.replace('@BASENAME@', _stem0).replace('@PLAINNAME@', _base0)
                 a = a.replace("@OUTDIR@", str(build_dir))
                 a = a.replace("@BUILD_ROOT@", str(self.build_root))
                 resolved.append(a)
@@ -2655,6 +2662,13 @@ class Interpreter:
                     for idx, inp in enumerate(input_files):
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files[0] if input_files else "")
+                    # meson truth: @BASENAME@/@PLAINNAME@ inside command arguments
+                    # substitute the input file's stem/name — weston spells glslang's
+                    # --variable-name @BASENAME@ exactly so, and the literal text
+                    # otherwise lands inside the generated header as a C identifier.
+                    _base0 = os.path.basename(input_files[0]) if input_files else ''
+                    _stem0 = _base0.rsplit('.', 1)[0] if '.' in _base0 else _base0
+                    a = a.replace('@BASENAME@', _stem0).replace('@PLAINNAME@', _base0)
                     a = a.replace("@OUTDIR@", str(build_dir))
                     a = a.replace("@BUILD_ROOT@", str(self.build_root))
                     if outputs:
@@ -2701,6 +2715,13 @@ class Interpreter:
                         for idx, inp in enumerate(input_files):
                             a = a.replace("@INPUT%d@" % idx, inp)
                         a = a.replace("@INPUT@", input_files[0] if input_files else "")
+                        # meson truth: @BASENAME@/@PLAINNAME@ inside command arguments
+                        # substitute the input file's stem/name — weston spells glslang's
+                        # --variable-name @BASENAME@ exactly so, and the literal text
+                        # otherwise lands inside the generated header as a C identifier.
+                        _base0 = os.path.basename(input_files[0]) if input_files else ''
+                        _stem0 = _base0.rsplit('.', 1)[0] if '.' in _base0 else _base0
+                        a = a.replace('@BASENAME@', _stem0).replace('@PLAINNAME@', _base0)
                         a = a.replace("@OUTDIR@", str(build_dir))
                         a = a.replace("@BUILD_ROOT@", str(self.build_root))
                         if outputs:
@@ -2733,6 +2754,13 @@ class Interpreter:
                     for idx, inp in enumerate(input_files):
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files[0] if input_files else "")
+                    # meson truth: @BASENAME@/@PLAINNAME@ inside command arguments
+                    # substitute the input file's stem/name — weston spells glslang's
+                    # --variable-name @BASENAME@ exactly so, and the literal text
+                    # otherwise lands inside the generated header as a C identifier.
+                    _base0 = os.path.basename(input_files[0]) if input_files else ''
+                    _stem0 = _base0.rsplit('.', 1)[0] if '.' in _base0 else _base0
+                    a = a.replace('@BASENAME@', _stem0).replace('@PLAINNAME@', _base0)
                     a = a.replace("@OUTDIR@", str(build_dir))
                     a = a.replace("@BUILD_ROOT@", str(self.build_root))
                     if outputs:
@@ -2777,6 +2805,13 @@ class Interpreter:
                     for idx, inp in enumerate(input_files2):
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files2[0] if input_files2 else "")
+                    # meson truth: @BASENAME@/@PLAINNAME@ inside command arguments
+                    # substitute the input file's stem/name — weston spells glslang's
+                    # --variable-name @BASENAME@ exactly so, and the literal text
+                    # otherwise lands inside the generated header as a C identifier.
+                    _base0 = os.path.basename(input_files2[0]) if input_files2 else ''
+                    _stem0 = _base0.rsplit('.', 1)[0] if '.' in _base0 else _base0
+                    a = a.replace('@BASENAME@', _stem0).replace('@PLAINNAME@', _base0)
                     a = a.replace("@OUTDIR@", str(build_dir))
                     a = a.replace("@BUILD_ROOT@", str(self.build_root))
                     for oidx, out in enumerate(outputs):
