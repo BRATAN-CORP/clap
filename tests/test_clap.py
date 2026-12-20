@@ -20715,6 +20715,32 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_declare_dependency_string_include_pins_declaring_dir(tmp_path):
+    """meson truth: a bare-string include on a declare_dependency pins to
+    the declaring meson.build's own dir — libtiff spells
+    include_directories: 'libtiff' exactly so and every composition
+    consumer's loaders compile against subprojects/libtiff/libtiff;
+    string entries were silently dropped and gdktiff.c never saw tiffio.h."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    (tree / "libtiff").mkdir(parents=True)
+    (tree / "libtiff" / "tiffio.h").write_text("#pragma once\n", encoding="utf-8")
+    (tree / "consumer.c").write_text("#include <tiffio.h>\nint x;\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "dep = declare_dependency(include_directories: 'libtiff')\n"
+        "exe = executable('consumer', 'consumer.c', dependencies: dep)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    consumer = [x for x in targets if x["name"] == "consumer"][0]
+    assert "libtiff" in consumer["includes"], consumer["includes"]
+
+
 def test_meson_gnome_compile_resources(tmp_path):
     """meson truth: gnome.compile_resources drives glib-compile-resources
     over the gresource xml producing <name>.c and <name>.h — gdk compiles

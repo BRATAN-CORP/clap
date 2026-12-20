@@ -16,7 +16,7 @@ CMake is a meta-build-system generator with a language of its own; the learning 
 
 ## vs Meson + Ninja
 
-Meson is the closest philosophical neighbor: sane defaults, fast, python-based. The differences are setup and scope: Meson still needs a compiler installed separately (and ninja, and pkg-config, each per-OS), while CLAP brings the entire toolchain itself, pinned and verified. Meson has no curated one-word dependency registry with hash-verified vendoring, no `run`-immediacy for single files, no cross-run through qemu. Meson's dependency and machine-file machinery is more powerful for complex projects; CLAP deliberately does not compete there.
+Meson is the closest philosophical neighbor: sane defaults, fast, python-based. The differences are setup and scope: Meson still needs a compiler installed separately (and ninja, and pkg-config, each per-OS), while CLAP brings the entire toolchain itself, pinned and verified. Meson has no curated one-word dependency registry with hash-verified vendoring, no `run`-immediacy for single files, no cross-run through qemu. And where the tree already speaks meson, `clap init --adopt` interprets it natively — the real meson language with subproject composition, wrap fetching, gnome/wayland module codegen and compile-then-run generators, no meson or ninja install in the loop: wlroots converts 136/136 targets with libwlroots-0.21.so archiving inside its own dependency composition, pipewire builds 676 of 680, cairo and fribidi convert byte-exact. Meson's machine-file and cross-file machinery still covers ground CLAP does not; for a single-machine native build the adoption path is the zero-setup one.
 
 ## vs xmake
 

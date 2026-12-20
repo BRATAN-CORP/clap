@@ -4243,6 +4243,18 @@ def extract_targets(interp: Interpreter):
                         for sub in _flatten(inner_inc if isinstance(inner_inc, list) else [inner_inc]):
                             if isinstance(sub, IncludeDirs):
                                 dep_inc.extend(sub.paths)
+                            elif isinstance(sub, str):
+                                # meson truth: a bare-string include on a
+                                # declare_dependency pins to the declaring
+                                # meson.build's own dir — libtiff spells
+                                # include_directories: 'libtiff' exactly so
+                                # and every composition consumer's loaders
+                                # compile against subprojects/libtiff/libtiff.
+                                declared = getattr(entry, "declared_in", None)
+                                if declared is not None and not os.path.isabs(sub):
+                                    dep_inc.append(str((Path(declared) / sub).resolve()))
+                                else:
+                                    dep_inc.append(sub)
                     # declare_dependency(sources:) splices the dependency's own
                     # units into every consumer — gvdb is exactly that shape:
                     # a copylib carried as sources on the dependency object.

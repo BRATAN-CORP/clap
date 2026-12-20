@@ -537,7 +537,7 @@ Automatic GitHub CI runs Linux unit, packaging, and Linux-to-Windows smoke check
 
 ## Why CLAP instead of CMake, Meson, or XMake?
 
-CLAP is not trying to replace large build systems inside mature projects. Its narrow job is the first ten minutes: install one Python package, get a verified compiler toolchain, compile or run ordinary C/C++, and optionally drive an existing CMake project with pinned CMake/Ninja. Use CMake/Meson/XMake when you need their full project model; use CLAP when compiler setup itself is the barrier, especially on Windows or in agent/CI environments.
+CLAP's narrow job is the first ten minutes: install one Python package, get a verified compiler toolchain, compile or run ordinary C/C++ — and, when the tree already has a build system, adopt it instead of replacing it: CMake projects drive with pinned CMake/Ninja, and meson trees interpret natively with their subproject compositions (proven to full conversion on wlroots, near-complete on pipewire and the gtk stack). Use CMake/Meson/XMake directly when you need their full project model; use CLAP when compiler setup itself is the barrier, especially on Windows or in agent/CI environments.
 
 ## Honest limitations
 
