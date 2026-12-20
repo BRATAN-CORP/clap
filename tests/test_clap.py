@@ -21702,6 +21702,37 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_custom_target_build_root_and_compiler_exelist(tmp_path):
+    """meson truth: @BUILD_ROOT@ substitutes the project build root and a
+    compiler object in a command array contributes its executable list —
+    fontconfig's cutout.py chain spells [python3, cutout.py, '@INPUT@',
+    '@OUTPUT@', '@BUILD_ROOT@', cpp] exactly so."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "probe.py").write_text(
+        "import sys\n"
+        "open(sys.argv[1], 'w').write('root:' + sys.argv[2] + ' cc:' + sys.argv[-1])\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "py = find_program('python3')\n"
+        "custom_target('probe', output: 'probe.txt',\n"
+        "  command: [py, files('probe.py')[0], '@OUTPUT@', '@BUILD_ROOT@', meson.get_compiler('c')])\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    probe = tree / ".clap-meson" / "probe.txt"
+    assert probe.exists(), "custom target never produced output"
+    body = probe.read_text(encoding="utf-8")
+    assert str(tree / ".clap-meson") in body, body
+    assert body.rstrip().endswith("cc"), body
+
+
 def test_meson_target_include_string_pins_to_spelling_dir(tmp_path):
     """meson truth: a bare string inside a target's include_directories
     pins to the directory of the meson.build spelling it — flac mixes
