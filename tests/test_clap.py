@@ -20082,3 +20082,26 @@ endif
     interp = Interpreter(tree)
     interp.run()
     assert not any("Missing README" in str(w) for w in interp.warnings)
+
+
+def test_init_adopt_force_regenerates_meson_artifacts(tmp_path):
+    """--force wipes .clap-meson before re-adoption: generated artifacts are
+    fossils of the interpreter version that produced them, and the codegen
+    cache skips outputs that already exist — a stale artifact otherwise
+    survives exactly the upgrade meant to fix it."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        """project('demo', 'c', version: '1.0')
+executable('demo', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    (tree / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    fossil = tree / ".clap-meson" / "stale-dir"
+    fossil.mkdir(parents=True)
+    (fossil / "fossil.h").write_text("/* stale */\n", encoding="utf-8")
+    from clap_compiler.cli import _init
+    rc = _init(tree, adopt=True, force=True)
+    assert rc == 0
+    assert not (fossil / "fossil.h").exists()
