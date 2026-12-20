@@ -743,8 +743,35 @@ class MesonObject:
     def __init__(self, interp):
         self.interp = interp
 
+    def _scoped_project_entry(self):
+        interp = self.interp
+        best = None
+        for scope_dir, _name, _version in interp.project_scopes:
+            try:
+                if str(interp.current_dir).startswith(scope_dir):
+                    if best is None or len(scope_dir) >= len(best[0]):
+                        best = scope_dir
+            except TypeError:
+                continue
+        return best
+
     def project_name(self):
-        return self.interp.project_name
+        # meson truth: inside a subproject, meson.project_name() answers the
+        # subproject's own name — graphene composing its library soname as
+        # meson.project_name() / apiversion spells graphene-1.0, and a root
+        # answer would name the library after the host tree instead.
+        interp = self.interp
+        best = None
+        for scope_dir, name, _version in interp.project_scopes:
+            try:
+                if str(interp.current_dir).startswith(scope_dir):
+                    if best is None or len(scope_dir) >= len(best[0]):
+                        best = (scope_dir, name)
+            except TypeError:
+                continue
+        if best is not None:
+            return best[1]
+        return interp.project_name
 
     def project_version(self):
         interp = self.interp
