@@ -3887,10 +3887,13 @@ class ImportModule:
         interp.configure_outputs.append((str(c_out), str(build_dir)))
         return [gen_c, gen_h]
 
-    def _gnome_gdbus_codegen(self, name, kwargs=None):
+    def _gnome_gdbus_codegen(self, name, *xml_args, kwargs=None):
         # meson truth: gnome.gdbus_codegen drives gdbus-codegen over the xml
         # sources and produces <name>.c/<name>.h in the build dir —
         # wireplumber's reserve-device module spells exactly this form.
+        # the xmls ride BOTH channels: gtk master spells them as the
+        # sources: kwarg while gtk 4.14 passes them positionally —
+        # gnome.gdbus_codegen('gtkdbusgenerated', 'gtkdbusinterfaces.xml').
         interp = self._interp
         kwargs = kwargs or {}
         if interp is None:
@@ -3898,9 +3901,11 @@ class ImportModule:
         codegen = self._resolve_gnome_tool(interp, "gdbus-codegen")
         if not codegen:
             return []
-        sources = kwargs.get("sources", [])
-        if not isinstance(sources, list):
-            sources = [sources]
+        sources = list(xml_args)
+        kw_sources = kwargs.get("sources", [])
+        if not isinstance(kw_sources, list):
+            kw_sources = [kw_sources]
+        sources.extend(kw_sources)
         xmls = []
         for s in sources:
             path = Path(str(s))
