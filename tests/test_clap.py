@@ -21631,6 +21631,37 @@ def test_meson_has_members_probes_real_membership(tmp_path):
     interp.run()
 
 
+def test_meson_override_dependency_carries_declaring_project_version(tmp_path):
+    """meson truth: an internal dependency answers the version of the project
+    declaring it no matter which spelling resolves it — gst-plugins-good
+    gates its g_memdup2 compat macro on gio_dep.version() >= 2.67.4 and an
+    empty answer writes the compat macro over glib's real declaration."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    sub = tree / "subprojects" / "libfoo"
+    sub.mkdir(parents=True)
+    (sub / "meson.build").write_text(
+        "project('libfoo', 'c', version: '3.1.4')\n"
+        "dep = declare_dependency()\n"
+        "meson.override_dependency('libfoo', dep)\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('main', 'c')\n"
+        "subproject('libfoo')\n"
+        "dep = dependency('libfoo')\n"
+        "assert(dep.version() == '3.1.4', 'override answers declaring project version')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    failures = [w for w in interp.warnings if "declaring project version" in w]
+    assert not failures, failures
+
+
 def test_meson_bool_to_int_yields_numeric_conf_value(tmp_path):
     """meson truth: bool carries to_int() — fontconfig spells
     iconv_dep.found().to_int() and conf.set with the integer, so the

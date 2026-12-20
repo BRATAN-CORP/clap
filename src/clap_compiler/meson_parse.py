@@ -1100,6 +1100,20 @@ class MesonObject:
         if not hasattr(self.interp, "_dep_overrides"):
             self.interp._dep_overrides = {}
         self.interp._dep_overrides[str(name)] = dep
+        # meson truth: an internal dependency answers the version of the
+        # project declaring it no matter which spelling resolves it —
+        # gst-plugins-good gates its g_memdup2 compat macro on
+        # gio_dep.version() >= 2.67.4, and an empty answer writes the compat
+        # macro over glib's real declaration in every consumer compile. the
+        # fallback-path stamping never fires for override short-circuits, so
+        # the stamp belongs at registration where the version is in scope.
+        if dep is not None and not getattr(dep, "_fallback_version", ""):
+            scopes = getattr(self.interp, "project_scopes", [])
+            if scopes:
+                try:
+                    dep._fallback_version = scopes[-1][2]
+                except Exception:
+                    pass
 
     def add_install_script(self, *a, **k):
         return None
@@ -3081,6 +3095,14 @@ class Interpreter:
         return ok
 
     def fn_assert(self, args, kwargs):
+        # meson truth: assert(condition, message?) aborts evaluation when the
+        # condition is false — trees gate critical probe truths on it. the
+        # error rides the same non-fatal channel as error(): recorded as a
+        # warning, never silently passed.
+        condition = args[0] if args else False
+        if not condition:
+            message = str(args[1]) if len(args) > 1 else "assertion failed"
+            raise MesonError(message)
         return None
 
     def fn_find_program(self, args, kwargs):
