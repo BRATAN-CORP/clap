@@ -4913,8 +4913,32 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str, force
             lines.append(f"flags = [{quoted_flags}]")
         chunks.append("\n".join(lines))
     targets_block = "\n\n".join(chunks)
+    # meson compile truth: units spliced out of whole-linked static donors
+    # compile inside the donor with the donor's own flags in real meson —
+    # the per-file channel carries that surface onto exactly those units
+    # (donor c_args verbatim, -Wno-error when the donor project never opted
+    # into -Werror). the splice recording lives on the interpreter.
+    per_file_chunks = []
+    splice_per_file = getattr(interp, "_splice_per_file", None) or {}
+    for src_key in sorted(splice_per_file):
+        flags = splice_per_file[src_key]
+        if not flags:
+            continue
+        rel_key = src_key
+        try:
+            rel_key = Path(src_key).resolve().relative_to(directory.resolve()).as_posix() if Path(src_key).is_absolute() else src_key
+        except (ValueError, OSError):
+            rel_key = src_key
+        if rel_key.startswith("..") or Path(rel_key).is_absolute():
+            continue
+        quoted_pf = ", ".join(
+            '"' + str(flag).replace("\\", "\\\\").replace('"', '\\"') + '"'
+            for flag in flags
+        )
+        per_file_chunks.append(f'[per-file."{rel_key}"]\nflags = [{quoted_pf}]')
+    per_file_block = ("\n\n" + "\n\n".join(per_file_chunks) + "\n") if per_file_chunks else "\n"
     toml_path.write_text(
-        f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\nwarnings = true\n\n{targets_block}\n',
+        f'{PROJECT_SCHEMA_HINT}[project]\nname = "{project_name}"\nadopted_with = "{__version__}"\nwarnings = true\n\n{targets_block}\n{per_file_block}',
         encoding="utf-8",
     )
     print(f"Created {toml_path} translating {len(extracted)} meson target(s) natively — review, then: clap build .")

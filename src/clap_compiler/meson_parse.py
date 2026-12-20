@@ -4437,6 +4437,62 @@ def extract_targets(interp: Interpreter):
                             src = str(candidate)
                 if src not in target.sources:
                     target.sources.append(src)
+                # meson compile truth: the whole-linked units compile inside
+                # the DONOR static target with the donor's own flags — never
+                # the consumer's. the splice moves the compile into the
+                # consumer, and the per-file channel carries the donor's
+                # compile surface onto exactly those units: the donor's
+                # c_args verbatim, plus -Wno-error when the donor project
+                # never opted into -Werror — pango spells project-wide
+                # -Werror=vla and sysprof-capture's units (written against
+                # sysprof's own flag surface) use variable-length arrays
+                # deliberately, so the consumer's promoted warnings must
+                # demote back for exactly the spliced units.
+                per_file = getattr(interp, "_splice_per_file", None)
+                if per_file is None:
+                    per_file = interp._splice_per_file = {}
+                payload = []
+                donor_cargs = entry.kwargs.get("c_args")
+                if donor_cargs is not None:
+                    for ca in _flatten(donor_cargs if isinstance(donor_cargs, list) else [donor_cargs]):
+                        if isinstance(ca, str) and ca.startswith("-"):
+                            payload.append(ca)
+                # clang diagnostic truth: a blanket -Wno-error does NOT
+                # demote warnings a specific -Werror=vla promoted — only
+                # -Wno-error=vla exactly does. the consumer's spellings
+                # drive the neutralizer set: every -Werror=x the consumer
+                # carries that the donor never opted into demotes back for
+                # the spliced units, because real meson compiles them with
+                # the donor's surface where the promotion never existed.
+                donor_project_args = getattr(entry, "project_args", None) or []
+                donor_cargs_list = [str(a) for a in donor_project_args]
+                consumer_args = list(getattr(target, "project_args", None) or [])
+                consumer_cargs = target.kwargs.get("c_args")
+                if consumer_cargs is not None:
+                    consumer_args.extend(str(a) for a in _flatten(consumer_cargs if isinstance(consumer_cargs, list) else [consumer_cargs]))
+                donor_werror = {str(a) for a in donor_project_args if str(a).startswith("-Werror")}
+                donor_werror |= {a for a in donor_cargs_list if a.startswith("-Werror")}
+                for ca in consumer_args:
+                    ca_text = str(ca)
+                    if not ca_text.startswith("-Werror"):
+                        continue
+                    if ca_text in donor_werror:
+                        continue
+                    if ca_text == "-Werror":
+                        neutralizer = "-Wno-error"
+                    else:
+                        neutralizer = "-Wno-error=" + ca_text.split("=", 1)[1] if "=" in ca_text else "-Wno-error"
+                    if neutralizer not in payload:
+                        payload.append(neutralizer)
+                if payload and isinstance(src, str):
+                    key = src
+                    existing = per_file.get(key)
+                    if existing is None:
+                        per_file[key] = list(payload)
+                    else:
+                        for flag in payload:
+                            if flag not in existing:
+                                existing.append(flag)
             # compile-truth consequence of splicing: the consumer compiles
             # the whole-linked units, so it must offer the includes the
             # units were written against. meson proper compiles them inside

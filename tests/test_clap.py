@@ -21702,6 +21702,59 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_spliced_units_carry_donor_compile_truth(tmp_path):
+    """meson truth: whole-linked units compile inside the donor static
+    target with the donor's flags — pango spells project-wide
+    -Werror=vla while sysprof-capture's units use VLAs deliberately,
+    and clang only demotes a specific -Werror=x with -Wno-error=x."""
+    import os
+    import subprocess
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.cli import main as cli_main
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    sp = tree / "subprojects" / "sp"
+    sp.mkdir(parents=True)
+    (sp / "vla.c").write_text(
+        "int vlasum(int n) { int arr[n]; for (int i=0;i<n;i++) arr[i]=i;"
+        " int s=0; for (int i=0;i<n;i++) s+=arr[i]; return s; }\n",
+        encoding="utf-8",
+    )
+    (sp / "meson.build").write_text(
+        "project('sp', 'c')\n"
+        "libv = static_library('vla', 'vla.c')\n"
+        "vla_dep = declare_dependency(link_whole: libv)\n",
+        encoding="utf-8",
+    )
+    (tree / "main.c").write_text(
+        "int vlasum(int n); int main(void) { return vlasum(4) == 6 ? 0 : 1; }\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "add_project_arguments('-Werror=vla', language: 'c')\n"
+        "spp = subproject('sp')\n"
+        "vla_dep = spp.get_variable('vla_dep')\n"
+        "executable('app', 'main.c', dependencies: vla_dep)\n",
+        encoding="utf-8",
+    )
+    old = os.getcwd()
+    os.chdir(tree)
+    try:
+        assert cli_main(["init", "--adopt", "--force"]) == 0
+        toml = (tree / "clap.toml").read_text(encoding="utf-8")
+        assert "per-file" in toml
+        assert "-Wno-error=vla" in toml
+        assert cli_main(["build"]) == 0
+    finally:
+        os.chdir(old)
+    exe = tree / "bin" / "app"
+    assert exe.exists()
+    assert subprocess.run([str(exe)]).returncode == 0
+
+
 def test_meson_cc_links_args_reach_probe_and_link_args_emit(tmp_path):
     """meson truth: cc.links compiles and links with the caller's args —
     libva probes version-script support with args: ['-shared', symfile],
