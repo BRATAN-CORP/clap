@@ -4917,6 +4917,59 @@ def extract_targets(interp: Interpreter):
             except ValueError:
                 continue
             sources.append(rel)
+        # meson truth: nasm_args is the per-target assembler flag surface —
+        # x264 compiles the same sad-a.asm translation unit twice with
+        # -DBIT_DEPTH=8 / -DBIT_DEPTH=10 into two distinct static libs, and
+        # the flags must land on exactly the .asm units: leaking the defines
+        # into the target's C units would be compile-truth fallout, so the
+        # per-file channel carries them scoped to assembler sources only.
+        nasm_args = target.kwargs.get("nasm_args")
+        if nasm_args is not None:
+            nasm_flags = [
+                str(a) for a in _flatten(nasm_args if isinstance(nasm_args, list) else [nasm_args])
+                if isinstance(a, str) and a.startswith("-")
+            ]
+            if nasm_flags and sources and all(str(s).lower().endswith(".asm") for s in sources):
+                # a pure-assembler target has no C units to leak defines
+                # into — x264's depth-specialized libraries compile nothing
+                # but sad-a.asm exactly so, and target-level flags are the
+                # honest spelling: each target carries its own BIT_DEPTH
+                # with no per-file channel involvement at all.
+                existing_cargs = target.kwargs.get("c_args")
+                merged = list(_flatten(existing_cargs if isinstance(existing_cargs, list) else [existing_cargs])) if existing_cargs is not None else []
+                for flag in nasm_flags:
+                    if flag not in merged:
+                        merged.append(flag)
+                target.kwargs["c_args"] = merged
+                nasm_flags = []
+            if nasm_flags:
+                per_file = getattr(interp, "_splice_per_file", None)
+                if per_file is None:
+                    per_file = interp._splice_per_file = {}
+                conflicts = getattr(interp, "_nasm_per_file_conflicts", None)
+                if conflicts is None:
+                    conflicts = interp._nasm_per_file_conflicts = set()
+                for src in sources:
+                    if not str(src).lower().endswith(".asm"):
+                        continue
+                    if src in conflicts:
+                        continue
+                    existing = per_file.get(src)
+                    if existing is None:
+                        per_file[src] = list(nasm_flags)
+                    elif sorted(existing) == sorted(nasm_flags):
+                        continue
+                    else:
+                        # x264 compiles the same translation unit into two
+                        # depth-specialized static libraries with different
+                        # -DBIT_DEPTH surfaces — a project-wide per-file
+                        # channel cannot express per-(target, source) truth,
+                        # and union-merging would define both depths at once.
+                        # drop the entry honestly rather than emit a compile
+                        # line meson never produces; target-scoped per-file
+                        # is the deferred whole-archive rearchitecture.
+                        del per_file[src]
+                        conflicts.add(src)
         includes = list(gen_inc)
         inc_kw = target.kwargs.get("include_directories")
         raw_inc = []
