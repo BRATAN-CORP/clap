@@ -448,6 +448,25 @@ class InternalDep:
         # consumers need is already whole, so the projection is identity.
         return self
 
+    def as_link_whole(self, *args, **kwargs):
+        # meson truth: as_link_whole() yields the dependency with its
+        # link_with entries promoted to whole-archive embedding — wayfire
+        # spells json.as_link_whole() so libwayfire carries wfjson's units
+        # inside itself exactly as a link_whole kwarg would. model it as a
+        # copy whose link_with surface additionally lives in link_whole; the
+        # splice reads the dependency channel exactly so.
+        projected = InternalDep(dict(self.kwargs))
+        linked = self.kwargs.get("link_with")
+        if linked is not None:
+            existing = projected.kwargs.get("link_whole")
+            merged = []
+            if existing is not None:
+                merged.extend(existing if isinstance(existing, list) else [existing])
+            merged.extend(linked if isinstance(linked, list) else [linked])
+            projected.kwargs["link_whole"] = merged
+        projected.declared_in = self.declared_in
+        return projected
+
     def get_variable(self, varname=None, default=None, *args, **kwargs):
         variables = self.kwargs.get("variables") or {}
         # meson truth: get_variable(pkgconfig: 'x', internal: 'y') answers
@@ -4186,7 +4205,13 @@ def _apply_mesondefine(content, values):
         m = _re.match(r"^#mesondefine\s+([A-Za-z0-9_]+)\s*$", line)
         if m:
             key = m.group(1)
-            if key in values and values[key] not in (False, None):
+            if key in values and not (values[key] is None or (isinstance(values[key], bool) and values[key] is False)):
+                # meson truth: a NUMBER conf value always defines — including
+                # zero. wayfire conf_data.set('WF_HAS_XWAYLAND', 0) must write
+                # '#define WF_HAS_XWAYLAND 0', and python's 0 == False made
+                # the membership test convict the integer as boolean-false,
+                # writing #undef and leaving the identifier undeclared in
+                # every plugin compile.
                 value = values[key]
                 if value is True:
                     out.append("#define %s" % key)
@@ -4225,7 +4250,22 @@ def extract_targets(interp: Interpreter):
     def _splice_link_whole(target, depth=0):
         if depth > 4:
             return
-        whole = target.kwargs.get("link_whole")
+        raw_whole = target.kwargs.get("link_whole")
+        whole = list(_flatten(raw_whole if isinstance(raw_whole, (list, tuple)) else ([raw_whole] if raw_whole is not None else [])))
+        # meson truth: declare_dependency(link_whole: x) propagates the
+        # whole-archive embedding through the dependency itself — wayfire
+        # spells libwayfire = declare_dependency(link_whole: libwayfire_sta)
+        # and executable('wayfire') consumes only the dependency, so the
+        # kwarg channel is empty while the whole-archive truth lives inside
+        # the InternalDep. without walking it the wayfire binary compiles
+        # main.cpp alone and every wf:: symbol is undefined at link.
+        dep_val = target.kwargs.get("dependencies")
+        if dep_val is not None:
+            for dep_entry in _flatten(dep_val if isinstance(dep_val, list) else [dep_val]):
+                if isinstance(dep_entry, InternalDep):
+                    dep_whole = dep_entry.kwargs.get("link_whole")
+                    if dep_whole:
+                        whole.extend(_flatten(dep_whole if isinstance(dep_whole, list) else [dep_whole]))
         if not whole:
             return
         for entry in _flatten(whole if isinstance(whole, list) else [whole]):
