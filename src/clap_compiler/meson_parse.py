@@ -766,7 +766,17 @@ class Compiler:
         return self._probe_compile(self._source_text(source))
 
     def links(self, source, args=None, kwargs=None):
-        return self.interp.probe_link(self._source_text(source), self.lang)
+        # meson truth: cc.links compiles AND links the probe with the caller's
+        # args — libva spells cc.links(probe, args: ['-shared', symfile_arg])
+        # to test version-script support, and the answer is meaningless
+        # without the flags reaching the link line.
+        kwargs = kwargs or {}
+        probe_args = list(args or [])
+        if not probe_args:
+            kw_args = kwargs.get("args")
+            if kw_args:
+                probe_args = list(_flatten(kw_args if isinstance(kw_args, list) else [kw_args]))
+        return self.interp.probe_link(self._source_text(source), self.lang, args=[str(a) for a in probe_args])
 
     def get_id(self):
         return "clang"
@@ -4991,6 +5001,17 @@ def extract_targets(interp: Interpreter):
                 if name in interp.options:
                     return interp.options[name]
                 return getattr(interp, "_BUILTIN_OPTIONS", {}).get(name, False)
+            # meson truth: link_args reaches the final link line verbatim —
+            # libva spells link_args: '-Wl,-version-script,<path>' exactly so
+            # its .symver-versioned objects resolve their version nodes, and
+            # dropping the kwarg mis-links every versioned library in the
+            # composition with 'undefined version' diagnostics.
+            target_link_args = []
+            raw_link_args = target.kwargs.get("link_args")
+            if raw_link_args is not None:
+                for la in _flatten(raw_link_args if isinstance(raw_link_args, list) else [raw_link_args]):
+                    if isinstance(la, str) and la:
+                        target_link_args.append(la)
             extra = {}
             for std_key, std_opt in (("c_std", "c_std"), ("cpp_std", "cpp_std")):
                 std_val = _scoped_std(std_opt)
@@ -5020,6 +5041,7 @@ def extract_targets(interp: Interpreter):
                 # target's own artifact as a missing input.
                 "link": [n for n in link_names if n != target.name],
                 "libraries": sorted(set(link_libs)),
+                "link_flags": target_link_args,
                 "flags": flags,
                 "meson_build_include": build_rel,
                 "missing_sources": missing,
