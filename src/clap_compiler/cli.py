@@ -4949,6 +4949,11 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             return False
         _root_meson = directory / "meson.build"
         _has_project_cmake = bool(inputs.cmake_files) and _is_project_cmake(inputs.cmake_files)
+        if _root_meson.is_file() and not (directory / "CMakeLists.txt").is_file():
+            # a root meson.build outranks any nested CMakeLists.txt: meson
+            # trees routinely carry cmake fragments inside subprojects/ wraps
+            # or test fixtures, and none of them are the tree's build truth.
+            _has_project_cmake = False
         if _root_meson.is_file() and not _has_project_cmake:
             # meson is the second build-system truth the adoption speaks.
             # like the cmake path the interpreter executes the tree's own
