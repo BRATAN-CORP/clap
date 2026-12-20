@@ -412,6 +412,14 @@ class InternalDep:
         # consumers need is already whole, so the projection is identity.
         return self
 
+    def get_variable(self, varname=None, default=None, *args, **kwargs):
+        variables = self.kwargs.get("variables") or {}
+        if isinstance(variables, dict) and varname is not None and varname in variables:
+            return variables[varname]
+        if default is not None:
+            return default
+        return kwargs.get("default_value", "")
+
     def version(self):
         return ""
 
@@ -463,6 +471,18 @@ class Compiler:
     def __init__(self, interp, lang):
         self.interp = interp
         self.lang = lang
+
+    def get_define(self, *args, **kwargs):
+        # a define's expansion is compile-time truth the probe layer does not
+        # evaluate; the empty spelling is meson's not-found answer.
+        return ""
+
+    def cmd_array(self):
+        return []
+
+    def get_linker_id(self):
+        # clap compiles and links through zig, whose linker driver is lld.
+        return "ld.lld"
 
     def _probe_compile(self, source, args=None):
         return self.interp.probe_compile(source, self.lang, args or [])
@@ -793,6 +813,10 @@ class MesonObject:
             except TypeError:
                 continue
         return best
+
+    def add_devenv(self, *args, **kwargs):
+        # devenv only affects interactive `meson devenv` shells.
+        return None
 
     def project_name(self):
         # meson truth: inside a subproject, meson.project_name() answers the
@@ -1726,6 +1750,7 @@ class Interpreter:
         # project arguments are per-project compile truth — a subproject
         # starts with none of the parent's, exactly meson's scoping.
         self.variables.pop("__project_args", None)
+        self.variables.pop("__project_link_args", None)
         try:
             self.execute_file(str(path))
         finally:
@@ -2498,6 +2523,27 @@ class Interpreter:
         existing.extend(stringify(a) for a in _flatten(args))
         self.variables["__project_args"] = existing
 
+    def fn_add_project_link_arguments(self, args, kwargs):
+        # scoped exactly like add_project_arguments; the manifest carries no
+        # raw link-flag channel yet, so these are recorded for scoping truth
+        # and applied when the emission channel exists.
+        existing = self.variables.get("__project_link_args", [])
+        existing.extend(stringify(a) for a in _flatten(args))
+        self.variables["__project_link_args"] = existing
+
+    def fn_install_emptydir(self, args, kwargs):
+        return None
+
+    def fn_alias_target(self, args, kwargs):
+        # aliases only rename ninja invocation targets, which clap does not
+        # model — compile truth is unaffected.
+        return None
+
+    def fn_run_target(self, args, kwargs):
+        # run_target is a ninja-invoked arbitrary command (lint/format/CI
+        # helpers) — never part of the compile graph.
+        return None
+
     def fn_add_languages(self, args, kwargs):
         # clap compiles through zig: c-family languages are supported,
         # external assemblers (nasm) are not — exactly like meson answering
@@ -2580,7 +2626,15 @@ class NotFound:
 
 
 class Disabler:
-    pass
+    # meson truth: every method call on a disabler answers the disabler
+    # itself — chained use inside disabled branches never errors.
+    def found(self):
+        return False
+
+    def __getattr__(self, item):
+        if item.startswith("__"):
+            raise AttributeError(item)
+        return lambda *a, **k: self
 
 
 class SubprojectNotFound:
@@ -2733,6 +2787,11 @@ class _PythonInstallation:
     def language_version(self):
         import sys as _s
         return "%d.%d" % (_s.version_info[0], _s.version_info[1])
+
+    def dependency(self, *args, **kwargs):
+        # python.dependency() for clap's compile truth carries no include or
+        # link surface of its own — extension embedding is out of scope.
+        return InternalDep({})
 
 
 class MkenumsResult(list):
