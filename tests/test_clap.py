@@ -20553,6 +20553,31 @@ def test_link_flags_drop_unsupported_exclude_libs(tmp_path):
     assert not any("exclude-libs" in f for f in result)
 
 
+def test_meson_find_program_multi_name_fallback(tmp_path):
+    """meson truth: multiple positional names are fallback candidates probed
+    in order — find_program('glslang', 'glslangValidator') answers
+    glslangValidator wherever the first spelling is absent (every
+    Debian-shaped host). probing only the first name answered not-found and
+    wlroots' subdir_done() skipped the entire vulkan shader codegen."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, stringify
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    probe = tree / "secondname-probe"
+    probe.write_text("#!/bin/sh\n", encoding="utf-8")
+    probe.chmod(0o755)
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nprog = find_program('nonexistent-first-xqz', 'secondname-probe', required: false)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    prog = interp.variables.get("prog")
+    assert prog.found()
+    assert stringify(prog).endswith("secondname-probe")
+
+
 def test_meson_link_whole_splice_preserves_paths_and_includes(tmp_path):
     """compile-truth consequence of source splicing: the consumer compiles
     the whole-linked units, so their spellings must pin to root-relative
