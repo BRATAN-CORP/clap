@@ -2363,7 +2363,29 @@ class Interpreter:
             cmd = kwargs["command"]
             flat = _flatten(cmd if isinstance(cmd, list) else [cmd])
             argv = [stringify(x) for x in flat]
-            argv = [a.replace("@INPUT@", str(self.current_dir / str(input_arg)) if input_arg else "").replace("@OUTPUT@", str(out_path)) for a in argv]
+            # meson truth: input: accepts a LIST whose entries are generated
+            # files exactly like source files — vpx's rtcd chain spells
+            # input: [config_mk] + rtcd_py with indexed @INPUT0@/@INPUT1@
+            # substitution, config_mk itself a configure_file output.
+            # resolving only the first entry and leaving the indexes literal
+            # starved rtcd.py of every argument and vpx_dsp/vp8/vp9 rtcd
+            # headers never generated — the whole libvpx compile cascade.
+            raw_inputs = kwargs.get("input") or []
+            if not isinstance(raw_inputs, list):
+                raw_inputs = [raw_inputs]
+            input_files = _input_paths(raw_inputs, self.current_dir)
+            resolved = []
+            for a in argv:
+                if a.strip() == "@INPUT@":
+                    resolved.extend(input_files)
+                    continue
+                for idx, inp in enumerate(input_files):
+                    a = a.replace("@INPUT%d@" % idx, inp)
+                a = a.replace("@INPUT@", input_files[0] if input_files else "")
+                a = a.replace("@OUTPUT@", str(out_path))
+                a = a.replace("@OUTDIR@", str(build_dir))
+                resolved.append(a)
+            argv = resolved
             # python scripts run through the host interpreter when the file
             # is not directly executable — meson does the same resolution.
             if argv and argv[0].endswith(".py") and not os.access(argv[0], os.X_OK):
@@ -2373,6 +2395,9 @@ class Interpreter:
                 # capture: true — stdout IS the output file content.
                 if kwargs.get("capture") and proc.returncode == 0 and proc.stdout:
                     out_path.write_bytes(proc.stdout)
+                    self.configure_outputs.append((str(out_path), str(build_dir)))
+                    return GeneratedFile(out_rel, str(self.current_dir), str(build_dir))
+                if not kwargs.get("capture") and proc.returncode == 0 and out_path.exists():
                     self.configure_outputs.append((str(out_path), str(build_dir)))
                     return GeneratedFile(out_rel, str(self.current_dir), str(build_dir))
             except Exception:

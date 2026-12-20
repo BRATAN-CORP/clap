@@ -21702,6 +21702,43 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_configure_file_command_indexed_inputs(tmp_path):
+    """meson truth: configure_file(command:) substitutes @INPUT0@/@INPUT1@
+    across the input list whose entries may themselves be generated files —
+    vpx's rtcd chain spells input: [config_mk] + rtcd_py with the config
+    riding inside --config=@INPUT0@ exactly so."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "gen.py").write_text(
+        "import sys\n"
+        "out = sys.argv[1]\n"
+        "cfgs = [a.split('=', 1)[1] for a in sys.argv[2:] if a.startswith('--cfg=')]\n"
+        "srcs = [a for a in sys.argv[2:] if not a.startswith('--')]\n"
+        "text = ''.join(open(c).read() for c in cfgs) + ''.join(open(s).read() for s in srcs)\n"
+        "open(out, 'w').write('count:' + str(len(text)))\n",
+        encoding="utf-8",
+    )
+    (tree / "a.txt").write_text("AAAA\n", encoding="utf-8")
+    (tree / "b.txt").write_text("BB\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "gen = find_program('gen.py')\n"
+        "base = configure_file(command: [gen, '@OUTPUT@', '@INPUT@'], input: 'a.txt', output: 'base.txt')\n"
+        "configure_file(command: [gen, '@OUTPUT@', '--cfg=@INPUT0@', '@INPUT1@'], input: [base, 'b.txt'], output: 'final.txt')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    final = tree / ".clap-meson" / "final.txt"
+    assert final.exists(), "indexed configure_file chain never produced output"
+    # count = len('count:5') + len('BB\n') = 7 + 3 = 10 — the generated
+    # base content (itself 'count:5') plus b.txt.
+    assert final.read_text(encoding="utf-8").strip() == "count:10"
+
+
 def test_meson_nasm_asm_units_assemble_with_host_nasm(tmp_path):
     """meson truth: .asm units are nasm syntax, not gas — zig cc cannot
     parse them. dav1d/SVT-JPEG-XS/vpx spell hand-written x86 assembly
