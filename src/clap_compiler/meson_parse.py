@@ -1656,9 +1656,25 @@ class Interpreter:
             if provide is not None and provide[0] not in candidates:
                 candidates.insert(0, provide[0])
             for candidate in candidates:
-                if not (self.root / "subprojects" / candidate / "meson.build").exists():
-                    self._ensure_subproject(candidate)
-                sub_build = self.root / "subprojects" / candidate / "meson.build"
+                # meson truth: dependency fallback resolves the subproject
+                # against the spelling project's own universe — glib nested
+                # inside gtk carries gvdb in glib/subprojects/, never in the
+                # host tree's root. same ancestry walk subproject() makes.
+                probe = self.current_dir
+                sp_dir = self.root / "subprojects" / candidate
+                while True:
+                    nested = probe / "subprojects" / candidate
+                    if (nested / "meson.build").exists():
+                        sp_dir = nested
+                        break
+                    if probe == self.root or probe.parent == probe:
+                        break
+                    probe = probe.parent
+                if not (sp_dir / "meson.build").exists():
+                    fetched = self._ensure_subproject(candidate)
+                    if fetched is not None:
+                        sp_dir = fetched
+                sub_build = sp_dir / "meson.build"
                 if sub_build.exists():
                     cache = getattr(self, "_subproject_cache", {})
                     if not hasattr(self, "_subproject_cache"):
@@ -2099,6 +2115,12 @@ class Interpreter:
             if not url:
                 return None
             try:
+                if target.exists() and not (target / "meson.build").exists() and not any(target.iterdir()):
+                    # a git submodule placeholder is an empty directory — the
+                    # clone below cannot write into an existing path, and meson
+                    # truth is the wrap replaces the placeholder entirely.
+                    import shutil as _sh2
+                    _sh2.rmtree(target, ignore_errors=True)
                 argv = ["git", "clone", "--depth", "1"]
                 if revision:
                     argv += ["--branch", revision]
