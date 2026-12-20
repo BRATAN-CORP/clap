@@ -870,6 +870,13 @@ class Interpreter:
         self.project_version = ""
         self.project_scopes = []
         self.options = {}
+        # meson truth: options are scoped per project — get_option inside a
+        # subproject answers the subproject's own option value, never the
+        # parent's same-named one. keyed by directory string; resolution
+        # walks the current dir's ancestry so a subproject without its own
+        # spelling inherits the nearest ancestor's (core options like
+        # prefix live on the root exactly so).
+        self._dir_options = {}
         self.dep_registry = {}
         self.probe_cache = {}
         self.zig = zig or os.environ.get("CLAP_ZIG") or str(
@@ -900,7 +907,20 @@ class Interpreter:
                     m = _re.match(r"^option\s*\(\s*'([^']+)'(.*)\)\s*$", stmt, _re.S)
                     if m:
                         name, rest = m.group(1), m.group(2)
-                        if not overwrite and name in self.options:
+                        if name in self._dir_options.get(str(directory), {}):
+                            # pinned by a parent's subproject(default_options:)
+                            # before the file even loaded — the spelling wins
+                            # over the subproject's own default exactly like
+                            # meson's -D command line.
+                            continue
+                        # dir-scope records the subproject's own default
+                        # unconditionally: meson namespaces options per
+                        # project, so gvdb's tests default is gvdb's even when
+                        # glib's same-named option loaded first. the shared
+                        # global dict keeps its first-wins semantics for the
+                        # unscoped fallback only.
+                        scoped_fresh = str(directory) not in self._dir_options or name not in self._dir_options[str(directory)]
+                        if not overwrite and name in self.options and not scoped_fresh:
                             continue
                         type_m = _re.search(r"type\s*:\s*'(\w+)'", rest)
                         val_m = _re.search(r"value\s*:\s*(true|false|'[^']*'|\d+)", rest)
@@ -917,7 +937,9 @@ class Interpreter:
                                 default = raw[1:-1]
                             else:
                                 default = int(raw)
-                        self.options[name] = default
+                        if overwrite or name not in self.options:
+                            self.options[name] = default
+                        self._dir_options.setdefault(str(directory), {})[name] = default
                 break
 
     _BUILTIN_OPTIONS = {
@@ -929,9 +951,38 @@ class Interpreter:
     }
 
     def get_option(self, name):
+        probe = self.current_dir
+        while True:
+            scoped = self._dir_options.get(str(probe))
+            if scoped and name in scoped:
+                return scoped[name]
+            if probe == self.root or probe.parent == probe:
+                break
+            probe = probe.parent
         if name in self.options:
             return self.options[name]
         return self._BUILTIN_OPTIONS.get(name, False)
+
+    def apply_default_options(self, directory, defaults):
+        # subproject('x', default_options:) truth: the parent's spellings
+        # override the subproject's own option file defaults exactly as the
+        # -D command line would.
+        if not defaults:
+            return
+        scope = self._dir_options.setdefault(str(directory), {})
+        if isinstance(defaults, dict):
+            items = list(defaults.items())
+        else:
+            items = []
+            for entry in _flatten(defaults if isinstance(defaults, list) else [defaults]):
+                text = str(entry)
+                if "=" in text:
+                    key, _, val = text.partition("=")
+                    items.append((key.strip(), val.strip()))
+        for key, val in items:
+            if isinstance(val, str) and val in ("true", "false"):
+                val = val == "true"
+            scope[str(key)] = val
 
     # -- probe machinery --------------------------------------------------
     def probe_compile(self, source, lang="c", args=None):
@@ -2284,6 +2335,7 @@ class Interpreter:
                 missing = SubprojectNotFound()
                 self._subproject_cache[name] = missing
                 return missing
+        self.apply_default_options(sub_dir, kwargs.get("default_options"))
         scope = self._execute_scoped_subproject(sub_dir / "meson.build")
         self._subproject_scopes[name] = scope
         result = _Subproject()

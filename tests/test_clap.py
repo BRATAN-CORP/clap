@@ -19800,3 +19800,75 @@ subdir('sub')
     out = tree / ".clap-meson" / "sub" / "out.h"
     assert out.exists(), "codegen output missing — program resolved cwd-relative"
     assert "generated" in out.read_text(encoding="utf-8")
+
+
+def test_meson_subproject_default_options_override_subproject_defaults(tmp_path):
+    """subproject('x', default_options: {'tests': false}) pins the option
+    against the subproject's own meson.options default — glib spellings
+    exactly so for gvdb, whose tests must never materialize inside glib."""
+    tree = tmp_path / "tree"
+    sub = tree / "subprojects" / "gvdb"
+    sub.mkdir(parents=True)
+    (tree / "meson.build").write_text(
+        """project('parent', 'c', version: '1.0')
+subproject('gvdb', default_options: {'tests': false})
+""",
+        encoding="utf-8",
+    )
+    (sub / "meson.options").write_text(
+        "option('tests', type: 'boolean', value: true)\n",
+        encoding="utf-8",
+    )
+    (sub / "meson.build").write_text(
+        """project('gvdb', 'c', version: '0.0')
+if get_option('tests')
+  executable('gvdb-tests', 'test.c')
+endif
+""",
+        encoding="utf-8",
+    )
+    (sub / "test.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(tree)
+    interp.run()
+    extracted = extract_targets(interp)
+    assert all(t["name"] != "gvdb-tests" for t in extracted), extracted and [t["name"] for t in extracted]
+
+
+def test_meson_subproject_own_option_default_is_scoped(tmp_path):
+    """without a pin the subproject's own meson.options default answers
+    get_option inside the subproject even when the parent defines the same
+    name differently — options are namespaced per project in meson."""
+    tree = tmp_path / "tree"
+    sub = tree / "subprojects" / "child"
+    sub.mkdir(parents=True)
+    (tree / "meson.options").write_text(
+        "option('feature', type: 'boolean', value: false)\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        """project('parent', 'c', version: '1.0')
+subproject('child')
+""",
+        encoding="utf-8",
+    )
+    (sub / "meson.options").write_text(
+        "option('feature', type: 'boolean', value: true)\n",
+        encoding="utf-8",
+    )
+    (sub / "meson.build").write_text(
+        """project('child', 'c', version: '0.0')
+if get_option('feature')
+  executable('child-bin', 'main.c')
+endif
+""",
+        encoding="utf-8",
+    )
+    (sub / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(tree)
+    interp.run()
+    extracted = extract_targets(interp)
+    assert any(t["name"] == "child-bin" for t in extracted)
