@@ -1488,6 +1488,10 @@ command definitions back out of the sources — generates with all 47
 command entries, and the clap-built zipsh interprets `add`/`cat`/`stat`
 against real archives end to end.
 
+## gstreamer — the core library archives, zero-edit
+
+[gstreamer](https://gitlab.freedesktop.org/gstreamer/gstreamer) — the multimedia framework underneath linux audio/video — converts through the meson interpreter as a full mono-repo: adoption extracts 2285 native targets across the core and every plugin subproject. `libgstreamer-1.0.so` archives with all 78 core units compiling zero-error — including the flex/bison parser chain, where configure_file output feeds custom_target input and the indexed `@OUTPUT0@`/`@OUTPUT1@` codegen writes `lex.priv_gst_parse_yy.c` and `grammar.tab.c` exactly as meson drives it — plus `libgstbase-1.0.so`, `libgstcontroller-1.0.so`, `libgstapp`, `libgstnet`, `libgsttag`, `libgstrtsp-1.0.so`, `libgstmpegts` and dozens of plugin libraries. remainder classified: the gl library's window-system probing depth and long-tail plugin deps.
+
 ## libdisplay-info — validated end to end, zero-edit
 
 [libdisplay-info](https://gitlab.freedesktop.org/emersion/libdisplay-info) — the edid/displayid parser underneath every wayland compositor — converts through the meson interpreter with zero edits: `libdisplay-info.so` archives with zero errors and both diagnostic tools (`di-edid-decode`, `di-print`) build and link.
