@@ -4892,6 +4892,15 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str, force
             lines.append(f'c_std = "{target["c_std"]}"')
         if target.get("cpp_std"):
             lines.append(f'cpp_std = "{target["cpp_std"]}"')
+        # meson compile-line truth: non-define compile arguments (the
+        # '-include' + path force-include of a generated config.h above all)
+        # ride onto the target as flags, paired tokens in order.
+        if target.get("flags"):
+            quoted_flags = ", ".join(
+                '"' + str(flag).replace("\\", "\\\\").replace('"', '\\"') + '"'
+                for flag in target["flags"]
+            )
+            lines.append(f"flags = [{quoted_flags}]")
         chunks.append("\n".join(lines))
     targets_block = "\n\n".join(chunks)
     toml_path.write_text(
