@@ -1,5 +1,5 @@
 {
-  "version": "0.227.0",
+  "version": "0.228.0",
   "description": "Zero-setup C/C++ compiler frontend",
   "homepage": "https://github.com/BRATAN-CORP/clap",
   "license": "MIT",
@@ -8,8 +8,8 @@
     "cmake",
     "ninja"
   ],
-  "url": "https://files.pythonhosted.org/packages/20/f0/25f02f6665db6e0ba424c7ebe9c1721c7a9666eab8c01674d9c03cc008bb/clap_compiler-0.227.0-py3-none-any.whl#/clap-compiler.zip",
-  "hash": "sha256:ce7b5b118aa434df0b7608c3228b2326288fc42bca5f507dc7a68a2a90d28bef",
+  "url": "https://files.pythonhosted.org/packages/8e/5b/a437176499ddfb362dc50d7c838861417ed876a3b1df73a8ee831a4cd972/clap_compiler-0.228.0-py3-none-any.whl#/clap-compiler.zip",
+  "hash": "sha256:e895752f56b7578b51168dad64f320d228058ea589247ff5383ec3b449f030c4",
   "pre_install": [
     "$launcher = Join-Path $dir 'clap.ps1'",
     "@'",
