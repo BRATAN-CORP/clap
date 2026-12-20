@@ -1946,10 +1946,14 @@ class Interpreter:
                             proc = subprocess.run(["python3", script] + resolved, cwd=str(build_dir), timeout=120, capture_output=True)
                             if proc.returncode == 0 and proc.stdout:
                                 out_file.write_bytes(proc.stdout)
+                            elif proc.returncode != 0:
+                                self.warnings.append("codegen %s rc=%d: %s" % (os.path.basename(script), proc.returncode, (proc.stderr or b"")[:200]))
                         else:
-                            subprocess.run(["python3", script] + resolved, cwd=str(build_dir), timeout=120, capture_output=True)
-                    except Exception:
-                        pass
+                            proc = subprocess.run(["python3", script] + resolved, cwd=str(build_dir), timeout=120, capture_output=True)
+                            if proc.returncode != 0:
+                                self.warnings.append("codegen %s rc=%d: %s" % (os.path.basename(script), proc.returncode, (proc.stderr or b"")[:200]))
+                    except Exception as exc:
+                        self.warnings.append("codegen %s failed: %s" % (os.path.basename(script), exc))
         # generic external-program head: any resolvable executable drives the
         # codegen with the same substitution contract — orcc, glib-mkenums,
         # and every other system tool meson trees spell directly. this is the
@@ -2351,11 +2355,23 @@ class Interpreter:
                 # and a program found in tools/ must still resolve there
                 # when a later glib/meson.build command stringifies it.
                 import shutil
-                self._resolved = shutil.which(self._name)
-                if self._resolved is None:
+                self._resolved = None
+                if os.sep in self._name or (os.altsep and os.altsep in self._name):
+                    # a spelling with a path component is a file inside the
+                    # tree, never a PATH lookup — and shutil.which would
+                    # "find" it relative to the process cwd, pinning whatever
+                    # directory the adoption happened to run from instead of
+                    # the tree (gtk's build-aux/meson/gen-visibility-macros.py
+                    # resolved when clap init ran anywhere but the tree root).
                     candidate = interp.current_dir / self._name
                     if candidate.exists():
                         self._resolved = str(candidate)
+                else:
+                    self._resolved = shutil.which(self._name)
+                    if self._resolved is None:
+                        candidate = interp.current_dir / self._name
+                        if candidate.exists():
+                            self._resolved = str(candidate)
 
             def found(self):
                 if self._resolved is not None:
