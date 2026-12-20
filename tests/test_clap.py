@@ -21702,6 +21702,42 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_link_whole_carries_donor_static_link_edges(tmp_path):
+    """meson truth: link edges propagate transitively through static
+    libraries — gtk spells libgsk link_with: libgsk_f16c and gtk-4
+    whole-archives libgsk; the f16c archive must reach the final link."""
+    import os
+    import subprocess
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.cli import main as cli_main
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "b.c").write_text("int bsym(void) { return 7; }\n", encoding="utf-8")
+    (tree / "a.c").write_text("int bsym(void); int asym(void) { return bsym() + 1; }\n", encoding="utf-8")
+    (tree / "main.c").write_text(
+        "int asym(void); int main(void) { return asym() == 8 ? 0 : 1; }\n", encoding="utf-8"
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "libb = static_library('b', 'b.c')\n"
+        "liba = static_library('a', 'a.c', link_with: libb)\n"
+        "exe = executable('app', 'main.c', link_whole: liba)\n",
+        encoding="utf-8",
+    )
+    old = os.getcwd()
+    os.chdir(tree)
+    try:
+        assert cli_main(["init", "--adopt", "--force"]) == 0
+        assert cli_main(["build"]) == 0
+    finally:
+        os.chdir(old)
+    exe = tree / "bin" / "app"
+    assert exe.exists()
+    assert subprocess.run([str(exe)]).returncode == 0
+
+
 def test_meson_gdbus_codegen_positional_xml(tmp_path):
     """meson truth: gdbus_codegen accepts xmls positionally AND through
     sources: — gtk master spells the kwarg, gtk 4.14 spells
