@@ -19893,3 +19893,40 @@ executable('demo', 'main.c')
     gen = GeneratedFile("gen.h", str(tree), str(tree / ".clap-meson"))
     assert gen.full_path().endswith("gen.h")
     assert gen.full_path().startswith("/")
+
+
+def test_meson_mkenums_configure_copied_templates(tmp_path):
+    """gnome.mkenums h_template/c_template spelled as configure_file copies
+    resolve through GeneratedFile paths, not python reprs — harfbuzz's
+    hb-gobject-enums chain depends on exactly this shape."""
+    (tmp_path / "meson.build").write_text(
+        """project('demo', 'c', version: '1.0')
+gnome = import('gnome')
+h_templ = configure_file(input: 'enums.h.tmpl', output: 'enums-tmp.h.tmpl', copy: true)
+c_templ = configure_file(input: 'enums.c.tmpl', output: 'enums-tmp.c.tmpl', copy: true)
+enums = gnome.mkenums('demo-enums', sources: ['demo.h'], h_template: h_templ, c_template: c_templ, identifier_prefix: 'demo_', symbol_prefix: 'demo')
+library('demo', ['demo.c', enums[0]])
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "enums.h.tmpl").write_text(
+        "/*** BEGIN file-header ***/\n#pragma once\n/*** END file-header ***/\n"
+        "/*** BEGIN value-header ***/\n#define ENUM_@enum_name@ 1\n/*** END value-header ***/\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "enums.c.tmpl").write_text(
+        "/*** BEGIN file-header ***/\n#include \"enums.h\"\n/*** END file-header ***/\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "demo.h").write_text("typedef enum { DEMO_A } DemoEnum;\n", encoding="utf-8")
+    (tmp_path / "demo.c").write_text("int demo(void){return 0;}\n", encoding="utf-8")
+    import shutil
+    if not shutil.which("glib-mkenums"):
+        import pytest
+        pytest.skip("glib-mkenums not installed")
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(tmp_path)
+    interp.run()
+    assert (tmp_path / ".clap-meson" / "demo-enums.h").exists()
+    assert (tmp_path / ".clap-meson" / "demo-enums.c").exists()

@@ -2664,10 +2664,11 @@ class ImportModule:
         if not isinstance(sources, list):
             sources = [sources]
         hdrs = []
-        for s in sources:
-            path = Path(s)
+        for s in _flatten(sources):
+            s_text = stringify(s)
+            path = Path(s_text)
             if not path.is_absolute():
-                path = interp.current_dir / path
+                path = interp.current_dir / s_text
             hdrs.append(str(path))
         build_dir = interp.build_dir_for(interp.current_dir)
         build_dir.mkdir(parents=True, exist_ok=True)
@@ -2676,9 +2677,13 @@ class ImportModule:
             template = kwargs.get(template_key)
             if template is None:
                 continue
-            tpath = Path(str(template))
+            # the template is often a configure_file copy — a GeneratedFile
+            # whose str() is a python repr, not a path. harfbuzz spells its
+            # hb-gobject-enums templates exactly so.
+            template_text = stringify(template)
+            tpath = Path(template_text)
             if not tpath.is_absolute():
-                tpath = interp.current_dir / str(template)
+                tpath = interp.current_dir / template_text
             if not tpath.exists():
                 continue
             try:
