@@ -20435,6 +20435,65 @@ configure_file(input: 'gen.py.in', output: 'gen.py', configuration: conf)
     assert os.access(str(out), os.X_OK)
 
 
+def test_meson_configure_file_cmake_format(tmp_path):
+    """meson truth: format 'cmake@' processes cmake-style templates —
+    '#cmakedefine KEY rest' becomes '#define KEY rest' when truthy and
+    '/* #undef KEY */' otherwise, '#cmakedefine01' becomes 1/0. libtiff
+    materializes tiffconf.h this way and a raw copy leaves literal
+    directives the compiler rejects as invalid preprocessing directives."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "conf.h.cmake.in").write_text(
+        "#cmakedefine HAVE_IEEEFP 1\n#cmakedefine MISSING_THING\n#cmakedefine01 ZIP_SUPPORT\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+conf = configuration_data()
+conf.set('HAVE_IEEEFP', 1)
+conf.set('ZIP_SUPPORT', true)
+configure_file(input: 'conf.h.cmake.in', output: 'conf.h', format: 'cmake@', configuration: conf)
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    out = (tree / ".clap-meson-test" / "conf.h").read_text(encoding="utf-8")
+    assert "#define HAVE_IEEEFP 1" in out
+    assert "/* #undef MISSING_THING */" in out
+    assert "#define ZIP_SUPPORT 1" in out
+    assert "#cmakedefine" not in out
+
+
+def test_meson_project_default_options_c_std_scoped(tmp_path):
+    """meson truth: project(default_options: ['c_std=c11']) pins the option
+    scoped to the project — strict ISO mode undefines the nonstandard
+    builtin macros (unix, linux) the gnu dialect predefines, and seatd's
+    union member literally named 'unix' compiles only through -std=c11.
+    the extraction must carry c_std onto the target so the builder spells
+    the flag."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "x.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('t', 'c', default_options: ['c_std=c11'])
+static_library('x', 'x.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    assert len(targets) == 1
+    assert targets[0].get("c_std") == "c11"
+
+
 def test_meson_foreach_break_continue(tmp_path):
     """meson truth: break and continue unwind nested blocks to the enclosing
     foreach — pipewire's gst dependency walk breaks out on the first missing
