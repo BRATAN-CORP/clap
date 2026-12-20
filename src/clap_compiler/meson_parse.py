@@ -1576,15 +1576,23 @@ class Interpreter:
                     except Exception:
                         continue
                     if parsed.has_section("provide"):
+                        stem = wrap.stem
+                        directory = None
+                        for section in ("wrap-git", "wrap-file", "wrap-hg", "wrap-svn"):
+                            if parsed.has_section(section) and parsed.has_option(section, "directory"):
+                                directory = parsed.get(section, "directory")
+                                break
+                        directory = directory or stem
                         for key, value in parsed.items("provide"):
                             if key.strip() == dep_name:
-                                stem = wrap.stem
-                                directory = None
-                                for section in ("wrap-git", "wrap-file", "wrap-hg", "wrap-svn"):
-                                    if parsed.has_section(section) and parsed.has_option(section, "directory"):
-                                        directory = parsed.get(section, "directory")
-                                        break
-                                return (directory or stem, value.strip())
+                                return (directory, value.strip())
+                            # dependency_names form: the subproject overrides
+                            # these names itself — no variable binding, the
+                            # post-execution override registry is the answer.
+                            if key.strip() in ("dependency_names", "program_names"):
+                                names = [n.strip() for n in value.split(",")]
+                                if dep_name in names:
+                                    return (directory, None)
             if probe == self.root or probe.parent == probe:
                 break
             probe = probe.parent
@@ -1641,7 +1649,7 @@ class Interpreter:
                             pass
                     if name in self.dep_registry and self.dep_registry[name] is not dep:
                         return self.dep_registry[name]
-                    if provide is not None and candidate == provide[0]:
+                    if provide is not None and candidate == provide[0] and provide[1]:
                         bound = self.variables.get(provide[1])
                         if bound is not None:
                             # the [provide] variable binding is the answer —
@@ -2062,7 +2070,26 @@ class Interpreter:
                 if revision:
                     argv += ["--branch", revision]
                 argv += [url, str(target)]
-                _sp.run(argv, capture_output=True, timeout=420)
+                proc = _sp.run(argv, capture_output=True, timeout=420)
+                if proc.returncode != 0 and revision and target.exists() is False:
+                    # wrap-git pins bare commit shas — a sha is not a branch,
+                    # so clone --branch refuses it. meson truth is clone then
+                    # checkout: fetch the pinned object directly instead.
+                    target.mkdir(parents=True, exist_ok=True)
+                    steps = [
+                        ["git", "-C", str(target), "init", "-q"],
+                        ["git", "-C", str(target), "remote", "add", "origin", url],
+                        ["git", "-C", str(target), "fetch", "--depth", "1", "-q", "origin", revision],
+                        ["git", "-C", str(target), "checkout", "-q", "FETCH_HEAD"],
+                    ]
+                    ok = True
+                    for step in steps:
+                        if _sp.run(step, capture_output=True, timeout=420).returncode != 0:
+                            ok = False
+                            break
+                    if not ok:
+                        import shutil as _shutil
+                        _shutil.rmtree(target, ignore_errors=True)
                 return target if (target / "meson.build").exists() else None
             except Exception:
                 return None
