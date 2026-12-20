@@ -2450,6 +2450,44 @@ class Interpreter:
                 _shutil.move(str(base / "_unpacked"), str(target))
             if (base / "_unpacked").exists():
                 _shutil.rmtree(str(base / "_unpacked"), ignore_errors=True)
+            # meson truth: wrapdb wraps carry a patch zip overlaying the
+            # upstream source with the meson build system itself — lua
+            # upstream ships only a Makefile; the wrapdb patch is what makes
+            # it a meson subproject at all. the overlay extracts into the
+            # same directory after the source unpack, hash-verified exactly
+            # like the source.
+            patch_url = section.get("patch_url", "")
+            if patch_url and target.exists():
+                patch_fname = section.get("patch_filename", patch_url.rsplit("/", 1)[-1])
+                patch_dest = packagecache / patch_fname
+                try:
+                    if not patch_dest.exists():
+                        urllib.request.urlretrieve(patch_url, str(patch_dest))
+                    patch_expect = section.get("patch_hash", "")
+                    patch_ok = True
+                    if patch_expect:
+                        patch_digest = hashlib.sha256(patch_dest.read_bytes()).hexdigest()
+                        patch_ok = patch_digest == patch_expect
+                    if patch_ok:
+                        # wrapdb patch zips prefix every entry with the
+                        # upstream tarball's top-level directory name — the
+                        # overlay truth is the patch merging INTO the already
+                        # moved tree, so the shared leading component strips.
+                        with zipfile.ZipFile(str(patch_dest)) as pzf:
+                            names = pzf.namelist()
+                            tops = {n.split("/", 1)[0] for n in names if n.strip("/")}
+                            strip = len(tops) == 1 and all("/" in n or n.endswith("/") for n in names)
+                            prefix = (names[0].split("/", 1)[0] + "/") if strip else ""
+                            for member in names:
+                                rel = member[len(prefix):] if strip and member.startswith(prefix) else member
+                                if not rel or rel.endswith("/"):
+                                    continue
+                                dest_path = target / rel
+                                dest_path.parent.mkdir(parents=True, exist_ok=True)
+                                with pzf.open(member) as srcf:
+                                    dest_path.write_bytes(srcf.read())
+                except Exception:
+                    pass
             return target if (target / "meson.build").exists() else None
         except Exception:
             return None
