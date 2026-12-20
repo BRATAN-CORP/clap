@@ -20309,7 +20309,7 @@ def test_meson_extraction_substitutes_overrides_for_circular_probes(tmp_path):
     interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
     interp.root = tree
     # the circular probe: answered positive from the host before the override
-    host_answer = SystemDep("gobject-2.0")
+    host_answer = SystemDep("gobject-2.0", check=False)
     host_answer._resolved = True
     host_answer.include_dirs = ["/usr/include/glib-2.0"]
     host_answer.link_libs = ["gobject-2.0"]
@@ -20525,6 +20525,77 @@ static_library('c', 'c.c')
     targets = {t["name"]: t for t in extract_targets(interp)}
     assert targets["p"].get("c_std") == "c11"
     assert "c_std" not in targets["c"]
+
+
+def test_meson_project_args_precede_target_c_args(tmp_path):
+    """meson compile-line truth: project arguments precede the target's own
+    c_args so target-level suppressions win over project-wide strictness.
+    glib spells -Werror=format=2 project-wide while gnulib adds
+    -Wno-format-nonliteral for the units handling user format strings —
+    with the wrong order the error flag re-enables what the suppression
+    disabled."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "x.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+add_project_arguments('-Werror=format=2', language: 'c')
+static_library('x', 'x.c', c_args: ['-Wno-format-nonliteral'])
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    assert len(targets) == 1
+    flags = targets[0].get("flags", [])
+    assert "-Werror=format=2" in flags
+    assert "-Wno-format-nonliteral" in flags
+    assert flags.index("-Werror=format=2") < flags.index("-Wno-format-nonliteral")
+
+
+def test_meson_fallback_dependency_version_truth(tmp_path):
+    """meson truth: a dependency resolved through its fallback subproject
+    answers the subproject's project() version from version() — wlroots
+    gates HAVE_LIBLIFTOFF_0_5 on libliftoff.version() >= 0.5.0 picking the
+    four-argument liftoff_output_apply, and an empty answer compiles the
+    wrong branch of every versioned call site."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    sub = tree / "subprojects" / "libliftoff"
+    sub.mkdir(parents=True)
+    (tree / "meson.build").write_text(
+        """project('wlrlike', 'c')
+liftoff = dependency('libliftoff', fallback: 'libliftoff', required: false)
+if liftoff.found()
+  if liftoff.version().version_compare('>=0.5.0')
+    noop = true
+  else
+    error('version empty or wrong: ' + liftoff.version())
+  endif
+else
+  error('fallback never resolved')
+endif
+""",
+        encoding="utf-8",
+    )
+    (sub / "meson.build").write_text(
+        """project('libliftoff', 'c', version: '0.6.0-dev')
+lib = static_library('liftoff', 'x.c')
+liftoff_dep = declare_dependency(link_with: lib)
+meson.override_dependency('libliftoff', liftoff_dep)
+""",
+        encoding="utf-8",
+    )
+    (sub / "x.c").write_text("int x(void) { return 0; }\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
 
 
 def test_meson_project_arguments_force_include_paired(tmp_path):

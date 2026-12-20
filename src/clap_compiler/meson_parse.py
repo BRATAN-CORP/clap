@@ -452,7 +452,12 @@ class InternalDep:
         return kwargs.get("default_value", "")
 
     def version(self):
-        return ""
+        # meson truth: a dependency resolved through its fallback answers
+        # the fallback subproject's project() version — wlroots gates
+        # HAVE_LIBLIFTOFF_0_5 on libliftoff.version() >= 0.5.0 picking the
+        # four-argument liftoff_output_apply, and an empty answer compiles
+        # the wrong branch of every versioned call site.
+        return getattr(self, "_fallback_version", "")
 
     def name(self):
         return ""
@@ -1971,18 +1976,34 @@ class Interpreter:
                             # protocol package builds its whole scan/test
                             # harness inside every consumer composition.
                             self.apply_default_options(sp_dir, kwargs.get("default_options"))
+                            before_scopes = len(self.project_scopes)
                             scope = self._execute_scoped_subproject(sub_build)
+                            added = self.project_scopes[before_scopes:]
+                            if not hasattr(self, "_subproject_versions"):
+                                self._subproject_versions = {}
+                            self._subproject_versions[candidate] = added[0][2] if added else ""
                             cache[candidate] = None
                             self._subproject_scopes[candidate] = scope
                         except MesonError:
                             pass
                     # post-execution, an override registration is the answer —
                     # it outranks whatever probe this spelling made.
+                    def _stamp(bound_dep):
+                        # meson truth: a fallback dependency answers the
+                        # subproject's project() version from version() —
+                        # wlroots gates HAVE_LIBLIFTOFF_0_5 on exactly this.
+                        versions = getattr(self, "_subproject_versions", {})
+                        if bound_dep is not None and candidate in versions and not getattr(bound_dep, "_fallback_version", ""):
+                            try:
+                                bound_dep._fallback_version = versions[candidate]
+                            except Exception:
+                                pass
+                        return bound_dep
                     ovs = getattr(self, "_dep_overrides", {})
                     if name in ovs and ovs[name] is not None:
-                        return ovs[name]
+                        return _stamp(ovs[name])
                     if name in self.dep_registry and self.dep_registry[name] is not dep and type(self.dep_registry[name]).__name__ != "SystemDep":
-                        return self.dep_registry[name]
+                        return _stamp(self.dep_registry[name])
                     if provide is not None and candidate == provide[0] and provide[1]:
                         scopes = getattr(self, "_subproject_scopes", {})
                         sub_scope = scopes.get(candidate, self.variables)
@@ -1992,7 +2013,7 @@ class Interpreter:
                             # pangocairo resolves to whatever the subproject
                             # exported under that name.
                             self.dep_registry[name] = bound
-                            return bound
+                            return _stamp(bound)
                     # the subproject may register under a different spelling
                     # only; the original dep object keeps its system answer.
                     break
@@ -2970,16 +2991,37 @@ class ImportModule:
         self._module_name = name
         self._interp = interp
 
+    def _resolve_gnome_tool(self, interp, name):
+        # meson truth: gnome module codegen resolves through the composition
+        # first — glib materializes glib-genmarshal/glib-mkenums as python
+        # scripts configured from .in files and registers them with
+        # meson.override_find_program, so a composition consumer runs the
+        # tree's OWN toolchain version, never the host's. the host glib
+        # 2.72 output predates prototype emission entirely — every
+        # missing-prototypes failure in generated marshal units is exactly
+        # the version skew this resolution order exists to avoid.
+        overrides = getattr(interp, "_program_overrides", {}) if interp is not None else {}
+        if name in overrides and overrides[name] is not None:
+            replacement = overrides[name]
+            if hasattr(replacement, "path"):
+                candidate = replacement.path()
+                if Path(candidate).exists():
+                    return candidate
+            text = str(replacement)
+            if Path(text).exists():
+                return text
+        import shutil
+        return shutil.which(name)
+
     def _genmarshal(self, name, kwargs=None):
-        # gnome.genmarshal runs the host glib-genmarshal twice — once --body
+        # gnome.genmarshal runs glib-genmarshal twice — once --body
         # for the .c, once --header for the .h — with the tree's prefix and
         # valist flags, exactly meson's gnome module wiring.
         interp = self._interp
         kwargs = kwargs or {}
         if interp is None:
             return MkenumsResult()
-        import shutil
-        tool = shutil.which("glib-genmarshal")
+        tool = self._resolve_gnome_tool(interp, "glib-genmarshal")
         if tool is None:
             return MkenumsResult()
         sources = kwargs.get("sources", [])
@@ -3024,8 +3066,7 @@ class ImportModule:
         kwargs = kwargs or {}
         if interp is None:
             return MkenumsResult()
-        import shutil
-        if not shutil.which("glib-mkenums"):
+        if self._resolve_gnome_tool(interp, "glib-mkenums") is None:
             return MkenumsResult()
         sources = kwargs.get("sources", [])
         if not isinstance(sources, list):
@@ -3054,8 +3095,11 @@ class ImportModule:
             if not tpath.exists():
                 continue
             try:
+                mkenums_tool = self._resolve_gnome_tool(interp, "glib-mkenums")
+                if mkenums_tool is None:
+                    continue
                 proc = subprocess.run(
-                    ["glib-mkenums", "--template", str(tpath)] + hdrs,
+                    [mkenums_tool, "--template", str(tpath)] + hdrs,
                     capture_output=True, timeout=120,
                 )
                 if proc.returncode == 0 and proc.stdout:
@@ -3153,8 +3197,7 @@ class ImportModule:
         kwargs = kwargs or {}
         if interp is None:
             return []
-        import shutil
-        codegen = shutil.which("gdbus-codegen")
+        codegen = self._resolve_gnome_tool(interp, "gdbus-codegen")
         if not codegen:
             return []
         sources = kwargs.get("sources", [])
@@ -3844,26 +3887,34 @@ def extract_targets(interp: Interpreter):
         target_project_args = getattr(target, "project_args", None)
         if target_project_args is None:
             target_project_args = interp.variables.get("__project_args", [])
+        # meson compile-line truth: project arguments precede the target's
+        # own c_args on the compile line — the target's suppressions must
+        # win over project-wide strictness. glib spells -Werror=format=2
+        # project-wide while gnulib adds -Wno-format-nonliteral for exactly
+        # the units handling user format strings; with the wrong order the
+        # error flag re-enables what the suppression disabled.
+        proj_flags = []
         for arg in target_project_args:
             if arg.startswith("-D"):
                 if arg[2:] not in defines:
                     defines.append(arg[2:])
             elif arg.startswith("-"):
-                # meson compile-line truth: non-define project arguments are
-                # compile flags in their own right — libdrm force-includes
-                # its config.h into every unit with add_project_arguments(
-                # '-include', builddir/'config.h'), and dropping everything
-                # that is not a -D strips the forced include away: glibc's
-                # feature visibility (O_CLOEXEC, open_memstream, asprintf)
-                # never arrives in the translation unit.
-                if arg not in flags:
-                    flags.append(arg)
-            elif flags and not flags[-1].startswith("-D"):
+                # non-define project arguments are compile flags in their
+                # own right — libdrm force-includes its config.h into every
+                # unit with add_project_arguments('-include', builddir /
+                # 'config.h'), and dropping everything that is not a -D
+                # strips the forced include away: glibc's feature visibility
+                # (O_CLOEXEC, open_memstream, asprintf) never arrives in the
+                # translation unit.
+                if arg not in proj_flags:
+                    proj_flags.append(arg)
+            elif proj_flags and not proj_flags[-1].startswith("-D"):
                 # paired-argument truth: '-include' and its path arrive as
                 # two array entries — the value token must ride along or the
                 # flag consumes whatever the compile line offers next.
-                if arg not in flags:
-                    flags.append(arg)
+                if arg not in proj_flags:
+                    proj_flags.append(arg)
+        flags = proj_flags + [f for f in flags if f not in proj_flags]
         # meson truth: a dependency() that does not resolve hard-errors the
         # configure when required (the default). the adoption cannot fail
         # the whole tree for one absent optional library, so the target that
@@ -3872,11 +3923,22 @@ def extract_targets(interp: Interpreter):
         # target cannot compile here regardless.
         deps_kw = target.kwargs.get("dependencies")
         dep_entries = _flatten(deps_kw if isinstance(deps_kw, list) else [deps_kw]) if deps_kw else []
-        if any(
-            isinstance(entry, SystemDep) and not entry.found()
-            and entry.required not in (False, "disabled", "auto")
-            for entry in dep_entries
-        ):
+        drop_overrides = getattr(interp, "_dep_overrides", {})
+
+        def _drop_unresolvable(entry):
+            if not isinstance(entry, SystemDep) or entry.found():
+                return False
+            if entry.required in (False, "disabled", "auto"):
+                return False
+            # composition truth: the override registration outranks the host
+            # probe regardless of when the probe fired — a consumer spelling
+            # a circular dependency must never drop for the host's negative
+            # once the tree materializes the dependency itself.
+            if entry.name in drop_overrides and drop_overrides[entry.name] is not None:
+                return False
+            return True
+
+        if any(_drop_unresolvable(entry) for entry in dep_entries):
             continue
         kind = target.kind
         artifact = "executable"
