@@ -21702,6 +21702,56 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_link_whole_archive_file_donor_embeds(tmp_path):
+    """meson truth: link_whole accepts archive files — accesskit-c builds
+    its rust staticlib through cargo and spells link_whole exactly so;
+    the donor embeds through the linker's whole-archive positioning."""
+    import os
+    import subprocess
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.cli import main as cli_main
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "x.c").write_text("int aksym(void) { return 5; }\n", encoding="utf-8")
+    (tree / "dummy.c").write_text("int dummy(void) { return 0; }\n", encoding="utf-8")
+    import shutil
+    zig = None
+    for cand in (os.environ.get("ZIG"),):
+        if cand:
+            zig = cand
+    if zig is None:
+        cache = os.path.expanduser("~/.cache/clap/toolchains")
+        for root, _dirs, files in os.walk(cache):
+            if "zig" in files:
+                zig = os.path.join(root, "zig")
+                break
+    if zig is None:
+        zig = shutil.which("zig")
+    if zig is None:
+        import pytest
+        pytest.skip("zig toolchain unavailable")
+    subprocess.run([zig, "cc", "-c", str(tree / "x.c"), "-o", str(tree / "x.o")], check=True, capture_output=True)
+    subprocess.run(["ar", "rcs", str(tree / "libdonor.a"), str(tree / "x.o")], check=True)
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "liba = shared_library('ak', 'dummy.c', link_whole: files('libdonor.a'))\n",
+        encoding="utf-8",
+    )
+    old = os.getcwd()
+    os.chdir(tree)
+    try:
+        assert cli_main(["init", "--adopt", "--force"]) == 0
+        assert cli_main(["build"]) == 0
+    finally:
+        os.chdir(old)
+    result = subprocess.run(
+        ["nm", "-D", str(tree / "bin" / "libak.so")], capture_output=True, text=True
+    )
+    assert "aksym" in result.stdout
+
+
 def test_meson_configure_file_output_format_nasm(tmp_path):
     """meson truth: output_format 'nasm' renders %define directives —
     dav1d/checkasm configure their asm config exactly so and '#' is a

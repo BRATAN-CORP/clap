@@ -1469,6 +1469,27 @@ class Interpreter:
 
     # -- evaluation ---------------------------------------------------------
     def run(self):
+        # meson builddir truth: meson-info/intro-buildoptions.json exists in
+        # every meson build root, and fontconfig's fcobjshash chain reads it
+        # from cutout.py to recover the host c_args — the file is part of the
+        # contract codegen scripts written against meson build dirs rely on.
+        try:
+            import json as _json
+            info_dir = Path(self.build_root) / "meson-info"
+            info_dir.mkdir(parents=True, exist_ok=True)
+            options_payload = [
+                {
+                    "name": "c_args",
+                    "section": "compiler",
+                    "machine": "host",
+                    "value": [],
+                }
+            ]
+            (info_dir / "intro-buildoptions.json").write_text(
+                _json.dumps(options_payload), encoding="utf-8"
+            )
+        except OSError:
+            pass
         self.execute_file(self.root / "meson.build")
         return self.targets
 
@@ -5082,6 +5103,42 @@ def extract_targets(interp: Interpreter):
                 for la in _flatten(raw_link_args if isinstance(raw_link_args, list) else [raw_link_args]):
                     if isinstance(la, str) and la:
                         target_link_args.append(la)
+            # meson truth: link_whole accepts generated archive files too —
+            # accesskit-c builds its rust staticlib through cargo in a custom
+            # target and spells link_whole: rust_artifacts[0] exactly so. the
+            # splice only walks MesonTarget donors; a file donor embeds
+            # through the linker's own whole-archive positioning, which is
+            # exactly what meson emits for it.
+            def _whole_archive_donors(entries):
+                donor_paths = []
+                for item in entries:
+                    candidate = None
+                    if isinstance(item, GeneratedFile):
+                        candidate = item.path()
+                    elif isinstance(item, str) and item.endswith(".a"):
+                        candidate = item
+                    if not candidate:
+                        continue
+                    if not os.path.isabs(candidate):
+                        cand_abs = str((root / candidate).resolve())
+                    else:
+                        cand_abs = candidate
+                    if os.path.exists(cand_abs):
+                        donor_paths.append(cand_abs)
+                return donor_paths
+            whole_file_entries = []
+            raw_whole_files = target.kwargs.get("link_whole")
+            if raw_whole_files is not None:
+                whole_file_entries.extend(_flatten(raw_whole_files if isinstance(raw_whole_files, list) else [raw_whole_files]))
+            dep_val_wf = target.kwargs.get("dependencies")
+            if dep_val_wf is not None:
+                for dep_entry in _flatten(dep_val_wf if isinstance(dep_val_wf, list) else [dep_val_wf]):
+                    if isinstance(dep_entry, InternalDep):
+                        dep_wf = dep_entry.kwargs.get("link_whole")
+                        if dep_wf is not None:
+                            whole_file_entries.extend(_flatten(dep_wf if isinstance(dep_wf, list) else [dep_wf]))
+            for donor_path in _whole_archive_donors(whole_file_entries):
+                target_link_args.extend(["-Wl,--whole-archive", donor_path, "-Wl,--no-whole-archive"])
             extra = {}
             for std_key, std_opt in (("c_std", "c_std"), ("cpp_std", "cpp_std")):
                 std_val = _scoped_std(std_opt)
