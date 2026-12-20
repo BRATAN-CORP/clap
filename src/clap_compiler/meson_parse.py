@@ -1689,6 +1689,10 @@ class Interpreter:
         if self.current_dir == self.root or not self.project_name:
             self.project_name = name
             self.project_version = version
+        # meson truth: project(default_options:) pins the project's own
+        # option values exactly as -D command-line spellings would — seatd's
+        # c_std=c11 lives here, not in any meson_options.txt.
+        self.apply_default_options(self.current_dir, kwargs.get("default_options"))
         self.variables["meson"] = MesonObject(self)
 
     def fn_configuration_data(self, args, kwargs):
@@ -2056,8 +2060,16 @@ class Interpreter:
             content = "\n".join(lines) + "\n"
         # command form: configure_file(output: x, command: [...]) — not supported in first cut
         if content:
-            content = _apply_mesondefine(content, values)
-            content = _substitute_at_vars(content, values, self)
+            fmt = kwargs.get("format", "meson")
+            if fmt in ("cmake", "cmake@"):
+                content = _apply_cmakedefine(content, values, self)
+                if fmt == "cmake":
+                    content = _substitute_dollar_vars(content, values, self)
+                else:
+                    content = _substitute_at_vars(content, values, self)
+            else:
+                content = _apply_mesondefine(content, values)
+                content = _substitute_at_vars(content, values, self)
         if kwargs.get("command"):
             cmd = kwargs["command"]
             flat = _flatten(cmd if isinstance(cmd, list) else [cmd])
@@ -3497,6 +3509,53 @@ def _substitute_at_vars(content, values, interp):
     return _re.sub(r"@([A-Za-z0-9_]+)@", repl, content)
 
 
+def _apply_cmakedefine(content, values, interp):
+    # meson truth: format 'cmake@'/'cmake' processes cmake-style templates —
+    # '#cmakedefine KEY rest' becomes '#define KEY rest' when the value is
+    # truthy and '/* #undef KEY */' otherwise; '#cmakedefine01 KEY' becomes
+    # '#define KEY 1' or '#define KEY 0'. libtiff materializes tiffconf.h
+    # this way and a raw copy leaves literal directives the compiler rejects.
+    lines = content.split("\n")
+    out = []
+    for line in lines:
+        m = _re.match(r"^#cmakedefine01\s+([A-Za-z0-9_]+)\s*$", line)
+        if m:
+            key = m.group(1)
+            value = values.get(key, interp.variables.get(key))
+            truthy = value not in (False, None, 0, "", "0", "OFF", "off", "FALSE", "false", "NOTFOUND")
+            out.append("#define %s %d" % (key, 1 if truthy else 0))
+            continue
+        m = _re.match(r"^#cmakedefine\s+([A-Za-z0-9_]+)\s*(.*)$", line)
+        if m:
+            key, rest = m.group(1), m.group(2)
+            value = values.get(key, interp.variables.get(key))
+            truthy = value not in (False, None, 0, "", "0", "OFF", "off", "FALSE", "false", "NOTFOUND")
+            if truthy:
+                rest = rest.strip()
+                if rest:
+                    out.append("#define %s %s" % (key, rest))
+                elif value is not True and not isinstance(value, bool):
+                    out.append("#define %s %s" % (key, stringify(value)))
+                else:
+                    out.append("#define %s" % key)
+            else:
+                out.append("/* #undef %s */" % key)
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def _substitute_dollar_vars(content, values, interp):
+    def repl(match):
+        key = match.group(1)
+        if key in values:
+            return stringify(values[key])
+        if key in interp.variables:
+            return stringify(interp.variables[key])
+        return match.group(0)
+    return _re.sub(r"\$\{([A-Za-z0-9_]+)\}", repl, content)
+
+
 def _apply_mesondefine(content, values):
     lines = content.split("\n")
     out = []
@@ -3847,10 +3906,34 @@ def extract_targets(interp: Interpreter):
                 if ".clap-meson" not in ancestors:
                     ancestors.append(".clap-meson")
                 includes = list(ancestors) + [d for d in includes if d not in ancestors]
+            # meson truth: c_std/cpp_std are per-project options — seatd's
+            # default_options spell c_std=c11, and strict ISO mode undefines
+            # the nonstandard builtin macros (unix, linux) the gnu dialect
+            # predefines. seatd's union member literally named 'unix' compiles
+            # only because real meson passes -std=c11; without the flag the
+            # member access expands through the macro into a syntax error.
+            def _scoped_std(name):
+                probe = Path(str(target.source_dir))
+                while True:
+                    scoped = interp._dir_options.get(str(probe))
+                    if scoped and name in scoped:
+                        return scoped[name]
+                    if probe == root or probe.parent == probe:
+                        break
+                    probe = probe.parent
+                if name in interp.options:
+                    return interp.options[name]
+                return getattr(interp, "_BUILTIN_OPTIONS", {}).get(name, False)
+            extra = {}
+            for std_key, std_opt in (("c_std", "c_std"), ("cpp_std", "cpp_std")):
+                std_val = _scoped_std(std_opt)
+                if isinstance(std_val, str) and std_val and std_val != "none":
+                    extra[std_key] = std_val
             results.append({
                 "name": target.name,
                 "artifact": artifact,
                 "sources": sorted(set(sources)),
+                **extra,
                 # include order is compile truth — the target's own build
                 # ancestry must precede the tree-wide union or a sibling
                 # subproject's config.h shadows its own. dedupe preserving
