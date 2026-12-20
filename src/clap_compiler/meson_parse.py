@@ -4813,7 +4813,21 @@ def extract_targets(interp: Interpreter):
         if kind == "executable":
             artifact = "executable"
         if kind == "library":
-            artifact = "static" if interp.get_option("default_library") == "static" else "shared"
+            # meson truth: default_library reads in the TARGET's scope, not
+            # wherever the interpreter last stood — wireplumber spells
+            # subproject('lua', default_options: ['default_library=static'])
+            # exactly so luac links the static archive and its internal
+            # hidden symbols resolve. resolving at emission time against the
+            # interpreter's final current_dir answered the ROOT scope for
+            # every target, liblua materialized shared, and luac's hidden
+            # luaU_dump/luaG_getfuncline references were unresolvable.
+            saved_dir = interp.current_dir
+            interp.current_dir = Path(str(target.source_dir))
+            try:
+                default_library = interp.get_option("default_library")
+            finally:
+                interp.current_dir = saved_dir
+            artifact = "static" if default_library == "static" else "shared"
         # configure outputs land in a handful of canonical build dirs tree-
         # wide; meson's own dependency edges would spell exactly which, and
         # the conservative union never breaks a compile — graphene-config.h
