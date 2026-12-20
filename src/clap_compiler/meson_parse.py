@@ -3301,6 +3301,112 @@ class MkenumsResult(list):
         return self[index]
 
 
+class CMakeSubprojectOptions:
+    """cmake.subproject_options() — collects add_cmake_defines entries. clap
+    compiles everything position-independent already, so the defines are
+    recorded for honesty but the compile truth does not depend on them."""
+
+    def __init__(self):
+        self.defines = {}
+
+    def add_cmake_defines(self, entries):
+        if isinstance(entries, dict):
+            self.defines.update(entries)
+
+
+class CMakeSubproject:
+    """the object cmake.subproject() hands back — dependency(name) resolves
+    against the targets the bridge extracted from the cmake tree."""
+
+    def __init__(self, targets_by_name, sub_dir):
+        self._targets = targets_by_name
+        self._dir = sub_dir
+
+    def dependency(self, name=None, *args, **kwargs):
+        key = str(name) if name is not None else ""
+        target = self._targets.get(key)
+        if target is None and len(self._targets) == 1:
+            target = next(iter(self._targets.values()))
+        if target is None:
+            return NotFound()
+        dep = InternalDep({
+            "link_with": [target],
+            "include_directories": IncludeDirs([str(self._dir), str(self._dir / "src")]),
+        })
+        dep.declared_in = str(self._dir)
+        return dep
+
+    def target(self, name=None, *args, **kwargs):
+        return self._targets.get(str(name) if name is not None else "")
+
+    def found(self):
+        return bool(self._targets)
+
+    def type_name(self):
+        return "internal"
+
+
+def _cmake_bridge_extract(interp, sub_dir):
+    """run clap's cmake extraction over the subproject tree and convert the
+    discovered targets into meson-shaped targets registered in the
+    interpreter universe. composition truth: meson's own cmake module
+    configures and builds the cmake subproject with real cmake; clap speaks
+    both languages natively, so the honest equivalent is interpreting the
+    cmake tree with clap's own cmake evaluator and splicing its targets into
+    the same manifest the meson tree compiles — wf-json consumes yyjson
+    exactly so."""
+    from . import cmake_parse
+    cmake_file = sub_dir / "CMakeLists.txt"
+    if not cmake_file.exists():
+        return {}
+    try:
+        text = cmake_file.read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        return {}
+    try:
+        extracted = cmake_parse.parse_cmake_targets(
+            text,
+            base_dir=str(sub_dir),
+            root_dir=str(sub_dir),
+        )
+    except Exception:
+        extracted = []
+    targets_by_name = {}
+    for entry in extracted or []:
+        tname = entry.get("name")
+        if not tname:
+            continue
+        kind_raw = str(entry.get("kind") or "static")
+        if kind_raw == "exe":
+            kind = "executable"
+        elif kind_raw == "shared":
+            kind = "shared_library"
+        else:
+            kind = "static_library"
+        sources = []
+        for src in entry.get("sources") or []:
+            src_text = str(src)
+            if not os.path.isabs(src_text):
+                candidate = sub_dir / src_text
+                if candidate.exists():
+                    src_text = str(candidate)
+                else:
+                    # cmake targets spell sources relative to the file
+                    # declaring them; subdirectory spellings resolve through
+                    # the tree — keep the subproject-relative honest guess.
+                    src_text = str(candidate)
+            if src_text.endswith((".c", ".cc", ".cpp", ".cxx")):
+                sources.append(src_text)
+        if not sources:
+            continue
+        kwargs = {"include_directories": IncludeDirs([str(sub_dir), str(sub_dir / "src")])}
+        target = MesonTarget(tname, kind, sources, kwargs, sub_dir, interp.build_dir_for(sub_dir))
+        target.project_args = []
+        interp.targets.append(target)
+        targets_by_name[tname] = target
+    return targets_by_name
+
+
 class ImportModule:
     def __init__(self, name, interp=None):
         # NOT self.name: fs.name() is a module method — an instance attribute
@@ -3309,6 +3415,44 @@ class ImportModule:
         # includes for every protocol.
         self._module_name = name
         self._interp = interp
+
+    def subproject_options(self, *args, **kwargs):
+        # cmake module only — other modules never spell this.
+        return CMakeSubprojectOptions()
+
+    def subproject(self, args=None, kwargs=None, *extra):
+        # meson's cmake module: configure the cmake tree inside subprojects/
+        # and expose its targets as dependencies. clap speaks cmake natively,
+        # so the bridge interprets the tree with clap's own cmake evaluator
+        # and splices the discovered targets into this manifest — wf-json's
+        # cmake.subproject('yyjson') + sub_proj.dependency('yyjson') chain is
+        # the exact shape this serves. called with positional args in the
+        # interpreter's method-call convention.
+        interp = self._interp
+        if interp is None:
+            return CMakeSubproject({}, Path("."))
+        pos = []
+        if isinstance(args, (list, tuple)):
+            pos = list(args)
+        elif args is not None:
+            pos = [args]
+        if not pos:
+            return CMakeSubproject({}, interp.current_dir)
+        name = str(pos[0])
+        sub_dir = None
+        for probe_root in interp._project_ancestry():
+            candidate = probe_root / "subprojects" / name
+            if (candidate / "CMakeLists.txt").exists():
+                sub_dir = candidate
+                break
+        if sub_dir is None:
+            ensured = interp._ensure_subproject(name)
+            if ensured is not None and (ensured / "CMakeLists.txt").exists():
+                sub_dir = ensured
+        if sub_dir is None:
+            return CMakeSubproject({}, interp.current_dir)
+        targets = _cmake_bridge_extract(interp, sub_dir)
+        return CMakeSubproject(targets, sub_dir)
 
     def _resolve_gnome_tool(self, interp, name):
         # meson truth: gnome module codegen resolves through the composition
