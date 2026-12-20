@@ -5008,7 +5008,7 @@ def extract_targets(interp: Interpreter):
         except ValueError:
             build_rel = str(build_dir)
         c_args = []
-        for key in ("c_args", "cpp_args", "objc_args"):
+        for key in ("c_args", "objc_args"):
             value = target.kwargs.get(key)
             if value:
                 # None atoms are evaluation gaps, never compile truth —
@@ -5016,6 +5016,32 @@ def extract_targets(interp: Interpreter):
                 # the middle of the compile line where zig reads it as an
                 # input file (vpx's googletest harness spelled exactly one).
                 c_args.extend(stringify(a) for a in _flatten(value if isinstance(value, list) else [value]) if a is not None)
+        # meson truth: cpp_args is the C++ compile surface only — libweston
+        # spells cpp_args: '-std=c++17' on a target of eighty C units and
+        # zero C++ ones exactly so, and a compile line carrying it into the
+        # C units dies on the first file: clang refuses -std=c++17 in C
+        # mode outright. pure-C++ targets fold the flags into the shared
+        # line; mixed targets scope them onto exactly the C++ units through
+        # the per-file channel.
+        cpp_value = target.kwargs.get("cpp_args")
+        if cpp_value:
+            cpp_args_list = [stringify(a) for a in _flatten(cpp_value if isinstance(cpp_value, list) else [cpp_value]) if a is not None]
+            cpp_suffixes = (".cpp", ".cc", ".cxx", ".c++", ".mm")
+            cpp_units = [s for s in sources if str(s).lower().endswith(cpp_suffixes)]
+            if cpp_args_list and cpp_units and len(cpp_units) == len(sources):
+                c_args.extend(cpp_args_list)
+            elif cpp_args_list and cpp_units:
+                per_file = getattr(interp, "_splice_per_file", None)
+                if per_file is None:
+                    per_file = interp._splice_per_file = {}
+                for src in cpp_units:
+                    existing = per_file.get(src)
+                    if existing is None:
+                        per_file[src] = list(cpp_args_list)
+                    else:
+                        for flag in cpp_args_list:
+                            if flag not in existing:
+                                existing.append(flag)
         defines = []
         flags = []
         for arg in c_args:
