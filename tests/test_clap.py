@@ -21702,6 +21702,43 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_cc_links_args_reach_probe_and_link_args_emit(tmp_path):
+    """meson truth: cc.links compiles and links with the caller's args —
+    libva probes version-script support with args: ['-shared', symfile],
+    and link_args: reaches the final link line verbatim."""
+    import os
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.cli import main as cli_main
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "lib.c").write_text("void real_fn(void) {} void fn(void) {}\n", encoding="utf-8")
+    (tree / "lib.syms").write_text("VER_1 { global: fn; };\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "symarg = '-Wl,-version-script,' + meson.current_source_dir() / 'lib.syms'\n"
+        "largs = []\n"
+        "if cc.links('void real_fn(void) {} void fn(void) {}', args: ['-shared', symarg], name: 'vs')\n"
+        "  largs = symarg\n"
+        "endif\n"
+        "shared_library('v', 'lib.c', link_args: largs)\n",
+        encoding="utf-8",
+    )
+    old = os.getcwd()
+    os.chdir(tree)
+    try:
+        assert cli_main(["init", "--adopt", "--force"]) == 0
+        toml = (tree / "clap.toml").read_text(encoding="utf-8")
+        assert "link_flags" in toml
+        assert "version-script" in toml
+        assert cli_main(["build"]) == 0
+    finally:
+        os.chdir(old)
+    assert (tree / "bin" / "libv.so").exists()
+
+
 def test_meson_link_whole_carries_donor_static_link_edges(tmp_path):
     """meson truth: link edges propagate transitively through static
     libraries — gtk spells libgsk link_with: libgsk_f16c and gtk-4
