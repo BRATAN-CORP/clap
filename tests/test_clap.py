@@ -20715,6 +20715,39 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_gnome_compile_resources(tmp_path):
+    """meson truth: gnome.compile_resources drives glib-compile-resources
+    over the gresource xml producing <name>.c and <name>.h — gdk compiles
+    gdkresources.c into libgdk exactly so, and gdk.c includes the
+    generated gdkresources.h; without it gtk-4 died at gdk.c."""
+    sys.path.insert(0, "src")
+    import shutil
+    from clap_compiler.meson_parse import Interpreter
+
+    if shutil.which("glib-compile-resources") is None:
+        import pytest
+        pytest.skip("glib-compile-resources not provisioned on this host")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "icon.svg").write_text("<svg/>\n", encoding="utf-8")
+    (tree / "res.gresource.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<gresources><gresource prefix="/test"><file>icon.svg</file></gresource></gresources>\n',
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "gnome = import('gnome')\n"
+        "res = gnome.compile_resources('myresources', 'res.gresource.xml', source_dir: meson.current_source_dir())\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    outs = sorted(p.name for p in (tree / ".clap-meson-test").rglob("myresources.*"))
+    assert "myresources.c" in outs, outs
+    assert "myresources.h" in outs, outs
+
+
 def test_meson_objects_kwarg_splices_donor_sources(tmp_path):
     """meson truth: the objects: kwarg embeds another target's compiled
     objects whole, and extract_all_objects yields them — wlroots builds
