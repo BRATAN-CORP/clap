@@ -372,6 +372,9 @@ class InternalDep:
     def __init__(self, kwargs):
         self.kwargs = kwargs
 
+    def type_name(self):
+        return "internal"
+
     def found(self):
         return True
 
@@ -2285,6 +2288,13 @@ class SystemDep:
                         self.link_libs.append(token[2:])
         except Exception:
             pass
+
+    def type_name(self):
+        # meson truth: a dependency answered by pkg-config reports exactly
+        # that spelling — gdk-pixbuf branches subproject cascades on it, and
+        # a missing method silently answered "not pkgconfig", force-executing
+        # the glib wrap on a host whose glib satisfied every constraint.
+        return "pkgconfig" if self.found() else "not-found"
 
     def found(self):
         if self._found_override is not None:
