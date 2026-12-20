@@ -20141,3 +20141,46 @@ executable('child-bin', 'main.c')
     child_defines = by_name["child-bin"].get("defines", [])
     assert any("PARENT_PIN" in d for d in parent_defines)
     assert not any("PARENT_PIN" in d for d in child_defines)
+
+
+def test_meson_wayland_module_scan_xml_generates_protocol_pair(tmp_path):
+    """wlmod.scan_xml runs wayland-scanner over the protocol xml and returns
+    the [c, h] generated pair — gdk's entire wayland backend compiles
+    against these spellings (tablet-v2-client-protocol.h and kin)."""
+    import shutil
+    if not shutil.which("wayland-scanner"):
+        return  # host without the scanner cannot exercise the codegen
+    tree = tmp_path / "tree"
+    wp = tree / "subprojects" / "wayland-protocols" / "stable" / "tablet"
+    wp.mkdir(parents=True)
+    xml = wp / "tablet-v2.xml"
+    xml.write_text(
+        """<?xml version="1.0"?>
+<protocol name="tablet_v2">
+  <interface name="zwp_tablet_manager_v2" version="1">
+    <request name="destroy" type="destructor"/>
+  </interface>
+</protocol>
+""",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        """project('t', 'c', version: '1.0')
+wlmod = import('wayland')
+proto = wlmod.find_protocol('tablet', state: 'stable', version: 2)
+gen = wlmod.scan_xml(proto)
+""",
+        encoding="utf-8",
+    )
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(tree)
+    interp.run()
+    proto = interp.variables.get("proto")
+    assert proto and proto.endswith("tablet-v2.xml")
+    gen = interp.variables.get("gen")
+    assert gen and len(gen) == 2
+    assert gen[1].output_name == "tablet-v2-client-protocol.h"
+    from pathlib import Path
+    assert Path(gen[0].full_path()).exists()
+    assert Path(gen[1].full_path()).exists()
