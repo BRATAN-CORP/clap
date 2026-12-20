@@ -1561,6 +1561,35 @@ class Interpreter:
         dep.declared_in = self.current_dir
         return dep
 
+    def _provide_lookup(self, dep_name):
+        import configparser
+        probe = self.current_dir
+        seen = set()
+        while True:
+            wraps_dir = probe / "subprojects"
+            if wraps_dir.is_dir() and wraps_dir not in seen:
+                seen.add(wraps_dir)
+                for wrap in sorted(wraps_dir.glob("*.wrap")):
+                    try:
+                        parsed = configparser.ConfigParser()
+                        parsed.read(str(wrap))
+                    except Exception:
+                        continue
+                    if parsed.has_section("provide"):
+                        for key, value in parsed.items("provide"):
+                            if key.strip() == dep_name:
+                                stem = wrap.stem
+                                directory = None
+                                for section in ("wrap-git", "wrap-file", "wrap-hg", "wrap-svn"):
+                                    if parsed.has_section(section) and parsed.has_option(section, "directory"):
+                                        directory = parsed.get(section, "directory")
+                                        break
+                                return (directory or stem, value.strip())
+            if probe == self.root or probe.parent == probe:
+                break
+            probe = probe.parent
+        return None
+
     def fn_dependency(self, args, kwargs):
         if not args:
             return NotFound()
@@ -1579,7 +1608,16 @@ class Interpreter:
         # dependency universe build against their own versions, not the host's.
         if not dep.found():
             stem = name.split("-")[0] if not (self.root / "subprojects" / name).exists() else name
-            for candidate in (name, stem):
+            candidates = [name, stem]
+            # meson [provide] truth: a wrap may re-export a dependency name
+            # bound to a variable inside the subproject — gtk's pango.wrap
+            # answers dependency('pangocairo') with the subproject's
+            # libpangocairo_dep, never with a subproject literally named
+            # pangocairo. scan the ancestry wraps before giving up.
+            provide = self._provide_lookup(name)
+            if provide is not None and provide[0] not in candidates:
+                candidates.insert(0, provide[0])
+            for candidate in candidates:
                 if not (self.root / "subprojects" / candidate / "meson.build").exists():
                     self._ensure_subproject(candidate)
                 sub_build = self.root / "subprojects" / candidate / "meson.build"
@@ -1603,6 +1641,14 @@ class Interpreter:
                             pass
                     if name in self.dep_registry and self.dep_registry[name] is not dep:
                         return self.dep_registry[name]
+                    if provide is not None and candidate == provide[0]:
+                        bound = self.variables.get(provide[1])
+                        if bound is not None:
+                            # the [provide] variable binding is the answer —
+                            # pangocairo resolves to whatever the subproject
+                            # exported under that name.
+                            self.dep_registry[name] = bound
+                            return bound
                     # the subproject may register under a different spelling
                     # only; the original dep object keeps its system answer.
                     break
