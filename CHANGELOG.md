@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.228.0
+
+The codegen truth epoch — twenty waves closing the generator, assembler and compile-truth surfaces, measured: wlroots 136/136, wayfire 154/154, pipewire 720/722 stable through every wave, cairo 24/24 revalidated, **dav1d converts 15/15 end-to-end** (libdav1d.so carries zero undefined symbols, the cli executes), **orc converts 38/38 end-to-end** (orcc builds, every example chain generates and compiles), **libsoup converts 50/57** after honest host provisioning (remaining 7 are zig-host noise — zig ships no libFuzzer runtime and real meson+zig fails identically):
+
+- **generator()-produced .o/.obj outputs are link inputs, not compile units** — dav1d assembles its entire x86 simd layer through nasm_gen.process() exactly so; extraction routes generated objects into link_flags, and the generator substitutes @DEPFILE@/@EXTRA_ARGS@ honestly instead of passing literal placeholder tokens that kill the assembler invocation outright
+- **deferred codegen** — meson truth: all compilation is build-time, after the whole configure surface exists. a tree spelling configure_file after its subdir() lines (orc writes config.h on the root script's last line exactly so) left every codegen tool uncompilable at the moment of use; generation now defers to end-of-configure and retries with the full surface materialized
+- **codegen tool compiles carry the units' own compile truth** — leaf library include_directories and c_args plus project arguments reach the compile line (orc gates every config.h include behind HAVE_CONFIG_H spelled through add_project_arguments; orc's units spell <orc/orcutils.h> resolvable only through the library's own include surface)
+- **custom_target[i] indexing on single-output targets** — accesskit-c spells rust_artifacts[0] for its cargo-built staticlib exactly so; without indexing the donor never reached the link_whole channel and 291 gtk targets carried undefined accesskit symbols
+- **dropped targets surface their missing dependency** — a target dropping for an unresolvable required dependency was silent; libsoup's main library vanished from the manifest because the host lacked libnghttp2, invisible until deep inspection. drops now name the target and the dependency to install, printed as warnings at adopt
+- **static library link edges propagate transitively** — archives never link inside themselves in meson, so a static donor's link_with entries move onto the consumer at splice time and the projection expands static closures breadth-first; gtk's libgsk_f16c objects (-mf16c intrinsics) now reach libgtk-4.so's link, killing the 293-target float_to_half4_f16c cascade
+- **spliced units carry donor compile truth per-file** — clang diagnostic truth: a blanket -Wno-error does not demote what a specific -Werror=vla promoted, only the exact -Wno-error=vla does; splice records donor c_args and per-spelling -Werror neutralizers into the manifest's per-file channel (the sysprof-inside-pango class)
+- **link-args probe honesty** — has_link_argument/get_supported_link_arguments probe-link a trivial program with the flag: zig lld rejects -Wl,-Bsymbolic-functions which bfd accepts, and version-script probes (libva's chain) now answer what the linker actually does; cc.links probes compile with the caller's args end-to-end
+- **gnome.gdbus_codegen accepts xml positional and via sources:** — gtk master spells one shape, gtk 4.14 the other; the positional form silently generated nothing before
+- **configure_file output_format 'nasm' renders %define** + add_languages('nasm') answers honestly; nasm-assembled units compile through the host nasm end-to-end
+- **link_whole accepts file donors** — accesskit-c's cargo custom_target staticlib embeds through -Wl,--whole-archive triplets; meson-info/intro-buildoptions.json materializes at adopt (fontconfig's cutout.py chain reads it)
+- **compile_resources c_name propagates** — gdk spells c_name: '_gdk' and every consumer of libgtk-4.so fell on the missing _gdk_register_resource symbol without it (the 293-target resource class)
+- **the option surface** — array-valued options parse, cc.has_header_symbol/has_header_macro probe verbatim meson truth (types compile as empty declarations), get_define reads preprocessor -dM truth
+
+Suite: 1409 tests green.
+
+
 ## 0.227.0
 
 The composition identity epoch — seven waves closing the probe-truth surface and the deepest structural root cause of the gtk endgame. measured: wlroots 136/136 and wayfire 154/154 stable through every wave, pipewire 718/722 stable, gstreamer's core green end-to-end standalone, and the gtk composition's gstreamer core executing for the first time — gstreamer-1.0, gstbase-1.0 and gstcoreelements materialize inside the gtk tree, 893 previously-invisible targets entering the manifest:
