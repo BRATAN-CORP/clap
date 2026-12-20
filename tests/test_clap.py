@@ -21702,6 +21702,42 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_codegen_tool_defers_past_late_configure_file(tmp_path):
+    """wave 117: a tree spelling configure_file after its subdir() lines
+    still codegen-compiles its tools — meson truth is that all compilation
+    is build-time, after the whole configure surface exists. orc writes
+    config.h on the root script's last line exactly so."""
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter  # noqa: E401
+
+    # codegen tool needs config.h (written LAST) plus generated output use
+    (tmp_path / "tool.c").write_text(
+        '#ifdef HAVE_CONFIG_H\n#include "config.h"\n#endif\n'
+        "#ifndef VERSION\n#error no config\n#endif\n"
+        "#include <stdio.h>\n"
+        "int main(int argc, char **argv) {\n"
+        "  if (argc > 2) { FILE *f = fopen(argv[2], \"w\"); fputs(\"int generated(void){return 3;}\\n\", f); fclose(f); }\n"
+        "  return 0;\n}\n"
+    )
+    (tmp_path / "lib.c").write_text("int generated(void);\nint use_it(void) { return generated(); }\n")
+    (tmp_path / "meson.build").write_text(
+        "project('deferred', 'c')\n"
+        "add_project_arguments('-DHAVE_CONFIG_H', language: 'c')\n"
+        "tool = executable('genx', 'tool.c')\n"
+        "ct = custom_target('genout', output: 'genout.c', command: [tool, 'x', '@OUTPUT@'])\n"
+        "lib = static_library('uselib', 'lib.c', ct)\n"
+        "cdata = configuration_data()\n"
+        "cdata.set_quoted('VERSION', '1.0')\n"
+        "configure_file(output: 'config.h', configuration: cdata)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(tmp_path)
+    interp.run()
+    out = tmp_path / ".clap-meson" / "genout.c"
+    assert out.exists(), "deferred codegen output missing — tool compile did not retry past late configure_file"
+
+
 def test_meson_generator_object_outputs_link_as_objects(tmp_path):
     """wave 116: generator()-produced .o/.obj outputs are link inputs, not
     compile units — dav1d assembles its x86 asm through nasm_gen.process()

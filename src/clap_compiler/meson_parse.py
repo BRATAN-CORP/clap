@@ -1356,6 +1356,9 @@ class Interpreter:
         # objects; for a one-shot codegen binary compiling the leaf units in
         # is the same result. wayland_scanner's wl_list_* live in
         # wayland-util.c exactly this way.
+        leaf_includes = []
+        leaf_cflags = []
+
         def leaf_sources(entry, depth):
             if depth > 3 or not isinstance(entry, MesonTarget):
                 return
@@ -1365,6 +1368,23 @@ class Interpreter:
                     leaf = entry.source_dir / text
                     if leaf.exists() and str(leaf) not in sources:
                         sources.append(str(leaf))
+            # meson truth: the library's units compile with the LIBRARY's
+            # include surface, not the tool's — orc's orcc links liborc and
+            # every orc/*.c spells <orc/orcutils.h> which only the library's
+            # own include_directories('.') at the tree root ever resolves.
+            inc_entry = entry.kwargs.get("include_directories")
+            if inc_entry is not None:
+                for inc_item in _flatten(inc_entry if isinstance(inc_entry, list) else [inc_entry]):
+                    if isinstance(inc_item, IncludeDirs):
+                        for p in inc_item.paths:
+                            if p not in leaf_includes:
+                                leaf_includes.append(p)
+            cflags_entry = entry.kwargs.get("c_args")
+            if cflags_entry:
+                for cf in _flatten(cflags_entry if isinstance(cflags_entry, list) else [cflags_entry]):
+                    cf_text = stringify(cf)
+                    if cf_text and cf_text not in leaf_cflags:
+                        leaf_cflags.append(cf_text)
             inner = entry.kwargs.get("link_with")
             if inner:
                 for sub in _flatten(inner if isinstance(inner, list) else [inner]):
@@ -1446,6 +1466,19 @@ class Interpreter:
         for out_path, out_dir in self.configure_outputs:
             if out_dir != str(self.build_dir_for(target.source_dir)):
                 cmd.insert(-2, "-I" + out_dir)
+        for p in leaf_includes:
+            cmd.insert(-2, "-I" + p)
+        for cf in leaf_cflags:
+            if cf not in cmd:
+                cmd.insert(-2, cf)
+        # meson truth: every unit compiles with the project arguments too —
+        # orc gates its config.h include behind HAVE_CONFIG_H exactly so,
+        # spelled through add_project_arguments at the tree root, and the
+        # codegen compile of any leaf unit is that unit's own compile.
+        for proj_arg in (getattr(target, "project_args", None) or []):
+            pa_text = stringify(proj_arg)
+            if pa_text and pa_text not in cmd:
+                cmd.insert(-2, pa_text)
         for flag in link_flags:
             cmd.insert(-2, flag)
         try:
@@ -1490,8 +1523,67 @@ class Interpreter:
             )
         except OSError:
             pass
+        self._deferred_codegen = []
         self.execute_file(self.root / "meson.build")
+        # flush deferred codegen: failed tool compiles get a second chance
+        # with the full configure surface materialized, in original order so
+        # chained generation (one tool's output feeding the next) resolves.
+        queue = self._deferred_codegen
+        self._deferred_codegen = []
+        if queue:
+            cache = self.variables.get("__tool_cache")
+            if cache:
+                for name, val in list(cache.items()):
+                    if val is None:
+                        del cache[name]
+            for tag, payload in queue:
+                if tag == "generator":
+                    exe, argv, gen = payload
+                    self._run_generated_program(exe, argv, gen)
+                elif tag == "custom":
+                    command, inputs, outputs, build_dir, kwargs, cur_dir = payload
+                    self._exec_custom_target_command(command, inputs, outputs, build_dir, kwargs, cur_dir)
         return self.targets
+
+    def _exec_custom_target_command(self, command, inputs, outputs, build_dir, kwargs, cur_dir=None):
+        first = _flatten(command)[0] if _flatten(command) else None
+        if not isinstance(first, MesonTarget):
+            return
+        tool = self._build_codegen_tool(first)
+        if tool is None:
+            return
+        flat = [tool] + [stringify(x) for x in _flatten(command)[1:]]
+        input_files = _input_paths(inputs, cur_dir or self.current_dir)
+        resolved = []
+        for a in flat[1:]:
+            if a.strip() == "@INPUT@":
+                resolved.extend(input_files)
+                continue
+            if a.strip() == "@OUTPUT@" and outputs:
+                resolved.extend(str(build_dir / str(out)) for out in outputs)
+                continue
+            for idx, inp in enumerate(input_files):
+                a = a.replace("@INPUT%d@" % idx, inp)
+            a = a.replace("@INPUT@", input_files[0] if input_files else "")
+            a = a.replace("@OUTDIR@", str(build_dir))
+            a = a.replace("@BUILD_ROOT@", str(self.build_root))
+            if outputs:
+                for oidx, out in enumerate(outputs):
+                    a = a.replace("@OUTPUT%d@" % oidx, str(build_dir / str(out)))
+                a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
+            resolved.append(a)
+        argv = [flat[0]] + resolved
+        out_file = build_dir / str(outputs[0]) if outputs else None
+        if out_file is not None and not out_file.exists():
+            try:
+                if kwargs.get("capture"):
+                    proc = subprocess.run(argv, cwd=str(build_dir), timeout=120, capture_output=True)
+                    if proc.returncode == 0 and proc.stdout:
+                        out_file.write_bytes(proc.stdout)
+                else:
+                    subprocess.run(argv, cwd=str(build_dir), timeout=120, capture_output=True)
+            except Exception as exc:
+                self.warnings.append("codegen run failed: %s" % exc)
 
     def execute_file(self, path):
         path = Path(path)
@@ -2517,6 +2609,15 @@ class Interpreter:
         first = _flatten(command)[0] if _flatten(command) else None
         if isinstance(first, MesonTarget):
             tool = self._build_codegen_tool(first)
+            if tool is None:
+                # meson truth: compilation is build-time truth — a tree
+                # spelling configure_file after its subdir() lines leaves
+                # the tool uncompilable at the moment of use (orc writes
+                # config.h on the root script's last line exactly so). the
+                # generation retries once configure finishes.
+                deferred = getattr(self, "_deferred_codegen", None)
+                if deferred is not None:
+                    deferred.append(("custom", (command, inputs, outputs, build_dir, kwargs, self.current_dir)))
             if tool is not None:
                 flat = [tool] + [stringify(x) for x in _flatten(command)[1:]]
                 input_files = _input_paths(inputs, self.current_dir)
@@ -2718,6 +2819,18 @@ class Interpreter:
         if isinstance(exe, MesonTarget):
             tool = self._build_codegen_tool(exe)
             head = tool
+            if head is None:
+                # meson truth: every compile happens at build time, after all
+                # of configure finished — a tree spelling configure_file
+                # after its subdir() lines (orc writes config.h on the last
+                # line of the root script exactly so) leaves the codegen
+                # tool uncompilable at the moment of use through no fault of
+                # its own. defer the generation to end-of-configure, where
+                # the whole configure surface exists.
+                deferred = getattr(self, "_deferred_codegen", None)
+                if deferred is not None:
+                    deferred.append(("generator", (exe, list(argv), gen)))
+                return
         else:
             text = str(exe) if exe is not None else ""
             if os.path.isabs(text) and os.path.exists(text):
