@@ -1831,6 +1831,15 @@ class Interpreter:
     def fn_dependency(self, args, kwargs):
         if not args:
             return NotFound()
+        # meson truth: dependency(kwargs: dict) expands the dictionary as
+        # keyword arguments exactly like target creation does — wlroots
+        # assembles wayland_kwargs once (version, fallback, default_options)
+        # and spells every wayland-family probe through the expansion.
+        nested = kwargs.get("kwargs")
+        if isinstance(nested, dict):
+            merged = dict(nested)
+            merged.update({k: v for k, v in kwargs.items() if k != "kwargs"})
+            kwargs = merged
         if isinstance(args[0], list):
             # meson truth: dependency(['freetype2', 'freetype'], ...) tries
             # each alternative in order and answers the first that resolves —
@@ -1878,6 +1887,13 @@ class Interpreter:
         if not dep.found():
             stem = name.split("-")[0] if not (self.root / "subprojects" / name).exists() else name
             candidates = [name, stem]
+            # meson truth: an explicit fallback: names the subproject to
+            # enter — it wins over every derived candidate.
+            explicit_fb = kwargs.get("fallback")
+            if isinstance(explicit_fb, str) and explicit_fb:
+                candidates.insert(0, explicit_fb)
+            elif isinstance(explicit_fb, list) and explicit_fb:
+                candidates = [str(explicit_fb[0])] + candidates
             # meson [provide] truth: a wrap may re-export a dependency name
             # bound to a variable inside the subproject — gtk's pango.wrap
             # answers dependency('pangocairo') with the subproject's
@@ -1920,6 +1936,14 @@ class Interpreter:
                         marker = SubprojectNotFound()
                         cache[candidate] = marker
                         try:
+                            # meson truth: dependency(..., default_options:)
+                            # pins the fallback subproject's options exactly
+                            # like subproject(default_options:) — wlroots
+                            # spells tests=false on the wayland-protocols
+                            # fallback, and without the pin the data-only
+                            # protocol package builds its whole scan/test
+                            # harness inside every consumer composition.
+                            self.apply_default_options(sp_dir, kwargs.get("default_options"))
                             scope = self._execute_scoped_subproject(sub_build)
                             cache[candidate] = None
                             self._subproject_scopes[candidate] = scope
@@ -1959,6 +1983,12 @@ class Interpreter:
 
     def fn_import(self, args, kwargs):
         return ImportModule(str(args[0]) if args else "", interp=self)
+
+    def fn_import_module(self, args, kwargs):
+        # meson renamed import() to import_module() — the legacy spelling is
+        # deprecated but keeps working; modern trees (wireplumber exactly so)
+        # spell only the new form.
+        return self.fn_import(args, kwargs)
 
     def fn_configure_file(self, args, kwargs):
         output = kwargs.get("output")
@@ -3080,6 +3110,54 @@ class ImportModule:
                 pass
         return MkenumsResult(produced)
 
+    def _gnome_gdbus_codegen(self, name, kwargs=None):
+        # meson truth: gnome.gdbus_codegen drives gdbus-codegen over the xml
+        # sources and produces <name>.c/<name>.h in the build dir —
+        # wireplumber's reserve-device module spells exactly this form.
+        interp = self._interp
+        kwargs = kwargs or {}
+        if interp is None:
+            return []
+        import shutil
+        codegen = shutil.which("gdbus-codegen")
+        if not codegen:
+            return []
+        sources = kwargs.get("sources", [])
+        if not isinstance(sources, list):
+            sources = [sources]
+        xmls = []
+        for s in sources:
+            path = Path(str(s))
+            if not path.is_absolute():
+                path = interp.current_dir / path
+            if path.exists():
+                xmls.append(str(path))
+        if not xmls:
+            return []
+        build_dir = interp.build_dir_for(interp.current_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        prefix = kwargs.get("interface_prefix", "") or ""
+        namespace = kwargs.get("namespace", "") or ""
+        argv = [codegen]
+        if prefix:
+            argv.append("--interface-prefix=" + str(prefix))
+        if namespace:
+            argv.append("--c-namespace=" + str(namespace))
+        argv += ["--generate-c-code", str(build_dir / str(name))]
+        argv += xmls
+        produced = []
+        try:
+            proc = subprocess.run(argv, capture_output=True, timeout=120, cwd=str(build_dir))
+            if proc.returncode == 0:
+                for suffix in (".c", ".h"):
+                    out_name = str(name) + suffix
+                    if (build_dir / out_name).exists():
+                        interp.configure_outputs.append((str(build_dir / out_name), str(build_dir)))
+                        produced.append(GeneratedFile(out_name, str(interp.current_dir), str(build_dir)))
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return produced
+
     def _fs_copyfile(self, source, dest=None, kwargs=None):
         # fs.copyfile copies a source file into the build directory at
         # adoption time — meson arranges the same copy so build-time tools
@@ -3179,6 +3257,8 @@ class ImportModule:
         if self._module_name == "python" and item == "find_installation":
             return lambda *a, **k: _PythonInstallation()
             return lambda *a, **k: _PythonInstallation()
+        if self._module_name == "gnome" and item == "gdbus_codegen":
+            return self._gnome_gdbus_codegen
         if self._module_name == "gnome" and item == "mkenums_simple":
             return self._mkenums_simple
         if self._module_name == "gnome" and item == "mkenums":

@@ -20555,3 +20555,82 @@ ct2 = custom_target('xdg_shell_h',
     interp.run()
     assert getattr(interp.variables.get("ct"), "output_name", "") == "xdg-shell-protocol.c"
     assert getattr(interp.variables.get("ct2"), "output_name", "") == "xdg-shell.xml.h"
+
+
+def test_meson_import_module_alias_and_gdbus_codegen(tmp_path):
+    """meson renamed import() to import_module() — modern trees spell only
+    the new form. gnome.gdbus_codegen drives gdbus-codegen over the xml and
+    produces <name>.c/<name>.h — wireplumber's reserve-device exactly so."""
+    sys.path.insert(0, "src")
+    import shutil
+
+    from clap_compiler.meson_parse import Interpreter
+
+    if not shutil.which("gdbus-codegen"):
+        return
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "org.test.xml").write_text(
+        '<node><interface name="org.test.X"><method name="Y"/></interface></node>\n',
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+gnome = import_module('gnome')
+gen = gnome.gdbus_codegen('test-interface',
+  sources: 'org.test.xml',
+  interface_prefix: 'org.test.',
+  namespace: 'T',
+)
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert not any("unknown function import_module" in w for w in interp.warnings)
+    gen = interp.variables.get("gen")
+    names = [g.output_name for g in gen] if gen else []
+    assert "test-interface.c" in names
+    assert "test-interface.h" in names
+
+
+def test_meson_dependency_kwargs_expansion_and_fallback_default_options(tmp_path):
+    """meson truth: dependency(kwargs: dict) expands the dictionary as
+    keyword arguments, and dependency(..., default_options:) pins the
+    fallback subproject's options exactly like subproject(default_options:)
+    — wlroots spells tests=false on the wayland-protocols fallback, without
+    which the data-only package builds its whole scan/test harness inside
+    every consumer composition."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    sub = tree / "subprojects" / "wp"
+    sub.mkdir(parents=True)
+    (sub / "meson_options.txt").write_text(
+        "option('tests', type: 'boolean', value: true, description: 'x')\n",
+        encoding="utf-8",
+    )
+    (sub / "meson.build").write_text(
+        """project('wp', 'c')
+if get_option('tests')
+  executable('testbin', 't.c')
+endif
+wp_dep = declare_dependency()
+meson.override_dependency('wp', wp_dep)
+""",
+        encoding="utf-8",
+    )
+    (sub / "t.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+kk = {'fallback': 'wp', 'default_options': ['tests=false'], 'required': false}
+dep = dependency('wp', kwargs: kk)
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    names = [t.name for t in interp.targets]
+    assert "testbin" not in names
