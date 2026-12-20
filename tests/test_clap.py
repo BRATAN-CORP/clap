@@ -21702,6 +21702,32 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_configure_file_output_format_nasm(tmp_path):
+    """meson truth: output_format 'nasm' renders %define directives —
+    dav1d/checkasm configure their asm config exactly so and '#' is a
+    syntax error under nasm's preprocessor."""
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "cdata = configuration_data()\n"
+        "cdata.set('ARCH_X86_64', 1)\n"
+        "configure_file(output: 'cfg.asm', output_format: 'nasm', configuration: cdata)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    out = tree / ".clap-meson" / "cfg.asm"
+    assert out.exists()
+    text = out.read_text(encoding="utf-8")
+    assert "%define ARCH_X86_64 1" in text
+    assert "#define" not in text
+
+
 def test_meson_unsupported_link_arguments_probe_honestly(tmp_path):
     """meson truth: get_supported_link_arguments answers what the linker
     accepts — cairo gates -Wl,-Bsymbolic-functions exactly so, and zig's
