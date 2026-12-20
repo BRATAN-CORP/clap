@@ -2353,14 +2353,19 @@ class Interpreter:
             # no-input form: meson writes the whole configuration header from
             # the data object — #define KEY for true, #define KEY value for
             # scalars, nothing for false. order follows insertion.
+            # output_format: 'nasm' switches the directive prefix to '%' —
+            # dav1d/checkasm configure their asm config exactly so, and a
+            # '#define' spelling is a syntax error under nasm's preprocessor.
+            out_format = kwargs.get("output_format", "c") or "c"
+            prefix = "%" if out_format == "nasm" else "#"
             lines = []
             for key, value in values.items():
                 if value is False or value is None:
                     continue
                 if value is True:
-                    lines.append("#define %s" % key)
+                    lines.append("%sdefine %s" % (prefix, key))
                 else:
-                    lines.append("#define %s %s" % (key, stringify(value)))
+                    lines.append("%sdefine %s %s" % (prefix, key, stringify(value)))
             content = "\n".join(lines) + "\n"
         # command form: configure_file(output: x, command: [...]) — not supported in first cut
         if content:
@@ -3151,12 +3156,16 @@ class Interpreter:
         return None
 
     def fn_add_languages(self, args, kwargs):
-        # clap compiles through zig: c-family languages are supported,
-        # external assemblers (nasm) are not — exactly like meson answering
-        # false when the assembler is absent, which is the truth here since
-        # even a host nasm could not be driven by the zig-only pipeline.
+        # clap compiles through zig: c-family languages are supported.
+        # nasm assembles through the host nasm exactly like meson driving
+        # the host assembler — wave 103 assembles .asm units with it, so
+        # the language is supported whenever the host binary exists, and
+        # absent exactly like meson answering false when it does not.
+        import shutil as _shutil
         langs = [str(a) for a in args] if args else []
         supported = {"c", "cpp", "objc", "objcpp", "c++"}
+        if _shutil.which("nasm"):
+            supported.add("nasm")
         required = kwargs.get("required", True) if kwargs else True
         ok = all(lang in supported for lang in langs) if langs else True
         if not ok and required is True:
