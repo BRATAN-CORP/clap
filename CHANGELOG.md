@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.223.0
+
+The composition-machinery epoch — eight correctness waves converging on the gtk endgame, with wlroots and pipewire converted along the way:
+
+- **link_whole source splicing** — meson truth: link_whole embeds the whole-linked static libraries' objects inside the consumer. gtk spells shared_library('gtk-4') with no sources of its own, composing the shared library entirely out of link_whole: [libgtk_static, libgtk_css, libgtk_svg, libgdk, libgsk]; the zero-source target dropped out of extraction and libgtk-4 never existed. extraction now splices recursively with a cycle guard — gtk-4 carries 911 units in the adopted manifest
+- **configure_file output keeps the input's execute permission** — glib materializes gdbus-codegen from an executable .in and registers meson.override_find_program with it, so composition consumers run the configured script directly as a program. the modeless copy was not executable and every atspi gdbus-codegen output in gtk silently never generated — 42 outputs now materialize
+- **break/continue in foreach** — control-flow sentinels unwind nested blocks (if inside foreach exactly so) past the error-swallowing eval guard; pipewire's gstreamer dependency walk depends on break
+- **wrapdb patch zip overlay** — lua upstream ships only a Makefile; the wrapdb patch carries the meson build system itself. wireplumber's lua subproject materializes with meson.build and the wplua module family compiles — pipewire tree-wide errors 48 to 10
+- **@BASENAME@/@PLAINNAME@ substitute in custom_target output spellings** — wlroots and gtk's gdk wayland backend spell every protocol codegen output as '@BASENAME@-protocol.c'; without the substitution every output collapsed onto one literal file. 970 of the 1027 remaining gtk composition errors were this one class
+- **import_module() modern spelling** — meson renamed import(); wireplumber spells only the new form
+- **gnome.gdbus_codegen module method** — drives gdbus-codegen over xml sources producing <name>.c/<name>.h — wireplumber's reserve-device module exactly so
+- **dependency(kwargs: dict) expansion + fallback default_options pinning** — wlroots assembles wayland_kwargs once and spells every wayland-family probe through the expansion; tests=false on the wayland-protocols fallback suppresses the data-only package's scan/test harness inside consumer compositions
+
+measured: gtk composition tree-wide errors 13657 → 1027 across the epoch; wlroots converts first-pass (258 targets); pipewire at 10 residual errors of host-provisioning truth. cairo/fribidi regression fleet byte-stable through every wave. Suite: 1348 tests green.
+
 ## 0.222.0
 
 The dependency-resolution epoch — five correctness waves that together unblock the gtk composition's deepest chain:
