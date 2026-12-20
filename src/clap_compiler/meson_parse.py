@@ -1470,12 +1470,21 @@ class Interpreter:
                 sub_build = self.root / "subprojects" / candidate / "meson.build"
                 if sub_build.exists():
                     cache = getattr(self, "_subproject_cache", {})
+                    if not hasattr(self, "_subproject_cache"):
+                        self._subproject_cache = {}
+                        cache = self._subproject_cache
                     if candidate not in cache:
+                        # meson truth: a subproject evaluates exactly once no
+                        # matter which spelling reaches it first — the
+                        # dependency fallback must populate the same cache
+                        # subproject() consults, or a second consumer
+                        # re-executes the tree and every target duplicates.
+                        marker = SubprojectNotFound()
+                        cache[candidate] = marker
                         try:
                             self.execute_file(str(sub_build))
+                            cache[candidate] = None
                         except MesonError:
-                            pass
-                        if candidate not in getattr(self, "_subproject_cache", {}):
                             pass
                     if name in self.dep_registry and self.dep_registry[name] is not dep:
                         return self.dep_registry[name]
@@ -1942,7 +1951,15 @@ class Interpreter:
         if not hasattr(self, "_subproject_cache"):
             self._subproject_cache = {}
         if name in self._subproject_cache:
-            return self._subproject_cache[name]
+            cached = self._subproject_cache[name]
+            if cached is None:
+                # executed through the dependency fallback before any explicit
+                # subproject() spelling — the universe is already loaded, the
+                # object is just a variable window onto it.
+                ret = _Subproject()
+                self._subproject_cache[name] = ret
+                return ret
+            return cached
 
         class _Subproject:
             def found(self):
