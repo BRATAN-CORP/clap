@@ -22665,6 +22665,41 @@ def test_meson_dependency_link_with_carries_custom_target_archives(tmp_path):
     assert any("libaklib-1.0.a" in str(flag) for flag in link_flags), link_flags
 
 
+def test_meson_nasm_args_scope_to_assembler_units(tmp_path):
+    """wave 127: nasm_args on a library target is the assembler flag
+    surface — x264 compiles depth-specialized pure-asm static libraries
+    exactly so, and the flags must ride target-level there (pure-asm
+    targets have no C units to leak into) while mixed targets scope them
+    to .asm units through the per-file channel."""
+    import subprocess
+    import sys
+
+    (tmp_path / "meson.build").write_text(
+        "project('nasmtest', 'c')\n"
+        "static_library('pureasm', 'mod.asm',\n"
+        "  nasm_args: ['-DBIT_DEPTH=8', '-Ishared'])\n"
+        "static_library('mixed', ['x.c', 'y.asm'],\n"
+        "  nasm_args: ['-DDEPTH=10'])\n"
+    )
+    (tmp_path / "mod.asm").write_text("section .text\nglobal mod\nmod: ret\n")
+    (tmp_path / "y.asm").write_text("section .text\nglobal ym\nym: ret\n")
+    (tmp_path / "x.c").write_text("int x(void) { return 0; }\n")
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+    manifest = tomllib.loads((tmp_path / "clap.toml").read_text())
+    pureasm = next(t for t in manifest["targets"] if t["name"] == "pureasm")
+    pureasm_surface = (pureasm.get("flags") or []) + (pureasm.get("defines") or [])
+    assert any("BIT_DEPTH=8" in f for f in pureasm_surface), pureasm
+    mixed = next(t for t in manifest["targets"] if t["name"] == "mixed")
+    mixed_surface = (mixed.get("flags") or []) + (mixed.get("defines") or [])
+    assert not any("DEPTH=10" in f for f in mixed_surface), mixed
+    per_file = manifest.get("per-file") or {}
+    assert any("DEPTH=10" in f for f in (per_file.get("y.asm") or {}).get("flags") or []), per_file
+
+
 def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
     """wave 125: generator() arguments flatten nested lists — x264 spells
     arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; an
