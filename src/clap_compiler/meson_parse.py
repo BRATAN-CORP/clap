@@ -388,6 +388,16 @@ class GeneratedFile:
         self.source_dir = source_dir
         self.build_dir = build_dir
 
+    def __getitem__(self, index):
+        # meson truth: custom_target[i] yields the i-th output — even for a
+        # single-output target, where clap collapses the return onto the
+        # bare file object. accesskit-c spells rust_artifacts[0] for its
+        # cargo-built staticlib exactly so, and without the indexing the
+        # donor never reaches the link_whole channel.
+        if index == 0:
+            return self
+        raise IndexError(index)
+
     def path(self):
         return str(Path(self.build_dir) / self.output_name)
 

@@ -21702,6 +21702,29 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_single_output_custom_target_indexes_to_self(tmp_path):
+    """wave 118: custom_target[0] on a single-output target yields the
+    output itself — accesskit-c spells rust_artifacts[0] for its cargo
+    staticlib exactly so, and without indexing the donor never reaches
+    the link_whole channel."""
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import GeneratedFile, Interpreter  # noqa: E401
+
+    (tmp_path / "gen.sh").write_text("#!/bin/sh\ntouch \"$1\"\n")
+    (tmp_path / "meson.build").write_text(
+        "project('idx', 'c')\n"
+        "ct = custom_target('one', output: 'out.a', command: ['sh', '@OUTPUT@'])\n"
+        "first = ct[0]\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(tmp_path)
+    interp.run()
+    first = interp.variables.get("first")
+    assert isinstance(first, GeneratedFile), f"ct[0] did not yield the output file: {first!r}"
+    assert first.output_name == "out.a"
+
+
 def test_meson_codegen_tool_defers_past_late_configure_file(tmp_path):
     """wave 117: a tree spelling configure_file after its subdir() lines
     still codegen-compiles its tools — meson truth is that all compilation
