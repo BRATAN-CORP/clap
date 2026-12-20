@@ -22506,3 +22506,54 @@ def test_meson_subdir_done_unwinds_file_but_not_caller(tmp_path):
     interp.run()
     assert interp.variables.get("x") == 1
     assert interp.variables.get("after") == 1
+def test_meson_target_machine_is_host_without_cross_file(tmp_path):
+    """wave 122: target_machine.cpu_family() answers the host family when no
+    cross file rides — vpx picks elf64 over elf32 for its nasm layer on
+    exactly this probe, and an unresolved object answered 32-bit objects on
+    x86_64 hosts."""
+    import sys
+    import platform
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    (tmp_path / "meson.build").write_text(
+        "project('tm', 'c')\n"
+        "assert(target_machine.cpu_family() == host_machine.cpu_family())\n"
+    )
+    interp = Interpreter(str(tmp_path))
+    interp.run()
+    machine = platform.machine().lower()
+    if machine in ("x86_64", "amd64"):
+        assert not interp.warnings or all("assert" not in w for w in interp.warnings)
+
+
+def test_static_archive_swallows_object_link_flags(tmp_path):
+    """wave 122: a static archive includes .o files riding the link_flags
+    channel — generator-produced objects (vpx nasm simd) reach the archive,
+    not just shared/executable link lines."""
+    (tmp_path / "lib.c").write_text("int libsym(void) { return 1; }\n")
+    (tmp_path / "extra.c").write_text("int extrasym(void) { return 2; }\n")
+    import shutil
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    if cc is None:
+        import pytest
+        pytest.skip("no host C compiler for the fixture object")
+    extra_obj = tmp_path / "extra.o"
+    subprocess.run(
+        [cc, "-c", str(tmp_path / "extra.c"), "-o", str(extra_obj)],
+        capture_output=True, check=True,
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "arctest"\n\n'
+        '[[targets]]\nname = "arctest"\nartifact = "static"\n'
+        'sources = ["lib.c"]\n'
+        'link_flags = ["%s"]\n' % str(extra_obj).replace("\\", "/")
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "build", "--json"],
+        cwd=tmp_path, capture_output=True, text=True, timeout=120,
+    )
+    assert proc.returncode == 0, proc.stdout[-300:] + proc.stderr[-300:]
+    listing = subprocess.run(
+        ["ar", "t", str(tmp_path / "bin" / "libarctest.a")], capture_output=True, text=True,
+    ).stdout
+    assert "extra.o" in listing, "object files in link_flags must ride into static archives"
