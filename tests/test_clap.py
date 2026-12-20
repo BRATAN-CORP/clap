@@ -22735,6 +22735,37 @@ def test_meson_cpp_args_never_leak_into_c_units(tmp_path):
     assert any("CPPONLY" in f for f in (purecpp.get("defines") or [])), purecpp
 
 
+def test_meson_custom_target_substitutes_basename_in_command_args(tmp_path):
+    """wave 130: @BASENAME@/@PLAINNAME@ inside custom_target command arguments
+    substitute the input file's stem/name — weston drives glslang with
+    --variable-name @BASENAME@ exactly so, and the literal text otherwise lands
+    inside the generated header as a broken C identifier."""
+    import subprocess
+    import sys
+
+    (tmp_path / "gen.py").write_text(
+        "import sys\nprint('var:' + sys.argv[-1] + '|plain:' + sys.argv[-2])\n"
+    )
+    (tmp_path / "meson.build").write_text(
+        "project('bn', 'c')\n"
+        "ct = custom_target('shader.spv.h',\n"
+        "  command: ['python3', 'gen.py', '@INPUT@', '@PLAINNAME@', '@BASENAME@'],\n"
+        "  input: 'shader.vert', output: '@BASENAME@.spv.h', capture: true)\n"
+        "static_library('dummy', 'd.c')\n"
+    )
+    (tmp_path / "shader.vert").write_text("void main() {}\n")
+    (tmp_path / "d.c").write_text("int d(void) { return 0; }\n")
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+    out = tmp_path / ".clap-meson" / "shader.spv.h"
+    assert out.exists(), list((tmp_path / ".clap-meson").iterdir())
+    content = out.read_text()
+    assert "var:shader" in content and "plain:shader.vert" in content, content
+
+
 def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
     """wave 125: generator() arguments flatten nested lists — x264 spells
     arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; an
