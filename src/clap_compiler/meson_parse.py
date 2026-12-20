@@ -2722,6 +2722,34 @@ class Interpreter:
                 break
         wrap = base / ("%s.wrap" % name)
         if not wrap.exists():
+            # meson truth: the wrap's own filename is the subproject name and
+            # the directory key only renames what the extraction is called —
+            # webrtc-audio-processing nests abseil-cpp.wrap whose directory
+            # spells abseil-cpp-20240722.0, so a [provide]-driven candidate
+            # named after the directory finds no <candidate>.wrap even though
+            # the wrap providing it sits right there. scan the ancestry wrap
+            # files for one whose directory spelling matches.
+            for probe_root in self._project_ancestry():
+                wraps_dir = probe_root / "subprojects"
+                if not wraps_dir.is_dir():
+                    continue
+                for candidate_wrap in sorted(wraps_dir.glob("*.wrap")):
+                    try:
+                        probe_cfg = configparser.ConfigParser()
+                        probe_cfg.read(str(candidate_wrap))
+                    except Exception:
+                        continue
+                    for section_name in ("wrap-file", "wrap-git", "wrap-hg", "wrap-svn"):
+                        if probe_cfg.has_section(section_name) and probe_cfg.has_option(section_name, "directory"):
+                            if probe_cfg.get(section_name, "directory").strip() == name:
+                                wrap = candidate_wrap
+                                base = wraps_dir
+                                break
+                    if wrap.exists():
+                        break
+                if wrap.exists():
+                    break
+        if not wrap.exists():
             return None
         try:
             cfg = configparser.ConfigParser()
