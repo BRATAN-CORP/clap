@@ -3811,10 +3811,18 @@ class ImportModule:
             sourcedir_argv = []
             for d in src_dirs:
                 sourcedir_argv += ["--sourcedir", str(d)]
+            # meson truth: c_name rides onto glib-compile-resources as
+            # --c-name verbatim — gdk spells c_name: '_gdk' so the generated
+            # register function is _gdk_register_resource, the exact symbol
+            # gdk.c calls; without the flag the tool derives the name from
+            # the target spelling and every consumer link misses the symbol.
+            cname_argv = []
+            if merged.get("c_name"):
+                cname_argv = ["--c-name", str(merged["c_name"])]
             for mode, out in (("--generate-source", c_out), ("--generate-header", h_out)):
                 if out.exists():
                     continue
-                argv = [str(tool), str(xml_path), "--target", str(out), mode] + sourcedir_argv + [str(a) for a in extra]
+                argv = [str(tool), str(xml_path), "--target", str(out), mode] + cname_argv + sourcedir_argv + [str(a) for a in extra]
                 try:
                     proc = subprocess.run(argv, capture_output=True, timeout=120)
                     if proc.returncode != 0:

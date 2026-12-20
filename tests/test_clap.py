@@ -21699,6 +21699,41 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_compile_resources_c_name_reaches_generated_symbols(tmp_path):
+    """meson truth: compile_resources c_name rides onto glib-compile-resources
+    as --c-name verbatim — gdk spells c_name: '_gdk' so the generated
+    register function is _gdk_register_resource, the exact symbol gdk.c
+    calls."""
+    sys.path.insert(0, "src")
+    import shutil
+    if shutil.which("glib-compile-resources") is None:
+        import pytest
+        pytest.skip("glib-compile-resources not on host")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "f.txt").write_text("x\n", encoding="utf-8")
+    (tree / "t.gresource.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<gresources><gresource prefix="/t"><file>f.txt</file></gresource></gresources>\n',
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "gnome = import('gnome')\n"
+        "gnome.compile_resources('gdkresources', 't.gresource.xml',\n"
+        "  c_name: '_gdk', extra_args: '--manual-register')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    generated = tree / ".clap-meson" / "gdkresources.c"
+    assert generated.exists(), "resources not generated"
+    body = generated.read_text(encoding="utf-8")
+    assert "_gdk_register_resource" in body, body[-600:]
+
+
 def test_meson_bool_to_int_yields_numeric_conf_value(tmp_path):
     """meson truth: bool carries to_int() — fontconfig spells
     iconv_dep.found().to_int() and conf.set with the integer, so the
