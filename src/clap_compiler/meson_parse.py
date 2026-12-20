@@ -3463,6 +3463,64 @@ class ImportModule:
                 pass
         return MkenumsResult(produced)
 
+    def _gnome_compile_resources(self, name, xmls=None, kwargs=None, **kw):
+        # meson truth: gnome.compile_resources drives glib-compile-resources
+        # over the gresource xml producing <name>.c (and <name>.h) in the
+        # build dir — gdk compiles gdkresources.c into libgdk exactly so,
+        # and gdk.c includes the generated gdkresources.h.
+        interp = self._interp
+        if interp is None:
+            return []
+        merged = dict(kwargs or {})
+        merged.update(kw)
+        if xmls is None:
+            xmls = []
+        if not isinstance(xmls, list):
+            xmls = [xmls]
+        tool = self._resolve_gnome_tool(interp, "glib-compile-resources")
+        if not tool:
+            return []
+        build_dir = interp.build_dir_for(interp.current_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        c_name = "%s.c" % name
+        h_name = "%s.h" % name
+        c_out = build_dir / c_name
+        h_out = build_dir / h_name
+        extra = merged.get("extra_args") or []
+        if isinstance(extra, str):
+            extra = [extra]
+        source_dir = merged.get("source_dir")
+        xml_paths = []
+        for x in xmls:
+            text = stringify(x)
+            path = Path(text)
+            if not path.is_absolute():
+                # generated inputs (configure_file outputs) are already
+                # absolute through stringify's full_path truth; relative
+                # spellings pin to the source dir.
+                path = interp.current_dir / text
+            xml_paths.append(path)
+        for xml_path in xml_paths:
+            src_dir = Path(str(source_dir)) if source_dir else xml_path.parent
+            if not src_dir.is_absolute():
+                src_dir = interp.current_dir / src_dir
+            for mode, out in (("--generate-source", c_out), ("--generate-header", h_out)):
+                if out.exists():
+                    continue
+                argv = [str(tool), str(xml_path), "--target", str(out), mode, "--sourcedir", str(src_dir)] + [str(a) for a in extra]
+                try:
+                    proc = subprocess.run(argv, capture_output=True, timeout=120)
+                    if proc.returncode != 0:
+                        interp.warnings.append(
+                            "glib-compile-resources rc=%d: %s" % (proc.returncode, (proc.stderr or b"")[:200])
+                        )
+                except Exception as exc:
+                    interp.warnings.append("glib-compile-resources failed: %s" % exc)
+        gen_c = GeneratedFile(c_name, str(interp.current_dir), str(build_dir))
+        gen_h = GeneratedFile(h_name, str(interp.current_dir), str(build_dir))
+        interp.configure_outputs.append((str(c_out), str(build_dir)))
+        return [gen_c, gen_h]
+
     def _gnome_gdbus_codegen(self, name, kwargs=None):
         # meson truth: gnome.gdbus_codegen drives gdbus-codegen over the xml
         # sources and produces <name>.c/<name>.h in the build dir —
@@ -3632,6 +3690,8 @@ class ImportModule:
             return self._mkenums
         if self._module_name == "gnome" and item == "genmarshal":
             return self._genmarshal
+        if self._module_name == "gnome" and item == "compile_resources":
+            return self._gnome_compile_resources
         if self._module_name == "wayland" and item == "find_protocol":
             return self._wayland_find_protocol
         if self._module_name == "wayland" and item == "scan_xml":
