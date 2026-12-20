@@ -4829,7 +4829,7 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str):
         return None
     build_root_rel = ".clap-meson"
     chunks = []
-    for target in extracted[:512]:
+    for target in extracted:
         kind = {"executable": "exe"}.get(target["artifact"], target["artifact"])
         lines = [f'[[targets]]\nname = "{target["name"]}"']
         if kind != "exe":
