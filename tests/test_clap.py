@@ -21705,6 +21705,51 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_generator_relative_input_resolves_against_calling_source_dir(tmp_path):
+    """wave 121: generator process() resolves relative inputs against the
+    calling meson.build's source dir — wayfire spells in-tree protocols as
+    bare 'gtk-shell.xml', and the scanner runs in the build mirror where
+    that relative name opens nothing."""
+    (tmp_path / "proto").mkdir()
+    (tmp_path / "proto" / "gtk-shell.xml").write_text(
+        '<protocol name="gtk_shell"><interface name="gtk_shell1" version="1">'
+        '<request name="start"/></interface></protocol>'
+    )
+    (tmp_path / "meson.build").write_text(
+        "project('gentest', 'c')\n"
+        "scanner = find_program('wayland-scanner', native: true)\n"
+        "wss = generator(scanner, output: '@BASENAME@-protocol.h', arguments: ['server-header', '@INPUT@', '@OUTPUT@'])\n"
+        "subdir('proto')\n"
+    )
+    (tmp_path / "proto" / "meson.build").write_text(
+        "hdrs = []\n"
+        "foreach p : ['gtk-shell.xml']\n"
+        "  hdrs += wss.process(join_paths(p))\n"
+        "endforeach\n"
+        "static_library('protos', hdrs)\n"
+    )
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler import meson_parse
+    interp = meson_parse.Interpreter(str(tmp_path))
+    interp.run()
+    generated = tmp_path / ".clap-meson" / "proto" / "gtk-shell-protocol.h"
+    assert generated.exists(), "protocol header must materialize from a bare-string input"
+
+
+def test_meson_version_rejected_dependency_answers_no_pkgconfig_variables(tmp_path):
+    """wave 121: dep.get_variable(pkgconfig:) on a version-rejected system
+    dependency answers the default, never the host variable — pkg-config
+    --variable ignores version constraints, so wayfire read the host 1.25
+    wayland-protocols pkgdatadir through a '>= 1.37'-rejected probe."""
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import SystemDep
+    dep = SystemDep("wayland-protocols", version=">=9999.0")
+    assert not dep.found()
+    answer = dep.get_variable(pkgconfig="pkgdatadir", default_value="nothing")
+    assert answer == "nothing", "version-rejected dep must not leak host pkgconfig variables"
+
 def test_adopt_prefers_meson_over_dual_root_cmake(tmp_path):
     """dual-root trees in the wild are meson-primary ports of the
     freedesktop universe — harfbuzz spells both meson.build and

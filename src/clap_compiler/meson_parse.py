@@ -2886,9 +2886,20 @@ class Interpreter:
                     extra_args = kw.get("extra_args") or []
                     if isinstance(extra_args, str):
                         extra_args = [extra_args]
+                    # meson truth: a relative input spelling resolves against
+                    # the calling meson.build's source directory, never the
+                    # invocation cwd — the generator runs inside the build
+                    # mirror, so a bare 'gtk-shell.xml' (wayfire's in-tree
+                    # protocols spell exactly so) opened nothing and the
+                    # generation silently never happened.
+                    input_arg = plain
+                    if not os.path.isabs(plain):
+                        candidate = Path(interp.current_dir) / plain
+                        if candidate.exists():
+                            input_arg = str(candidate)
                     for a in arguments:
                         text = str(a)
-                        text = text.replace("@INPUT@", plain).replace("@BASENAME@", stem)
+                        text = text.replace("@INPUT@", input_arg).replace("@BASENAME@", stem)
                         text = text.replace("@PLAINNAME@", Path(plain).name).replace("@CURRENT_SOURCE_DIR@", str(interp.current_dir))
                         if "@OUTPUT@" in text:
                             text = text.replace("@OUTPUT@", gens[0].path())
@@ -3558,6 +3569,14 @@ class SystemDep:
         name = kwargs.get("pkgconfig") or (args[0] if args else None)
         default = kwargs.get("default_value", "")
         if not name:
+            return default
+        # meson truth: a version-rejected dependency answers nothing —
+        # pkg-config --variable ignores version constraints, so asking a
+        # '>= 1.37'-rejected wayland-protocols still answered the host 1.25
+        # pkgdatadir and wayfire generated exactly the protocols the OLD
+        # version ships, silently missing everything newer. the not-found
+        # answer is the default, never the host variable.
+        if not self.found():
             return default
         import shutil
         pkgconfig = shutil.which("pkg-config")
