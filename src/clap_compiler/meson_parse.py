@@ -4815,7 +4815,12 @@ def extract_targets(interp: Interpreter):
                 # ancestry must precede the tree-wide union or a sibling
                 # subproject's config.h shadows its own. dedupe preserving
                 # order instead of sorting it away.
-                "includes": list(dict.fromkeys(includes)),
+                # empty spellings are not include truth: an
+                # include_directories('') or a dep carrying an empty string
+                # yields an entry the project validator rightly rejects —
+                # gstmsdk in the gstreamer mono-repo spells exactly one and
+                # the whole manifest failed validation for it.
+                "includes": [entry for entry in dict.fromkeys(includes) if isinstance(entry, str) and entry],
                 "system_includes": sorted(set(system_inc)),
                 "defines": sorted(set(defines)),
                 # a target never links itself: with subprojects executing once
