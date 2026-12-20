@@ -1693,6 +1693,14 @@ class Interpreter:
         if kw_sources is not None:
             sources = sources + _flatten(kw_sources if isinstance(kw_sources, list) else [kw_sources])
         target = MesonTarget(name, kind, sources, kwargs, self.current_dir)
+        # meson truth: project arguments belong to the project spelling them
+        # and apply to targets created after the call — capture the scope's
+        # own at creation. gtk pins GLIB_VERSION_MAX_ALLOWED=2_90 as project
+        # arguments for gtk's compilation; leaking them into cairo-gobject
+        # (a different project) compiled against host glib 2.72 headers —
+        # which have never heard of 2_90 — collapsed the availability macros
+        # into a thousand-line cascade.
+        target.project_args = list(self.variables.get("__project_args", []))
         self.targets.append(target)
         return target
 
@@ -1715,6 +1723,9 @@ class Interpreter:
         # root. capture the scope for get_variable/[provide] and restore.
         saved = self.variables
         self.variables = dict(saved)
+        # project arguments are per-project compile truth — a subproject
+        # starts with none of the parent's, exactly meson's scoping.
+        self.variables.pop("__project_args", None)
         try:
             self.execute_file(str(path))
         finally:
@@ -3379,9 +3390,12 @@ def extract_targets(interp: Interpreter):
                 includes.append(own_rel)
         except ValueError:
             pass
-        # add_project_arguments is project-wide compile truth in meson —
-        # every target compiles with them regardless of definition order.
-        for arg in interp.variables.get("__project_args", []):
+        # add_project_arguments is per-project compile truth in meson — the
+        # target carries its own project's snapshot captured at creation.
+        target_project_args = getattr(target, "project_args", None)
+        if target_project_args is None:
+            target_project_args = interp.variables.get("__project_args", [])
+        for arg in target_project_args:
             if arg.startswith("-D"):
                 if arg[2:] not in defines:
                     defines.append(arg[2:])

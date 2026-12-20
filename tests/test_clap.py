@@ -20105,3 +20105,39 @@ executable('demo', 'main.c')
     rc = _init(tree, adopt=True, force=True)
     assert rc == 0
     assert not (fossil / "fossil.h").exists()
+
+
+def test_meson_project_arguments_do_not_leak_into_subprojects(tmp_path):
+    """add_project_arguments is per-project compile truth: gtk pins
+    GLIB_VERSION_MAX_ALLOWED for gtk's own compilation, and leaking it
+    into a subproject compiled against host glib headers — which never
+    heard of the version — collapsed the availability macros."""
+    tree = tmp_path / "tree"
+    sub = tree / "subprojects" / "child"
+    sub.mkdir(parents=True)
+    (tree / "meson.build").write_text(
+        """project('parent', 'c', version: '1.0')
+add_project_arguments('-DPARENT_PIN=1', language: 'c')
+executable('parent-bin', 'main.c')
+subproject('child')
+""",
+        encoding="utf-8",
+    )
+    (tree / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (sub / "meson.build").write_text(
+        """project('child', 'c', version: '0.0')
+executable('child-bin', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    (sub / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(tree)
+    interp.run()
+    extracted = extract_targets(interp)
+    by_name = {t["name"]: t for t in extracted}
+    parent_defines = by_name["parent-bin"].get("defines", [])
+    child_defines = by_name["child-bin"].get("defines", [])
+    assert any("PARENT_PIN" in d for d in parent_defines)
+    assert not any("PARENT_PIN" in d for d in child_defines)
