@@ -447,7 +447,19 @@ def _shared_link_command(
         soname = f"-Wl,-install_name,@rpath/{output.name}"
     else:
         soname = f"-Wl,-soname,{output.name}"
-    return [*command, "-shared", soname, *map(str, objects), "-o", str(output), *flags]
+    tail = list(flags)
+    if toolchain.name == "zig" and _target_platform(target) in (None, "linux", "linux-gnu", "linux-musl"):
+        # zig cc truth: linking a shared library does NOT bake compiler-rt /
+        # libunwind in — every undefined _Unwind_* reference (rust archives,
+        # c++ exception frames) stays a dynamic undefined the final consumer
+        # cannot satisfy, because zig's own libunwind.a symbols are hidden
+        # visibility: ld.lld errors with 'non-exported symbol _Unwind_Resume
+        # is referenced by DSO' on all 301 gtk composition consumers of
+        # libaccesskit-c-0.18.so. spelling -lgcc_s resolves the unwind
+        # surface into the shared object itself, exactly the gcc runtime
+        # shape linux expects.
+        tail.append("-lgcc_s")
+    return [*command, "-shared", soname, *map(str, objects), "-o", str(output), *tail]
 
 
 def _compile_objects(

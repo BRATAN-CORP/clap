@@ -22864,6 +22864,30 @@ def test_meson_disabled_feature_required_never_probes(tmp_path):
     assert proc.returncode == 0, proc.stderr[-400:]
 
 
+def test_shared_library_link_bakes_unwind_symbols(tmp_path, monkeypatch):
+    """wave 134: zig cc shared links spell -lgcc_s — without it every undefined
+    _Unwind_* reference (rust archives, c++ exception frames) stays a dynamic
+    undefined the final consumer cannot satisfy, because zig's libunwind
+    symbols are hidden visibility: ld.lld errored 'non-exported symbol
+    _Unwind_Resume is referenced by DSO' on all 301 gtk composition consumers
+    of libaccesskit-c-0.18.so."""
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "uwtest"\nsources = ["u.c"]\n'
+        '[[targets]]\nname = "u"\nartifact = "shared"\nsources = ["u.c"]\n'
+        '[[targets]]\nname = "main"\nsources = ["main.c"]\nlink = ["u"]\n',
+        encoding="utf-8")
+    (tmp_path / "u.c").write_text(
+        "extern void *_Unwind_Resume;\n"
+        "void *get_unwind(void) { return (void*)&_Unwind_Resume; }\n",
+        encoding="utf-8")
+    (tmp_path / "main.c").write_text(
+        "extern void *get_unwind(void);\n"
+        "int main(void) { return get_unwind() != 0; }\n",
+        encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "."]) == 0
+
+
 def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
     """wave 125: generator() arguments flatten nested lists — x264 spells
     arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; an
