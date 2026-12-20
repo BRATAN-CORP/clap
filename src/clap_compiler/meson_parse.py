@@ -2008,6 +2008,19 @@ class Interpreter:
                 pass
         else:
             out_path.write_text(content, encoding="utf-8")
+        # meson truth: configure_file output keeps the input's execute
+        # permission — glib materializes gdbus-codegen from an executable
+        # .in and overrides find_program with it, so every consumer in the
+        # composition runs the configured script directly as a program. a
+        # modeless copy is not executable and every such custom target
+        # silently never generates (gtk's whole atspi backend exactly so).
+        if input_arg:
+            try:
+                in_path = self.current_dir / str(input_arg)
+                if in_path.exists() and os.access(str(in_path), os.X_OK):
+                    os.chmod(str(out_path), 0o755)
+            except Exception:
+                pass
         self.configure_outputs.append((str(out_path), str(build_dir)))
         return GeneratedFile(out_rel, str(self.current_dir), str(build_dir))
 
