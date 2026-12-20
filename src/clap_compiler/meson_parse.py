@@ -2384,6 +2384,7 @@ class Interpreter:
                 a = a.replace("@INPUT@", input_files[0] if input_files else "")
                 a = a.replace("@OUTPUT@", str(out_path))
                 a = a.replace("@OUTDIR@", str(build_dir))
+                a = a.replace("@BUILD_ROOT@", str(self.build_root))
                 resolved.append(a)
             argv = resolved
             # python scripts run through the host interpreter when the file
@@ -2447,6 +2448,18 @@ class Interpreter:
         command = kwargs.get("command") or []
         if not isinstance(command, list):
             command = [command]
+        # meson truth: a compiler object inside a command array contributes
+        # its executable list — fontconfig's cutout.py chain spells the bare
+        # cpp object as its final argument exactly so, receiving the
+        # preprocessor executable. stringifying the object yielded a python
+        # repr and the gperf chain never ran.
+        expanded_command = []
+        for element in command:
+            if isinstance(element, Compiler):
+                expanded_command.extend([self.zig, "c++" if element.lang == "cpp" else "cc"])
+            else:
+                expanded_command.append(element)
+        command = expanded_command
         build_dir = self.build_dir_for(self.current_dir)
         build_dir.mkdir(parents=True, exist_ok=True)
         produced = []
@@ -2484,6 +2497,7 @@ class Interpreter:
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files[0] if input_files else "")
                     a = a.replace("@OUTDIR@", str(build_dir))
+                    a = a.replace("@BUILD_ROOT@", str(self.build_root))
                     if outputs:
                         for oidx, out in enumerate(outputs):
                             a = a.replace("@OUTPUT%d@" % oidx, str(build_dir / str(out)))
@@ -2529,6 +2543,7 @@ class Interpreter:
                             a = a.replace("@INPUT%d@" % idx, inp)
                         a = a.replace("@INPUT@", input_files[0] if input_files else "")
                         a = a.replace("@OUTDIR@", str(build_dir))
+                        a = a.replace("@BUILD_ROOT@", str(self.build_root))
                         if outputs:
                             for oidx, out in enumerate(outputs):
                                 a = a.replace("@OUTPUT%d@" % oidx, str(build_dir / str(out)))
@@ -2560,6 +2575,7 @@ class Interpreter:
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files[0] if input_files else "")
                     a = a.replace("@OUTDIR@", str(build_dir))
+                    a = a.replace("@BUILD_ROOT@", str(self.build_root))
                     if outputs:
                         for oidx, out in enumerate(outputs):
                             a = a.replace("@OUTPUT%d@" % oidx, str(build_dir / str(out)))
@@ -2603,6 +2619,7 @@ class Interpreter:
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files2[0] if input_files2 else "")
                     a = a.replace("@OUTDIR@", str(build_dir))
+                    a = a.replace("@BUILD_ROOT@", str(self.build_root))
                     for oidx, out in enumerate(outputs):
                         a = a.replace("@OUTPUT%d@" % oidx, str(build_dir / str(out)))
                     a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
