@@ -4814,11 +4814,23 @@ def spliced_cmake_text(cmake_file):
     return spliced
 
 
-def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str):
+def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str, force: bool = False):
     """Adopt a meson.build tree through the meson interpreter. Returns the
     process exit code when the translation wrote a manifest, None when the
     tree could not be translated and the caller should fall through."""
     from .meson_parse import Interpreter, extract_targets
+    if force:
+        # the force iteration loop exists for interpreter upgrades: every
+        # generated artifact under .clap-meson is a fossil of the interpreter
+        # version that produced it, and the codegen cache skips outputs that
+        # already exist — so a stale artifact survives adoption after exactly
+        # the upgrade meant to fix it. the compiled objects under bin/ are
+        # the incremental state worth keeping; generated meson artifacts are
+        # pure function of the tree plus the interpreter and must re-execute.
+        import shutil as _shutil
+        meson_build_dir = directory / ".clap-meson"
+        if meson_build_dir.is_dir():
+            _shutil.rmtree(meson_build_dir, ignore_errors=True)
     interp = Interpreter(directory)
     try:
         interp.run()
@@ -4970,7 +4982,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             # like the cmake path the interpreter executes the tree's own
             # logic — configure_file outputs materialize under .clap-meson/
             # exactly where meson's build dir would carry them.
-            _meson_rc = _adopt_meson_tree(directory, toml_path, project_name)
+            _meson_rc = _adopt_meson_tree(directory, toml_path, project_name, force=force)
             if _meson_rc is not None:
                 return _meson_rc
         if inputs.cmake_files and _is_project_cmake(inputs.cmake_files):
