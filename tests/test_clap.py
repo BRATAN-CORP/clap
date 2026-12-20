@@ -19760,3 +19760,43 @@ def test_init_adopt_force_overwrites_existing_manifest(tmp_path):
     assert main(["init", "--adopt", "--force", str(tmp_path)]) == 0
     text = manifest.read_text()
     assert "main.c" in text
+
+
+def test_meson_find_program_path_spelling_is_cwd_independent(tmp_path, monkeypatch):
+    """find_program('build-aux/tool.py') must resolve inside the tree even
+    when the process cwd IS the tree root — shutil.which would otherwise
+    pin the cwd-relative spelling and every subdir custom_target resolves
+    the script against its own directory (gtk's gen-visibility-macros)."""
+    tree = tmp_path / "tree"
+    (tree / "build-aux").mkdir(parents=True)
+    (tree / "sub").mkdir()
+    script = tree / "build-aux" / "gen.py"
+    script.write_text(
+        "import sys\n"
+        "with open(sys.argv[1], 'w') as fh:\n"
+        "    fh.write('generated')\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        """project('demo', 'c', version: '1.0')
+gen = find_program('build-aux/gen.py')
+subdir('sub')
+""",
+        encoding="utf-8",
+    )
+    (tree / "sub" / "meson.build").write_text(
+        """custom_target('gen-out',
+  output: 'out.h',
+  command: [gen, '@OUTPUT@'],
+)
+""",
+        encoding="utf-8",
+    )
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    monkeypatch.chdir(tree)
+    interp = Interpreter(tree)
+    interp.run()
+    out = tree / ".clap-meson" / "sub" / "out.h"
+    assert out.exists(), "codegen output missing — program resolved cwd-relative"
+    assert "generated" in out.read_text(encoding="utf-8")
