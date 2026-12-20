@@ -1455,7 +1455,33 @@ class Interpreter:
         required = kwargs.get("required", True)
         # system deps resolve to a not-found marker unless they are in-tree;
         # the consumer's link line is where system libs re-enter
-        dep = SystemDep(name, required=required)
+        dep = SystemDep(name, required=required, version=kwargs.get("version"))
+        # meson's wrap fallback: a dependency the system does not answer drops
+        # into subprojects/ when the tree carries it there — pango spelling
+        # dependency('glib-2.0') falls back to subprojects/glib exactly so, and
+        # the subproject's own meson.override_dependency is what answers the
+        # second lookup. this is the composition event: trees carrying their
+        # dependency universe build against their own versions, not the host's.
+        if not dep.found():
+            stem = name.split("-")[0] if not (self.root / "subprojects" / name).exists() else name
+            for candidate in (name, stem):
+                if not (self.root / "subprojects" / candidate / "meson.build").exists():
+                    self._ensure_subproject(candidate)
+                sub_build = self.root / "subprojects" / candidate / "meson.build"
+                if sub_build.exists():
+                    cache = getattr(self, "_subproject_cache", {})
+                    if candidate not in cache:
+                        try:
+                            self.execute_file(str(sub_build))
+                        except MesonError:
+                            pass
+                        if candidate not in getattr(self, "_subproject_cache", {}):
+                            pass
+                    if name in self.dep_registry and self.dep_registry[name] is not dep:
+                        return self.dep_registry[name]
+                    # the subproject may register under a different spelling
+                    # only; the original dep object keeps its system answer.
+                    break
         self.dep_registry[name] = dep
         return dep
 
@@ -1793,13 +1819,121 @@ class Interpreter:
         self.configure_outputs.append((str(out_path), str(build_dir)))
         return GeneratedFile(str(output), str(self.current_dir), str(build_dir))
 
+    def _ensure_subproject(self, name):
+        # meson truth: a missing subprojects/<name>/ with a sibling <name>.wrap
+        # of type wrap-file is fetched from source_url and unpacked exactly
+        # once. downloads are adoption-time codegen of the same trust class as
+        # meson's own `meson setup` — hashes are verified when the wrap pins
+        # one, and a failed fetch honestly answers not-found.
+        import configparser
+        import hashlib
+        import shutil as _shutil
+        import tarfile
+        import urllib.request
+        import zipfile
+
+        base = self.root / "subprojects"
+        for probe_root in self._project_ancestry():
+            cand = probe_root / "subprojects" / name
+            if (cand / "meson.build").exists():
+                return cand
+            wrap = probe_root / "subprojects" / ("%s.wrap" % name)
+            if wrap.exists():
+                base = probe_root / "subprojects"
+                break
+        wrap = base / ("%s.wrap" % name)
+        if not wrap.exists():
+            return None
+        try:
+            cfg = configparser.ConfigParser()
+            cfg.read(str(wrap))
+        except Exception:
+            return None
+        if "wrap-git" in cfg:
+            import subprocess as _sp
+            section = cfg["wrap-git"]
+            url = section.get("url", "")
+            revision = section.get("revision", "")
+            target = base / section.get("directory", name)
+            if not url:
+                return None
+            try:
+                argv = ["git", "clone", "--depth", "1"]
+                if revision:
+                    argv += ["--branch", revision]
+                argv += [url, str(target)]
+                _sp.run(argv, capture_output=True, timeout=420)
+                return target if (target / "meson.build").exists() else None
+            except Exception:
+                return None
+        if "wrap-file" not in cfg:
+            return None
+        section = cfg["wrap-file"]
+        url = section.get("source_url", "")
+        if not url:
+            return None
+        packagecache = base / "packagecache"
+        packagecache.mkdir(parents=True, exist_ok=True)
+        fname = section.get("source_filename", url.rsplit("/", 1)[-1])
+        dest = packagecache / fname
+        try:
+            if not dest.exists():
+                urllib.request.urlretrieve(url, str(dest))
+            expect = section.get("source_hash", "")
+            if expect:
+                digest = hashlib.sha256(dest.read_bytes()).hexdigest()
+                if digest != expect:
+                    return None
+            target = base / name
+            if fname.endswith(".zip"):
+                with zipfile.ZipFile(str(dest)) as zf:
+                    zf.extractall(str(base / "_unpacked"))
+            else:
+                with tarfile.open(str(dest)) as tf:
+                    tf.extractall(str(base / "_unpacked"))
+            entries = list((base / "_unpacked").iterdir())
+            if target.exists():
+                _shutil.rmtree(str(target))
+            if len(entries) == 1 and entries[0].is_dir():
+                _shutil.move(str(entries[0]), str(target))
+            else:
+                _shutil.move(str(base / "_unpacked"), str(target))
+            if (base / "_unpacked").exists():
+                _shutil.rmtree(str(base / "_unpacked"), ignore_errors=True)
+            return target if (target / "meson.build").exists() else None
+        except Exception:
+            return None
+
+    def _project_ancestry(self):
+        chain = []
+        probe = self.current_dir
+        while True:
+            chain.append(probe)
+            if probe == self.root or probe.parent == probe:
+                break
+            probe = probe.parent
+        return chain
+
     def fn_subproject(self, args, kwargs):
         # meson truth: subproject() executes subprojects/<name>/meson.build in
         # the same interpreter universe and hands back an object whose
         # get_variable reads what the subproject exported. empty wraps (an
         # uninitialized submodule) honestly answer not-found.
         name = str(args[0]) if args else ""
+        # meson truth: subprojects resolve against the project spelling them —
+        # a nested subproject lives in its parent subproject's own
+        # subprojects/ directory (glib inside pango carries gvdb inside
+        # glib/subprojects/). walk the current dir's ancestry to the root.
         sub_dir = self.root / "subprojects" / name
+        probe = self.current_dir
+        while True:
+            candidate = probe / "subprojects" / name
+            if (candidate / "meson.build").exists():
+                sub_dir = candidate
+                break
+            if probe == self.root or probe.parent == probe:
+                break
+            probe = probe.parent
         interp = self
         # meson evaluates a subproject exactly once — every later subproject()
         # call for the same name hands back the first object. re-execution
@@ -1818,9 +1952,13 @@ class Interpreter:
                 return interp.variables.get(str(varname), default if default is not None else "")
 
         if not (sub_dir / "meson.build").exists():
-            missing = SubprojectNotFound()
-            self._subproject_cache[name] = missing
-            return missing
+            fetched = self._ensure_subproject(name)
+            if fetched is not None:
+                sub_dir = fetched
+            else:
+                missing = SubprojectNotFound()
+                self._subproject_cache[name] = missing
+                return missing
         self.execute_file(str(sub_dir / "meson.build"))
         result = _Subproject()
         self._subproject_cache[name] = result
@@ -1949,9 +2087,14 @@ class SystemDep:
     as a system library spelling, which is correct for pkg-config-visible
     libs on the host and honestly wrong (like cmake) when absent."""
 
-    def __init__(self, name, check=True, required=True):
+    def __init__(self, name, check=True, required=True, version=None):
         self.name = name
         self.required = required
+        self.version_constraint = None
+        if version:
+            ver = version[0] if isinstance(version, list) and version else version
+            if isinstance(ver, str) and ver:
+                self.version_constraint = ver
         self.include_dirs = []
         self.link_libs = []
         self._found_override = None
@@ -1999,7 +2142,12 @@ class SystemDep:
         if pkgconfig is None:
             return False
         try:
-            proc = subprocess.run([pkgconfig, "--exists", self.name], capture_output=True, timeout=15)
+            # meson truth: the version: kwarg is part of the existence answer
+            # — pango asking glib-2.0 >= 2.80 against a 2.72 host is a
+            # not-found, which is exactly what sends meson into the wrap
+            # fallback. pkg-config carries the constraint in the spec itself.
+            spec = self.name if not self.version_constraint else "%s %s" % (self.name, self.version_constraint)
+            proc = subprocess.run([pkgconfig, "--exists", spec], capture_output=True, timeout=15)
             return proc.returncode == 0
         except Exception:
             return False

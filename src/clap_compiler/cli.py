@@ -4840,12 +4840,18 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str):
         # directories, so a generated config.h always shadows a stale or
         # skeleton one sitting in the source tree.
         incs = []
-        for extra in (target.get("meson_build_include"), build_root_rel):
+        for extra in (target.get("meson_build_include"),):
             if extra and extra not in incs and extra not in (".", ""):
                 incs.append(extra)
         for path in target["includes"]:
             if path not in incs:
                 incs.append(path)
+        # the bare build root trails the target's own ancestry: extraction
+        # already carries every nearer build dir, and a root-level config.h
+        # must never shadow the subproject's own inside its units (pango's
+        # config.h was winning over glib's inside gnulib compiles).
+        if build_root_rel not in incs:
+            incs.append(build_root_rel)
         for path in target.get("system_includes", []):
             if path not in incs:
                 incs.append(path)
