@@ -20351,3 +20351,24 @@ option('flag', description: 'x', type: 'boolean', value: true)
     # scalar spelling inside an array default must not leak into string options
     assert interp.get_option("plain") == "single"
     assert interp.get_option("flag") is True
+
+
+def test_meson_string_option_without_value_defaults_empty(tmp_path):
+    """meson truth: a string option without an explicit value defaults to the
+    empty string — harfbuzz's fuzzer_ldflags gates == '' to splice main.cc
+    into every fuzzer target."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson_options.txt").write_text(
+        "option('ldflags', type: 'string', description: 'x')\n"
+        "option('withval', type: 'string', description: 'x', value: 'set')\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text("project('t', 'c')\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp._load_options_from(str(tree), overwrite=True)
+    assert interp.get_option("ldflags") == ""
+    assert interp.get_option("withval") == "set"
