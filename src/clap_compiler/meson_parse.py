@@ -2771,8 +2771,15 @@ class Interpreter:
             return overrides[str(args[0])]
 
         class _Prog:
-            def __init__(self, name):
+            def __init__(self, name, fallbacks=None):
                 self._name = str(name)
+                # meson truth: multiple positional names are fallback
+                # candidates probed in order — find_program('glslang',
+                # 'glslangValidator') answers glslangValidator wherever the
+                # first spelling is absent, which is every Debian-shaped
+                # host. probing only the first name answered not-found and
+                # subdir_done() skipped the entire vulkan shader codegen.
+                self._fallbacks = [str(f) for f in (fallbacks or [])]
                 # resolve eagerly: current_dir moves on as subdir() walks,
                 # and a program found in tools/ must still resolve there
                 # when a later glib/meson.build command stringifies it.
@@ -2794,6 +2801,19 @@ class Interpreter:
                         candidate = interp.current_dir / self._name
                         if candidate.exists():
                             self._resolved = str(candidate)
+                    if self._resolved is None:
+                        for fallback in self._fallbacks:
+                            if os.sep not in fallback:
+                                hit = shutil.which(fallback)
+                            else:
+                                hit = None
+                            if hit is None:
+                                cand = interp.current_dir / fallback
+                                if cand.exists():
+                                    hit = str(cand)
+                            if hit is not None:
+                                self._resolved = hit
+                                break
 
             def found(self):
                 if self._resolved is not None:
@@ -2812,7 +2832,7 @@ class Interpreter:
             def __str__(self):
                 return self.path()
 
-        return _Prog(args[0] if args else "")
+        return _Prog(args[0] if args else "", fallbacks=list(args[1:]) if len(args) > 1 else [])
 
     def fn_environment(self, args, kwargs):
         return {}
