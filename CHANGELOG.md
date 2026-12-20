@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.227.0
+
+The composition identity epoch — seven waves closing the probe-truth surface and the deepest structural root cause of the gtk endgame. measured: wlroots 136/136 and wayfire 154/154 stable through every wave, pipewire 718/722 stable, gstreamer's core green end-to-end standalone, and the gtk composition's gstreamer core executing for the first time — gstreamer-1.0, gstbase-1.0 and gstcoreelements materialize inside the gtk tree, 893 previously-invisible targets entering the manifest:
+
+- **subproject identity is the resolved directory, never the bare name** — gtk's gstreamer-full.wrap materializes the meta repo at subprojects/gstreamer while the meta's own core lives at subprojects/gstreamer/subprojects/gstreamer: both spell the name 'gstreamer', and the name-keyed cache answered the meta repo for the core, so the core never executed — zero gstreamer-1.0 targets in the whole manifest, every plugin compiling without the core include surface. cache, scopes and version stamps key on the resolved directory now
+- **meson.override_dependency stamps the declaring project's version at registration** — the fallback-path stamping never fires for override short-circuit resolutions; gst-plugins-good gates its g_memdup2 compat macro on gio_dep.version() >= 2.67.4, the empty answer convicted the compare, and the compat macro textually replaced glib's real declaration inside nested glib headers in every consumer compile (the 332-unit gstrfuncs cascade)
+- **assert() is real** — aborts evaluation on false instead of passing silently; trees gate probe truths on it
+- **cc.has_member/has_members compile member-touching translation units** — the false stub wrote libcheck's timespec/itimerspec compat redefinitions into every consumer (the libcheck → gstcheck cascade)
+- **bool carries to_int()/to_string()** — fontconfig spells iconv_dep.found().to_int() into conf.set; a bare #define is a compile error under '#if USE_ICONV'
+- **extraction emission hygiene** — c_args drop None atoms instead of stringifying a literal 'None' token zig reads as an input file (vpx's googletest harness); include entries dropping the empty string the tree root relativizes into — gstreamer's gstmsdk carried one and the project validator killed the whole 2400-target manifest before the first compile
+- **subdir_done() unwinds to the file boundary** (carried in 0.226.0's measurement window, landed here in truth) — every host-gated directory in every tree executed its dead region before; the moltenvk override poisoning gtk's glslc probe chain is dead, and gtk's gskresources generates end-to-end
+
+Suite: 1390 tests green.
+
+
 ## 0.226.0
 
 The compositor epoch — ten waves closing the wayfire endgame and the cmake bridge, measured: **wayfire converts end-to-end, 154 of 154 targets green (BUILD-EXIT:0)** — the compositor binary, every plugin, the nested wlroots/wayland/xkbcommon universe and the wf-json/yyjson dependency chain. pipewire grows 676 to 718 of 722 as the nested abseil-cpp universe materializes. wayfire is the second fully-converted compositor tree after wlroots 136/136:
