@@ -896,10 +896,23 @@ class Compiler:
         return name not in ("dllexport",)
 
     def has_member(self, typename, member, **kwargs):
-        return False
+        # meson truth: the probe is a compile of a TU touching the member —
+        # libcheck gates its timespec redefinition on exactly this answer.
+        includes = _prefix_text((kwargs or {}).get("prefix"))
+        source = (
+            includes + "\n"
+            + "int main(void){%s probe;(void)probe.%s;return 0;}\n" % (typename, member)
+        )
+        return self._probe_compile(source)
 
     def has_members(self, typename, *members, **kwargs):
-        return False
+        includes = _prefix_text((kwargs or {}).get("prefix"))
+        touches = "".join("(void)probe.%s;" % m for m in members)
+        source = (
+            includes + "\n"
+            + "int main(void){%s probe;%sreturn 0;}\n" % (typename, touches)
+        )
+        return self._probe_compile(source)
 
     def run(self, *a, **k):
         return RunResult(1, "", "")
@@ -1783,6 +1796,14 @@ class Interpreter:
         if isinstance(obj, str):
             return _string_method(obj, name, args)
         if isinstance(obj, bool):
+            # meson truth: booleans carry to_int()/to_string() — fontconfig
+            # spells iconv_dep.found().to_int() and conf.set with the integer,
+            # where '#if USE_ICONV' is a compile error unless the define
+            # carries the numeric value.
+            if name == "to_int":
+                return 1 if obj else 0
+            if name == "to_string":
+                return "true" if obj else "false"
             return obj
         if isinstance(obj, int):
             if name == "to_string":

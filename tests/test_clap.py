@@ -21609,6 +21609,52 @@ def test_meson_mesondefine_zero_is_defined(tmp_path):
     assert "#define FLAG 0" in written, written
 
 
+def test_meson_has_members_probes_real_membership(tmp_path):
+    """meson truth: cc.has_members compiles a TU touching each member —
+    libcheck gates its timespec redefinition on exactly this answer, and a
+    false-negative writes a colliding struct into every consumer."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "ok = cc.has_members('struct timespec', 'tv_sec', 'tv_nsec', prefix: '#include <time.h>')\n"
+        "bad = cc.has_members('struct timespec', 'tv_nonsense', prefix: '#include <time.h>')\n"
+        "assert(ok, 'timespec members must probe true on any posix host')\n"
+        "assert(not bad, 'nonsense member must probe false')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+
+
+def test_meson_bool_to_int_yields_numeric_conf_value(tmp_path):
+    """meson truth: bool carries to_int() — fontconfig spells
+    iconv_dep.found().to_int() and conf.set with the integer, so the
+    generated define must carry the numeric value or '#if USE_ICONV' is a
+    compile error."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "config.h.in").write_text("#mesondefine FLAG\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "c = configuration_data()\n"
+        "c.set('FLAG', true.to_int())\n"
+        "configure_file(input: 'config.h.in', output: 'config.h', configuration: c)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    written = (tree / ".clap-meson" / "config.h").read_text(encoding="utf-8")
+    assert "#define FLAG 1" in written, written
+
+
 def test_meson_declare_dependency_link_whole_splices_into_consumer(tmp_path):
     """meson truth: declare_dependency(link_whole: x) propagates whole-archive
     embedding through the dependency itself — wayfire spells
