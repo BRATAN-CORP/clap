@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.229.0
+
+The breadth epoch — four waves closing the protocol-generation and archive-truth surfaces, and the validation roster exploding: **wayfire 205/205 absolutely complete** (every protocol plugin, the compositor binary, nested wlroots+wayland+xkbcommon, the cmake bridge), **harfbuzz 172/172 perfect**, **pixman 63/63, wayland 33/33, seatd 7/7 first-try perfect**, **vpx 29/30** with the entire nasm simd layer linked end-to-end. stable through every wave: wlroots 136/136, pipewire 720/722, cairo 24/24, dav1d 15/15, orc 38/38, libinput 41/41, json-glib 19/19, libsoup 50/57 (zig-libFuzzer noise):
+
+- **generator process() inputs resolve against the calling meson.build's source directory** — the generator runs inside the build mirror, so a bare 'gtk-shell.xml' (wayfire's in-tree protocols and vpx's asm sources spell exactly so) opened nothing and the generation silently never happened
+- **version-rejected dependencies answer no pkgconfig variables** — pkg-config --variable ignores version constraints, so wayfire read the host 1.25 wayland-protocols pkgdatadir through a '>= 1.37'-rejected probe and generated exactly the protocols the old version ships, silently missing everything newer
+- **dual-root trees adopt meson-first** — harfbuzz spells both meson.build and CMakeLists.txt at the root; its contributed cmake extracted zero targets against the meson interpreter's 172, and cmake-primary trees essentially never grow a root meson.build
+- **target_machine is the host machine without a cross file** — vpx probes target_machine.cpu_family() to pick elf64 over elf32 for the entire nasm simd layer, and the unresolved object silently answered 32-bit objects on x86_64 hosts, incompatible with every link
+- **static archives swallow object files riding the link_flags channel** — generator-produced objects (vpx's whole nasm simd layer) reached shared/executable link lines but the archive itself shipped without a single simd symbol; libvpx-sse2.a archives 13 asm objects where it archived zero, in both the ninja and direct build paths
+- **gnome.mkenums carries identifier_prefix/symbol_prefix onto the glib-mkenums command line** — harfbuzz spells 'hb_'/'hb_gobject' exactly so; without them every type define double-substitutes into HB_X_T_TYPE_HB_X garbage and the tree's own post-processing chain has nothing correct to repair. validated end-to-end: hb-gobject-enums.h carries exactly HB_GOBJECT_TYPE_MEMORY_MODE
+- **per-file manifest keys merge when splice spellings collide** — TOML declares a table key exactly once; gtkapplication-dbus.c spliced through two spellings relativizing onto one key made the entire 1058-target gtk manifest unparseable before a single compile ran
+
+Suite: 1415 tests green.
+
+
 ## 0.228.0
 
 The codegen truth epoch — twenty waves closing the generator, assembler and compile-truth surfaces, measured: wlroots 136/136, wayfire 154/154, pipewire 720/722 stable through every wave, cairo 24/24 revalidated, **dav1d converts 15/15 end-to-end** (libdav1d.so carries zero undefined symbols, the cli executes), **orc converts 38/38 end-to-end** (orcc builds, every example chain generates and compiles), **libsoup converts 50/57** after honest host provisioning (remaining 7 are zig-host noise — zig ships no libFuzzer runtime and real meson+zig fails identically):
