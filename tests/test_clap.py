@@ -22836,6 +22836,34 @@ def test_meson_declare_dependency_sources_splice_generated_files(tmp_path):
     assert "proto-protocol.c" in consumer, consumer[:800]
 
 
+def test_meson_disabled_feature_required_never_probes(tmp_path):
+    """wave 133: dependency(name, required: disabled_feature) answers not-found
+    WITHOUT probing — libtheora spells dependency('cairo', required:
+    get_option('telemetry')) with telemetry defaulting to disabled exactly so;
+    probing anyway defined HAVE_CAIRO against a compile line missing the cairo
+    includes and killed every decoder unit."""
+    import subprocess
+    import sys
+
+    (tmp_path / "meson_options.txt").write_text(
+        "option('telemetry', type: 'feature', value: 'disabled')\n"
+    )
+    (tmp_path / "meson.build").write_text(
+        "project('feat', 'c')\n"
+        "dep = dependency('cairo', required: get_option('telemetry'))\n"
+        "if dep.found()\n"
+        "  error('disabled feature must never probe')\n"
+        "endif\n"
+        "static_library('dummy', 'd.c')\n"
+    )
+    (tmp_path / "d.c").write_text("int d(void) { return 0; }\n")
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+
+
 def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
     """wave 125: generator() arguments flatten nested lists — x264 spells
     arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; an

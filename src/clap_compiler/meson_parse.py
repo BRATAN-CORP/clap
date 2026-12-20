@@ -2283,10 +2283,20 @@ class Interpreter:
                 last = dep
             return last
         name = str(args[0])
+        required = kwargs.get("required", True)
+        # meson truth: a disabled feature object spelled as required: answers
+        # not-found WITHOUT probing anything — libtheora spells
+        # dependency('cairo', required: get_option('telemetry')) with the
+        # option defaulting to disabled exactly so, and probing anyway
+        # defined HAVE_CAIRO against a compile line that never carries the
+        # cairo includes, killing every decoder unit. this gate precedes
+        # even override consultation: the feature answer is not-found no
+        # matter what the tree registered.
+        if required == "disabled":
+            return NotFound()
         overrides = getattr(self, "_dep_overrides", {})
         if name in overrides and overrides[name] is not None:
             return overrides[name]
-        required = kwargs.get("required", True)
         # meson truth: dependency() reevaluates at every spelling — a cached
         # probe must never answer a differently-versioned question. pango
         # asks glib-2.0 >= 2.82 where cairo asks >= 2.14: collapsing the two
