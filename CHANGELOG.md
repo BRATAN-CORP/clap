@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.222.0
+
+The dependency-resolution epoch — five correctness waves that together unblock the gtk composition's deepest chain:
+
+- **version-aware dependency cache** — meson truth: dependency() reevaluates at every spelling. the cache keyed by bare name collapsed differing version constraints into one entry, so pango asking glib-2.0 >= 2.82 against a 2.72 host poisoned cairo's own >= 2.14 lookup inside the gtk composition — cairo's gobject feature died and cairo-gobject never materialized. the cache key now carries the constraint, negative system probes never cache at all (a fallback may execute later in the evaluation), and meson.override_dependency registrations live in their own authoritative registry consulted before any cache entry
+- **array-form dependency() spelling** — dependency(['freetype2', 'freetype']) tries alternatives in order exactly like meson; the array collapsed into a repr'd string as the lookup name and silently answered not-found, killing the whole pangoft2 backend of the gtk composition. libpangoft2-1.0 materializes in-tree now
+- **dict literals with computed keys** — the parse-time dict keyed itself by the key node tuple; any method-call key ('x-@0@'.format(v)) is a tuple with an args list inside, unhashable, and every glib/gobject/gmodule/gio test-harness dict died at parse time
+- **fs module paths resolve against the source tree, never the process cwd** — same collapse class as find_program: 64 phantom error()s across wayland-protocols' stable/staging/unstable/experimental gates in the gtk composition
+- **init --adopt --force wipes .clap-meson** — generated artifacts are fossils of the interpreter version that produced them, and the codegen cache skips outputs that already exist; a stale artifact otherwise survives exactly the upgrade meant to fix it. compiled objects under bin/ survive — the incremental loop stays fast
+- **project arguments are per-project** — add_project_arguments applies to the spelling project's own targets created after the call, never to siblings or children. gtk's GLIB_VERSION_MAX_ALLOWED=2_90 pin leaked into cairo-gobject compiled against host glib 2.72 headers that never heard of 2_90 — the availability macros collapsed and the cascade blocked cairo-gobject and everything above it
+- census-surface batch: GeneratedFile.found(), SystemDep.get_variable(pkgconfig:), python language_version()
+
+measured on the gtk composition: tree-wide errors 13657 to 902 across the wave, all 1262 targets extracting, gtk's own tools linking. Suite: 1333 tests green.
+
 ## 0.221.0
 
 The composition-correctness wave — three classes of silent codegen failure found and killed, plus adoption iteration economics:
