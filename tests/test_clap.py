@@ -20183,3 +20183,50 @@ gen = wlmod.scan_xml(proto)
     from pathlib import Path
     assert Path(gen[0].full_path()).exists()
     assert Path(gen[1].full_path()).exists()
+
+
+def test_meson_wave48_surface_batch(tmp_path):
+    """alias_target/run_target/install_emptydir/add_project_link_arguments are
+    compile-graph no-ops; disabler chains answer the disabler; python
+    dependency() resolves; internal dep variables read back."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        """project('t', 'c', version: '1.0')
+add_project_link_arguments('-Wl,--as-needed', language: 'c')
+install_emptydir('share/t')
+run_target('lint', command: ['echo'])
+executable('a', 'a.c')
+alias_target('all', meson.build_root())
+pymod = import('python')
+py = pymod.find_installation()
+pydep = py.dependency()
+assert(pydep.found())
+d = disabler()
+assert(not d.found())
+chained = d.method_that_does_not_exist().deeper()
+assert(not chained.found())
+cc = meson.get_compiler('c')
+assert(cc.get_linker_id() == 'ld.lld')
+""",
+        encoding="utf-8",
+    )
+    (tree / "a.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert not any("unknown function" in w or "unknown method" in w for w in interp.warnings), interp.warnings
+
+
+def test_meson_internal_dependency_variables_readback(tmp_path):
+    """declare_dependency(variables:) carries a dict consumers read through
+    dep.get_variable — the shape pkg-config spells for system deps."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import InternalDep
+
+    dep = InternalDep({"variables": {"prefix": "/opt/x", "api": "2"}})
+    assert dep.get_variable("prefix") == "/opt/x"
+    assert dep.get_variable("missing", "fallback") == "fallback"
+    assert dep.get_variable("missing") == ""
