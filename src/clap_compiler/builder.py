@@ -1135,7 +1135,18 @@ def _build_with_ninja(
         if artifact in {"object", "asm", "preprocess"}:
             final_command = None
         elif artifact == "static":
-            final_command = _archive_command(objects, output, toolchain)
+            # meson truth: a static archive swallows every object the target
+            # carries — generator-produced .o link inputs (vpx assembles its
+            # simd layer through nasm exactly so) ride the link flags
+            # channel, and an archive that ignores them ships the library
+            # without a single simd symbol inside.
+            extra_objects = [
+                flag for flag in (link_flags or [])
+                if isinstance(flag, str)
+                and flag.endswith((".o", ".obj"))
+                and Path(flag).exists()
+            ]
+            final_command = _archive_command([*objects, *extra_objects], output, toolchain)
         elif artifact == "shared":
             final_command = _shared_link_command(
                 objects, output, cpp, toolchain, [*flags, *(link_flags or [])], target
@@ -1772,12 +1783,21 @@ def build(
             output,
             toolchain,
         )
+    # meson truth: generator-produced object files ride the link-flags
+    # channel into static archives legitimately (vpx's nasm simd layer is
+    # exactly this shape) — only actual linker FLAGS are meaningless for a
+    # non-linking artifact.
     if artifact in {"object", "static", "asm", "preprocess"} and link_flags:
-        return _error(
-            "linker flags cannot be used when building object, static, assembly, or preprocessed artifacts",
-            output,
-            toolchain,
-        )
+        non_object_flags = [
+            flag for flag in link_flags
+            if not (isinstance(flag, str) and flag.endswith((".o", ".obj")))
+        ]
+        if artifact != "static" or non_object_flags:
+            return _error(
+                "linker flags cannot be used when building object, static, assembly, or preprocessed artifacts",
+                output,
+                toolchain,
+            )
     if artifact in {"object", "static", "shared", "asm", "preprocess"}:
         object_suffix = object_file_suffix(target)
         compile_flags = list(flags)
@@ -1866,7 +1886,18 @@ def build(
             )
         try:
             if artifact == "static":
-                command = _archive_command(objects or [], output, toolchain)
+                # meson truth: a static archive swallows every object the
+                # target carries — generator-produced .o link inputs (vpx
+                # assembles its simd layer through nasm exactly so) ride the
+                # link flags channel, and an archive that ignores them ships
+                # the library without a single simd symbol inside.
+                extra_objects = [
+                    flag for flag in (link_flags or [])
+                    if isinstance(flag, str)
+                    and flag.endswith((".o", ".obj"))
+                    and Path(flag).exists()
+                ]
+                command = _archive_command([*(objects or []), *extra_objects], output, toolchain)
             else:
                 command = _shared_link_command(
                     objects or [], output, cpp, toolchain, [*flags, *link_flags], target

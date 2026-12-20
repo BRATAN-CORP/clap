@@ -1925,6 +1925,13 @@ class Interpreter:
             return HostMachine()
         if name == "build_machine":
             return BuildMachine()
+        if name == "target_machine":
+            # meson truth: not cross-compiling means the target machine IS
+            # the host machine — vpx reads target_machine.cpu_family() to
+            # pick elf64 over elf32 for its entire nasm layer exactly so,
+            # and an unresolved object silently answered 32-bit objects on
+            # an x86_64 host.
+            return HostMachine()
         if name == "cdata":
             return self.variables.get("cdata")
         return None
