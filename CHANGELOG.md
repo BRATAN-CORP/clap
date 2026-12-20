@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.226.0
+
+The compositor epoch — ten waves closing the wayfire endgame and the cmake bridge, measured: **wayfire converts end-to-end, 154 of 154 targets green (BUILD-EXIT:0)** — the compositor binary, every plugin, the nested wlroots/wayland/xkbcommon universe and the wf-json/yyjson dependency chain. pipewire grows 676 to 718 of 722 as the nested abseil-cpp universe materializes. wayfire is the second fully-converted compositor tree after wlroots 136/136:
+
+- **cmake.subproject bridge** — meson's cmake module configures the subproject with real cmake and exposes its targets as dependencies; clap speaks both languages natively, so the bridge runs clap's own cmake target extraction over subprojects/<name>/CMakeLists.txt and splices the discovered targets into the meson manifest with their include surface. wf-json's chain — cmake.subproject('yyjson', options:) then sub_proj.dependency('yyjson') — resolves end to end, unblocking the 11-target wfjson cascade that was the last wayfire frontier
+- **declare_dependency(link_whole: x) propagates through the dependency channel** — wayfire spells libwayfire = declare_dependency(link_whole: libwayfire_sta) and the executable consumes only the dependency; the splice read only the target kwarg channel and the wayfire binary compiled main.cpp alone, every wf:: symbol undefined at link. the executable source list grows 5 to 70 units
+- **dependency.as_link_whole()** — promotes the link_with surface to whole-archive embedding exactly as meson spells it; wayfire consumes json.as_link_whole() inside libwayfire's dependencies
+- **#mesondefine number-zero always defines** — a number conf value writes '#define KEY 0' even at zero; python's 0 == False convicted the integer as boolean-false and wrote #undef, leaving WF_HAS_XWAYLAND undeclared in every plugin compile
+- **wrap fetch matches directory-spelling candidates** — meson truth: the wrap's filename is the subproject name and the directory key only renames the extraction — webrtc-audio-processing nests abseil-cpp.wrap whose directory spells abseil-cpp-20240722.0, so the [provide]-driven candidate named after the directory found no <candidate>.wrap and the nested absl universe never fetched at all
+- **[provide] binding fires regardless of directory-spelling mismatch** — gtk's libtiff.wrap spells directory = tiff-4.7.0 while the tree on disk is subprojects/libtiff; the binding never fired, libtiff-4 probed unfound, and the required-drop rule ate libgdk out of the gtk manifest entirely. dependency() positional multi-name fallbacks — dependency('libtiff-4', 'tiff') probes each in order exactly as meson since 0.60
+- **project-boundary include truth** — subproject targets never see the parent project's build root: wayfire's .clap-meson/config.h shadowed wlroots' own config.h in composition, and both the configure-output union and the build-dir ancestor walk now stop at the longest project-scope ancestor of the target
+- **the link_whole splice carries the donor's dependency include closure** — units compile inside the static target with its full compile surface in meson, so splicing them into the consumer must travel the includes their dependencies carry; gdktiff.c inside gtk-4 sees tiffio.h exactly so
+- **gnome.compile_resources source_dir accepts lists** — each entry its own --sourcedir flag exactly as gsk spells [meson.current_build_dir(), meson.current_source_dir()]; gskresources.c generates at 3.8MB
+- **declare_dependency bare-string includes pin the declaring directory** — libtiff spells include_directories: 'libtiff' relative to its own meson.build, not the consumer's
+- **objects: kwarg and extract_all_objects** — wlroots builds its internal test harness library out of lib_wlr's objects exactly so
+
+Suite: 1385 tests green.
+
+
 ## 0.225.0
 
 The whale epoch — thirteen waves closing the libxkbcommon parser codegen chain, the wayland scanner composition, and the probe-truth surface. measured: libwlroots-0.21.so archives (9.1MB, 1221 exported symbols, the whole wayland compositor library), wlroots 70 to 109 of 135 targets green, xkbcommon's undefined 'parse' class dead:
