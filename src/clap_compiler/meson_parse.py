@@ -2300,6 +2300,20 @@ def extract_targets(interp: Interpreter):
             target.name = "%s-%d" % (target.name, anchor[0])
         else:
             seen_names[target.name] = [1]
+        # artifact-level collisions: clap normalizes the lib prefix, so
+        # library('parser') and library('libparser') both map onto libparser —
+        # in meson the second is liblibparser and nothing collides. rename the
+        # later one positionally, same truth as the same-name path above.
+        kind_key = "lib" if target.kind in ("library", "both_libraries", "shared_library", "static_library") else "bin"
+        if kind_key == "lib":
+            art = target.name if target.name.startswith("lib") else "lib" + target.name
+            key = (kind_key, art)
+            if key in seen_names:
+                anchor = seen_names[key]
+                anchor[0] += 1
+                target.name = "%s-art%d" % (target.name, anchor[0])
+            else:
+                seen_names[key] = [1]
         sources = []
         missing = []
         gen_inc = []
