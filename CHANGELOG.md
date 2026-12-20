@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.230.0
+
+The linker truth epoch — nine waves closing the variable-binding, dependency-splice and shared-link visibility surfaces, measured end-to-end: **weston 55 → 155/159** (remaining four are documented host noise — epoxy too old for one gl-renderer typedef, freerdp/systemd optional features honestly absent), **wayfire 198/198 absolutely complete again**, **gstreamer 1122 → 1900/2096**, **pipewire 722/724** (both remainders documented host-truth noise), **wlroots 146/146**, gtk 2005/2446 mid-composition. the host itself is now partially provisioned by clap-built artifacts — wayland 1.26.90 system libraries and the wayland-protocols enum headers were built by clap and installed from clap's own output:
+
+- **zig shared links spell -lgcc_s** — zig cc does not bake compiler-rt/libunwind into shared libraries, and its libunwind symbols are hidden visibility, so every undefined _Unwind_* reference (rust archives, c++ exception frames) stayed a dynamic undefined no consumer could satisfy: ld.lld errored 'non-exported symbol _Unwind_Resume is referenced by DSO' on all 301 gtk composition consumers of libaccesskit-c-0.18.so. verified on native, musl and cross-aarch64 targets alike — zig maps the spelling internally
+- **declare_dependency(sources:) splices custom_target outputs into consumers** — weston's dep_client_buffer carries the linux-dmabuf generated protocol.c exactly so; the plain-text splice never matched a GeneratedFile and 46 harness test executables missed every zwp_linux interface symbol
+- **explicit fallback variable binding** — dependency('aml1', fallback: ['aml', 'aml_dep']) answers the subproject's exported variable, not just override registrations; weston's vnc backend spells exactly so
+- **disabled-feature required never probes** — libtheora spells dependency('cairo', required: get_option('telemetry')) with telemetry defaulting to disabled; probing anyway defined HAVE_CAIRO against a compile line missing the cairo include surface and killed every decoder unit
+- **@BASENAME@/@PLAINNAME@ substitute inside custom_target command arguments** — weston drives glslang with --variable-name @BASENAME@ exactly so; the literal text landed inside the generated spv header as a broken C identifier
+- **nasm_args scopes to assembler units** — pure-asm targets take target-level arguments, mixed targets seed per-file; x264's depth libraries archive with correct BIT_DEPTH separation end-to-end
+- **cpp_args never leak into C units** — libweston spells cpp_args: '-std=c++17' on 80 C units and clang refuses the flag in C mode outright; 93 of 104 weston failures cascaded off that one flag
+- **generator() arguments flatten nested lists** — x264 spells arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; the unflattened python repr killed every nasm include path
+- **declare_dependency(link_with:) accepts custom-target donors** — accesskit-c's consumer-facing library is a custom_target copying the cargo-built rust archive; a MesonTarget-only filter dropped the archive off every consumer link line
+
+Suite: 1425 tests green.
+
+
 ## 0.229.0
 
 The breadth epoch — four waves closing the protocol-generation and archive-truth surfaces, and the validation roster exploding: **wayfire 205/205 absolutely complete** (every protocol plugin, the compositor binary, nested wlroots+wayland+xkbcommon, the cmake bridge), **harfbuzz 172/172 perfect**, **pixman 63/63, wayland 33/33, seatd 7/7 first-try perfect**, **vpx 29/30** with the entire nasm simd layer linked end-to-end. stable through every wave: wlroots 136/136, pipewire 720/722, cairo 24/24, dav1d 15/15, orc 38/38, libinput 41/41, json-glib 19/19, libsoup 50/57 (zig-libFuzzer noise):
