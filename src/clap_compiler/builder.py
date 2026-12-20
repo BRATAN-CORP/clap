@@ -21,7 +21,7 @@ C_SUFFIXES = {".c"}
 CPP_SUFFIXES = {".cc", ".cpp", ".cxx", ".c++"}
 # .s is pure assembler, .S is assembler with C preprocessing — every
 # driver clap wraps (zig cc, gcc, clang) compiles both transparently.
-ASM_SUFFIXES = {".s", ".S"}
+ASM_SUFFIXES = {".s", ".S", ".asm"}
 SOURCE_SUFFIXES = C_SUFFIXES | CPP_SUFFIXES | ASM_SUFFIXES
 
 
@@ -317,6 +317,24 @@ def _compile_command(
             *_std_flag(toolchain, std),
             *flags,
         ]
+    if str(source).lower().endswith(".asm"):
+        # nasm syntax is not gas — zig cc cannot parse it. dav1d/SVT/vpx
+        # spell hand-written x86 assembly as .asm units exactly so, and meson
+        # compiles them with the host nasm. only -I/-D flags translate;
+        # every C compile flag is foreign to the assembler.
+        nasm = shutil.which("nasm")
+        if nasm:
+            translated = []
+            for flag in flags:
+                if flag.startswith(("-I", "-D", "-P")):
+                    translated.append(flag)
+            return [
+                nasm,
+                "-f", "elf64",
+                str(source),
+                "-o", str(object_file),
+                *translated,
+            ]
     return [
         *command,
         *([] if is_asm_file(source) else _std_flag(toolchain, std)),

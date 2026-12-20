@@ -3645,7 +3645,7 @@ class ImportModule:
         build_dir = interp.build_dir_for(interp.current_dir)
         build_dir.mkdir(parents=True, exist_ok=True)
         produced = []
-        for template_key, out_name in (("c_template", f"{name}.c"), ("h_template", f"{name}.h")):
+        for template_key, fallback_name in (("c_template", f"{name}.c"), ("h_template", f"{name}.h")):
             template = kwargs.get(template_key)
             if template is None:
                 continue
@@ -3658,6 +3658,16 @@ class ImportModule:
                 tpath = interp.current_dir / template_text
             if not tpath.exists():
                 continue
+            # meson truth verbatim (modules/gnome.py): the output basename
+            # derives from the TEMPLATE filename minus its extension, not
+            # the target name — gst-devtools spells
+            # h_template: 'gst-validate-enum-types.h.template' against target
+            # 'gstvalidateenumtypes', the c template's content includes
+            # 'gst-validate-enum-types.h', and naming the output after the
+            # target leaves the include unresolvable.
+            out_name = os.path.splitext(os.path.basename(str(tpath)))[0]
+            if not out_name:
+                out_name = fallback_name
             try:
                 mkenums_tool = self._resolve_gnome_tool(interp, "glib-mkenums")
                 if mkenums_tool is None:

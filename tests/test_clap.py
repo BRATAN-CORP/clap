@@ -19928,8 +19928,11 @@ library('demo', ['demo.c', enums[0]])
     from clap_compiler.meson_parse import Interpreter
     interp = Interpreter(tmp_path)
     interp.run()
-    assert (tmp_path / ".clap-meson" / "demo-enums.h").exists()
-    assert (tmp_path / ".clap-meson" / "demo-enums.c").exists()
+    # meson truth (modules/gnome.py): output basenames derive from the
+    # template fnames minus extension — 'enums-tmp.h.tmpl' yields
+    # 'enums-tmp.h', never the target name.
+    assert (tmp_path / ".clap-meson" / "enums-tmp.h").exists()
+    assert (tmp_path / ".clap-meson" / "enums-tmp.c").exists()
 
 
 def test_meson_fs_module_name_method_not_shadowed(tmp_path):
@@ -21697,6 +21700,79 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     interp.run()
     names = [t.name for t in interp.targets]
     assert "core_real" in names, names
+
+
+def test_meson_nasm_asm_units_assemble_with_host_nasm(tmp_path):
+    """meson truth: .asm units are nasm syntax, not gas — zig cc cannot
+    parse them. dav1d/SVT-JPEG-XS/vpx spell hand-written x86 assembly
+    exactly so; the builder assembles them with the host nasm."""
+    sys.path.insert(0, "src")
+    import shutil
+    if shutil.which("nasm") is None:
+        import pytest
+        pytest.skip("nasm not on host")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "ans.asm").write_text(
+        "section .text\nglobal ans_answer\nans_answer:\n    mov eax, 42\n    ret\n",
+        encoding="utf-8",
+    )
+    (tree / "main.c").write_text(
+        "extern int ans_answer(void);\nint main(void){return ans_answer() != 42;}\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nexecutable('t', sources: ['main.c', 'ans.asm'])\n",
+        encoding="utf-8",
+    )
+    import os
+    from clap_compiler.cli import main as cli_main
+    cwd = os.getcwd()
+    try:
+        os.chdir(tree)
+        rc = cli_main(["init", "--adopt", "--force"])
+        assert rc == 0
+        rc = cli_main(["build"])
+        assert rc == 0
+    finally:
+        os.chdir(cwd)
+    import subprocess as sp
+    binary = tree / "bin" / "t"
+    assert binary.exists()
+    assert sp.run([str(binary)]).returncode == 0
+
+
+def test_meson_mkenums_output_names_derive_from_template(tmp_path):
+    """meson truth verbatim (modules/gnome.py): h_output = basename(
+    splitext(h_template.fname)[0]) — output names come from the TEMPLATE,
+    not the target name. gst-devtools spells h_template:
+    'gst-validate-enum-types.h.template' against target 'gstvalidateenumtypes'
+    and the c template includes the hyphenated header."""
+    sys.path.insert(0, "src")
+    import shutil
+    if shutil.which("glib-mkenums") is None:
+        import pytest
+        pytest.skip("glib-mkenums not on host")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "hdr.h").write_text("typedef enum { V_A } MyEnum;\n", encoding="utf-8")
+    (tree / "my-enums.h.template").write_text("// h\n", encoding="utf-8")
+    (tree / "my-enums.c.template").write_text("// c\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "gnome = import('gnome')\n"
+        "gnome.mkenums('enumtypes', sources: 'hdr.h',\n"
+        "  h_template: 'my-enums.h.template', c_template: 'my-enums.c.template')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    build = tree / ".clap-meson"
+    assert (build / "my-enums.h").exists()
+    assert (build / "my-enums.c").exists()
+    assert not (build / "enumtypes.h").exists()
 
 
 def test_meson_has_header_symbol_answers_true_for_types(tmp_path):
