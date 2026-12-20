@@ -15171,9 +15171,24 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # depth-first post-order: dependencies land on the link line
             # before the archives that need them — the order static archive
             # resolution requires.
-            for dep in getattr(siblings.get(root), "link", []) or []:
-                if dep not in ordered_seen:
-                    ordered_closure(dep)
+            root_sibling = siblings.get(root)
+            root_is_shared = root_sibling is not None and getattr(root_sibling, "artifact", None) in ("shared",)
+            for dep in getattr(root_sibling, "link", []) or []:
+                if dep in ordered_seen:
+                    continue
+                dep_sibling = siblings.get(dep)
+                dep_is_static = dep_sibling is not None and getattr(dep_sibling, "artifact", None) == "static"
+                if root_is_shared and dep_is_static:
+                    # meson/cmake absorption truth: a static archive linked
+                    # into a shared library is consumed WHOLE into the shared
+                    # object — its objects become part of the .so and the
+                    # dependency edge terminates there. propagating the
+                    # archive past the shared boundary puts it on consumer
+                    # link lines where its internal cross-references resolve
+                    # against symbols the .so keeps hidden (fontconfig's
+                    # patternlib internal IA__Fc* anatomy exactly).
+                    continue
+                ordered_closure(dep)
             if root not in ordered_seen:
                 ordered_seen.add(root)
                 ordered_dependencies.append(root)

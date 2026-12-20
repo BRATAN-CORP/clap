@@ -20230,3 +20230,56 @@ def test_meson_internal_dependency_variables_readback(tmp_path):
     assert dep.get_variable("prefix") == "/opt/x"
     assert dep.get_variable("missing", "fallback") == "fallback"
     assert dep.get_variable("missing") == ""
+
+
+def test_static_archive_linked_into_shared_does_not_cross_to_consumers(tmp_path, monkeypatch):
+    """meson/cmake absorption truth: a static archive linked INTO a shared
+    library is consumed whole — its objects live inside the .so and the edge
+    terminates there. consumers of the shared library must not receive the
+    static archive on their link line (fontconfig's patternlib anatomy:
+    internal cross-references resolve against symbols the .so keeps hidden)."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "impl.c").write_text("int impl_v(void) { return 40; }\n")
+    (tmp_path / "src" / "shell.c").write_text("int impl_v(void); int shell_v(void) { return impl_v() + 2; }\n")
+    (tmp_path / "src" / "main.c").write_text(
+        '#include <stdio.h>\nint shell_v(void);\nint main(void) { printf("v=%d\\n", shell_v()); return 0; }\n'
+    )
+    (tmp_path / "clap.toml").write_text(
+        '''[project]
+name = "absorb"
+
+[[targets]]
+name = "impl"
+artifact = "static"
+sources = ["src/impl.c"]
+
+[[targets]]
+name = "shell"
+artifact = "shared"
+sources = ["src/shell.c"]
+link = ["impl"]
+
+[[targets]]
+name = "tool"
+sources = ["src/main.c"]
+link = ["shell"]
+'''
+    )
+    monkeypatch.chdir(tmp_path)
+    rc = main(["run", "--only", "tool"])
+    assert rc == 0
+    ninjas = list((tmp_path / "bin").rglob("build.ninja"))
+    assert ninjas, "ninja build files should exist"
+    # the consumer's link edge carries libshell.so — correct — but must never
+    # also carry libimpl.a: the impl objects live inside the .so already.
+    # (libshell.so's OWN edge legitimately names libimpl.a — that is the
+    # absorption point itself.)
+    tool_ninjas = [n for n in ninjas if n.parent.name == ".clap-ninja-tool"]
+    assert tool_ninjas, "the consumer target has its own ninja file"
+    offender = [
+        line
+        for ninja in tool_ninjas
+        for line in ninja.read_text().splitlines()
+        if "libimpl" in line
+    ]
+    assert not offender, offender[:1]
