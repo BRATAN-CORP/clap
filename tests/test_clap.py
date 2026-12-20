@@ -21662,6 +21662,43 @@ def test_meson_override_dependency_carries_declaring_project_version(tmp_path):
     assert not failures, failures
 
 
+def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
+    """meson truth: subproject identity is the resolved directory, never the
+    bare name — gtk's gstreamer-full.wrap materializes the meta repo at
+    subprojects/gstreamer while the meta's own core lives at
+    subprojects/gstreamer/subprojects/gstreamer: both spell 'gstreamer', and
+    a name-keyed cache answered the meta for the core, so the core never
+    executed and every plugin compiled without the core include surface."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    meta = tree / "subprojects" / "aaa"
+    core = meta / "subprojects" / "aaa"
+    core.mkdir(parents=True)
+    (core / "meson.build").write_text(
+        "project('aaa-core', 'c', version: '2.0.0')\n"
+        "core_lib = static_library('core_real', 'core.c')\n",
+        encoding="utf-8",
+    )
+    (core / "core.c").write_text("int core_real(void){return 1;}\n", encoding="utf-8")
+    (meta / "meson.build").write_text(
+        "project('aaa-meta', 'c', version: '2.0.0')\n"
+        "subproject('aaa')\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('root', 'c')\n"
+        "subproject('aaa')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    names = [t.name for t in interp.targets]
+    assert "core_real" in names, names
+
+
 def test_meson_bool_to_int_yields_numeric_conf_value(tmp_path):
     """meson truth: bool carries to_int() — fontconfig spells
     iconv_dep.found().to_int() and conf.set with the integer, so the
