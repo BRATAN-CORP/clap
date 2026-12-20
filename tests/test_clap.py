@@ -19942,3 +19942,45 @@ def test_meson_fs_module_name_method_not_shadowed(tmp_path):
     fs = interp.fn_import(["fs"], {})
     assert callable(fs.name)
     assert fs.name("stable/linux-dmabuf/linux-dmabuf-v1.xml") == "linux-dmabuf-v1.xml"
+
+
+def test_meson_dependency_cache_is_version_aware_and_overrides_win(tmp_path):
+    """pango asks glib-2.0 >= 2.82 where cairo asks >= 2.14 — a cached probe
+    must never answer a differently-versioned question, and once the fallback
+    subproject executes its override is authoritative for every later
+    spelling no matter what an earlier probe cached. gtk composition truth:
+    cairo's gobject feature died because pango's negative '>= 2.82' answer
+    (host glib too old) was served back to cairo's own lookup."""
+    tree = tmp_path / "tree"
+    sub = tree / "subprojects" / "glib"
+    sub.mkdir(parents=True)
+    (tree / "meson.build").write_text(
+        """project('parent', 'c', version: '1.0')
+# first consumer: a version the host does not answer — negative probe
+dep_strict = dependency('testlib-strict', version: '>= 99.0', required: false)
+# fallback executes the subproject which overrides the name
+subproject('glib')
+# a differently-versioned spelling must reevaluate, not serve the negative
+dep_loose = dependency('testlib-strict', version: '>= 1.0', required: false)
+""",
+        encoding="utf-8",
+    )
+    (sub / "meson.build").write_text(
+        """project('glib', 'c', version: '2.0')
+lib = static_library('gliblib', 'lib.c')
+libdep = declare_dependency(link_with: lib)
+meson.override_dependency('testlib-strict', libdep)
+""",
+        encoding="utf-8",
+    )
+    (sub / "lib.c").write_text("void f(void){}\n", encoding="utf-8")
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(tree)
+    interp.run()
+    loose = interp.variables.get("dep_loose")
+    # the loose spelling after the override must be the tree's internal dep,
+    # never the poisoned negative probe of the strict spelling
+    assert loose is not None
+    assert type(loose).__name__ == "InternalDep"
+    assert loose.found()

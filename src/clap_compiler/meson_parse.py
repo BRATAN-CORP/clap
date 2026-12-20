@@ -858,7 +858,14 @@ class MesonObject:
         return False
 
     def override_dependency(self, name, dep=None, **k):
+        # meson truth: an override is authoritative for every later lookup
+        # no matter what a cached probe answered before the subproject ever
+        # executed — keep it apart from the probe cache so evaluation order
+        # can never resurrect a negative system answer over the tree's own.
         self.interp.dep_registry[str(name)] = dep
+        if not hasattr(self.interp, "_dep_overrides"):
+            self.interp._dep_overrides = {}
+        self.interp._dep_overrides[str(name)] = dep
 
     def add_install_script(self, *a, **k):
         return None
@@ -1747,9 +1754,27 @@ class Interpreter:
         if not args:
             return NotFound()
         name = str(args[0])
-        if name in self.dep_registry:
-            return self.dep_registry[name]
+        overrides = getattr(self, "_dep_overrides", {})
+        if name in overrides and overrides[name] is not None:
+            return overrides[name]
         required = kwargs.get("required", True)
+        # meson truth: dependency() reevaluates at every spelling — a cached
+        # probe must never answer a differently-versioned question. pango
+        # asks glib-2.0 >= 2.82 where cairo asks >= 2.14: collapsing the two
+        # into one cache entry poisoned cairo's gobject feature with pango's
+        # negative answer. cache key carries the constraint; negative system
+        # answers never cache at all since a fallback may execute in between.
+        ver_key = str(kwargs.get("version") or "")
+        cache_key = name if not ver_key else "%s|%s" % (name, ver_key)
+        overrides = getattr(self, "_dep_overrides", {})
+        if cache_key in self.dep_registry and name not in overrides:
+            cached = self.dep_registry[cache_key]
+            if cached is not None and (not hasattr(cached, "found") or cached.found()):
+                return cached
+        if name in self.dep_registry and ver_key == "":
+            cached = self.dep_registry[name]
+            if cached is not None and hasattr(cached, "found") and cached.found() and type(cached).__name__ != "SystemDep":
+                return cached
         # system deps resolve to a not-found marker unless they are in-tree;
         # the consumer's link line is where system libs re-enter
         dep = SystemDep(name, required=required, version=kwargs.get("version"))
@@ -1809,7 +1834,12 @@ class Interpreter:
                             self._subproject_scopes[candidate] = scope
                         except MesonError:
                             pass
-                    if name in self.dep_registry and self.dep_registry[name] is not dep:
+                    # post-execution, an override registration is the answer —
+                    # it outranks whatever probe this spelling made.
+                    ovs = getattr(self, "_dep_overrides", {})
+                    if name in ovs and ovs[name] is not None:
+                        return ovs[name]
+                    if name in self.dep_registry and self.dep_registry[name] is not dep and type(self.dep_registry[name]).__name__ != "SystemDep":
                         return self.dep_registry[name]
                     if provide is not None and candidate == provide[0] and provide[1]:
                         scopes = getattr(self, "_subproject_scopes", {})
@@ -1824,7 +1854,16 @@ class Interpreter:
                     # the subproject may register under a different spelling
                     # only; the original dep object keeps its system answer.
                     break
-        self.dep_registry[name] = dep
+        # negative probes never cache — a fallback may execute later in the
+        # evaluation and the override must reach the next spelling. positives
+        # cache under the version-aware key; overrides are never overwritten.
+        ovs = getattr(self, "_dep_overrides", {})
+        found = dep.found() if hasattr(dep, "found") else False
+        if name not in ovs:
+            if found:
+                self.dep_registry[cache_key] = dep
+                if ver_key == "":
+                    self.dep_registry[name] = dep
         return dep
 
     def fn_import(self, args, kwargs):
