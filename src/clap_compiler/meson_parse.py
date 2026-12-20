@@ -3501,13 +3501,29 @@ class ImportModule:
                 path = interp.current_dir / text
             xml_paths.append(path)
         for xml_path in xml_paths:
-            src_dir = Path(str(source_dir)) if source_dir else xml_path.parent
-            if not src_dir.is_absolute():
-                src_dir = interp.current_dir / src_dir
+            # meson truth: source_dir accepts a LIST of dirs spelled both as
+            # source and build references — gsk passes
+            # [meson.current_build_dir(), meson.current_source_dir()] exactly
+            # so because the xml references shader files generated into the
+            # build mirror beside the static ones. each becomes its own
+            # --sourcedir; str() over the list repr-ed it into one garbage
+            # path and glib-compile-resources never located anything.
+            src_entries = source_dir if isinstance(source_dir, list) else ([source_dir] if source_dir else [])
+            if not src_entries:
+                src_entries = [xml_path.parent]
+            src_dirs = []
+            for entry in src_entries:
+                candidate = Path(str(entry))
+                if not candidate.is_absolute():
+                    candidate = interp.current_dir / candidate
+                src_dirs.append(candidate)
+            sourcedir_argv = []
+            for d in src_dirs:
+                sourcedir_argv += ["--sourcedir", str(d)]
             for mode, out in (("--generate-source", c_out), ("--generate-header", h_out)):
                 if out.exists():
                     continue
-                argv = [str(tool), str(xml_path), "--target", str(out), mode, "--sourcedir", str(src_dir)] + [str(a) for a in extra]
+                argv = [str(tool), str(xml_path), "--target", str(out), mode] + sourcedir_argv + [str(a) for a in extra]
                 try:
                     proc = subprocess.run(argv, capture_output=True, timeout=120)
                     if proc.returncode != 0:
@@ -4052,6 +4068,48 @@ def extract_targets(interp: Interpreter):
                 for inc_entry in _flatten(whole_inc if isinstance(whole_inc, list) else [whole_inc]):
                     if inc_entry not in consumer_inc:
                         consumer_inc.append(inc_entry)
+            # meson truth: the whole-linked units compile inside the static
+            # target with that target's full compile surface — which includes
+            # the include dirs its DEPENDENCIES carry, not only its own
+            # include_directories kwarg. gdk spells gdktiff.c against
+            # tiffio.h which only libtiff4_dep's declared include provides;
+            # splicing the unit into gtk-4 without the donor's dependency
+            # include surface loses exactly those headers. walk the donor's
+            # dependency closure and carry every InternalDep include,
+            # string entries pinned to their declaring dir as ever.
+            seen_deps = set()
+            dep_worklist = []
+            for key in ("dependencies", "link_with"):
+                val = entry.kwargs.get(key)
+                if val is not None:
+                    dep_worklist.extend(_flatten(val if isinstance(val, list) else [val]))
+            while dep_worklist:
+                dep_item = dep_worklist.pop(0)
+                if id(dep_item) in seen_deps:
+                    continue
+                seen_deps.add(id(dep_item))
+                if not isinstance(dep_item, InternalDep):
+                    continue
+                nested = dep_item.kwargs.get("dependencies")
+                if nested is not None:
+                    dep_worklist.extend(_flatten(nested if isinstance(nested, list) else [nested]))
+                dep_inc_kw = dep_item.kwargs.get("include_directories")
+                if dep_inc_kw is None:
+                    continue
+                carried = []
+                for sub in _flatten(dep_inc_kw if isinstance(dep_inc_kw, list) else [dep_inc_kw]):
+                    if isinstance(sub, IncludeDirs):
+                        carried.extend(sub.paths)
+                    elif isinstance(sub, str):
+                        declared = getattr(dep_item, "declared_in", None)
+                        if declared is not None and not os.path.isabs(sub):
+                            carried.append(str((Path(declared) / sub).resolve()))
+                        else:
+                            carried.append(sub)
+                if carried:
+                    dep_incdirs = IncludeDirs(carried)
+                    if dep_incdirs not in consumer_inc:
+                        consumer_inc.append(dep_incdirs)
             # meson compile-line truth: every target implicitly compiles
             # with its own source dir on the include path — gtkcssenumtypes.c
             # spells <gtkcss.h> in angle brackets resolved exactly through

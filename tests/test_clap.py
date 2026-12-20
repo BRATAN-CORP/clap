@@ -20715,6 +20715,90 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_compile_resources_source_dir_list(tmp_path):
+    """meson truth: gnome.compile_resources source_dir accepts a list of
+    dirs — gsk passes [build_dir, source_dir] because the xml references
+    shader files generated into the build mirror beside static ones.
+    each becomes its own --sourcedir; stringifying the list repr-ed it
+    into one garbage path and glib-compile-resources never located
+    anything."""
+    import shutil
+    if shutil.which("glib-compile-resources") is None:
+        pytest.skip("glib-compile-resources not on host")
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    (tree / "res").mkdir(parents=True)
+    (tree / "res" / "data.txt").write_text("payload\n", encoding="utf-8")
+    (tree / "res" / "test.resources.xml").write_text(
+        "<?xml version='1.0' encoding='UTF-8'?>\n"
+        "<gresources><gresource prefix='/test'>\n"
+        "<file>data.txt</file>\n"
+        "</gresource></gresources>\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "subdir('res')\n",
+        encoding="utf-8",
+    )
+    (tree / "res" / "meson.build").write_text(
+        "gnome = import_module('gnome')\n"
+        "r = gnome.compile_resources('testresources',\n"
+        "  'test.resources.xml',\n"
+        "  source_dir: [meson.current_build_dir(), meson.current_source_dir()],\n"
+        ")\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".b"))
+    interp.run()
+    assert (tree / ".b" / "res" / "testresources.c").exists()
+    assert (tree / ".b" / "res" / "testresources.h").exists()
+
+
+def test_meson_link_whole_splice_carries_donor_dependency_includes(tmp_path):
+    """meson truth: whole-linked units compile inside the static target
+    with that target's full compile surface — including the include dirs
+    its dependencies carry. gdk spells gdktiff.c against tiffio.h which
+    only libtiff4_dep's declared include provides; splicing the unit
+    into gtk-4 without the donor's dependency include surface loses
+    exactly those headers."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    (tree / "subprojects" / "libtiff" / "libtiff").mkdir(parents=True)
+    (tree / "subprojects" / "libtiff" / "libtiff" / "tiffio.h").write_text("#pragma once\n", encoding="utf-8")
+    (tree / "subprojects" / "libtiff" / "meson.build").write_text(
+        "project('tiff', 'c')\n"
+        "tiff4_lib = static_library('tiff4', 'tiff.c')\n"
+        "libtiff4_dep = declare_dependency(include_directories: 'libtiff', link_with: tiff4_lib)\n"
+        "meson.override_dependency('libtiff-4', libtiff4_dep)\n",
+        encoding="utf-8",
+    )
+    (tree / "subprojects" / "libtiff" / "tiff.c").write_text("int x;\n", encoding="utf-8")
+    (tree / "subprojects" / "libtiff.wrap").write_text("[provide]\nlibtiff-4 = libtiff4_dep\n", encoding="utf-8")
+    (tree / "gdk").mkdir(parents=True)
+    (tree / "gdk" / "loader.c").write_text("#include <tiffio.h>\nint y;\n", encoding="utf-8")
+    (tree / "gdk" / "meson.build").write_text(
+        "tiff_dep = dependency('libtiff-4', 'tiff')\n"
+        "libgdk = static_library('gdk', 'loader.c', dependencies: tiff_dep)\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\n"
+        "subdir('gdk')\n"
+        "libgtk = shared_library('gtk-4', link_whole: libgdk)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    gtk4 = [x for x in targets if x["name"] == "gtk-4"][0]
+    assert "subprojects/libtiff/libtiff" in gtk4["includes"], gtk4["includes"]
+
+
 def test_meson_declare_dependency_string_include_pins_declaring_dir(tmp_path):
     """meson truth: a bare-string include on a declare_dependency pins to
     the declaring meson.build's own dir — libtiff spells
