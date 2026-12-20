@@ -22589,3 +22589,41 @@ def test_meson_mkenums_carries_identifier_and_symbol_prefixes(tmp_path):
     assert '--identifier-prefix' in src.replace('"--identifier-prefix"', "--identifier-prefix")
     assert 'kwargs.get("identifier_prefix")' in src
     assert 'kwargs.get("symbol_prefix")' in src
+def test_meson_mkenums_templateless_carries_inline_template_kwargs(tmp_path):
+    """wave 124: template-less gnome.mkenums writes one output named after
+    the positional basename and passes fhead/fprod/vhead/vprod/vtail +
+    friends onto the glib-mkenums command line verbatim — libnice composes
+    agent-enum-types exactly so."""
+    import shutil
+    if shutil.which("glib-mkenums") is None:
+        import pytest
+        pytest.skip("glib-mkenums not on host")
+    (tmp_path / "agent.h").write_text(
+        "typedef enum\n{\n  NICE_COMPONENT_TYPE_HOST = 1,\n"
+        "  NICE_COMPONENT_TYPE_SERVER_REFLEXIVE\n} NiceComponentType;\n"
+    )
+    (tmp_path / "meson.build").write_text(
+        "project('mk', 'c')\n"
+        "gnome = import('gnome')\n"
+        "gnome.mkenums('agent-enum-types.c',\n"
+        "  sources: ['agent.h'],\n"
+        "  fhead: '#include <glib-object.h>\\n',\n"
+        "  fprod: '\\n/* enumerations from \"@basename@\" */',\n"
+        "  vhead: 'GType\\n@enum_name@_get_type (void)\\n{\\n"
+        "  static GType type = 0;\\n  if (!type) {\\n"
+        "    static const G@Type@Value values[] = {',\n"
+        "  vprod: '      { @VALUENAME@, \"@VALUENAME@\", \"@valuenick@\" },',\n"
+        "  vtail: '      { 0, NULL, NULL }\\n    };\\n"
+        "    type = g_@type@_register_static (\"@EnumName@\", values);\\n"
+        "  }\\n  return type;\\n}\\n\\n')\n"
+    )
+    import sys
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path))
+    interp.run()
+    out = tmp_path / ".clap-meson" / "agent-enum-types.c"
+    assert out.exists(), "template-less mkenums must write the basename output verbatim"
+    content = out.read_text()
+    assert "NICE_COMPONENT_TYPE_HOST" in content
+    assert "g_enum_register_static" in content

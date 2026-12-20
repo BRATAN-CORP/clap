@@ -3897,6 +3897,34 @@ class ImportModule:
         build_dir = interp.build_dir_for(interp.current_dir)
         build_dir.mkdir(parents=True, exist_ok=True)
         produced = []
+        # meson truth (modules/gnome.py): the inline template kwargs pass
+        # through onto the glib-mkenums command line verbatim as
+        # --<name-with-dashes> — libnice composes agent-enum-types from its
+        # own fhead/vhead/vprod/vtail exactly so, and a fixed wiring that
+        # ignores them generates content nothing in the tree can use.
+        passthrough = []
+        for key in ("comments", "eprod", "fhead", "fprod", "ftail",
+                    "identifier_prefix", "symbol_prefix", "vhead", "vprod", "vtail"):
+            value = kwargs.get(key)
+            if value:
+                passthrough += ["--" + key.replace("_", "-"), stringify(value)]
+        if kwargs.get("c_template") is None and kwargs.get("h_template") is None:
+            # meson truth: template-less mkenums writes exactly one output
+            # named after the positional basename — libnice spells
+            # gnome.mkenums('agent-enum-types.c', ...) twice, once per file.
+            try:
+                mkenums_tool = self._resolve_gnome_tool(interp, "glib-mkenums")
+                if mkenums_tool is not None:
+                    proc = subprocess.run(
+                        [mkenums_tool] + passthrough + hdrs,
+                        capture_output=True, timeout=120,
+                    )
+                    if proc.returncode == 0 and proc.stdout:
+                        (build_dir / str(name)).write_bytes(proc.stdout)
+                        produced.append(GeneratedFile(str(name), str(interp.current_dir), str(build_dir)))
+            except (OSError, subprocess.SubprocessError):
+                pass
+            return MkenumsResult(produced)
         for template_key, fallback_name in (("c_template", f"{name}.c"), ("h_template", f"{name}.h")):
             template = kwargs.get(template_key)
             if template is None:
