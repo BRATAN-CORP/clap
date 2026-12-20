@@ -20553,6 +20553,35 @@ def test_link_flags_drop_unsupported_exclude_libs(tmp_path):
     assert not any("exclude-libs" in f for f in result)
 
 
+def test_meson_link_whole_splice_preserves_paths_and_includes(tmp_path):
+    """compile-truth consequence of source splicing: the consumer compiles
+    the whole-linked units, so their spellings must pin to root-relative
+    truth (they are written relative to the static target's own source dir)
+    and the consumer must offer the includes the units were written against
+    — gsk's shader units include gskgpu*private.h out of gsk/gpu, which only
+    include_directories('gpu') on libgsk ever provides."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    (tree / "sub" / "deep").mkdir(parents=True)
+    (tree / "sub" / "deep" / "b.c").write_text("int b;\n", encoding="utf-8")
+    (tree / "sub" / "meson.build").write_text(
+        "slib2 = static_library('slib2', 'deep/b.c', include_directories: include_directories('.'))\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nsubdir('sub')\nshared_library('top', link_whole: slib2)\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    top = [t for t in targets if t["name"] == "top"][0]
+    assert "sub/deep/b.c" in top["sources"]
+    assert "sub" in top["includes"]
+
+
 def test_meson_project_source_root_is_subproject_scoped(tmp_path):
     """meson truth (since 0.56): project_source_root answers the root of the
     project the caller belongs to — inside a subproject it is the

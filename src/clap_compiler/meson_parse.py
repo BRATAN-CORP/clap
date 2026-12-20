@@ -3690,8 +3690,39 @@ def extract_targets(interp: Interpreter):
             if not isinstance(entry, MesonTarget):
                 continue
             for src in entry.sources:
+                # path-provenance truth: the whole-linked target spells its
+                # sources relative to ITS OWN source dir, and the consumer
+                # resolves against its own — 'gpu/gskgpuprint.c' is real
+                # under gsk/ and nonexistent under the consumer's root. pin
+                # every plain spelling to its root-relative truth at splice
+                # time or the units silently never compile and the shared
+                # object misses the symbols with no diagnostic anywhere.
+                if isinstance(src, str) and not os.path.isabs(src):
+                    candidate = entry.source_dir / src
+                    if candidate.exists():
+                        try:
+                            src = candidate.resolve().relative_to(root).as_posix()
+                        except ValueError:
+                            src = str(candidate)
                 if src not in target.sources:
                     target.sources.append(src)
+            # compile-truth consequence of splicing: the consumer compiles
+            # the whole-linked units, so it must offer the includes the
+            # units were written against. meson proper compiles them inside
+            # the static target with exactly that target's flags; the splice
+            # has no per-unit flag channel, and the honest superset is the
+            # union of include ancestry — gsk's shader-generated units
+            # include gskgpu*private.h out of gsk/gpu, which only
+            # include_directories('gpu') on libgsk ever provides.
+            whole_inc = entry.kwargs.get("include_directories")
+            if whole_inc:
+                consumer_inc = target.kwargs.setdefault("include_directories", [])
+                if not isinstance(consumer_inc, list):
+                    consumer_inc = [consumer_inc]
+                    target.kwargs["include_directories"] = consumer_inc
+                for inc_entry in _flatten(whole_inc if isinstance(whole_inc, list) else [whole_inc]):
+                    if inc_entry not in consumer_inc:
+                        consumer_inc.append(inc_entry)
             _splice_link_whole(entry, depth + 1)
 
     for target in interp.targets:
