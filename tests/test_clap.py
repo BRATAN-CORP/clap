@@ -19872,3 +19872,24 @@ endif
     interp.run()
     extracted = extract_targets(interp)
     assert any(t["name"] == "child-bin" for t in extracted)
+
+
+def test_meson_generated_file_full_path_is_absolute_build_path(tmp_path):
+    """full_path() on a custom_target output is the absolute build-side
+    location — wayland-protocols spells it into replace.py dictionaries;
+    the missing method stringified None into `#include "None"`."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        """project('demo', 'c', version: '1.0')
+gen = custom_target('gen', output: 'gen.h', command: ['python3', '-c', 'pass'])
+executable('demo', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    (tree / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import GeneratedFile
+    gen = GeneratedFile("gen.h", str(tree), str(tree / ".clap-meson"))
+    assert gen.full_path().endswith("gen.h")
+    assert gen.full_path().startswith("/")

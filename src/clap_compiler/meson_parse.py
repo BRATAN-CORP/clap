@@ -358,6 +358,13 @@ class GeneratedFile:
     def path(self):
         return str(Path(self.build_dir) / self.output_name)
 
+    def full_path(self):
+        # meson truth: full_path() on a generated output is the absolute
+        # build-side location — wayland-protocols spells it straight into a
+        # replace.py dictionary, and the missing method stringified None
+        # into `#include "None"` across every generated protocol test unit.
+        return self.path()
+
 
 class MesonTarget:
     def __init__(self, name, kind, sources, kwargs, source_dir):
