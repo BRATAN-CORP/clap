@@ -377,6 +377,26 @@ class InternalDep:
 
 
 
+def _substitute_outputs(argv, outputs, build_dir):
+    # meson truth: @OUTPUT@ in a multi-output custom_target expands as one
+    # argv element PER output — a codegen tool spelling two outputs receives
+    # both paths as separate arguments. substituting only the first shifts
+    # every later argument left, and fontconfig's makealias wrote its tail
+    # header over the generated fontconfig.h exactly so. embedded spellings
+    # inside a larger string collapse to the first output.
+    out_paths = [str(build_dir / str(out)) for out in outputs]
+    result = []
+    for a in argv:
+        if a == "@OUTPUT@" and len(out_paths) > 1:
+            result.extend(out_paths)
+        else:
+            for oidx, path in enumerate(out_paths):
+                a = a.replace("@OUTPUT%d@" % oidx, path)
+            if out_paths:
+                a = a.replace("@OUTPUT@", out_paths[0])
+            result.append(a)
+    return result
+
 def _input_paths(inputs, current_dir):
     # a custom_target input is either a source-tree file or a generated one —
     # configure_file outputs live in the build tree (gstreamer's grammar.y),
@@ -573,6 +593,60 @@ class Compiler:
 
     def get_supported_link_arguments(self, args):
         return list(args)
+
+    def preprocess(self, *args, **kwargs):
+        # cc.preprocess compiles nothing: it runs the compiler's own -E over
+        # the inputs and the output is the preprocessed text — fontconfig's
+        # fcobjshash chain feeds a preprocessed gperf grammar to gperf itself.
+        # same trust contract as every other adoption-time codegen.
+        interp = self.interp
+        kwargs = kwargs or {}
+        output = kwargs.get("output") or ""
+        build_dir = interp.build_dir_for(interp.current_dir)
+        build_dir.mkdir(parents=True, exist_ok=True)
+        produced = []
+        inputs = [str(a) for a in _flatten(args)]
+        out_names = output if isinstance(output, list) else [output] * len(inputs)
+        if isinstance(output, str) and output and len(inputs) > 1 and "@" not in output:
+            out_names = [output] * len(inputs)
+        for idx, inp in enumerate(inputs):
+            src = interp.current_dir / inp
+            if not src.exists():
+                alt = Path(inp)
+                if alt.exists():
+                    src = alt
+                else:
+                    continue
+            out_name = out_names[idx] if idx < len(out_names) else ""
+            if not out_name or "@" in str(out_name):
+                stem = Path(inp).stem
+                out_name = stem + ".i"
+            out_path = build_dir / str(out_name)
+            try:
+                proc = subprocess.run(
+                    [interp.zig, "cc", "-E", str(src)],
+                    capture_output=True, timeout=90,
+                    cwd=str(interp.current_dir),
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    # linemarkers are noise for downstream grammar tools:
+                    # gperf re-emits them inline inside the declarations it
+                    # generates (const # 1 "file" * — a syntax error), while
+                    # they carry no meaning for the consumer of preprocessed
+                    # text. cutout-style extractors pass every nonempty line
+                    # through, so the strip has to happen here.
+                    text = proc.stdout.decode("utf-8", errors="replace")
+                    lines = [
+                        line for line in text.splitlines()
+                        if not _re.match(r"^\s*#\s*\d", line)
+                    ]
+                    out_path.write_text(chr(10).join(lines) + chr(10), encoding="utf-8")
+            except Exception:
+                pass
+            gen = GeneratedFile(str(out_name), str(interp.current_dir), str(build_dir))
+            produced.append(gen)
+            interp.configure_outputs.append((str(out_path), str(build_dir)))
+        return produced if len(produced) != 1 else (produced[0] if produced else None)
 
     def find_library(self, name, **kwargs):
         # cc.find_library('m') is a linker probe, not a pkg-config lookup —
@@ -1336,6 +1410,28 @@ class Interpreter:
         method = getattr(obj, name, None) if obj is not None else None
         if callable(method):
             try:
+                import inspect
+                sig = inspect.signature(method)
+                accepts_var_keyword = any(
+                    param.kind == inspect.Parameter.VAR_KEYWORD
+                    for param in sig.parameters.values()
+                )
+            except (TypeError, ValueError):
+                accepts_var_keyword = False
+            if accepts_var_keyword:
+                # methods absorbing **kwargs need the keywords expanded —
+                # find_library(self, name, **kwargs) never saw required:
+                # false while it arrived packed inside a single 'kwargs'
+                # key, so every optional find_library silently tracked
+                # required=true and the required-drop rule ate the target.
+                try:
+                    return method(*args, **kwargs)
+                except TypeError:
+                    try:
+                        return method(*args)
+                    except TypeError:
+                        return None
+            try:
                 return method(*args, kwargs=kwargs)
             except TypeError:
                 try:
@@ -1432,6 +1528,15 @@ class Interpreter:
     def _make_target(self, args, kwargs, kind):
         if not args:
             return None
+        # meson truth: a dict passed as the kwargs: keyword expands as
+        # keyword arguments — fontconfig assembles lib_fontconfig_kwargs
+        # conditionally across the whole tree and spells it through the
+        # expansion exactly so. explicit keywords win over expanded ones.
+        nested = kwargs.get("kwargs")
+        if isinstance(nested, dict):
+            merged = dict(nested)
+            merged.update({k: v for k, v in kwargs.items() if k != "kwargs"})
+            kwargs = merged
         name = str(args[0])
         sources = _flatten(args[1:])
         # meson accepts sources both positionally and as the sources: kwarg —
@@ -1603,6 +1708,13 @@ class Interpreter:
                         # input file — meson never space-joins them.
                         resolved.extend(input_files)
                         continue
+                    if a.strip() == "@OUTPUT@" and outputs:
+                        # same truth on the output side: a bare @OUTPUT@ in a
+                        # multi-output target expands as one argv element per
+                        # output — fontconfig's makealias receives both header
+                        # paths exactly so.
+                        resolved.extend(str(build_dir / str(out)) for out in outputs)
+                        continue
                     for idx, inp in enumerate(input_files):
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files[0] if input_files else "")
@@ -1645,6 +1757,9 @@ class Interpreter:
                         if a.strip() == "@INPUT@":
                             resolved.extend(input_files)
                             continue
+                        if a.strip() == "@OUTPUT@" and outputs:
+                            resolved.extend(str(build_dir / str(out)) for out in outputs)
+                            continue
                         for idx, inp in enumerate(input_files):
                             a = a.replace("@INPUT%d@" % idx, inp)
                         a = a.replace("@INPUT@", input_files[0] if input_files else "")
@@ -1672,6 +1787,9 @@ class Interpreter:
                 for a in flat0[1:]:
                     if a.strip() == "@INPUT@":
                         resolved.extend(input_files)
+                        continue
+                    if a.strip() == "@OUTPUT@" and outputs:
+                        resolved.extend(str(build_dir / str(out)) for out in outputs)
                         continue
                     for idx, inp in enumerate(input_files):
                         a = a.replace("@INPUT%d@" % idx, inp)
@@ -1709,6 +1827,9 @@ class Interpreter:
                     if a.strip() == "@INPUT@":
                         resolved_args.extend(input_files2)
                         continue
+                    if a.strip() == "@OUTPUT@" and outputs:
+                        resolved_args.extend(str(build_dir / str(out)) for out in outputs)
+                        continue
                     for idx, inp in enumerate(input_files2):
                         a = a.replace("@INPUT%d@" % idx, inp)
                     a = a.replace("@INPUT@", input_files2[0] if input_files2 else "")
@@ -1734,9 +1855,23 @@ class Interpreter:
             script = flat[1] if len(flat) > 1 else ""
             script_path = (self.current_dir / script)
             if script and script_path.exists() and not any("@" in a for a in flat[:2]):
-                argv = list(flat)
-                argv = [a.replace("@INPUT@", str(self.current_dir / str(inputs[0])) if inputs else "")
-                        .replace("@OUTPUT@", str(build_dir / str(outputs[0])) if outputs else "") for a in argv]
+                argv = []
+                in_paths = _input_paths(inputs, self.current_dir)
+                for a in flat:
+                    if a.strip() == "@INPUT@" and in_paths:
+                        argv.extend(in_paths)
+                        continue
+                    if a.strip() == "@OUTPUT@" and outputs:
+                        # meson truth: bare @OUTPUT@ expands as one argv
+                        # element per output — makealias receives both header
+                        # paths; single-string substitution shifted every
+                        # later argument and the tail header landed on top of
+                        # the generated fontconfig.h.
+                        argv.extend(str(build_dir / str(out)) for out in outputs)
+                        continue
+                    a = a.replace("@INPUT@", in_paths[0] if in_paths else "")
+                    a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])) if outputs else "")
+                    argv.append(a)
                 if outputs and (build_dir / str(outputs[0])).exists():
                     pass
                 else:
@@ -1948,6 +2083,13 @@ class Interpreter:
         # call for the same name hands back the first object. re-execution
         # duplicated every target of gst-plugins-base five times over in the
         # gstreamer mono-repo, once per consumer plugin subproject.
+        class _Subproject:
+            def found(self):
+                return (sub_dir / "meson.build").exists()
+
+            def get_variable(self, varname, default=None):
+                return interp.variables.get(str(varname), default if default is not None else "")
+
         if not hasattr(self, "_subproject_cache"):
             self._subproject_cache = {}
         if name in self._subproject_cache:
@@ -1960,13 +2102,6 @@ class Interpreter:
                 self._subproject_cache[name] = ret
                 return ret
             return cached
-
-        class _Subproject:
-            def found(self):
-                return (sub_dir / "meson.build").exists()
-
-            def get_variable(self, varname, default=None):
-                return interp.variables.get(str(varname), default if default is not None else "")
 
         if not (sub_dir / "meson.build").exists():
             fetched = self._ensure_subproject(name)
@@ -2446,6 +2581,20 @@ def _flatten(items):
 
 
 def _string_method(text, name, args):
+    # feature-option truth: a feature value is a string in the interpreter
+    # but answers the tri-state protocol — auto is neither enabled nor
+    # disabled yet allowed; enabled/disabled answer themselves and forbid
+    # the other. fontations spelled `value: 'disabled'` and .enabled()
+    # falling through truthy pulled a rust-only target into a C-only build.
+    if text in ("enabled", "disabled", "auto"):
+        if name == "enabled":
+            return text == "enabled"
+        if name == "disabled":
+            return text == "disabled"
+        if name == "allowed":
+            return text != "disabled"
+        if name == "require":
+            return text
     if name == "format":
         return meson_format(text, args)
     if name == "to_upper":
