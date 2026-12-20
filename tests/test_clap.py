@@ -20326,3 +20326,28 @@ def test_meson_extraction_substitutes_overrides_for_circular_probes(tmp_path):
     # the host pkg-config surface is fully displaced — not merged
     libs = results[0]["libraries"]
     assert "gobject-2.0" not in libs, libs
+
+
+def test_meson_array_typed_option_defaults_parse(tmp_path):
+    """meson truth: array-typed options carry their default element list —
+    pipewire's resampler-precomp-tuples drives a foreach whose elements
+    spell -t arguments into the resample-native-precomp.h codegen."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson_options.txt").write_text(
+        """option('tuples', description: 'x', type: 'array', value: [ '32000,44100', '48000,44100' ])
+option('plain', description: 'x', type: 'string', value: 'single')
+option('flag', description: 'x', type: 'boolean', value: true)
+""",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text("project('t', 'c')\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp._load_options_from(str(tree), overwrite=True)
+    assert interp.get_option("tuples") == ["32000,44100", "48000,44100"]
+    # scalar spelling inside an array default must not leak into string options
+    assert interp.get_option("plain") == "single"
+    assert interp.get_option("flag") is True

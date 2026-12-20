@@ -1003,10 +1003,17 @@ class Interpreter:
                             continue
                         type_m = _re.search(r"type\s*:\s*'(\w+)'", rest)
                         val_m = _re.search(r"value\s*:\s*(true|false|'[^']*'|\d+)", rest)
+                        arr_m = _re.search(r"value\s*:\s*\[([^\]]*)\]", rest, _re.S)
                         default = False
-                        if type_m and type_m.group(1) == "boolean":
+                        if type_m and type_m.group(1) == "array" and arr_m:
+                            # meson truth: array-typed options carry their
+                            # default element list — pipewire's
+                            # resampler-precomp-tuples drives a foreach whose
+                            # elements spell -t arguments into codegen.
+                            default = _re.findall(r"'([^']*)'", arr_m.group(1))
+                        elif type_m and type_m.group(1) == "boolean":
                             default = False
-                        if val_m:
+                        if val_m and not isinstance(default, list):
                             raw = val_m.group(1)
                             if raw == "true":
                                 default = True
