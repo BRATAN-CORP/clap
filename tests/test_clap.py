@@ -22802,6 +22802,40 @@ def test_meson_explicit_fallback_variable_binding(tmp_path):
     assert '"aml"' in consumer, consumer[:600]
 
 
+def test_meson_declare_dependency_sources_splice_generated_files(tmp_path):
+    """wave 132: declare_dependency(sources:) carrying custom_target outputs
+    splices the generated units into every consumer — weston's dep_client_buffer
+    carries the linux-dmabuf generated protocol.c exactly so; without the
+    splice the object never compiles and 46 test executables miss the
+    zwp_linux interface symbols."""
+    import subprocess
+    import sys
+
+    (tmp_path / "gen.py").write_text(
+        "import sys\nprint('int proto_impl(void) { return 7; }')\n"
+    )
+    (tmp_path / "meson.build").write_text(
+        "project('protosplice', 'c')\n"
+        "ct = custom_target('proto-protocol.c',\n"
+        "  command: ['python3', 'gen.py'], input: 'proto.xml',\n"
+        "  output: 'proto-protocol.c', capture: true)\n"
+        "dep = declare_dependency(sources: [ct])\n"
+        "shared_library('consumer', 'consumer.c', dependencies: [dep])\n"
+    )
+    (tmp_path / "proto.xml").write_text("<protocol/>\n")
+    (tmp_path / "consumer.c").write_text(
+        "extern int proto_impl(void); int consumer(void) { return proto_impl(); }\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+    manifest = (tmp_path / "clap.toml").read_text()
+    consumer = manifest.split('name = "consumer"', 1)[1]
+    assert "proto-protocol.c" in consumer, consumer[:800]
+
+
 def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
     """wave 125: generator() arguments flatten nested lists — x264 spells
     arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; an

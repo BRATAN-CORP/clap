@@ -5216,6 +5216,27 @@ def extract_targets(interp: Interpreter):
                     inner_src = entry.kwargs.get("sources")
                     if inner_src is not None:
                         for sub in _flatten(inner_src if isinstance(inner_src, list) else [inner_src]):
+                            if isinstance(sub, GeneratedFile):
+                                # meson truth: declare_dependency(sources:)
+                                # accepts custom_target outputs verbatim —
+                                # weston's dep_client_buffer carries the
+                                # linux-dmabuf generated protocol.c exactly
+                                # so, and every harness consumer compiles it
+                                # through the dependency edge. without the
+                                # splice the object never compiles and 46
+                                # test executables miss the interface
+                                # symbols.
+                                gen_name = str(sub.output_name)
+                                if gen_name.endswith(_SOURCE_SUFFIXES):
+                                    gen_out = Path(sub.build_dir) / gen_name
+                                    if gen_out.exists():
+                                        try:
+                                            gen_rel = gen_out.resolve().relative_to(root).as_posix()
+                                        except ValueError:
+                                            gen_rel = None
+                                        if gen_rel and gen_rel not in sources:
+                                            sources.append(gen_rel)
+                                continue
                             text = str(sub)
                             if not text.endswith(_SOURCE_SUFFIXES):
                                 continue
