@@ -4861,7 +4861,11 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str, force
             if extra and extra not in incs and extra not in (".", ""):
                 incs.append(extra)
         for path in target["includes"]:
-            if path not in incs:
+            # an empty entry is not include truth — it is what the tree
+            # root relativizes into, and the project validator rightly
+            # rejects the spelling; the root never needs an include entry
+            # because no compile roots there.
+            if path and path not in incs:
                 incs.append(path)
         # the bare build root trails the target's own ancestry: extraction
         # already carries every nearer build dir, and a root-level config.h

@@ -4485,7 +4485,11 @@ def extract_targets(interp: Interpreter):
         for key in ("c_args", "cpp_args", "objc_args"):
             value = target.kwargs.get(key)
             if value:
-                c_args.extend(stringify(a) for a in _flatten(value if isinstance(value, list) else [value]))
+                # None atoms are evaluation gaps, never compile truth —
+                # stringifying one yields a literal 'None' token sitting in
+                # the middle of the compile line where zig reads it as an
+                # input file (vpx's googletest harness spelled exactly one).
+                c_args.extend(stringify(a) for a in _flatten(value if isinstance(value, list) else [value]) if a is not None)
         defines = []
         flags = []
         for arg in c_args:
