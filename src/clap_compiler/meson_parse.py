@@ -2047,12 +2047,27 @@ class Interpreter:
         if isinstance(outputs, str):
             outputs = [outputs]
         outputs = outputs or []
-        command = kwargs.get("command") or []
-        if not isinstance(command, list):
-            command = [command]
         inputs = kwargs.get("input") or []
         if not isinstance(inputs, list):
             inputs = [inputs]
+        # meson truth: @BASENAME@/@PLAINNAME@ inside an output spelling
+        # substitute the input file's basename without/with its extension —
+        # wlroots spells every wayland protocol codegen output as
+        # '@BASENAME@-protocol.c' per single-input custom_target, and
+        # without the substitution every output collapses onto one literal
+        # '@BASENAME@-protocol.c' file.
+        if outputs and inputs:
+            first_inp = stringify(_flatten(inputs)[0]) if _flatten(inputs) else ""
+            base = os.path.basename(first_inp)
+            plain = base
+            stem = base.rsplit(".", 1)[0] if "." in base else base
+            outputs = [
+                str(out).replace("@BASENAME@", stem).replace("@PLAINNAME@", plain)
+                for out in outputs
+            ]
+        command = kwargs.get("command") or []
+        if not isinstance(command, list):
+            command = [command]
         build_dir = self.build_dir_for(self.current_dir)
         build_dir.mkdir(parents=True, exist_ok=True)
         produced = []

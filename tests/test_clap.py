@@ -20522,3 +20522,36 @@ patch_hash = %s
     assert result is not None
     assert (target / "meson.build").exists()
     assert (target / "README").exists()
+
+
+def test_meson_custom_target_output_basename_substitution(tmp_path):
+    """meson truth: @BASENAME@/@PLAINNAME@ inside an output spelling
+    substitute the input file's basename without/with its extension —
+    wlroots spells every wayland protocol codegen output as
+    '@BASENAME@-protocol.c' per single-input custom_target."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "xdg-shell.xml").write_text("<interface name='x'/>\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+scanner = find_program('true')
+ct = custom_target('xdg_shell_c',
+  input: 'xdg-shell.xml',
+  output: '@BASENAME@-protocol.c',
+  command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'],
+)
+ct2 = custom_target('xdg_shell_h',
+  input: 'xdg-shell.xml',
+  output: '@PLAINNAME@.h',
+  command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
+)
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert getattr(interp.variables.get("ct"), "output_name", "") == "xdg-shell-protocol.c"
+    assert getattr(interp.variables.get("ct2"), "output_name", "") == "xdg-shell.xml.h"
