@@ -377,6 +377,20 @@ class InternalDep:
 
 
 
+def _input_paths(inputs, current_dir):
+    # a custom_target input is either a source-tree file or a generated one —
+    # configure_file outputs live in the build tree (gstreamer's grammar.y),
+    # and str() of the object is only its bare output name.
+    paths = []
+    for item in _flatten(inputs):
+        if isinstance(item, GeneratedFile):
+            paths.append(item.path())
+            continue
+        text = str(item)
+        paths.append(text if os.path.isabs(text) else str(current_dir / text))
+    return paths
+
+
 def _prefix_text(value):
     if isinstance(value, list):
         return "\n".join(stringify(v) for v in value)
@@ -758,7 +772,17 @@ class Interpreter:
 
     # -- options --------------------------------------------------------
     def _load_options(self):
-        for candidate in (self.root / "meson.options", self.root / "meson_options.txt"):
+        self._load_options_from(self.root, overwrite=True)
+
+    def _load_options_from(self, directory, overwrite=False):
+        # meson scopes options per project: each subproject carries its own
+        # meson.options/meson_options.txt and they answer get_option inside
+        # that tree — gstreamer's meta-repo is exactly that shape, every
+        # subproject with its own memory-alignment and feature switches.
+        # names already defined (by the parent or an earlier subproject) keep
+        # their value, matching meson's first-definition-wins for the shared
+        # global namespace.
+        for candidate in (Path(directory) / "meson.options", Path(directory) / "meson_options.txt"):
             if candidate.exists():
                 try:
                     text = candidate.read_text(encoding="utf-8", errors="ignore")
@@ -768,6 +792,8 @@ class Interpreter:
                     m = _re.match(r"^option\s*\(\s*'([^']+)'(.*)\)\s*$", stmt, _re.S)
                     if m:
                         name, rest = m.group(1), m.group(2)
+                        if not overwrite and name in self.options:
+                            continue
                         type_m = _re.search(r"type\s*:\s*'(\w+)'", rest)
                         val_m = _re.search(r"value\s*:\s*(true|false|'[^']*'|\d+)", rest)
                         default = False
@@ -960,6 +986,8 @@ class Interpreter:
             raise MesonError("missing meson.build: %s" % path)
         saved_dir = self.current_dir
         self.current_dir = path.parent
+        if path.parent != self.root:
+            self._load_options_from(path.parent)
         text = path.read_text(encoding="utf-8", errors="ignore")
         statements = split_statements(text)
         self.execute_block(statements)
@@ -1516,7 +1544,7 @@ class Interpreter:
             tool = self._build_codegen_tool(first)
             if tool is not None:
                 flat = [tool] + [stringify(x) for x in _flatten(command)[1:]]
-                input_files = [str(i) if os.path.isabs(str(i)) else str(self.current_dir / str(i)) for i in _flatten(inputs)]
+                input_files = _input_paths(inputs, self.current_dir)
                 resolved = []
                 for a in flat[1:]:
                     if a.strip() == "@INPUT@":
@@ -1529,6 +1557,8 @@ class Interpreter:
                     a = a.replace("@INPUT@", input_files[0] if input_files else "")
                     a = a.replace("@OUTDIR@", str(build_dir))
                     if outputs:
+                        for oidx, out in enumerate(outputs):
+                            a = a.replace("@OUTPUT%d@" % oidx, str(build_dir / str(out)))
                         a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
                     resolved.append(a)
                 argv = [flat[0]] + resolved
@@ -1558,7 +1588,7 @@ class Interpreter:
                     script = str(self.current_dir / script)
                 if os.path.exists(script):
                     out_file = build_dir / str(outputs[0]) if outputs else None
-                    input_files = [str(i) if os.path.isabs(str(i)) else str(self.current_dir / str(i)) for i in _flatten(inputs)]
+                    input_files = _input_paths(inputs, self.current_dir)
                     resolved = []
                     for a in flat0[2:]:
                         if a.strip() == "@INPUT@":
@@ -1569,6 +1599,8 @@ class Interpreter:
                         a = a.replace("@INPUT@", input_files[0] if input_files else "")
                         a = a.replace("@OUTDIR@", str(build_dir))
                         if outputs:
+                            for oidx, out in enumerate(outputs):
+                                a = a.replace("@OUTPUT%d@" % oidx, str(build_dir / str(out)))
                             a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
                         resolved.append(a)
                     if out_file is not None and not out_file.exists():
@@ -1584,7 +1616,7 @@ class Interpreter:
             if head.endswith(".py") and (self.current_dir / head).exists() or (head.endswith(".py") and __import__("shutil").which(head)):
                 script = head if os.path.isabs(head) else str(self.current_dir / head)
                 out_file = build_dir / str(outputs[0]) if outputs else None
-                input_files = [str(i) if os.path.isabs(str(i)) else str(self.current_dir / str(i)) for i in _flatten(inputs)]
+                input_files = _input_paths(inputs, self.current_dir)
                 resolved = []
                 for a in flat0[1:]:
                     if a.strip() == "@INPUT@":
@@ -1595,6 +1627,8 @@ class Interpreter:
                     a = a.replace("@INPUT@", input_files[0] if input_files else "")
                     a = a.replace("@OUTDIR@", str(build_dir))
                     if outputs:
+                        for oidx, out in enumerate(outputs):
+                            a = a.replace("@OUTPUT%d@" % oidx, str(build_dir / str(out)))
                         a = a.replace("@OUTPUT@", str(build_dir / str(outputs[0])))
                     resolved.append(a)
                 if out_file is not None and not out_file.exists():
@@ -2498,19 +2532,48 @@ def extract_targets(interp: Interpreter):
                 cfg_rel = Path(out_dir).resolve().relative_to(root).as_posix()
                 if cfg_rel not in includes and cfg_rel != ".":
                     includes.append(cfg_rel)
-                # a generated header spelling epoxy/gl_generated.h resolves
-                # through the output dir's PARENT, not the dir itself.
+                # a generated header spelling epoxy/gl_generated.h — or
+                # gst/video/video-enumtypes.h — resolves through an ANCESTOR
+                # of the output dir, one per namespace component the consumer
+                # spells. walk every ancestor inside the build tree: each is
+                # generated-content-only, so the union never shadows source
+                # truth, and meson's mirrored build layout carries the same
+                # resolution shape.
                 parent = Path(cfg_rel).parent.as_posix()
-                if parent not in includes and parent not in (".", ""):
-                    includes.append(parent)
+                while parent not in (".", ""):
+                    if parent not in includes:
+                        includes.append(parent)
+                    if not parent.startswith(".clap-meson"):
+                        break
+                    parent = Path(parent).parent.as_posix()
             except ValueError:
                 pass
         if sources:
+            # meson compile-line truth: the target's own build dir and every
+            # ancestor of it inside the generated tree precede the tree-wide
+            # union — each subproject writes its own config.h at its build
+            # root, and the wrong subproject's config.h must never shadow it
+            # (alphabetical sorting made gst-plugins-bad's config.h win over
+            # gstreamer's own inside core units).
+            if build_rel.startswith(".clap-meson"):
+                ancestors = []
+                cursor = build_rel
+                while cursor.startswith(".clap-meson") and cursor not in (".clap-meson", ".", ""):
+                    if cursor not in ancestors:
+                        ancestors.append(cursor)
+                    cursor = str(Path(cursor).parent).replace("\\", "/")
+                if ".clap-meson" not in ancestors:
+                    ancestors.append(".clap-meson")
+                includes = list(ancestors) + [d for d in includes if d not in ancestors]
             results.append({
                 "name": target.name,
                 "artifact": artifact,
                 "sources": sorted(set(sources)),
-                "includes": sorted(set(includes)),
+                # include order is compile truth — the target's own build
+                # ancestry must precede the tree-wide union or a sibling
+                # subproject's config.h shadows its own. dedupe preserving
+                # order instead of sorting it away.
+                "includes": list(dict.fromkeys(includes)),
                 "system_includes": sorted(set(system_inc)),
                 "defines": sorted(set(defines)),
                 "link": link_names,
