@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.220.0
+
+meson trees now materialize and correctly evaluate their entire dependency universes:
+
+- **per-subproject variable scope isolation** — nested subproject execution no longer overwrites parent variables mid-flight (glib's configinc inside gtk); the foundational correctness fix for deep composition
+- **wrap [provide] both forms** — variable bindings (pangocairo → libpangocairo_dep) and dependency_names overrides (gdk-pixbuf, graphene, epoxy)
+- **bare-sha wrap-git fetches** — pinned commit revisions clone via fetch+checkout FETCH_HEAD
+- **copylib declaration-dir pinning** — declare_dependency(sources:) resolves against the declaring directory; at-spi2-core end-to-end zero-error (libatspi, libatk, bus-launcher, 25 artifacts)
+- **pkg-config version constraint truth** — '>=10.32' spacing normalized; glib's pcre2 version probe now resolves against satisfying hosts
+- **dict merging and the fs module** — c_standards += {std: arg} merges, fs.name/replace_suffix/relative_to/exists answer real paths
+- gtk's composition universe materializes end-to-end for the first time: glib+harfbuzz+cairo+pango+gdk-pixbuf+graphene+libepoxy+wayland+libtiff all evaluate and build inside one tree
+
 ## 0.219.0
 
 The composition wave: meson trees now materialize their own dependency universe. Subprojects resolve against the project spelling them (nested subprojects live in their parent's own subprojects/ directory); .wrap files are fetched at adoption time — wrap-file downloads verify their sha256 and unpack, wrap-git pins shallow-clone their revision — so a tree carrying its dependencies as wraps builds against ITS OWN versions rather than the host's. The pango proof: glib, harfbuzz, cairo and fontconfig materialize inside the pango tree and libpango-1.0.so, libpangocairo-1.0.so, libcairo.so with its satellite family, the full harfbuzz family and the entire glib stack all archive in one build — 43 artifacts deep. Underneath: the dependency() fallback shares the subproject evaluation cache (execute-once across both spellings); the root build directory no longer shadows a subproject's own config.h inside its units; kwargs: dictionaries expand as keyword arguments exactly like meson; method calls expand keywords into **kwargs signatures (find_library required:false was invisible — the required-drop rule silently ate targets); bare @OUTPUT@ in multi-output custom targets expands as one argv element per output (fontconfig's makealias was overwriting the generated fontconfig.h with its own tail header); cc.preprocess runs the compiler's -E at adoption time with linemarkers stripped for downstream grammar tools; feature options answer the enabled/disabled/allowed tri-state truthfully. fontconfig converts end-to-end as a standalone tree as well: shared + static + fc-cache/fc-cat/fc-conflist + the test-binary family. Suite: 1320 tests green.
