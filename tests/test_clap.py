@@ -20467,3 +20467,58 @@ endforeach
     interp.run()
     assert interp.variables.get("brk") == [1]
     assert interp.variables.get("cnt") == [1, 3]
+
+
+def test_meson_wrapdb_patch_overlay_strips_prefix(tmp_path):
+    """meson truth: wrapdb patch zips overlay the meson build system onto the
+    upstream source — lua upstream ships only a Makefile; the patch is what
+    makes it a meson subproject. entries are prefixed with the tarball's
+    top-level directory and the overlay strips that leading component."""
+    sys.path.insert(0, "src")
+    import hashlib
+    import zipfile
+
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    cache = tree / "subprojects" / "packagecache"
+    cache.mkdir(parents=True)
+    # build a fake patch zip with the wrapdb prefix shape
+    patch = cache / "x_1.0-1_patch.zip"
+    with zipfile.ZipFile(str(patch), "w") as zf:
+        zf.writestr("up-1.0/meson.build", "project('up', 'c')\n")
+    digest = hashlib.sha256(patch.read_bytes()).hexdigest()
+    (tree / "subprojects" / "up.wrap").write_text(
+        """[wrap-file]
+directory = up-1.0
+source_url = https://example.invalid/up-1.0.tar.gz
+source_filename = up-1.0.tar.gz
+patch_filename = x_1.0-1_patch.zip
+patch_url = https://example.invalid/x_1.0-1_patch.zip
+patch_hash = %s
+""" % digest,
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    # seed the extracted tree as the fetcher would have left it post-move
+    target = tree / "subprojects" / "up"
+    target.mkdir()
+    (target / "README").write_text("upstream\n", encoding="utf-8")
+    # exercise just the patch application path by re-running the fetch with
+    # a source tarball also present in the cache
+    import tarfile
+
+    src_tar = cache / "up-1.0.tar.gz"
+    inner = tmp_path / "mk" / "up-1.0"
+    inner.mkdir(parents=True)
+    (inner / "README").write_text("upstream\n", encoding="utf-8")
+    with tarfile.open(str(src_tar), "w:gz") as tf:
+        tf.add(str(inner), arcname="up-1.0")
+    import shutil
+
+    shutil.rmtree(str(target))
+    result = interp._ensure_subproject("up")
+    assert result is not None
+    assert (target / "meson.build").exists()
+    assert (target / "README").exists()
