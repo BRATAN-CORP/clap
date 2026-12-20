@@ -4,6 +4,10 @@ These notes record specific builds, not a guarantee for every checkout.
 A working library does not mean all of its tools or tests built. Check the
 version, target list and any remaining steps before reusing a recipe.
 
+- **pango through full composition** (meson) — the deepest composition proof: pango carrying its own dependency universe as subprojects (glib, harfbuzz, cairo, fontconfig wraps) materializes every layer at adoption time and builds against ITS OWN versions, not the host's. `libpango-1.0.so`, `libpangocairo-1.0.so`, `libcairo.so` with the cairo satellite family, the full harfbuzz family (`subset`/`cairo`/`icu`/`gpu`/`raster`/`vector`), and the entire glib stack (`glib`/`gio`/`gobject`/`gmodule`/`gthread`/`girepository`/`gnulib`) all archive inside one tree — 43 built artifacts where the host previously answered a fraction of the version constraints. wrap-file downloads are sha256-verified; wrap-git pins shallow-clone their revision.
+
+- **fontconfig** (meson) — end-to-end: `libfontconfig.so` + static archive + `fc-cache`/`fc-cat`/`fc-conflist` tools + the test-binary family. Multi-output codegen (makealias), gperf grammar chains fed through `cc.preprocess`, and the kwargs-expansion idiom all execute at adoption time.
+
 - **expat** (cmake, in `expat/` subdirectory) — zero-edit adoption: `libexpat.a` builds, `xmlwf` links and validates real XML documents. Probe answers are strict and consistent between adoption and build. Residue: fuzz targets (protobuf-generated harness) and the cross-endian test unit stay outside — harness noise, documented honestly.
 
 - **qlibc** (cmake) — zero-edit adoption: `file(GLOB)` source construction extracts natively, four targets build with zero errors, containers API verified correct (qlisttbl lookup).
