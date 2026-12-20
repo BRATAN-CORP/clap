@@ -4572,6 +4572,20 @@ def extract_targets(interp: Interpreter):
                 except ValueError:
                     continue
             else:
+                # meson truth: a bare string inside include_directories pins
+                # to the directory of the meson.build spelling it — flac
+                # mixes [main_inc, 'include'] in src/libFLAC exactly so, and
+                # 'include' means src/libFLAC/include. leaving the spelling
+                # relative let emission resolve it against the composition
+                # ROOT, where nothing exists — every quoted "private/*.h"
+                # include died across the FLAC library.
+                candidate = target.source_dir / path
+                if candidate.exists():
+                    try:
+                        includes.append(candidate.resolve().relative_to(root).as_posix())
+                        continue
+                    except ValueError:
+                        pass
                 includes.append(path)
         # generated outputs live under the build dir for this target's dir
         build_dir = interp.build_dir_for(target.source_dir)

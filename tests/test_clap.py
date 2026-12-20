@@ -21702,6 +21702,38 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_target_include_string_pins_to_spelling_dir(tmp_path):
+    """meson truth: a bare string inside a target's include_directories
+    pins to the directory of the meson.build spelling it — flac mixes
+    [main_inc, 'include'] in src/libFLAC and 'include' means
+    src/libFLAC/include, never the composition root."""
+    sys.path.insert(0, "src")
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nsubdir('lib')\n", encoding="utf-8")
+    lib = tree / "lib"
+    lib.mkdir()
+    (lib / "include").mkdir()
+    (lib / "include" / "h.h").write_text("// h\n", encoding="utf-8")
+    (lib / "unit.c").write_text("int unit(void){return 0;}\n", encoding="utf-8")
+    (lib / "meson.build").write_text(
+        "maininc = include_directories('.')\n"
+        "library('t', 'unit.c', include_directories: [maininc, 'include'])\n",
+        encoding="utf-8",
+    )
+    import os
+    from clap_compiler.cli import main as cli_main
+    cwd = os.getcwd()
+    try:
+        os.chdir(tree)
+        assert cli_main(["init", "--adopt", "--force"]) == 0
+    finally:
+        os.chdir(cwd)
+    manifest = (tree / "clap.toml").read_text(encoding="utf-8")
+    assert "lib/include" in manifest
+
+
 def test_meson_configure_file_command_indexed_inputs(tmp_path):
     """meson truth: configure_file(command:) substitutes @INPUT0@/@INPUT1@
     across the input list whose entries may themselves be generated files —
