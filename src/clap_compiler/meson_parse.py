@@ -35,6 +35,17 @@ class _MesonContinue(Exception):
     """control-flow sentinel: continue unwinds nested blocks to the foreach."""
 
 
+class _MesonSubdirDone(Exception):
+    """control-flow sentinel: subdir_done() unwinds everything up to the
+    boundary of the meson.build file spelling it — the remaining statements
+    of THAT file never execute, and evaluation resumes in the caller right
+    after the subdir() call. gst-plugins-bad gates whole directories on the
+    host exactly so: sys/applemedia spells
+    'if host_system != darwin: subdir_done()' and on linux every line after
+    it — including the MoltenVK fallback whose error() registers a poisoned
+    global glslc override — is dead code in real meson."""
+
+
 # ---------------------------------------------------------------------------
 # Lexer / parser for meson expressions
 # ---------------------------------------------------------------------------
@@ -1430,7 +1441,10 @@ class Interpreter:
             self._load_options_from(path.parent)
         text = path.read_text(encoding="utf-8", errors="ignore")
         statements = split_statements(text)
-        self.execute_block(statements)
+        try:
+            self.execute_block(statements)
+        except _MesonSubdirDone:
+            pass
         self.current_dir = saved_dir
 
     def execute_block(self, statements):
@@ -1453,6 +1467,8 @@ class Interpreter:
             else:
                 try:
                     self.execute_statement(stmt)
+                except (_MesonBreak, _MesonContinue, _MesonSubdirDone):
+                    raise
                 except MesonError as exc:
                     self.warnings.append(str(exc))
                 except Exception as exc:
@@ -1889,6 +1905,9 @@ class Interpreter:
             subdir = self.current_dir / str(args[0])
             if subdir.exists():
                 self.execute_file(subdir / "meson.build")
+
+    def fn_subdir_done(self, args, kwargs):
+        raise _MesonSubdirDone()
 
     def fn_get_option(self, args, kwargs):
         return self.get_option(str(args[0])) if args else False

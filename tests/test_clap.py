@@ -21652,3 +21652,33 @@ def test_meson_as_link_whole_promotes_link_with(tmp_path):
     projected = dep.as_link_whole()
     assert projected.kwargs.get("link_whole") == ["x"]
     assert dep.kwargs.get("link_whole") is None
+
+
+def test_meson_subdir_done_unwinds_file_but_not_caller(tmp_path):
+    """meson truth: subdir_done() skips the remaining statements of the
+    current meson.build file only — evaluation resumes in the caller after
+    the subdir() call. gst-plugins-bad gates whole directories on the host
+    exactly so: sys/applemedia spells 'if host_system != darwin:
+    subdir_done()' and everything after — including the MoltenVK fallback
+    that poisons the global glslc override — is dead code on linux."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "sub" / "meson.build").write_text(
+        "x = 1\n"
+        "if true\n"
+        "  subdir_done()\n"
+        "endif\n"
+        "x = 2\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('t', 'c')\nsubdir('sub')\nafter = x\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    assert interp.variables.get("x") == 1
+    assert interp.variables.get("after") == 1
