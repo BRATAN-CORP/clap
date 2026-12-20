@@ -829,7 +829,11 @@ class Compiler:
         return [a for a in args if self.has_argument(a)]
 
     def get_supported_link_arguments(self, args):
-        return list(args)
+        # meson truth: supported means the LINKER accepts the flag — cairo
+        # gates '-Wl,-Bsymbolic-functions' exactly so, and zig's lld rejects
+        # the spelling where bfd accepts it. answering everything blindly
+        # poisons the link line the moment link_args honestly emit.
+        return [a for a in args if self.has_link_argument(a)]
 
     def preprocess(self, *args, **kwargs):
         # cc.preprocess compiles nothing: it runs the compiler's own -E over
@@ -897,7 +901,8 @@ class Compiler:
         return dep
 
     def has_link_argument(self, arg):
-        return True
+        probe = "int main(void){return 0;}\n"
+        return bool(self.interp.probe_link(probe, self.lang, [str(arg)]))
 
     def has_function_attribute(self, name):
         # zig is clang: the GNU attribute vocabulary is present, dllexport
