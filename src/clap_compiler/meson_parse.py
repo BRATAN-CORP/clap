@@ -1005,6 +1005,13 @@ class Interpreter:
                         val_m = _re.search(r"value\s*:\s*(true|false|'[^']*'|\d+)", rest)
                         arr_m = _re.search(r"value\s*:\s*\[([^\]]*)\]", rest, _re.S)
                         default = False
+                        if type_m and type_m.group(1) == "string" and not _re.search(r"value\s*:", rest):
+                            # meson truth: a string option without an explicit
+                            # value defaults to the empty string — harfbuzz's
+                            # fuzzer_ldflags gates == '' to splice main.cc.
+                            default = ""
+                        elif type_m and type_m.group(1) == "array" and not arr_m:
+                            default = []
                         if type_m and type_m.group(1) == "array" and arr_m:
                             # meson truth: array-typed options carry their
                             # default element list — pipewire's
