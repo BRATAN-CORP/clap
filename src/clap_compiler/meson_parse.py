@@ -3891,14 +3891,30 @@ def extract_targets(interp: Interpreter):
             # include gskgpu*private.h out of gsk/gpu, which only
             # include_directories('gpu') on libgsk ever provides.
             whole_inc = entry.kwargs.get("include_directories")
+            consumer_inc = target.kwargs.setdefault("include_directories", [])
+            if not isinstance(consumer_inc, list):
+                consumer_inc = [consumer_inc]
+                target.kwargs["include_directories"] = consumer_inc
             if whole_inc:
-                consumer_inc = target.kwargs.setdefault("include_directories", [])
-                if not isinstance(consumer_inc, list):
-                    consumer_inc = [consumer_inc]
-                    target.kwargs["include_directories"] = consumer_inc
                 for inc_entry in _flatten(whole_inc if isinstance(whole_inc, list) else [whole_inc]):
                     if inc_entry not in consumer_inc:
                         consumer_inc.append(inc_entry)
+            # meson compile-line truth: every target implicitly compiles
+            # with its own source dir on the include path — gtkcssenumtypes.c
+            # spells <gtkcss.h> in angle brackets resolved exactly through
+            # gtk/css being libgtk_css's own dir. the splice moves the unit
+            # into the consumer, so the static target's implicit dir must
+            # travel with it.
+            try:
+                own_paths = [str(entry.source_dir.resolve())]
+                mirror = interp.build_dir_for(entry.source_dir)
+                if mirror is not None:
+                    own_paths.append(str(mirror))
+                entry_own = IncludeDirs(own_paths)
+                if entry_own not in consumer_inc:
+                    consumer_inc.append(entry_own)
+            except Exception:
+                pass
             _splice_link_whole(entry, depth + 1)
 
     for target in interp.targets:
