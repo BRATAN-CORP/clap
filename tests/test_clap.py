@@ -20634,3 +20634,28 @@ dep = dependency('wp', kwargs: kk)
     interp.run()
     names = [t.name for t in interp.targets]
     assert "testbin" not in names
+
+
+def test_meson_get_variable_internal_form(tmp_path):
+    """meson truth: get_variable(pkgconfig: 'x', internal: 'y') answers the
+    internal variable for an internal dependency — wayland's scanner override
+    carries variables: {'wayland_scanner': ...} and wayland-protocols reaches
+    the composition's own scanner through exactly this spelling."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+dep = declare_dependency(variables: {'wayland_scanner': 'wayland-scanner'})
+v = dep.get_variable(pkgconfig: 'wayland_scanner', internal: 'wayland_scanner')
+dep2 = declare_dependency(variables: ['pkgdatadir=/share/wp'])
+v2 = dep2.get_variable(internal: 'pkgdatadir')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert interp.variables.get("v") == "wayland-scanner"
+    assert interp.variables.get("v2") == "/share/wp"
