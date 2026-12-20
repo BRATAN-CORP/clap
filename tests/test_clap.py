@@ -20492,6 +20492,70 @@ def test_diagnostics_source_echo_not_promoted_to_error():
     assert not any("filter_io_changed_error(void" in m for m in messages)
 
 
+def test_meson_c_std_never_crosses_project_boundary(tmp_path):
+    """meson truth: project default_options pin exactly the project spelling
+    them — wlroots's c_std=c11 applies to its own units, but libdrm nested
+    underneath keeps the compiler default dialect. strict ISO undefines the
+    gnu feature visibility glibc gates O_CLOEXEC/open_memstream behind, so
+    a subproject inheriting the parent's strict spelling cannot compile."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    sub = tree / "subprojects" / "child"
+    sub.mkdir(parents=True)
+    (tree / "meson.build").write_text(
+        """project('parent', 'c', default_options: ['c_std=c11'])
+subproject('child')
+static_library('p', 'p.c')
+""",
+        encoding="utf-8",
+    )
+    (tree / "p.c").write_text("int p(void) { return 0; }\n", encoding="utf-8")
+    (sub / "meson.build").write_text(
+        """project('child', 'c')
+static_library('c', 'c.c')
+""",
+        encoding="utf-8",
+    )
+    (sub / "c.c").write_text("int c(void) { return 0; }\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = {t["name"]: t for t in extract_targets(interp)}
+    assert targets["p"].get("c_std") == "c11"
+    assert "c_std" not in targets["c"]
+
+
+def test_meson_project_arguments_force_include_paired(tmp_path):
+    """meson compile-line truth: add_project_arguments('-include', path)
+    force-includes a generated config.h into every unit — libdrm arranges
+    glibc feature visibility exactly this way. the flag and its value are
+    two array entries and must ride onto the target as a pair."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "x.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+add_project_arguments('-include', meson.current_build_dir() / 'config.h', language: 'c')
+static_library('x', 'x.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    assert len(targets) == 1
+    flags = targets[0].get("flags", [])
+    assert "-include" in flags
+    idx = flags.index("-include")
+    assert idx + 1 < len(flags)
+    assert flags[idx + 1].endswith("config.h")
+
+
 def test_meson_fs_replace_suffix_empty_strips_whole(tmp_path):
     """meson truth: fs.replace_suffix with an empty replacement strips the
     suffix whole — gtk's shader codegen spells fs.replace_suffix(shader, '')

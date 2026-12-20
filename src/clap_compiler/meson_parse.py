@@ -3848,6 +3848,22 @@ def extract_targets(interp: Interpreter):
             if arg.startswith("-D"):
                 if arg[2:] not in defines:
                     defines.append(arg[2:])
+            elif arg.startswith("-"):
+                # meson compile-line truth: non-define project arguments are
+                # compile flags in their own right — libdrm force-includes
+                # its config.h into every unit with add_project_arguments(
+                # '-include', builddir/'config.h'), and dropping everything
+                # that is not a -D strips the forced include away: glibc's
+                # feature visibility (O_CLOEXEC, open_memstream, asprintf)
+                # never arrives in the translation unit.
+                if arg not in flags:
+                    flags.append(arg)
+            elif flags and not flags[-1].startswith("-D"):
+                # paired-argument truth: '-include' and its path arrive as
+                # two array entries — the value token must ride along or the
+                # flag consumes whatever the compile line offers next.
+                if arg not in flags:
+                    flags.append(arg)
         # meson truth: a dependency() that does not resolve hard-errors the
         # configure when required (the default). the adoption cannot fail
         # the whole tree for one absent optional library, so the target that
@@ -3922,12 +3938,28 @@ def extract_targets(interp: Interpreter):
             # only because real meson passes -std=c11; without the flag the
             # member access expands through the macro into a syntax error.
             def _scoped_std(name):
-                probe = Path(str(target.source_dir))
+                # meson truth: default_options pin exactly the project whose
+                # project() spells them — they never propagate into nested
+                # subprojects. wlroots pins c_std=c11 for ITS OWN units, but
+                # libdrm underneath keeps the compiler default dialect:
+                # strict ISO mode undefines the gnu feature visibility glibc
+                # gates O_CLOEXEC/CLOCK_MONOTONIC behind, and a subproject
+                # inheriting the parent's strict spelling cannot compile at
+                # all. the owning project is the longest project()-scope
+                # ancestor of the target's directory; the walk stops there.
+                source_dir = Path(str(target.source_dir))
+                owners = [
+                    Path(scope_dir)
+                    for scope_dir, _n, _v in getattr(interp, "project_scopes", [])
+                    if str(source_dir).startswith(str(scope_dir))
+                ]
+                boundary = max(owners, key=lambda p: len(str(p))) if owners else root
+                probe = source_dir
                 while True:
                     scoped = interp._dir_options.get(str(probe))
                     if scoped and name in scoped:
                         return scoped[name]
-                    if probe == root or probe.parent == probe:
+                    if probe == boundary or probe.parent == probe:
                         break
                     probe = probe.parent
                 if name in interp.options:
@@ -3957,6 +3989,7 @@ def extract_targets(interp: Interpreter):
                 # target's own artifact as a missing input.
                 "link": [n for n in link_names if n != target.name],
                 "libraries": sorted(set(link_libs)),
+                "flags": flags,
                 "meson_build_include": build_rel,
                 "missing_sources": missing,
             })
