@@ -5028,10 +5028,14 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
             return False
         _root_meson = directory / "meson.build"
         _has_project_cmake = bool(inputs.cmake_files) and _is_project_cmake(inputs.cmake_files)
-        if _root_meson.is_file() and not (directory / "CMakeLists.txt").is_file():
-            # a root meson.build outranks any nested CMakeLists.txt: meson
-            # trees routinely carry cmake fragments inside subprojects/ wraps
-            # or test fixtures, and none of them are the tree's build truth.
+        if _root_meson.is_file():
+            # a root meson.build outranks CMakeLists.txt wherever the cmake
+            # file sits: dual-root trees in the wild are meson-primary ports
+            # of the freedesktop universe (harfbuzz spells both exactly so,
+            # and its contributed cmake carries a fraction of the target
+            # truth) while cmake-primary trees essentially never grow a root
+            # meson.build. meson extraction that yields nothing falls through
+            # to the cmake path below regardless.
             _has_project_cmake = False
         if _root_meson.is_file() and not _has_project_cmake:
             # meson is the second build-system truth the adoption speaks.
