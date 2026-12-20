@@ -1561,6 +1561,25 @@ class Interpreter:
         dep.declared_in = self.current_dir
         return dep
 
+    def _execute_scoped_subproject(self, path):
+        # meson truth: every subproject evaluates in its own variable scope —
+        # the parent never sees the subproject's assignments and the
+        # subproject never mutates the parent's. a shared scope let nested
+        # execution overwrite the parent's variables mid-flight: glib inside
+        # gtk spells configinc, nested gobject-introspection execution
+        # overwrote it, and glib's own libglib_dep captured the wrong include
+        # root. capture the scope for get_variable/[provide] and restore.
+        saved = self.variables
+        self.variables = dict(saved)
+        try:
+            self.execute_file(str(path))
+        finally:
+            scope = self.variables
+            self.variables = saved
+        if not hasattr(self, "_subproject_scopes"):
+            self._subproject_scopes = {}
+        return scope
+
     def _provide_lookup(self, dep_name):
         import configparser
         probe = self.current_dir
@@ -1643,14 +1662,17 @@ class Interpreter:
                         marker = SubprojectNotFound()
                         cache[candidate] = marker
                         try:
-                            self.execute_file(str(sub_build))
+                            scope = self._execute_scoped_subproject(sub_build)
                             cache[candidate] = None
+                            self._subproject_scopes[candidate] = scope
                         except MesonError:
                             pass
                     if name in self.dep_registry and self.dep_registry[name] is not dep:
                         return self.dep_registry[name]
                     if provide is not None and candidate == provide[0] and provide[1]:
-                        bound = self.variables.get(provide[1])
+                        scopes = getattr(self, "_subproject_scopes", {})
+                        sub_scope = scopes.get(candidate, self.variables)
+                        bound = sub_scope.get(provide[1])
                         if bound is not None:
                             # the [provide] variable binding is the answer —
                             # pangocairo resolves to whatever the subproject
@@ -2171,6 +2193,10 @@ class Interpreter:
                 return (sub_dir / "meson.build").exists()
 
             def get_variable(self, varname, default=None):
+                scopes = getattr(interp, "_subproject_scopes", {})
+                scope = scopes.get(name)
+                if scope is not None and str(varname) in scope:
+                    return scope[str(varname)]
                 return interp.variables.get(str(varname), default if default is not None else "")
 
         if not hasattr(self, "_subproject_cache"):
@@ -2194,7 +2220,8 @@ class Interpreter:
                 missing = SubprojectNotFound()
                 self._subproject_cache[name] = missing
                 return missing
-        self.execute_file(str(sub_dir / "meson.build"))
+        scope = self._execute_scoped_subproject(sub_dir / "meson.build")
+        self._subproject_scopes[name] = scope
         result = _Subproject()
         self._subproject_cache[name] = result
         return result
