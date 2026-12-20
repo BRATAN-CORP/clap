@@ -20056,3 +20056,29 @@ def test_meson_generated_file_found_is_true(tmp_path):
     from clap_compiler.meson_parse import GeneratedFile
     gen = GeneratedFile("g.h", str(tmp_path), str(tmp_path / "build"))
     assert gen.found() is True
+
+
+def test_meson_fs_is_file_resolves_against_source_dir_not_cwd(tmp_path, monkeypatch):
+    """fs paths resolve against the source tree, never the process cwd —
+    the bare Path().is_file() form answered false for every relative path
+    in wayland-protocols, firing 64 phantom error()s across the gtk
+    composition."""
+    tree = tmp_path / "tree"
+    sub = tree / "staging" / "proto"
+    sub.mkdir(parents=True)
+    (sub / "README").write_text("x", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('t', 'c', version: '1.0')
+fs = import('fs')
+if not fs.is_file('staging/proto/README')
+  error('Missing README')
+endif
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)  # deliberately NOT the tree root
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(tree)
+    interp.run()
+    assert not any("Missing README" in str(w) for w in interp.warnings)

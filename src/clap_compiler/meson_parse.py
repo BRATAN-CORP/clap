@@ -2992,14 +2992,30 @@ class ImportModule:
                     return True
                 return interp is not None and (interp.root / str(p)).exists()
             return exists
-        if item == "is_file":
-            return lambda p: Path(str(p)).is_file()
-        if item == "is_dir":
-            return lambda p: Path(str(p)).is_dir()
-        if item == "size":
+        if item == "is_file" or item == "is_dir" or item == "size":
+            # meson truth: fs paths resolve against the source dir of the
+            # meson.build spelling them — never the process cwd. the bare
+            # Path().is_file() form answered false for every relative
+            # protocol path in wayland-protocols, firing 64 phantom
+            # error()s and silently skipping every README/EXISTENCE gate
+            # in every meson tree evaluated from anywhere but its root.
+            interp = self._interp
+            def resolve_relative(p):
+                candidate = Path(str(p))
+                if candidate.is_absolute() or candidate.exists():
+                    return candidate
+                if interp is not None:
+                    if (interp.current_dir / str(p)).exists():
+                        return interp.current_dir / str(p)
+                    return interp.root / str(p)
+                return candidate
+            if item == "is_file":
+                return lambda p: resolve_relative(p).is_file()
+            if item == "is_dir":
+                return lambda p: resolve_relative(p).is_dir()
             def size(p):
                 try:
-                    return Path(str(p)).stat().st_size
+                    return resolve_relative(p).stat().st_size
                 except Exception:
                     return -1
             return size
