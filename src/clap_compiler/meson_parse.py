@@ -1221,6 +1221,11 @@ class Interpreter:
                 value = self.evaluate(parse_expression(expr))
                 if op == "+=":
                     existing = self.variables.get(name)
+                    if isinstance(existing, dict) and isinstance(value, dict):
+                        merged = dict(existing)
+                        merged.update(value)
+                        self.variables[name] = merged
+                        return
                     if isinstance(existing, list) and isinstance(value, list):
                         self.variables[name] = existing + value
                     elif isinstance(existing, list):
@@ -1303,6 +1308,12 @@ class Interpreter:
             left = self.evaluate(node[2])
             right = self.evaluate(node[3])
             if op == "+":
+                if isinstance(left, dict) and isinstance(right, dict):
+                    # meson truth: dictionaries merge with + — glib spells
+                    # c_standards += { std: arg } building the probe table.
+                    merged = dict(left)
+                    merged.update(right)
+                    return merged
                 if isinstance(left, list) and isinstance(right, list):
                     return left + right
                 if isinstance(left, list):
@@ -2356,7 +2367,11 @@ class SystemDep:
         if version:
             ver = version[0] if isinstance(version, list) and version else version
             if isinstance(ver, str) and ver:
-                self.version_constraint = ver
+                # pkg-config wants the operator and the version separated —
+                # meson spells '>=10.32' as one token and an unspaced spec is
+                # a parse failure, silently answering not-found against a
+                # host that satisfies everything.
+                self.version_constraint = _re.sub(r"^(>=|<=|=|<|>)(?=[0-9])", r"\1 ", ver.strip())
         self.include_dirs = []
         self.link_libs = []
         self._found_override = None
@@ -2666,9 +2681,81 @@ class ImportModule:
             return self._genmarshal
         if self.name == "fs" and item == "copyfile":
             return self._fs_copyfile
+        if self.name == "fs":
+            fs = self._fs_method(item)
+            if fs is not None:
+                return fs
         def noop(*a, **k):
             return None
         return noop
+
+    def _fs_method(self, item):
+        import os as _os
+
+        def _pathof(arg):
+            if isinstance(arg, GeneratedFile):
+                return arg.path()
+            return str(arg)
+
+        if item == "name":
+            return lambda p: _os.path.basename(_pathof(p))
+        if item == "parent":
+            return lambda p: str(Path(_pathof(p)).parent)
+        if item == "stem":
+            return lambda p: _os.path.splitext(_os.path.basename(_pathof(p)))[0]
+        if item == "suffix":
+            return lambda p: _os.path.splitext(_pathof(p))[1].lstrip(".")
+        if item == "replace_suffix":
+            def replace_suffix(p, new):
+                base = _pathof(p)
+                root_ext, _dot, _ext = base.rpartition(".")
+                return (root_ext if root_ext else base) + "." + str(new).lstrip(".")
+            return replace_suffix
+        if item == "relative_to":
+            def relative_to(p, base):
+                try:
+                    return str(Path(_pathof(p)).resolve().relative_to(Path(str(base)).resolve()))
+                except Exception:
+                    return _pathof(p)
+            return relative_to
+        if item == "exists":
+            interp = self._interp
+            def exists(p):
+                candidate = Path(str(p))
+                if candidate.exists():
+                    return True
+                if interp is not None and (interp.current_dir / str(p)).exists():
+                    return True
+                return interp is not None and (interp.root / str(p)).exists()
+            return exists
+        if item == "is_file":
+            return lambda p: Path(str(p)).is_file()
+        if item == "is_dir":
+            return lambda p: Path(str(p)).is_dir()
+        if item == "size":
+            def size(p):
+                try:
+                    return Path(str(p)).stat().st_size
+                except Exception:
+                    return -1
+            return size
+        if item == "hash":
+            def hash_file(p, algo):
+                import hashlib
+                try:
+                    data = Path(str(p)).read_bytes()
+                    return hashlib.new(str(algo), data).hexdigest()
+                except Exception:
+                    return ""
+            return hash_file
+        if item == "is_samepath":
+            def is_samepath(a, b):
+                try:
+                    return _os.path.samefile(str(a), str(b))
+                except Exception:
+                    return str(a) == str(b)
+            return is_samepath
+        return None
 
 
 def _truthy(value):
