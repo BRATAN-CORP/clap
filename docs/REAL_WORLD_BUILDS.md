@@ -1488,6 +1488,10 @@ command definitions back out of the sources — generates with all 47
 command entries, and the clap-built zipsh interprets `add`/`cat`/`stat`
 against real archives end to end.
 
+## pipewire — validated end to end, zero-edit
+
+[pipewire](https://gitlab.freedesktop.org/pipewire/pipewire) — the audio/video server underneath every modern linux desktop — converts through the meson interpreter with zero edits: `libpipewire-0.3.so` archives, the `pipewire` daemon binary links and every `pw-*` tool builds (pw-mon, pw-dump, pw-cli, pw-top), plus the spa plugin family and pipewire modules — 490+ artifacts tree-wide. the conversion needed the nested declare_dependency closure (pipewire_dep chains spa_dep), probe args truth (`-D_GNU_SOURCE` deciding memfd_create exactly like the glibc contract), and the intl/atomic builtin-dependency answers. remainder classified: host avdecc header skews and long-tail plugin deps.
+
 ## gstreamer — the core library archives, zero-edit
 
 [gstreamer](https://gitlab.freedesktop.org/gstreamer/gstreamer) — the multimedia framework underneath linux audio/video — converts through the meson interpreter as a full mono-repo: adoption extracts 2285 native targets across the core and every plugin subproject. `libgstreamer-1.0.so` archives with all 78 core units compiling zero-error — including the flex/bison parser chain, where configure_file output feeds custom_target input and the indexed `@OUTPUT0@`/`@OUTPUT1@` codegen writes `lex.priv_gst_parse_yy.c` and `grammar.tab.c` exactly as meson drives it — plus `libgstbase-1.0.so`, `libgstcontroller-1.0.so`, `libgstapp`, `libgstnet`, `libgsttag`, `libgstrtsp-1.0.so`, `libgstmpegts` and dozens of plugin libraries. remainder classified: the gl library's window-system probing depth and long-tail plugin deps.

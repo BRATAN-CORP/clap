@@ -426,8 +426,11 @@ class Compiler:
             source = "char %s(void);\nint main(void){%s();return 0;}\n" % (func, func)
         # link required for function presence — honoring the dependencies
         # kwarg exactly like meson: XRenderCreateLinearGradient only links
-        # when -lXrender rides along.
-        return self.interp.probe_link(source, self.lang, args=self._dep_flags(kwargs))
+        # when -lXrender rides along. the args kwarg rides too — pipewire's
+        # memfd_create probe only answers true with -D_GNU_SOURCE on the line,
+        # exactly like the glibc header contract.
+        probe_args = [str(a) for a in _flatten(kwargs.get("args") or [])]
+        return self.interp.probe_link(source, self.lang, args=probe_args + self._dep_flags(kwargs))
 
     def _dep_flags(self, kwargs):
         flags = []
@@ -576,7 +579,7 @@ class Compiler:
         # libm has no .pc file yet every posix linker resolves -lm.
         probe = "int main(void){return 0;}\n"
         found = self.interp.probe_link(probe, self.lang, ["-l" + str(name)])
-        dep = SystemDep(str(name), check=False)
+        dep = SystemDep(str(name), check=False, required=kwargs.get("required", True))
         dep._found_override = found
         if found and str(name) not in dep.link_libs:
             dep.link_libs.append(str(name))
@@ -931,7 +934,20 @@ class Interpreter:
         deps_kw = target.kwargs.get("dependencies")
         link_flags = []
         if deps_kw:
-            for entry in _flatten(deps_kw if isinstance(deps_kw, list) else [deps_kw]):
+            dep_worklist = list(_flatten(deps_kw if isinstance(deps_kw, list) else [deps_kw]))
+            seen_deps = set()
+            dep_closure = []
+            while dep_worklist:
+                item = dep_worklist.pop(0)
+                if id(item) in seen_deps:
+                    continue
+                seen_deps.add(id(item))
+                dep_closure.append(item)
+                if isinstance(item, InternalDep):
+                    nested = item.kwargs.get("dependencies")
+                    if nested is not None:
+                        dep_worklist.extend(_flatten(nested if isinstance(nested, list) else [nested]))
+            for entry in dep_closure:
                 if isinstance(entry, SystemDep) and entry.found():
                     for inc_path in entry.include_dirs:
                         cmd.insert(-2, "-I" + inc_path)
@@ -1949,6 +1965,10 @@ class SystemDep:
         # its threads handling.
         if name == "iconv":
             self._found_override = True
+        # intl is the same glibc builtin class: gettext lives inside libc and
+        # meson's own dependency database answers it without a pkg-config file.
+        if name == "intl":
+            self._found_override = True
         if check:
             self._resolve()
 
@@ -2478,7 +2498,24 @@ def extract_targets(interp: Interpreter):
             value = target.kwargs.get(key)
             if not value:
                 continue
-            for entry in _flatten(value if isinstance(value, list) else [value]):
+            # meson dependency truth: a declare_dependency carries its own
+            # dependencies: closure — pipewire_dep chains spa_dep, and every
+            # consumer of the outer dep compiles with the inner one's include
+            # surface. walk the closure breadth-first instead of the flat list.
+            worklist = list(_flatten(value if isinstance(value, list) else [value]))
+            seen_entries = set()
+            closure = []
+            while worklist:
+                item = worklist.pop(0)
+                if id(item) in seen_entries:
+                    continue
+                seen_entries.add(id(item))
+                closure.append(item)
+                if isinstance(item, InternalDep):
+                    nested = item.kwargs.get("dependencies")
+                    if nested is not None:
+                        worklist.extend(_flatten(nested if isinstance(nested, list) else [nested]))
+            for entry in closure:
                 if isinstance(entry, MesonTarget):
                     link_names.append(entry.name)
                 elif isinstance(entry, SystemDep):
