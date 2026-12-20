@@ -22766,6 +22766,42 @@ def test_meson_custom_target_substitutes_basename_in_command_args(tmp_path):
     assert "var:shader" in content and "plain:shader.vert" in content, content
 
 
+def test_meson_explicit_fallback_variable_binding(tmp_path):
+    """wave 131: fallback: ['subproject', 'varname'] answers the dependency
+    with the subproject's exported variable — weston spells dependency('aml1',
+    fallback: ['aml', 'aml_dep']) exactly so, and only consulting override
+    registrations leaves the probe not-found even though the subproject
+    executed and exported the dep."""
+    import subprocess
+    import sys
+
+    sub = tmp_path / "subprojects" / "aml"
+    (sub / "include").mkdir(parents=True)
+    (tmp_path / "meson.build").write_text(
+        "project('host', 'c')\n"
+        "dep = dependency('aml1', required: false, fallback: ['aml', 'aml_dep'])\n"
+        "shared_library('consumer', 'consumer.c', dependencies: [dep])\n"
+    )
+    (tmp_path / "consumer.c").write_text("int consumer(void) { return 0; }\n")
+    (sub / "meson.build").write_text(
+        "project('aml', 'c')\n"
+        "inc = include_directories('include')\n"
+        "lib = static_library('aml', 'aml.c', include_directories: inc)\n"
+        "aml_dep = declare_dependency(include_directories: inc, link_with: lib)\n"
+    )
+    (sub / "aml.c").write_text("int amlfn(void) { return 1; }\n")
+    (sub / "include" / "aml.h").write_text("/* aml */\n")
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+    manifest = (tmp_path / "clap.toml").read_text()
+    consumer = manifest.split('name = "consumer"', 1)[1]
+    assert "subprojects/aml/include" in consumer, consumer[:600]
+    assert '"aml"' in consumer, consumer[:600]
+
+
 def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
     """wave 125: generator() arguments flatten nested lists — x264 spells
     arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; an
