@@ -4920,6 +4920,12 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str, force
     # into -Werror). the splice recording lives on the interpreter.
     per_file_chunks = []
     splice_per_file = getattr(interp, "_splice_per_file", None) or {}
+    # TOML truth: a table key declares exactly once — two splice recordings
+    # spelling the same unit through different paths (absolute donor-side,
+    # relative consumer-side) relativize onto one key, and the manifest is
+    # invalid the moment both emit. merge flags union-style in first-spelling
+    # order; the payload semantics are additive neutralizers, never order.
+    merged_per_file = {}
     for src_key in sorted(splice_per_file):
         flags = splice_per_file[src_key]
         if not flags:
@@ -4931,9 +4937,14 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str, force
             rel_key = src_key
         if rel_key.startswith("..") or Path(rel_key).is_absolute():
             continue
+        bucket = merged_per_file.setdefault(rel_key, [])
+        for flag in flags:
+            if flag not in bucket:
+                bucket.append(flag)
+    for rel_key in sorted(merged_per_file):
         quoted_pf = ", ".join(
             '"' + str(flag).replace("\\", "\\\\").replace('"', '\\"') + '"'
-            for flag in flags
+            for flag in merged_per_file[rel_key]
         )
         per_file_chunks.append(f'[per-file."{rel_key}"]\nflags = [{quoted_pf}]')
     per_file_block = ("\n\n" + "\n\n".join(per_file_chunks) + "\n") if per_file_chunks else "\n"
