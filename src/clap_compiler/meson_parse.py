@@ -403,6 +403,14 @@ class MesonTarget:
         self.source_dir = source_dir
         self.build_dir = build_dir
 
+    def extract_all_objects(self, *args, **kwargs):
+        # meson truth: extract_all_objects yields the target's compiled
+        # objects for reuse through the objects: kwarg — wlroots builds its
+        # internal-symbol test harness library out of lib_wlr's objects
+        # exactly so. at clap's source granularity the honest equivalent is
+        # the target itself, which the objects: splice reads.
+        return self
+
     def private_dir_include(self):
         # meson truth: private_dir_include() is the target's own build-side
         # directory spelled as an include surface — sibling targets consuming
@@ -1909,6 +1917,34 @@ class Interpreter:
         kw_sources = kwargs.get("sources")
         if kw_sources is not None:
             sources = sources + _flatten(kw_sources if isinstance(kw_sources, list) else [kw_sources])
+        # meson truth: the objects: kwarg embeds another target's compiled
+        # objects whole — the consumer compiles those units exactly as
+        # link_whole's consumer does, so the sources splice across with the
+        # donor's own directory pinning them. wlroots' internal test harness
+        # library is nothing but lib_wlr's objects rearchived.
+        obj_entries = kwargs.get("objects")
+        if obj_entries is not None:
+            import os as _os2
+            for entry in _flatten(obj_entries if isinstance(obj_entries, list) else [obj_entries]):
+                if isinstance(entry, MesonTarget):
+                    for donor_src in entry.sources:
+                        if isinstance(donor_src, str) and not _os2.path.isabs(donor_src):
+                            candidate = entry.source_dir / donor_src
+                            if candidate.exists():
+                                donor_src = str(candidate)
+                        if donor_src not in sources:
+                            sources.append(donor_src)
+                    # the donor's include surface travels with its units —
+                    # same compile truth as the link_whole splice.
+                    donor_inc = entry.kwargs.get("include_directories")
+                    if donor_inc:
+                        own_inc = kwargs.setdefault("include_directories", [])
+                        if not isinstance(own_inc, list):
+                            own_inc = [own_inc]
+                            kwargs["include_directories"] = own_inc
+                        for inc_entry in _flatten(donor_inc if isinstance(donor_inc, list) else [donor_inc]):
+                            if inc_entry not in own_inc:
+                                own_inc.append(inc_entry)
         target = MesonTarget(name, kind, sources, kwargs, self.current_dir, self.build_dir_for(self.current_dir))
         # meson truth: project arguments belong to the project spelling them
         # and apply to targets created after the call — capture the scope's

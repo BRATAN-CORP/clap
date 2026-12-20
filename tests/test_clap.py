@@ -20715,6 +20715,31 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_objects_kwarg_splices_donor_sources(tmp_path):
+    """meson truth: the objects: kwarg embeds another target's compiled
+    objects whole, and extract_all_objects yields them — wlroots builds
+    its internal-symbol test harness library out of lib_wlr's objects
+    exactly so; without the splice the harness archived nothing and every
+    test-scene/test-vulkan link died on undefined wlr_* symbols."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "sub" / "core.c").write_text("int core(){return 0;}\n", encoding="utf-8")
+    (tree / "meson.build").write_text("project('t', 'c')\nsubdir('sub')\n", encoding="utf-8")
+    (tree / "sub" / "meson.build").write_text(
+        "lib = shared_library('wlr', sources: ['core.c'])\n"
+        "harness = static_library('wlr-internal', objects: lib.extract_all_objects(recursive: false))\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    harness = [x for x in targets if "internal" in x["name"]][0]
+    assert any("core.c" in str(s) for s in harness["sources"]), harness["sources"]
+
+
 def test_meson_get_define_reads_preprocessor_truth(tmp_path):
     """meson truth: get_define answers the macro's expansion text —
     wlroots gates its egl renderer on EGL_EGLEXT_VERSION >= 20210604 read
