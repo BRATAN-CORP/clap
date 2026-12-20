@@ -21699,6 +21699,26 @@ def test_meson_same_name_nested_subprojects_are_distinct(tmp_path):
     assert "core_real" in names, names
 
 
+def test_meson_has_header_symbol_answers_true_for_types(tmp_path):
+    """meson truth verbatim (clike.py): one probe shape covers macros,
+    functions, variables AND types — types compile as empty declarations
+    (a warning, never an error). nghttp2 probes ssize_t and the answer
+    gates whether config.h macro-replaces the system type."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, Compiler
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "meson.build").write_text("project('t', 'c')\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    cc = Compiler(interp, "c")
+    assert cc.has_header_symbol("sys/types.h", "ssize_t") is True
+    assert cc.has_header_symbol("stdio.h", "printf") is True
+    assert cc.has_header_symbol("stdio.h", "EOF") is True
+    assert cc.has_header_symbol("sys/sysmacros.h", "makedev") is True
+    assert cc.has_header_symbol("stdio.h", "nonexistent_symbol_xyz") is False
+
+
 def test_meson_compile_resources_c_name_reaches_generated_symbols(tmp_path):
     """meson truth: compile_resources c_name rides onto glib-compile-resources
     as --c-name verbatim — gdk spells c_name: '_gdk' so the generated

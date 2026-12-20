@@ -662,18 +662,17 @@ class Compiler:
     def has_header_symbol(self, header, symbol, args=None, kwargs=None):
         kwargs = kwargs or {}
         prefix = _prefix_text(kwargs.get("prefix"))
-        # meson truth: the probe answers true for macros exactly as for
-        # functions and variables — sys/sysmacros.h's major/makedev are
-        # function-like macros, and the address-of shape alone answered
-        # false for every macro, un-defining MAJOR_IN_SYSMACROS in libdrm
-        # and cascading undefined makedev references across wlroots.
-        macro_probe = (
-            prefix + "\n#include <%s>\n#ifndef %s\n#error symbol-missing\n#endif\nint main(void){return 0;}\n" % (header, symbol)
-        )
-        if self._probe_compile(macro_probe):
-            return True
+        # meson truth verbatim (compilers/mixins/clike.py): one probe shape
+        # covers every symbol kind — macros are exempted by the #ifndef
+        # guard, functions decay to pointers in the bare statement, variables
+        # read as themselves, and TYPES compile as empty declarations (a
+        # warning in both gcc and clang, never an error). nghttp2 probes
+        # has_header_symbol('sys/types.h', 'ssize_t') — the address-of shape
+        # answered false for the typedef, configuration.set('ssize_t','int')
+        # fired, and the generated config.h macro-replaced the system type
+        # in every translation unit.
         source = (
-            prefix + "\n#include <%s>\nint main(void){void *p=(void*)(long)&%s;(void)p;return 0;}\n" % (header, symbol)
+            prefix + "\n#include <%s>\nint main(void){\n#ifndef %s\n%s;\n#endif\nreturn 0;}\n" % (header, symbol, symbol)
         )
         return self._probe_compile(source)
 
