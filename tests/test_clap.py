@@ -22700,6 +22700,41 @@ def test_meson_nasm_args_scope_to_assembler_units(tmp_path):
     assert any("DEPTH=10" in f for f in (per_file.get("y.asm") or {}).get("flags") or []), per_file
 
 
+def test_meson_cpp_args_never_leak_into_c_units(tmp_path):
+    """wave 128: cpp_args is the C++ compile surface only — libweston spells
+    cpp_args: '-std=c++17' on a target of eighty C units exactly so, and a
+    compile line carrying it into C dies instantly (clang refuses -std=c++17
+    in C mode). mixed targets scope the flags onto exactly the C++ units."""
+    import subprocess
+    import sys
+
+    (tmp_path / "meson.build").write_text(
+        "project('cppsplit', 'c', 'cpp')\n"
+        "static_library('purec', 'a.c', cpp_args: ['-std=c++17'])\n"
+        "static_library('mixed', ['b.c', 'c.cpp'], cpp_args: ['-std=c++17'])\n"
+        "static_library('purecpp', 'd.cpp', cpp_args: ['-DCPPONLY'])\n"
+    )
+    (tmp_path / "a.c").write_text("int a(void) { return 0; }\n")
+    (tmp_path / "b.c").write_text("int b(void) { return 0; }\n")
+    (tmp_path / "c.cpp").write_text("int c() { return 0; }\n")
+    (tmp_path / "d.cpp").write_text("int d() { return 0; }\n")
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+    manifest = tomllib.loads((tmp_path / "clap.toml").read_text())
+    purec = next(t for t in manifest["targets"] if t["name"] == "purec")
+    assert not any("c++17" in f for f in (purec.get("flags") or [])), purec
+    mixed = next(t for t in manifest["targets"] if t["name"] == "mixed")
+    assert not any("c++17" in f for f in (mixed.get("flags") or [])), mixed
+    per_file = manifest.get("per-file") or {}
+    assert any("c++17" in f for f in (per_file.get("c.cpp") or {}).get("flags") or []), per_file
+    assert not (per_file.get("b.c") or {}).get("flags"), per_file
+    purecpp = next(t for t in manifest["targets"] if t["name"] == "purecpp")
+    assert any("CPPONLY" in f for f in (purecpp.get("defines") or [])), purecpp
+
+
 def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
     """wave 125: generator() arguments flatten nested lists — x264 spells
     arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; an
