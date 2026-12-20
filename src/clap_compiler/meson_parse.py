@@ -2760,12 +2760,28 @@ class Interpreter:
                     if not gens:
                         continue
                     argv = []
+                    extra_args = kw.get("extra_args") or []
+                    if isinstance(extra_args, str):
+                        extra_args = [extra_args]
                     for a in arguments:
                         text = str(a)
                         text = text.replace("@INPUT@", plain).replace("@BASENAME@", stem)
                         text = text.replace("@PLAINNAME@", Path(plain).name).replace("@CURRENT_SOURCE_DIR@", str(interp.current_dir))
                         if "@OUTPUT@" in text:
                             text = text.replace("@OUTPUT@", gens[0].path())
+                        # meson truth: @DEPFILE@ names the dependency-file
+                        # the generator writes beside its output and
+                        # @EXTRA_ARGS@ splices process()-time extra flags —
+                        # dav1d's nasm generator spells both exactly so, and
+                        # a literal placeholder token kills the assembler
+                        # invocation outright.
+                        if "@DEPFILE@" in text:
+                            text = text.replace("@DEPFILE@", gens[0].path() + ".ndep")
+                        if "@EXTRA_ARGS@" in text:
+                            if extra_args:
+                                for ea in extra_args:
+                                    argv.append(str(ea))
+                            continue
                         argv.append(text)
                     interp._run_generated_program(exe, argv, gens[0])
                     out.extend(gens)
@@ -4661,6 +4677,7 @@ def extract_targets(interp: Interpreter):
         sources = []
         missing = []
         gen_inc = []
+        generated_objects = []
         for item in _flatten(target.sources):
             if isinstance(item, GeneratedFile):
                 try:
@@ -4669,7 +4686,11 @@ def extract_targets(interp: Interpreter):
                         gen_inc.append(gen_rel)
                 except ValueError:
                     pass
-                # meson truth: generated .c/.cpp outputs compile as units
+                # meson truth: generated .c/.cpp outputs compile as units,
+                # and generator-produced .o objects are LINK inputs — dav1d
+                # assembles its x86 asm through nasm_gen.process() exactly
+                # so, and the objects carry every simd symbol the library
+                # is missing without them.
                 if str(item.output_name).endswith(_SOURCE_SUFFIXES):
                     out_path = Path(item.build_dir) / str(item.output_name)
                     if out_path.exists():
@@ -4678,6 +4699,10 @@ def extract_targets(interp: Interpreter):
                         except ValueError:
                             rel = str(out_path)
                         sources.append(rel)
+                elif str(item.output_name).endswith((".o", ".obj")):
+                    obj_path = Path(item.build_dir) / str(item.output_name)
+                    if obj_path.exists():
+                        generated_objects.append(str(obj_path.resolve()))
                 continue
             if isinstance(item, MesonTarget):
                 continue
@@ -5139,6 +5164,8 @@ def extract_targets(interp: Interpreter):
                             whole_file_entries.extend(_flatten(dep_wf if isinstance(dep_wf, list) else [dep_wf]))
             for donor_path in _whole_archive_donors(whole_file_entries):
                 target_link_args.extend(["-Wl,--whole-archive", donor_path, "-Wl,--no-whole-archive"])
+            for gen_obj in generated_objects:
+                target_link_args.append(gen_obj)
             extra = {}
             for std_key, std_opt in (("c_std", "c_std"), ("cpp_std", "cpp_std")):
                 std_val = _scoped_std(std_opt)
