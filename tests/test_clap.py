@@ -20715,6 +20715,25 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_wayland_module_staging_protocol(tmp_path):
+    """meson wayland module truth: staging protocols spell
+    staging/<name>/<name>-v<version>.xml — gtk's gdk backend reaches
+    ext-background-effect and xdg-system-bell exactly so, and the
+    unstable-only fallback never matched their spellings."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import ImportModule, Interpreter
+
+    tree = tmp_path / "tree"
+    proto = tree / "subprojects" / "wayland-protocols" / "staging" / "ext-background-effect"
+    proto.mkdir(parents=True)
+    (proto / "ext-background-effect-v1.xml").write_text("<protocol/>", encoding="utf-8")
+    (tree / "meson.build").write_text("project('t', 'c')\n", encoding="utf-8")
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    mod = ImportModule("wayland", interp=interp)
+    hit = mod.find_protocol("ext-background-effect", state="staging", version=1)
+    assert hit.endswith("staging/ext-background-effect/ext-background-effect-v1.xml"), hit
+
+
 def test_meson_link_whole_splice_carries_implicit_own_dir(tmp_path):
     """meson compile-line truth: every target implicitly compiles with its
     own source dir on the include path — gtkcssenumtypes.c spells

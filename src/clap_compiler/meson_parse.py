@@ -3481,6 +3481,13 @@ class ImportModule:
             if not candidate.exists() and version:
                 # stable xmls spell tablet-v2.xml — the v-prefix form only
                 candidate = base / "stable" / str(name) / ("%s-v%s.xml" % (name, version))
+        elif state == "staging":
+            # meson wayland module truth: staging protocols spell
+            # staging/<name>/<name>-v<version>.xml — gtk's gdk backend
+            # reaches ext-background-effect and xdg-system-bell exactly so,
+            # and the unstable fallback below never matches their spellings.
+            spelling = "%s-v%s.xml" % (name, version) if version else "%s.xml" % name
+            candidate = base / "staging" / str(name) / spelling
         else:
             spelling = "%s-unstable-v%s.xml" % (name, version) if version else "%s-unstable.xml" % name
             candidate = base / "unstable" / str(name) / spelling
@@ -3500,7 +3507,15 @@ class ImportModule:
         build_dir = interp.build_dir_for(interp.current_dir)
         build_dir.mkdir(parents=True, exist_ok=True)
         import shutil as _sh
-        scanner = _sh.which("wayland-scanner")
+        scanner = None
+        # meson truth: the scanner is the composition's own when the tree
+        # overrides it — wayland builds wayland-scanner and consumers scan
+        # with exactly that binary, never a host one of the wrong version.
+        override = getattr(interp, "_program_overrides", {}).get("wayland-scanner")
+        if override:
+            scanner = stringify(override)
+        if not scanner or not Path(scanner).exists():
+            scanner = _sh.which("wayland-scanner")
         h_name = "%s-client-protocol.h" % base
         c_name = "%s-client-protocol.c" % base
         h_out = build_dir / h_name
