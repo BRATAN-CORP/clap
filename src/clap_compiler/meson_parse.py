@@ -2212,14 +2212,19 @@ class Interpreter:
                     if not hasattr(self, "_subproject_cache"):
                         self._subproject_cache = {}
                         cache = self._subproject_cache
-                    if candidate not in cache:
+                    # identity is the resolved directory, shared with
+                    # fn_subproject — same-name trees at different nesting
+                    # depths are different subprojects (gstreamer meta vs
+                    # its own nested core).
+                    sp_key = str(sp_dir)
+                    if sp_key not in cache:
                         # meson truth: a subproject evaluates exactly once no
                         # matter which spelling reaches it first — the
                         # dependency fallback must populate the same cache
                         # subproject() consults, or a second consumer
                         # re-executes the tree and every target duplicates.
                         marker = SubprojectNotFound()
-                        cache[candidate] = marker
+                        cache[sp_key] = marker
                         try:
                             # meson truth: dependency(..., default_options:)
                             # pins the fallback subproject's options exactly
@@ -2234,9 +2239,9 @@ class Interpreter:
                             added = self.project_scopes[before_scopes:]
                             if not hasattr(self, "_subproject_versions"):
                                 self._subproject_versions = {}
-                            self._subproject_versions[candidate] = added[0][2] if added else ""
-                            cache[candidate] = None
-                            self._subproject_scopes[candidate] = scope
+                            self._subproject_versions[sp_key] = added[0][2] if added else ""
+                            cache[sp_key] = None
+                            self._subproject_scopes[sp_key] = scope
                         except MesonError:
                             pass
                     # post-execution, an override registration is the answer —
@@ -2246,9 +2251,9 @@ class Interpreter:
                         # subproject's project() version from version() —
                         # wlroots gates HAVE_LIBLIFTOFF_0_5 on exactly this.
                         versions = getattr(self, "_subproject_versions", {})
-                        if bound_dep is not None and candidate in versions and not getattr(bound_dep, "_fallback_version", ""):
+                        if bound_dep is not None and sp_key in versions and not getattr(bound_dep, "_fallback_version", ""):
                             try:
-                                bound_dep._fallback_version = versions[candidate]
+                                bound_dep._fallback_version = versions[sp_key]
                             except Exception:
                                 pass
                         return bound_dep
@@ -2270,7 +2275,7 @@ class Interpreter:
                         # libtiff-4 probe answered not-found inside the
                         # composition even though the library archived fine.
                         scopes = getattr(self, "_subproject_scopes", {})
-                        sub_scope = scopes.get(candidate, self.variables)
+                        sub_scope = scopes.get(sp_key, self.variables)
                         bound = sub_scope.get(provide[1])
                         if bound is not None:
                             # the [provide] variable binding is the answer —
@@ -2988,37 +2993,45 @@ class Interpreter:
 
             def get_variable(self, varname, default=None):
                 scopes = getattr(interp, "_subproject_scopes", {})
-                scope = scopes.get(name)
+                scope = scopes.get(str(sub_dir))
                 if scope is not None and str(varname) in scope:
                     return scope[str(varname)]
                 return interp.variables.get(str(varname), default if default is not None else "")
 
         if not hasattr(self, "_subproject_cache"):
             self._subproject_cache = {}
-        if name in self._subproject_cache:
-            cached = self._subproject_cache[name]
+        if not (sub_dir / "meson.build").exists():
+            fetched = self._ensure_subproject(name)
+            if fetched is not None:
+                sub_dir = fetched
+        # meson truth: subproject identity is the resolved DIRECTORY, never
+        # the bare name — gtk's gstreamer-full.wrap materializes the meta
+        # repo at subprojects/gstreamer while the meta's own core lives at
+        # subprojects/gstreamer/subprojects/gstreamer: both spell the name
+        # 'gstreamer', and a name-keyed cache answered the meta repo for the
+        # core, so the core never executed and every plugin compiled without
+        # the core include surface (the gst/gst.h cascade).
+        key = str(sub_dir)
+        if key in self._subproject_cache:
+            cached = self._subproject_cache[key]
             if cached is None:
                 # executed through the dependency fallback before any explicit
                 # subproject() spelling — the universe is already loaded, the
                 # object is just a variable window onto it.
                 ret = _Subproject()
-                self._subproject_cache[name] = ret
+                self._subproject_cache[key] = ret
                 return ret
             return cached
 
         if not (sub_dir / "meson.build").exists():
-            fetched = self._ensure_subproject(name)
-            if fetched is not None:
-                sub_dir = fetched
-            else:
-                missing = SubprojectNotFound()
-                self._subproject_cache[name] = missing
-                return missing
+            missing = SubprojectNotFound()
+            self._subproject_cache[key] = missing
+            return missing
         self.apply_default_options(sub_dir, kwargs.get("default_options"))
         scope = self._execute_scoped_subproject(sub_dir / "meson.build")
-        self._subproject_scopes[name] = scope
+        self._subproject_scopes[key] = scope
         result = _Subproject()
-        self._subproject_cache[name] = result
+        self._subproject_cache[key] = result
         return result
 
     def fn_gettext(self, args, kwargs):
