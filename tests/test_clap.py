@@ -19748,3 +19748,15 @@ endif
     interp.run()
     assert interp.variables["plat"] == "linux"
 
+
+def test_init_adopt_force_overwrites_existing_manifest(tmp_path):
+    src = tmp_path / "main.c"
+    src.write_text("int main(void) { return 0; }\n")
+    manifest = tmp_path / "clap.toml"
+    manifest.write_text('name = "stale"\n')
+    from clap_compiler.cli import main
+    assert main(["init", "--adopt", str(tmp_path)]) == 1
+    assert manifest.read_text().strip() == 'name = "stale"'
+    assert main(["init", "--adopt", "--force", str(tmp_path)]) == 0
+    text = manifest.read_text()
+    assert "main.c" in text

@@ -1438,6 +1438,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="write only clap.toml adopting the directory's existing sources, without scaffolding over them",
     )
+    init.add_argument(
+        "--force",
+        action="store_true",
+        help="overwrite an existing clap.toml — the adoption iteration loop: re-translate after upgrading clap without losing generated build-tree artifacts",
+    )
     play = sub.add_parser(
         "play",
         help="play an arcade machine instantly — zero files in your directory",
@@ -4882,7 +4887,7 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str):
         )
     return 0
 
-def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False) -> int:
+def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = False, force: bool = False) -> int:
     from .template_data import (GAME_TEMPLATE_MAIN_C, IMGUI_TEMPLATE_MAIN_CPP, OPENGL_TEMPLATE_MAIN_C, RAYLIB_TEMPLATE_MAIN_C)
     directory = directory.resolve()
     directory.mkdir(parents=True, exist_ok=True)
@@ -4903,7 +4908,7 @@ def _init(directory: Path, template: str = "c", ci: bool = False, adopt: bool = 
     shell_label = " (PowerShell)" if powershell else ""
     if adopt:
         toml_path = directory / "clap.toml"
-        if toml_path.exists():
+        if toml_path.exists() and not force:
             print(f"Refusing to overwrite: {toml_path}", file=sys.stderr)
             return 1
         from .adoption import scan_adoption_tree
@@ -18307,7 +18312,7 @@ def _main(argv=None) -> int:
     if args.action == "play":
         return _cmd_play(args)
     if args.action == "init":
-        return _init(args.directory, args.template, ci=getattr(args, "ci", False), adopt=getattr(args, "adopt", False))
+        return _init(args.directory, args.template, ci=getattr(args, "ci", False), adopt=getattr(args, "adopt", False), force=getattr(args, "force", False))
     if args.action == "embed":
         return _embed(args)
     if args.action == "clean":
