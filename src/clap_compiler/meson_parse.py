@@ -4429,10 +4429,34 @@ def extract_targets(interp: Interpreter):
         # wide; meson's own dependency edges would spell exactly which, and
         # the conservative union never breaks a compile — graphene-config.h
         # generates under include/'s build dir while the library compiles in
-        # src/'s.
+        # src/'s. one bound is honest though: a subproject target never sees
+        # build dirs ABOVE its own project root — real meson keeps project
+        # build trees disjoint, and the parent's config.h shadowing the
+        # subproject's own is exactly the wrong-project-config compile truth
+        # the boundary exists to prevent.
+        source_dir_obj = Path(str(target.source_dir))
+        owners = [
+            str(scope_dir)
+            for scope_dir, _n, _v in getattr(interp, "project_scopes", [])
+            if str(source_dir_obj).startswith(str(scope_dir))
+        ]
+        boundary_src = max(owners, key=len) if owners else str(root)
+        try:
+            boundary_rel = Path(boundary_src).resolve().relative_to(root).as_posix()
+        except ValueError:
+            boundary_rel = "."
+        boundary_build = ".clap-meson" if boundary_rel == "." else ".clap-meson/" + boundary_rel
         for out_path, out_dir in interp.configure_outputs:
             try:
                 cfg_rel = Path(out_dir).resolve().relative_to(root).as_posix()
+                if cfg_rel != "." and boundary_build != ".clap-meson":
+                    # outside the project boundary: only keep entries inside
+                    # the target's own project build tree — cross-project
+                    # generated headers arrive through dependency include
+                    # surfaces in real meson, never through the bare parent
+                    # build root.
+                    if not (cfg_rel == boundary_build or cfg_rel.startswith(boundary_build + "/")):
+                        continue
                 if cfg_rel not in includes and cfg_rel != ".":
                     includes.append(cfg_rel)
                 # a generated header spelling epoxy/gl_generated.h — or
@@ -4444,6 +4468,8 @@ def extract_targets(interp: Interpreter):
                 # resolution shape.
                 parent = Path(cfg_rel).parent.as_posix()
                 while parent not in (".", ""):
+                    if boundary_build != ".clap-meson" and not (parent == boundary_build or parent.startswith(boundary_build + "/")):
+                        break
                     if parent not in includes:
                         includes.append(parent)
                     if not parent.startswith(".clap-meson"):
@@ -4452,21 +4478,38 @@ def extract_targets(interp: Interpreter):
             except ValueError:
                 pass
         if sources:
-            # meson compile-line truth: the target's own build dir and every
-            # ancestor of it inside the generated tree precede the tree-wide
-            # union — each subproject writes its own config.h at its build
-            # root, and the wrong subproject's config.h must never shadow it
-            # (alphabetical sorting made gst-plugins-bad's config.h win over
-            # gstreamer's own inside core units).
+            # meson compile-line truth: the target's own build dir precedes
+            # the tree-wide union, and the ancestor walk stops at the target's
+            # own PROJECT boundary — real meson puts the subproject's build
+            # root on its compile lines, never the parent project's. wayfire's
+            # composition made wlroots compile with .clap-meson itself on the
+            # path, where the parent's own config.h shadowed wlroots' — and
+            # '#include "config.h"' inside libliftoff.c resolved the parent's
+            # empty header, so HAVE_LIBLIFTOFF_0_5 never arrived.
             if build_rel.startswith(".clap-meson"):
+                source_dir = Path(str(target.source_dir))
+                owners = [
+                    str(scope_dir)
+                    for scope_dir, _n, _v in getattr(interp, "project_scopes", [])
+                    if str(source_dir).startswith(str(scope_dir))
+                ]
+                boundary_src = max(owners, key=len) if owners else str(root)
+                try:
+                    boundary_rel = Path(boundary_src).resolve().relative_to(root).as_posix()
+                except ValueError:
+                    boundary_rel = "."
+                boundary_build = ".clap-meson" if boundary_rel == "." else ".clap-meson/" + boundary_rel
                 ancestors = []
                 cursor = build_rel
                 while cursor.startswith(".clap-meson") and cursor not in (".clap-meson", ".", ""):
                     if cursor not in ancestors:
                         ancestors.append(cursor)
+                    if cursor == boundary_build:
+                        break
                     cursor = str(Path(cursor).parent).replace("\\", "/")
-                if ".clap-meson" not in ancestors:
-                    ancestors.append(".clap-meson")
+                if not ancestors or ancestors[-1] != boundary_build:
+                    if boundary_build not in ancestors:
+                        ancestors.append(boundary_build)
                 includes = list(ancestors) + [d for d in includes if d not in ancestors]
             # meson truth: c_std/cpp_std are per-project options — seatd's
             # default_options spell c_std=c11, and strict ISO mode undefines

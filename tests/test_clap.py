@@ -20715,6 +20715,46 @@ def test_meson_program_version_parses_banner(tmp_path):
     assert interp.variables.get("v") == "3.8.2"
 
 
+def test_meson_subproject_never_sees_parent_build_root(tmp_path):
+    """meson truth: a subproject target compiles with its own project's
+    build tree, never the parent's — real meson keeps project build
+    trees disjoint. wayfire's composition put .clap-meson itself on
+    wlroots' compile line, where the parent's config.h shadowed
+    wlroots' own and '#include "config.h"' resolved the wrong project."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    (tree / "subprojects" / "wlroots" / "backend").mkdir(parents=True)
+    (tree / "subprojects" / "wlroots" / "backend" / "unit.c").write_text('#include "config.h"\nint x;\n', encoding="utf-8")
+    (tree / "subprojects" / "wlroots" / "meson.build").write_text(
+        "project('wlr', 'c')\n"
+        "conf = configuration_data()\n"
+        "conf.set10('HAVE_WLR', true)\n"
+        "configure_file(output: 'config.h', configuration: conf)\n"
+        "subdir('backend')\n",
+        encoding="utf-8",
+    )
+    (tree / "subprojects" / "wlroots" / "backend" / "meson.build").write_text(
+        "lib = static_library('wlr', 'unit.c')\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        "project('root', 'c')\n"
+        "rootconf = configuration_data()\n"
+        "rootconf.set10('HAVE_ROOT', true)\n"
+        "configure_file(output: 'config.h', configuration: rootconf)\n"
+        "subproject('wlroots')\n",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson"))
+    interp.run()
+    targets = extract_targets(interp)
+    wlr = [x for x in targets if x["name"] == "wlr"][0]
+    plain_root_entries = [e for e in wlr["includes"] if e == ".clap-meson"]
+    assert not plain_root_entries, wlr["includes"]
+
+
 def test_meson_compile_resources_source_dir_list(tmp_path):
     """meson truth: gnome.compile_resources source_dir accepts a list of
     dirs — gsk passes [build_dir, source_dir] because the xml references
