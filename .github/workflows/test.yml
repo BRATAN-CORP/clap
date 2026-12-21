@@ -44,13 +44,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fish zsh libwayland-bin nasm
           # glib's codegen tools (glib-compile-resources/glib-mkenums/
-          # gdbus-codegen) live in libglib2.0-bin on ubuntu-24.04+ and in
-          # libglib2.0-dev-bin on older splits — without them the glib
-          # codegen tests skip, and skipped tests are coverage the ratchet
-          # never measures (the 3.10 leg read 74% against a local 75%
-          # exactly because these skips are environment-dependent).
-          sudo apt-get install -y --no-install-recommends libglib2.0-bin || \
-            sudo apt-get install -y --no-install-recommends libglib2.0-dev-bin
+          # gdbus-codegen) ship in libglib2.0-dev-bin on ubuntu-24.04 — the
+          # preinstalled libglib2.0-bin carries only glib-compile-schemas —
+          # while libglib2.0-dev carries the glib-2.0 pkg-config pc files the
+          # probe tests skip without. skipped tests are coverage the ratchet
+          # never measures (the 3.10 leg read 74% against a local 75% exactly
+          # because these skips are environment-dependent).
+          sudo apt-get install -y --no-install-recommends libglib2.0-dev libglib2.0-dev-bin
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           # the pinned zig toolchain download is the single biggest cold-start
