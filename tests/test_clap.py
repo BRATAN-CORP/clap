@@ -25126,3 +25126,40 @@ def test_meson_config_tool_version_constraint(tmp_path):
     dep = interp.variables.get("dep")
     # no host carries llvm 999 — the constraint must force not-found
     assert dep is not None and not dep.found()
+
+
+def test_meson_keyval_load(tmp_path):
+    build_dir = tmp_path / ".clap-meson"
+    build_dir.mkdir()
+    (build_dir / "test.mak").write_text("KEY1=value one\n# comment\nKEY2=\n")
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "kv = import('keyval')\n"
+        "cfg = kv.load(meson.current_build_dir() / 'test.mak')\n"
+        "v1 = cfg['KEY1']\n"
+        "missing = kv.load('nonexistent.mak')\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(build_dir))
+    interp.run()
+    assert interp.variables.get("v1") == "value one"
+    assert interp.variables.get("missing") == {}
+
+
+def test_adoption_synthesizes_config_host_mak(tmp_path):
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "kv = import('keyval')\n"
+        "config_host = kv.load(meson.current_build_dir() / 'config-host.mak')\n"
+        "target_dirs = config_host['TARGET_DIRS'].split()\n"
+        "executable('probe', 'main.c')\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    configure = tmp_path / "configure"
+    configure.write_text("#!/bin/sh\nexit 0\n")
+    configure.chmod(0o755)
+    from clap_compiler.cli import _adopt_meson_tree
+    _adopt_meson_tree(tmp_path, tmp_path / "clap.toml", "x", force=True)
+    mak = tmp_path / ".clap-meson" / "config-host.mak"
+    assert mak.exists()
+    assert "TARGET_DIRS=" in mak.read_text()

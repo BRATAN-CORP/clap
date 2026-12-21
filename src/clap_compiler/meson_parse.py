@@ -4941,6 +4941,32 @@ class ImportModule:
         interp.configure_outputs.append((str(h_out), str(build_dir)))
         return [gen_c, gen_h]
 
+    def _keyval_load(self, *args, **kwargs):
+        # meson keyval module: parse a KEY=value make-style file into a
+        # dictionary. hybrid configure+meson trees (qemu exactly so) load
+        # config-host.mak — the output of their ./configure — before any
+        # target truth; a missing file honestly answers an empty dict, which
+        # is also what keeps the tree interpretable when adoption has not
+        # synthesized the configuration.
+        pos = list(args[0]) if args and isinstance(args[0], (list, tuple)) else list(args)
+        if not pos:
+            return {}
+        raw = str(pos[0])
+        path = Path(raw)
+        if not path.is_absolute() and self._interp is not None:
+            path = Path(self._interp.current_dir) / raw
+        result = {}
+        try:
+            for line in path.read_text(errors="replace").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                result[key.strip()] = value.strip()
+        except Exception:
+            pass
+        return result
+
     def __getattr__(self, item):
         if self._module_name == "sourceset" and item == "source_set":
             return lambda *a, **k: SourceSet()
@@ -4965,6 +4991,8 @@ class ImportModule:
             return self._wayland_find_protocol
         if self._module_name in ("wayland", "unstable-wayland") and item == "scan_xml":
             return self._wayland_scan_xml
+        if self._module_name == "keyval" and item == "load":
+            return self._keyval_load
         if self._module_name == "fs" and item == "copyfile":
             return self._fs_copyfile
         if self._module_name == "fs":
