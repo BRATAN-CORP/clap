@@ -4,6 +4,18 @@ These notes record specific builds, not a guarantee for every checkout.
 A working library does not mean all of its tools or tests built. Check the
 version, target list and any remaining steps before reusing a recipe.
 
+- **gtk through full composition** (meson) — the composition ceiling proof: gtk master carrying its ENTIRE dependency universe as nested subprojects (glib, pango, harfbuzz, cairo, fontconfig, fribidi, gdk-pixbuf, epoxy, gobject-introspection, plus the nested gstreamer-full meta-tree with its own universe inside) converts 2332 of 2372 targets in one adoption. every core library of the composition archives green: libgtk-4.so itself, both gdk backends (wayland and x11), gsk, the complete glib/gio/pango/harfbuzz/cairo stack, and gstreamer-core inside the same tree. the remainder is documented host noise — nasm relocation against non-PIC assembly, zig shipping no libFuzzer runtime, the rust toolchain honestly absent, qt not provisioned. hybrid configure+meson truth: trees whose meson.build reads keyval files their ./configure would have written get the host-native configuration synthesized at adoption.
+
+- **qemu through full composition** (meson) — the hybrid configure+meson proof: qemu's meson.build reads keyval.load(config-host.mak) — the output of its ./configure shell script — at line 32 before any target truth, and adoption synthesizes the host-native TARGET_DIRS so the system-emulation universe exists at all. 219 of 232 targets convert: qemuutil/qom/system/archive chain complete, qemu-img, qemu-io, qemu-nbd all link and the crypto backend (nettle/gcrypt/gmp transitive closure through sourceset-collected dependencies) reaches every final link. the remainder is the per-target-arch machine composition chain (qemu-system-x86_64 itself) plus documented leaf noise.
+
+- **gstreamer standalone universe** (meson) — 1928 of 1955 targets convert in one adoption, core/gstbase/gstpbutils and the plugin universe green. the remainder is documented noise: zig libFuzzer harnesses, x264 nasm relocation, the rust toolchain honestly absent, qt not provisioned.
+
+- **wayfire** (meson) — absolutely complete again at 198 of 198: the compositor binary, every plugin, nested wlroots/wayland/xkbcommon, and the wf-json/yyjson cmake-bridged dependency universe. revalidated green through the probe-truth and composition-ceiling epochs.
+
+- **weston** (meson) — absolutely complete at 159 of 159 including the gl-renderer egl surface, revalidated through every wave of both epochs.
+
+- **wlroots** (meson) — 146 of 146 stable through every wave of both epochs; the reference compositor library remains the deepest always-green regression tree.
+
 - **pango through full composition** (meson) — the deepest composition proof: pango carrying its own dependency universe as subprojects (glib, harfbuzz, cairo, fontconfig wraps) materializes every layer at adoption time and builds against ITS OWN versions, not the host's. `libpango-1.0.so`, `libpangocairo-1.0.so`, `libcairo.so` with the cairo satellite family, the full harfbuzz family (`subset`/`cairo`/`icu`/`gpu`/`raster`/`vector`), and the entire glib stack (`glib`/`gio`/`gobject`/`gmodule`/`gthread`/`girepository`/`gnulib`) all archive inside one tree — 43 built artifacts where the host previously answered a fraction of the version constraints. wrap-file downloads are sha256-verified; wrap-git pins shallow-clone their revision.
 
 - **fontconfig** (meson) — end-to-end: `libfontconfig.so` + static archive + `fc-cache`/`fc-cat`/`fc-conflist` tools + the test-binary family. Multi-output codegen (makealias), gperf grammar chains fed through `cc.preprocess`, and the kwargs-expansion idiom all execute at adoption time.
