@@ -917,6 +917,14 @@ class Compiler:
                 return a
         return ""
 
+    def first_supported_link_argument(self, args):
+        # meson truth: the link-argument sibling — first spelling the linker
+        # accepts wins, empty when none do.
+        for a in args:
+            if self.has_link_argument(a):
+                return a
+        return ""
+
     def get_supported_arguments(self, args):
         return [a for a in args if self.has_argument(a)]
 
