@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.233.0
+
+The composition ceiling epoch — six waves closing the config-tool, keyval and zig-driver surfaces, measured end-to-end: **gtk 2332/2372 with every core library of the composition green** (gtk-4, both gdk backends, gsk-2, glib/gio/pango/harfbuzz/cairo/gstreamer-core — the remainder is documented host noise: nasm relocation, zig libFuzzer, rust toolchain, qt), **qemu 169/232 and rising** (9 two days ago — the entire system-emulation universe now exists: qemu-system-x86_64, qemu-img, qemu-io, qemu-nbd), **pipewire 723/725, wlroots 146/146, weston 159/159** all stable through every wave:
+
+- **hybrid configure+meson trees get their config-host.mak synthesized** — qemu's meson.build reads keyval.load(config-host.mak) at line 32 before any target truth, and the file is the output of ./configure — a shell script clap does not run. the keyval module now really parses KEY=value make files, and adoption writes the default host-native configuration (TARGET_DIRS for the host cpu's softmmu and linux-user targets) whenever the tree carries a configure script beside meson.build. the system-emulation universe exists at all instead of the root meson silently starving on empty target_dirs
+- **zig -isystem resolution shim** — zig cc diverges from gcc/clang twice over: builtin system directories precede user -isystem directories, and the mere presence of -isystem for a path poisons even a plain -I of the same path. qemu's vendored linux-headers lost to the host's older kernel headers under zig where gcc honors the tree's intent in both orders; the only spelling zig resolves like gcc is a plain -I with the -isystem form removed. unblocked qemuutil and the 155-target cascade behind it
+- **sourceset positional deps are content** — meson truth: sourceset.add positional arguments are unconditional content, so add(nettle, files(...)) adds both the dependency and the sources with any found() gating spelled by the tree. treating the leading dep as a pure condition dropped it from the entries entirely — no crypto library ever reached a qemu link line, the 46-target nettle/gmp cascade behind qemu-img/qemu-io/qemu-pr-helper
+- **config-tool dependency method** — dependency('llvm', method: 'config-tool') probes the <name>-config binary with the version constraint honored, cflags/libs extracted from --cflags/--libs output. mesa's llvm chain and every config-tool-spelled dependency answers honestly instead of silently not-found
+- **first_supported_link_argument** — the link-argument sibling of first_supported_argument: first spelling the linker accepts wins, empty when none do
+- **subprojects declaring rust answer honestly absent** — dependency probes through both fallback binding paths answer not-found for rust-language subprojects since clap carries no rust toolchain, exactly like meson without rustc
+
+host provisioning note of the epoch: hand-written .pc files for source-built dependencies must carry the upstream feature variables — gtk reads epoxy_has_egl through pkg-config and a bare provisioned pc silently disabled the entire egl universe, the single largest gtk class at 330 targets.
+
+Suite: 1533 tests green.
+
+
 ## 0.232.0
 
 The probe truth epoch — six waves closing the deepest standing composition mysteries, measured end-to-end: **gstreamer 1920/1955** (1865 before — the egl detection cascade dead), **qemu 143/174** (9 two days ago — the qapi/tracetool chain fully alive), **mesa 147/186** with the loader and vtn classes collapsing. validation fleet stable through every wave: wlroots 146/146, wayfire 198/198, weston 159/159, pipewire at ceiling:
