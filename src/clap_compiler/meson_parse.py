@@ -4551,16 +4551,36 @@ class ImportModule:
         # subproject when the tree carries it — walk the ancestry exactly
         # like dependency fallback does.
         interp = self._interp
+
+        def _probe_dir(base_dir):
+            exact = base_dir / "subprojects" / "wayland-protocols"
+            if exact.is_dir():
+                return exact
+            # meson truth: a wrap materializes under its directory name, not
+            # the bare project name — mesa's wrap carries wayland-protocols
+            # as subprojects/wayland-protocols-1.50 exactly so, and probing
+            # only the literal spelling found no xml universe at all.
+            sub = base_dir / "subprojects"
+            if sub.is_dir():
+                matches = sorted(
+                    (entry for entry in sub.iterdir()
+                     if entry.is_dir() and entry.name.startswith("wayland-protocols-")),
+                    key=lambda entry: entry.name,
+                    reverse=True,
+                )
+                if matches:
+                    return matches[0]
+            return None
+
         probe = interp.current_dir
         while True:
-            candidate = probe / "subprojects" / "wayland-protocols"
-            if candidate.is_dir():
+            candidate = _probe_dir(probe)
+            if candidate is not None:
                 return candidate
             if probe == interp.root or probe.parent == probe:
                 break
             probe = probe.parent
-        candidate = interp.root / "subprojects" / "wayland-protocols"
-        return candidate if candidate.is_dir() else None
+        return _probe_dir(interp.root)
 
     def _wayland_find_protocol(self, name, **kwargs):
         state = str(kwargs.get("state", "stable"))
