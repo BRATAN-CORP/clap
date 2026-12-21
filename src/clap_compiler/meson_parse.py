@@ -2047,7 +2047,25 @@ class Interpreter:
     # -- builtin function implementations ---------------------------------------
     def fn_project(self, args, kwargs):
         name = args[0] if args else ""
-        version = str(kwargs.get("version", ""))
+        raw_version = kwargs.get("version", "")
+        if isinstance(raw_version, (list, tuple)):
+            # meson truth: project(version: files('VERSION')) reads the
+            # version OUT of the file — mesa spells exactly so, and the
+            # stringified list repr otherwise leaks into every soname and
+            # target name the version composes.
+            flattened = [str(item) for item in _flatten(raw_version)]
+            read_version = ""
+            for candidate in flattened:
+                probe = candidate if os.path.isabs(candidate) else str(self.current_dir / candidate)
+                try:
+                    with open(probe, encoding="utf-8", errors="replace") as handle:
+                        read_version = handle.read().strip()
+                    break
+                except OSError:
+                    continue
+            version = read_version
+        else:
+            version = str(raw_version)
         # meson truth: each project() scope — the main tree and every
         # subproject — keeps its own name/version. meson.project_version()
         # answers for the project whose directory contains the file asking,
