@@ -24755,7 +24755,7 @@ def test_meson_empty_name_dependency_never_poisons_cache(tmp_path):
     # compositions the fallback binding wrote dep_registry[''], and every
     # later empty-name spelling (cairo boilerplate, libnice crypto, gstgl
     # x11/wayland/egl, giounix) silently answered that foreign dep as found.
-    interp = _meson_interp(tmp_path, (
+    _meson_interp(tmp_path, (
         "project('emptydep', 'c')\n"
         "placeholder = declare_dependency()\n"
         "dep1 = dependency('', required: false)\n"
@@ -24767,10 +24767,32 @@ def test_meson_empty_name_dependency_never_poisons_cache(tmp_path):
         "project('glibstub', 'c')\n"
         "libglib_dep = declare_dependency()\n"
     )
-    interp2 = _meson_interp(tmp_path, (
+    _meson_interp(tmp_path, (
         "project('emptydep2', 'c')\n"
         "forced = dependency('', fallback: ['glibstub', 'libglib_dep'])\n"
         "assert(forced.found(), 'fallback must answer the binding')\n"
         "later = dependency('', required: false)\n"
         "assert(not later.found(), 'empty name must stay not-found after a fallback binding')\n"
     ))
+
+
+def test_meson_declare_dependency_objects_embed_donor_archive(tmp_path):
+    # meson truth: declare_dependency(objects: lib.extract_all_objects())
+    # embeds the donor's objects into every consumer through the dependency
+    # channel — qemu's qom dep carries libqom exactly so, and consumers
+    # spelling dependencies: [qom] died on undefined object_dynamic_cast
+    # when the objects channel was silently dropped.
+    (tmp_path / "donor.c").write_text("int donor_sym(void) { return 1; }\n")
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    interp = _meson_interp(tmp_path, (
+        "project('objdep', 'c')\n"
+        "libdonor = static_library('donor', files('donor.c'))\n"
+        "dep = declare_dependency(objects: libdonor.extract_all_objects(recursive: false))\n"
+        "executable('consumer', files('main.c'), dependencies: [dep])\n"
+    ))
+    from clap_compiler.meson_parse import extract_targets
+    extracted = extract_targets(interp)
+    consumer_row = next(row for row in extracted if row.get("name") == "consumer")
+    link_args = consumer_row.get("link_flags") or []
+    joined = " ".join(str(a) for a in link_args)
+    assert "whole-archive" in joined and "libdonor.a" in joined
