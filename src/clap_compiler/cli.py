@@ -927,6 +927,11 @@ def _parser() -> argparse.ArgumentParser:
             "--system", action="store_true", help="prefer an installed system compiler"
         )
         command.add_argument(
+            "--serial",
+            action="store_true",
+            help="build multi-target projects one target at a time instead of scheduling independent targets in parallel",
+        )
+        command.add_argument(
             "--json", action="store_true", help="machine-readable result for agents"
         )
         command.add_argument(
@@ -14704,14 +14709,61 @@ def _link_shared_composition(target_project, materialized_by_name, toolchain):
         subprocess.run(fallback, capture_output=True, check=True)
 
 
+class _ThreadAwareStdout:
+    """stdout proxy routing writes per-thread.
+
+    redirect_stdout is process-global: concurrent target builds that capture
+    their JSON report through it stomp one another — every capture ends up in
+    whichever StringIO was installed last. the parallel target scheduler
+    installs this proxy once; worker threads register their own capture on
+    the thread-local slot and the write path dispatches accordingly, while
+    every other thread (including the main one) passes straight through.
+    """
+
+    def __init__(self, wrapped):
+        self._wrapped = wrapped
+        self._local = threading.local()
+
+    def _target(self):
+        capture = getattr(self._local, "capture", None)
+        return capture if capture is not None else self._wrapped
+
+    def write(self, data):
+        return self._target().write(data)
+
+    def writelines(self, lines):
+        return self._target().writelines(lines)
+
+    def flush(self):
+        target = self._target()
+        flush = getattr(target, "flush", None)
+        if flush is not None:
+            return flush()
+        return None
+
+    def __getattr__(self, name):
+        return getattr(self._wrapped, name)
+
+
 def _build_child(args, program_args, **kwargs):
     """Keep recursive builds from printing consecutive JSON documents."""
     if not args.json:
         return _build_or_run(args, program_args, **kwargs), None
 
-    captured = io.StringIO()
-    with redirect_stdout(captured):
-        status = _build_or_run(args, program_args, **kwargs)
+    if (
+        isinstance(sys.stdout, _ThreadAwareStdout)
+        and threading.current_thread() is not threading.main_thread()
+    ):
+        captured = io.StringIO()
+        sys.stdout._local.capture = captured
+        try:
+            status = _build_or_run(args, program_args, **kwargs)
+        finally:
+            sys.stdout._local.capture = None
+    else:
+        captured = io.StringIO()
+        with redirect_stdout(captured):
+            status = _build_or_run(args, program_args, **kwargs)
     try:
         report = json.loads(captured.getvalue())
     except json.JSONDecodeError:
@@ -14936,9 +14988,12 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # restores the shared header for that target.
             if configure_memo is None:
                 configure_memo = {}
-            for target_project in materialized:
-                if run_target is not None and target_project.name == run_target.name:
-                    continue  # the run target is built by the run recursion itself
+            build_queue = [
+                candidate for candidate in materialized
+                if not (run_target is not None and candidate.name == run_target.name)
+            ]
+
+            def _build_target_job(target_project):
                 sub_args = argparse.Namespace(**vars(args))
                 if target_project.name != selected:
                     sub_args.output = None
@@ -14961,6 +15016,11 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                     # object-composition extraction: the target's substance is
                     # its sibling archives. merge them physically so consumers
                     # link exactly what cmake's aggregate would have given.
+                    # this belongs inside the job: a dependent target building
+                    # concurrently in the parallel phase needs the merged
+                    # archive to already exist when its own link runs — the
+                    # topological schedule guarantees the donors finished, so
+                    # merging here preserves exact serial-order semantics.
                     try:
                         from .toolchains import cached_zig as _cached_zig
                         zig_path = _cached_zig()
@@ -14981,6 +15041,74 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
                         print(f"warning: {target_project.name}: composition failed: {composition_error}", file=sys.stderr)
                         if isinstance(report, dict):
                             report["composition_error"] = composition_error
+                return result, report
+
+            def _dependency_names(candidate):
+                return [edge for edge in (getattr(candidate, "link", None) or []) if edge in by_name]
+
+            job_results = {}
+            # topological parallel scheduling: a target is ready exactly when
+            # every sibling it links has finished — meson-scale compositions
+            # are mostly independent leaf targets (gstreamer's thousands of
+            # small plugins), and serializing them behind one another leaves
+            # most of the machine idle for the majority of the build. workers
+            # stay few enough that each target's own ninja parallelism still
+            # means something: over-subscription costs less than serialization.
+            parallel_workers = 1
+            if len(build_queue) > 1 and not getattr(args, "serial", False):
+                parallel_workers = max(2, min(4, (os.cpu_count() or 2) // 2))
+            if parallel_workers > 1 and getattr(project, "checks", None):
+                # probe answers feed one shared configure header; when targets
+                # diverge in probe-affecting inputs (library search paths,
+                # search-linked libraries) each sibling rewrites the header
+                # with its own truth — a race parallel scheduling cannot win.
+                # identical inputs converge on identical answers, so uniform
+                # projects still build in parallel. meson-adopted trees bake
+                # their probe answers at adoption time and carry no runtime
+                # checks at all, which keeps the big compositions parallel.
+                divergence_keys = {
+                    (
+                        tuple(sorted(getattr(candidate, "library_paths", None) or [])),
+                        tuple(sorted(getattr(candidate, "link", None) or [])),
+                    )
+                    for candidate in build_queue
+                }
+                if len(divergence_keys) > 1:
+                    parallel_workers = 1
+            if parallel_workers > 1 and build_queue:
+                if not isinstance(sys.stdout, _ThreadAwareStdout):
+                    sys.stdout = _ThreadAwareStdout(sys.stdout)
+                import concurrent.futures as _cf
+                completed_names = set()
+                pending = list(build_queue)
+                in_flight = {}
+                with _cf.ThreadPoolExecutor(max_workers=parallel_workers) as pool:
+                    while pending or in_flight:
+                        ready = [
+                            candidate for candidate in pending
+                            if all(edge in completed_names for edge in _dependency_names(candidate))
+                        ]
+                        if not ready and not in_flight:
+                            # a link cycle or a missing-edge shape order_targets
+                            # already rejects — unreachable in practice, but a
+                            # defensive serial drain beats a deadlock forever.
+                            ready = pending[:1]
+                        for candidate in ready:
+                            pending.remove(candidate)
+                            in_flight[pool.submit(_build_target_job, candidate)] = candidate
+                        done, _pending_futs = _cf.wait(in_flight, return_when=_cf.FIRST_COMPLETED)
+                        for fut in done:
+                            candidate = in_flight.pop(fut)
+                            name, result, report = candidate.name, *fut.result()
+                            job_results[name] = (result, report)
+                            completed_names.add(name)
+            else:
+                for target_project in build_queue:
+                    result, report = _build_target_job(target_project)
+                    job_results[target_project.name] = (result, report)
+
+            for target_project in build_queue:
+                result, report = job_results[target_project.name]
                 if args.json:
                     reports.append({"name": target_project.name, "exit_code": result, "result": report})
                 if result != 0:

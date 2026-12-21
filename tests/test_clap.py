@@ -23856,3 +23856,35 @@ def test_toolchains_classify_and_version_parsing(tmp_path):
     # either way the probe machinery runs.
     cached = cached_zig()
     assert cached is None or "zig" in cached
+
+
+def test_multi_target_parallel_scheduler_respects_link_topology(tmp_path, monkeypatch):
+    """the parallel target scheduler must complete every dependency before the
+    dependent target's link runs — a static archive chain plus independent
+    leaves exercises both the ordering edge and the concurrent fan-out."""
+    for idx in (1, 2, 3):
+        (tmp_path / f"lib{idx}.c").write_text(f"int f{idx}(void) {{ return {idx}; }}\n")
+    (tmp_path / "leaf.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "chain.c").write_text(
+        "int f1(void); int f2(void); int f3(void);\n"
+        "int main(void) { return (f1() + f2() + f3()) == 6 ? 0 : 1; }\n"
+    )
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "partopo"\n\n'
+        '[[targets]]\nname = "l1"\nartifact = "static"\nsources = ["lib1.c"]\n\n'
+        '[[targets]]\nname = "l2"\nartifact = "static"\nsources = ["lib2.c"]\nlink = ["l1"]\n\n'
+        '[[targets]]\nname = "l3"\nartifact = "static"\nsources = ["lib3.c"]\nlink = ["l2"]\n\n'
+        '[[targets]]\nname = "leaf"\nsources = ["leaf.c"]\n\n'
+        '[[targets]]\nname = "chain"\nsources = ["chain.c"]\nlink = ["l3"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    chain = tmp_path / "bin" / ("chain.exe" if os.name == "nt" else "chain")
+    leaf = tmp_path / "bin" / ("leaf.exe" if os.name == "nt" else "leaf")
+    assert chain.is_file() and leaf.is_file()
+    assert subprocess.run([str(chain)]).returncode == 0
+    # --serial must produce the same artifacts through the sequential path
+    import shutil
+    shutil.rmtree(tmp_path / "bin")
+    assert main(["build", "--serial"]) == 0
+    assert chain.is_file() and leaf.is_file()
