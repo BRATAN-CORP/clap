@@ -2308,6 +2308,14 @@ class Interpreter:
         if self.current_dir == self.root or not self.project_name:
             self.project_name = name
             self.project_version = version
+        # rust truth: clap compiles C/C++ through zig and carries no rust
+        # toolchain — a subproject declaring rust among its languages can
+        # never materialize its artifacts here, and consumers probing its
+        # dependency must answer not-found exactly as meson answers when the
+        # rustc compiler is absent.
+        languages = [str(lang) for lang in _flatten(args[1:])]
+        if "rust" in languages:
+            self.variables["__has_rust__"] = True
         # meson truth: project(default_options:) pins the project's own
         # option values exactly as -D command-line spellings would — seatd's
         # c_std=c11 lives here, not in any meson_options.txt.
@@ -2713,7 +2721,10 @@ class Interpreter:
                     if isinstance(explicit_fb, list) and len(explicit_fb) > 1 and explicit_fb[1]:
                         scopes = getattr(self, "_subproject_scopes", {})
                         sub_scope = scopes.get(sp_key, self.variables)
-                        bound = sub_scope.get(str(explicit_fb[1]))
+                        if sub_scope.get("__has_rust__"):
+                            bound = None
+                        else:
+                            bound = sub_scope.get(str(explicit_fb[1]))
                         if bound is not None:
                             if name:
                                 self.dep_registry[name] = bound
@@ -2732,7 +2743,10 @@ class Interpreter:
                         # composition even though the library archived fine.
                         scopes = getattr(self, "_subproject_scopes", {})
                         sub_scope = scopes.get(sp_key, self.variables)
-                        bound = sub_scope.get(provide[1])
+                        if sub_scope.get("__has_rust__"):
+                            bound = None
+                        else:
+                            bound = sub_scope.get(provide[1])
                         if bound is not None:
                             # the [provide] variable binding is the answer —
                             # pangocairo resolves to whatever the subproject
