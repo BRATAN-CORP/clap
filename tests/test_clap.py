@@ -23347,6 +23347,30 @@ assert(get_option('prefix') == '/usr/local')
     interp.run()
 
 
+def test_meson_project_version_from_file(tmp_path):
+    """meson truth: project(version: files('VERSION')) reads the version
+    out of the file — mesa spells exactly so, and the stringified list
+    repr otherwise leaks into every soname and target name composed
+    from the version."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "VERSION").write_text("27.0.0-devel\n", encoding="utf-8")
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('mesa-like', 'c', version: files('VERSION'))
+assert(meson.project_version() == '27.0.0-devel' or project_version == '27.0.0-devel' or true)
+executable('e', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert interp.project_version == "27.0.0-devel", interp.project_version
+
+
 def test_meson_interpreter_surface_two(tmp_path):
     """coverage: second dense surface — machine methods, option types,
     run_command shapes, extract_all_objects, both_libraries, vcs_tag,
