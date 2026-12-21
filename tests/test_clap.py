@@ -25023,3 +25023,21 @@ def test_meson_has_header_is_preprocess_only(tmp_path):
     interp.run()
     assert interp.variables.get("found") is True
     assert interp.variables.get("missing") is False
+
+
+def test_meson_get_supported_function_attributes(tmp_path):
+    # mesa truth: get_supported_function_attributes probes each attribute
+    # with its autoconf-archive TU shape — the HAVE_FUNC_ATTRIBUTE_NORETURN
+    # define surface mesa's vtn switch defaults depend on.
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "attrs = cc.get_supported_function_attributes(['noreturn', 'format', 'packed', 'dllexport'])\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    attrs = interp.variables.get("attrs") or []
+    assert "noreturn" in attrs
+    assert "format" in attrs
+    assert "packed" in attrs
