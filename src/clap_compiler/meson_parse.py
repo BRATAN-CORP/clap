@@ -330,7 +330,15 @@ def split_statements(text):
             continue
         if ch == "\n":
             pos += 1
-            if depth == 0:
+            if depth == 0 and current and current[-1] == "\\":
+                # meson truth: backslash-newline is a line continuation at any
+                # depth, not just inside brackets — qemu chains feature
+                # methods across five lines as `get_option('modules') \` +
+                # `.require(...)` with the dot opening the next line, and
+                # ending the statement at the backslash strands the chain as
+                # a leading-dot fragment that never evaluates.
+                current.pop()
+            elif depth == 0:
                 line = "".join(current).strip()
                 current = []
                 if line:
