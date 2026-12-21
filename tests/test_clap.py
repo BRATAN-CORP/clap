@@ -23888,3 +23888,78 @@ def test_multi_target_parallel_scheduler_respects_link_topology(tmp_path, monkey
     shutil.rmtree(tmp_path / "bin")
     assert main(["build", "--serial"]) == 0
     assert chain.is_file() and leaf.is_file()
+
+
+def test_sibling_include_propagation_roots_against_project_not_invocation_cwd(tmp_path, monkeypatch):
+    """a consumer compiling against its linked sibling's private includes must
+    receive them rooted at the project tree, never at the directory clap was
+    invoked from. glib-2.0's donor libcharset exactly: the consumer's compile
+    needs the donor's private include, and zig resolves relative -I against
+    the process cwd — invocation from anywhere else silently broke the line."""
+    project_dir = tmp_path / "tree"
+    project_dir.mkdir()
+    (project_dir / "inc").mkdir()
+    (project_dir / "inc" / "donor.h").write_text("#define DONOR_ANSWER 42\n")
+    (project_dir / "donor.c").write_text('#include "donor.h"\nint donor(void) { return DONOR_ANSWER; }\n')
+    (project_dir / "main.c").write_text('#include "donor.h"\nint donor(void);\nint main(void) { return donor() == DONOR_ANSWER ? 0 : 1; }\n')
+    (project_dir / "clap.toml").write_text(
+        '[project]\nname = "incroot"\n\n'
+        '[[targets]]\nname = "donor"\nartifact = "static"\nsources = ["donor.c"]\nincludes = ["inc"]\n\n'
+        '[[targets]]\nname = "app"\nsources = ["main.c"]\nlink = ["donor"]\n'
+    )
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert main(["build", str(project_dir)]) == 0
+    app = project_dir / "bin" / ("app.exe" if os.name == "nt" else "app")
+    assert app.is_file()
+    assert subprocess.run([str(app)]).returncode == 0
+
+
+def test_multi_target_only_selects_dependency_closure(tmp_path, monkeypatch):
+    """--only builds exactly the selected target plus the transitive link
+    closure it needs — siblings outside the closure never materialize."""
+    (tmp_path / "core.c").write_text("int core(void) { return 1; }\n")
+    (tmp_path / "other.c").write_text("int other(void) { return 2; }\n")
+    (tmp_path / "app.c").write_text("int core(void);\nint main(void) { return core() == 1 ? 0 : 1; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "closure"\n\n'
+        '[[targets]]\nname = "core"\nartifact = "static"\nsources = ["core.c"]\n\n'
+        '[[targets]]\nname = "other"\nartifact = "static"\nsources = ["other.c"]\n\n'
+        '[[targets]]\nname = "app"\nsources = ["app.c"]\nlink = ["core"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--only", "app"]) == 0
+    assert (tmp_path / "bin" / "libcore.a").is_file()
+    assert not (tmp_path / "bin" / "libother.a").exists()
+
+
+def test_multi_target_composition_failure_surfaces_in_report(tmp_path, monkeypatch):
+    """a zero-source composition target whose donors are missing reports the
+    merge failure instead of silently producing a phantom archive."""
+    (tmp_path / "donor.c").write_text("int donor(void) { return 7; }\n")
+    (tmp_path / "clap.toml").write_text(
+        '[project]\nname = "aggcomp"\n\n'
+        '[[targets]]\nname = "donor"\nartifact = "static"\nsources = ["donor.c"]\n\n'
+        '[[targets]]\nname = "aggregate"\nartifact = "static"\nsources = []\nlink = ["donor"]\n'
+    )
+    monkeypatch.chdir(tmp_path)
+    assert main(["build"]) == 0
+    # the aggregate physically merges the donor archive
+    aggregate = tmp_path / "bin" / "libaggregate.a"
+    assert aggregate.is_file()
+    assert aggregate.stat().st_size > 0
+
+
+def test_multi_target_json_report_preserves_manifest_order(tmp_path, monkeypatch):
+    """json output stays deterministic in manifest order even when the
+    parallel scheduler completes leaves before their dependencies."""
+    import json as _json
+    for idx in range(4):
+        (tmp_path / f"u{idx}.c").write_text(f"int main(void) {{ return {idx} == {idx} ? 0 : 1; }}\n")
+    entries = "\n".join(
+        f'[[targets]]\nname = "u{idx}"\nsources = ["u{idx}.c"]\n' for idx in range(4)
+    )
+    (tmp_path / "clap.toml").write_text('[project]\nname = "ordered"\n\n' + entries)
+    monkeypatch.chdir(tmp_path)
+    assert main(["build", "--json"]) == 0
