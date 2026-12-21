@@ -4325,8 +4325,15 @@ class SourceSet:
                 for item in rest:
                     self._pending.append((first, item))
                 return
+            # meson sourceset truth: positional arguments are unconditional
+            # content — add(nettle, files(...)) adds BOTH the dependency and
+            # the sources, with any found() gating spelled by the tree itself
+            # (qemu guards crypto_ss exactly so). treating the leading dep as
+            # a condition dropped it from the entries entirely, and neither
+            # nettle nor any crypto lib ever reached a link line.
             if hasattr(first, "found") or isinstance(first, bool):
                 if self._truthy(first):
+                    self._entries.append(first)
                     for item in _flatten(list(rest)):
                         self._entries.append(item)
                 return

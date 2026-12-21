@@ -25173,3 +25173,23 @@ def test_zig_isystem_resolution_shim():
     assert _zig_isystem_resolution_shim(["-isystem/z", "-O2"]) == ["-I/z", "-O2"]
     # no isystem tokens — identity
     assert _zig_isystem_resolution_shim(["-O2", "-Wall"]) == ["-O2", "-Wall"]
+
+
+def test_meson_sourceset_positional_dep_is_content(tmp_path):
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "ss = import('sourceset').source_set()\n"
+        "dep = dependency('glib-2.0', required: false)\n"
+        "if dep.found()\n"
+        "  ss.add(dep, files('main.c'))\n"
+        "endif\n"
+        "deps = ss.dependencies()\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    deps = interp.variables.get("deps")
+    # meson truth: positional args are unconditional content — the dep itself
+    # must survive in the dependency list, not vanish as a pure condition
+    assert deps and len(deps) == 1
