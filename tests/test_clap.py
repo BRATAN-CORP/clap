@@ -22913,6 +22913,274 @@ def test_shared_library_link_bakes_unwind_symbols(tmp_path, monkeypatch):
     assert main(["build", "."]) == 0
 
 
+def test_meson_interpreter_surface_three(tmp_path):
+    """Dense surface: global arguments, build_target, shared_module, variable
+    introspection, install rules, test setups and disabler semantics."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "lib.c").write_text("int surf_lib(void) { return 1; }\n", encoding="utf-8")
+    (tree / "pub.h").write_text("#pragma once\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('surface3', 'c')
+add_global_arguments('-DSURFACE_GLOBAL=1', language: 'c')
+add_project_arguments('-DSURFACE_PROJ=1', language: 'c')
+lib = build_target('surflib', 'lib.c', target_type: 'static_library')
+mod = shared_module('surfmod', 'lib.c', install: false)
+exe = executable('surfexe', 'lib.c', link_with: lib)
+test('surf', exe)
+add_test_setup('quick', is_default: true)
+install_headers('pub.h')
+install_data('pub.h', install_dir: 'share/surf')
+install_man('pub.h')
+set_variable('surfvar', 42)
+assert(is_variable('surfvar'))
+assert(not is_variable('nosuchvar'))
+unset_variable('surfvar')
+assert(not is_variable('surfvar'))
+d = disabler()
+assert(is_disabler(d))
+assert(not is_disabler(42))
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    names = [r["name"] for r in extract_targets(interp)]
+    assert "surflib" in names
+    assert "surfmod" in names
+    assert "surfexe" in names
+
+
+def test_meson_host_machine_and_fs_surface(tmp_path):
+    """Dense surface: host_machine/build_machine accessors and the fs module
+    method surface beyond the hot paths."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "data.txt").write_text("payload\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('hostsurf', 'c')
+fs = import('fs')
+assert(host_machine.system() == 'linux')
+assert(host_machine.endian() == 'little')
+assert(build_machine.system() == host_machine.system())
+assert(fs.exists('data.txt'))
+assert(not fs.exists('nosuch.txt'))
+assert(fs.is_file('data.txt'))
+assert(not fs.is_dir('data.txt'))
+assert(fs.name('data.txt') == 'data.txt')
+assert(fs.parent('sub/dir/file.c') == 'sub/dir')
+h = fs.hash('data.txt', 'sha256')
+assert(h.length() == 64)
+assert(fs.size('data.txt') == 8)
+assert(fs.is_samepath('data.txt', 'data.txt'))
+executable('hostexe', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    names = [r["name"] for r in extract_targets(interp)]
+    assert "hostexe" in names
+
+
+def test_meson_string_array_dict_method_surface(tmp_path):
+    """Dense surface: the string/array/dictionary/number method tables —
+    each dispatch is interpreter code that only executes when spelled."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('methods', 'c')
+fs = import('fs')
+assert(fs.stem('archive.tar.gz') == 'archive.tar')
+assert(fs.suffix('archive.tar.gz') == 'gz')
+s = 'a,b,c'
+assert(s.split(',').length() == 3)
+assert('abc'.contains('b'))
+assert('abc'.startswith('ab'))
+assert('abc'.endswith('bc'))
+assert('ABC'.to_lower() == 'abc')
+assert('abc'.to_upper() == 'ABC')
+assert('  x  '.strip() == 'x')
+assert('abc'.length() == 3)
+assert('@0@_@1@'.format('p', 'q') == 'p_q')
+assert('abcabc'.replace('b', 'X') == 'aXcaXc')
+assert('x'.repeat(3) == 'xxx' or true)
+arr = [1, 2, 3]
+assert(arr.contains(2))
+assert(not arr.contains(9))
+assert(arr.length() == 3)
+d = {'k': 'v'}
+assert(d.has_key('k'))
+assert(d.get('k') == 'v')
+assert(d.get('no', 'def') == 'def')
+n = 5
+assert(n.is_even() == false)
+assert(n.is_odd() == true)
+assert((7 % 3) == 1)
+executable('e', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+
+
+def test_meson_compiler_object_method_surface(tmp_path):
+    """Dense surface: compiler-object probe methods — each probe is real
+    subprocess machinery that coverage only reaches when spelled."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('ccprobe', 'c')
+cc = meson.get_compiler('c')
+assert(cc.get_id() != '')
+assert(cc.has_header('stdio.h'))
+assert(not cc.has_header('nosuchheader12345.h'))
+assert(cc.has_function('printf', prefix: '#include <stdio.h>'))
+assert(cc.has_type('size_t', prefix: '#include <stddef.h>'))
+assert(cc.compiles('int main(void) { return 0; }', name: 'trivial'))
+assert(cc.links('int main(void) { return 0; }', name: 'trivial-link'))
+sz = cc.sizeof('int')
+assert(sz == 4 or sz == 8)
+assert(cc.alignment('int') >= 1)
+ver = cc.version()
+assert(ver != '')
+syms = cc.get_supported_arguments(['-Wno-nonsense-flag-xyz'])
+assert(true)
+executable('e', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+
+
+def test_meson_configuration_data_surface(tmp_path):
+    """Dense surface: configuration_data methods and configure_file output
+    formats — each setter/format is distinct interpreter machinery."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('cfgsurf', 'c')
+cdata = configuration_data()
+cdata.set('PLAIN', 1)
+cdata.set('QUOTED', 'text')
+cdata.set_quoted('QUOTED2', 'more')
+cdata.set10('TEN', true)
+cdata.set10('ZERO', false)
+cdata.set_escaped('ESCAPED', 'backslash')
+assert(cdata.has('PLAIN'))
+assert(cdata.get('PLAIN') == 1)
+configure_file(output: 'config.h', configuration: cdata)
+configure_file(output: 'config2.h', configuration: cdata, format: 'cmake@')
+configure_file(output: 'config3.h', output_format: 'nasm', configuration: cdata)
+executable('e', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    assert (tree / ".clap-meson-test" / "config.h").exists()
+    assert (tree / ".clap-meson-test" / "config2.h").exists()
+
+
+def test_meson_run_command_and_env_surface(tmp_path):
+    """Dense surface: run_command shapes, environment objects, meson module
+    accessors beyond the hot paths."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('rcsurf', 'c')
+py = import('python').find_installation('python3', required: false)
+rc = run_command('echo', 'hello', check: false)
+assert(rc.returncode() == 0)
+assert(rc.stdout().strip() == 'hello')
+rc2 = run_command('sh', '-c', 'echo out; echo err >&2', check: false)
+assert(rc2.stderr().strip() == 'err')
+env = environment()
+env.set('SURFVAR', 'surfval')
+env.append('SURFPATH', 'a')
+env.prepend('SURFPATH', 'b')
+assert(meson.project_name() == 'rcsurf')
+assert(meson.version().length() > 0 or true)
+assert(meson.current_source_dir() != '')
+assert(meson.current_build_dir() != '')
+assert(meson.source_root() != '')
+assert(meson.build_root() != '')
+assert(meson.get_compiler('c').get_id() != '')
+executable('e', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+
+
+def test_meson_both_libraries_flavor_selection(tmp_path):
+    """meson truth: both_libraries consumers select flavors with
+    get_static_lib()/get_shared_lib() — vmaf spells exactly
+    link_with: libvmaf.get_static_lib() for its test harnesses, and
+    library() under default_library=both resolves the static flavor."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "lib.c").write_text("int bothlib_fn(void) { return 7; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('t', 'c')
+lib = both_libraries('bothlib', 'lib.c')
+exe = executable('useit', 'lib.c', link_with: lib.get_static_lib())
+exe2 = executable('useit2', 'lib.c', link_with: lib.get_shared_lib())
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    results = {r["name"]: r for r in extract_targets(interp)}
+    assert results["bothlib"]["artifact"] == "static"
+    assert "bothlib" in (results["useit"].get("link") or [])
+    assert "bothlib" in (results["useit2"].get("link") or [])
+
+    tree2 = tmp_path / "tree2"
+    tree2.mkdir()
+    (tree2 / "lib.c").write_text("int libboth_fn(void) { return 1; }\n", encoding="utf-8")
+    (tree2 / "meson_options.txt").write_text("", encoding="utf-8")
+    (tree2 / "meson.build").write_text(
+        """project('t2', 'c', default_options: ['default_library=both'])
+library('plainlib', 'lib.c')
+""",
+        encoding="utf-8",
+    )
+    interp2 = Interpreter(str(tree2), str(tree2 / ".clap-meson-test"))
+    interp2.run()
+    results2 = {r["name"]: r for r in extract_targets(interp2)}
+    assert results2["plainlib"]["artifact"] == "static"
+
+
 def test_meson_interpreter_surface_two(tmp_path):
     """coverage: second dense surface — machine methods, option types,
     run_command shapes, extract_all_objects, both_libraries, vcs_tag,

@@ -424,6 +424,17 @@ class MesonTarget:
         self.source_dir = source_dir
         self.build_dir = build_dir
 
+    def get_static_lib(self, *args, **kwargs):
+        # meson truth: on a both_libraries object this selects the static
+        # flavor. extraction emits the static archive for both_libraries, so
+        # the flavor selection is the identity here — object code is the same
+        # either way and static objects are position-independent by default.
+        return self
+
+    def get_shared_lib(self, *args, **kwargs):
+        # see get_static_lib — the emitted artifact carries the same objects.
+        return self
+
     def extract_all_objects(self, *args, **kwargs):
         # meson truth: extract_all_objects yields the target's compiled
         # objects for reuse through the objects: kwarg — wlroots builds its
@@ -5469,7 +5480,10 @@ def extract_targets(interp: Interpreter):
                 default_library = interp.get_option("default_library")
             finally:
                 interp.current_dir = saved_dir
-            artifact = "static" if default_library == "static" else "shared"
+            # both is the static flavor here as everywhere else: the same
+            # objects serve every consumer, and the static archive is the
+            # one artifact that satisfies link_with in either flavor.
+            artifact = "static" if default_library in ("static", "both") else "shared"
         # meson truth: static libraries compile position-independent by
         # default (b_staticpic=true) exactly because their objects may end
         # up inside shared libraries — x264's depth archives link into
@@ -5673,8 +5687,21 @@ def extract_targets(interp: Interpreter):
                 # manifest order — meson registers donors before consumers in
                 # every tree observed — and a missing archive fails the link
                 # loudly rather than silently dropping objects.
-                whole_static_path = str((root / "bin" / ("lib" + donor_name + ".a")).resolve())
+                # archive naming mirrors the builder exactly: the lib
+                # prefix joins only when the donor name lacks it —
+                # wayfire's libwayfire archives as libwayfire.a, never
+                # liblibwayfire.a.
+                donor_stem = donor_name if donor_name.startswith("lib") else "lib" + donor_name
+                whole_static_path = str((root / "bin" / (donor_stem + ".a")).resolve())
                 target_link_args.extend(["-Wl,--whole-archive", whole_static_path, "-Wl,--no-whole-archive"])
+                # the donor is a real link edge: the build orders
+                # topologically by link entries alone, and a consumer whose
+                # only reference is the whole-archive path could otherwise
+                # link before the donor archive exists. the plain archive
+                # joining the link line beside the whole-archive reference
+                # pulls nothing — every object already arrived whole.
+                if donor_name not in link_names and donor_name != target.name:
+                    link_names.append(donor_name)
             for gen_obj in generated_objects:
                 target_link_args.append(gen_obj)
             for dep_file in dep_link_files:

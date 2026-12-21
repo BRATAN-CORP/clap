@@ -166,7 +166,8 @@ def materialize_targets(project: Project) -> List[Project]:
             excluded = None
         if excluded is not None:
             sources = [source for source in sources if source not in excluded]
-        if not sources and not target_table.get("link"):
+        whole_archive = any("--whole-archive" in str(flag) for flag in (target_table.get("link_flags") or []))
+        if not sources and not target_table.get("link") and not whole_archive:
             raise ProjectError(
                 f"{project.config_path}: targets.{target_name} has no sources — "
                 "list them or inherit project.sources by omitting the key"
