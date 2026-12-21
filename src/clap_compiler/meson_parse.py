@@ -3010,6 +3010,20 @@ class Interpreter:
                         subprocess.run(argv, cwd=str(self.current_dir), timeout=90, capture_output=True)
                     except Exception:
                         pass
+        for gen in produced:
+            expected = Path(gen.build_dir) / gen.output_name
+            if expected.exists():
+                continue
+            # meson truth: generator scripts spelling their own output
+            # directory (qemu's qapi-gen `-o qapi`) materialize outputs one
+            # level deeper than the meson-declared location — downstream
+            # consumers (qemu's tracetool chain) read the generated file
+            # through the declared GeneratedFile identity, so the identity
+            # must reconcile with where the file actually landed rather than
+            # where the declaration guessed it would.
+            matches = list(Path(gen.build_dir).rglob(Path(gen.output_name).name))
+            if len(matches) == 1:
+                gen.output_name = str(matches[0].relative_to(gen.build_dir))
         return produced if len(produced) != 1 else (produced[0] if produced else None)
 
     def _run_generated_program(self, exe, argv, gen):
@@ -4671,9 +4685,13 @@ class ImportModule:
             return self._genmarshal
         if self._module_name == "gnome" and item == "compile_resources":
             return self._gnome_compile_resources
-        if self._module_name == "wayland" and item == "find_protocol":
+        # meson truth: the wayland scanner helpers ship as the unstable-
+        # wayland module — mesa imports exactly that spelling, and the
+        # wayland-only dispatch answered a noop for every find_protocol /
+        # scan_xml call, so no client-protocol header ever materialized.
+        if self._module_name in ("wayland", "unstable-wayland") and item == "find_protocol":
             return self._wayland_find_protocol
-        if self._module_name == "wayland" and item == "scan_xml":
+        if self._module_name in ("wayland", "unstable-wayland") and item == "scan_xml":
             return self._wayland_scan_xml
         if self._module_name == "fs" and item == "copyfile":
             return self._fs_copyfile

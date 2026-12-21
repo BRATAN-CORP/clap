@@ -24913,3 +24913,57 @@ def test_meson_wayland_protocols_versioned_wrap_directory(tmp_path):
         "assert(xml != '', 'versioned wrap directory must answer')\n"
         "assert('presentation-time.xml' in xml, 'resolved path must be the xml')\n"
     ))
+
+
+def test_meson_custom_target_reconciles_nested_output_directory(tmp_path):
+    # qemu truth: qapi-gen is invoked with `-o qapi` and materializes every
+    # declared output one directory deeper than the meson-declared location;
+    # the tracetool chain consuming `qapi_files[i]` must see the real path.
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "gen.py").write_text(
+        "import os, sys\n"
+        "outdir = os.path.join(sys.argv[1], 'qapi')\n"
+        "os.makedirs(outdir, exist_ok=True)\n"
+        "for name in ('mod.c', 'mod.trace-events'):\n"
+        "    open(os.path.join(outdir, name), 'w').write('// gen\\n')\n"
+    )
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "python = find_program('python3')\n"
+        "qapi_files = custom_target('qapi',\n"
+        "  output: ['mod.c', 'mod.trace-events'],\n"
+        "  input: [],\n"
+        "  command: [python, files('scripts/gen.py'), '@OUTDIR@'])\n"
+        "probe = qapi_files[1]\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    probe = interp.variables.get("probe")
+    assert probe is not None
+    assert "qapi" in probe.output_name
+    assert os.path.exists(probe.path())
+
+
+def test_meson_unstable_wayland_module_dispatch(tmp_path):
+    # mesa truth: the scanner helpers are imported as unstable-wayland, and
+    # every find_protocol/scan_xml call must dispatch exactly as the wayland
+    # module spelling does.
+    protos = tmp_path / "subprojects" / "wayland-protocols-1.50"
+    (protos / "stable" / "presentation-time").mkdir(parents=True)
+    (protos / "stable" / "presentation-time" / "presentation-time.xml").write_text(
+        '<protocol name="presentation_time"></protocol>\n'
+    )
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "mod_wl = import('unstable-wayland')\n"
+        "xml = mod_wl.find_protocol('presentation-time')\n"
+        "scanned = mod_wl.scan_xml(xml, include_core_only: false)\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    xml = interp.variables.get("xml")
+    assert xml and "presentation-time.xml" in str(xml)
+    scanned = interp.variables.get("scanned")
+    assert scanned and len(scanned) == 2
