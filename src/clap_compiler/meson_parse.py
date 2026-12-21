@@ -2620,7 +2620,7 @@ class Interpreter:
                 return cached
         # system deps resolve to a not-found marker unless they are in-tree;
         # the consumer's link line is where system libs re-enter
-        dep = SystemDep(name, required=required, version=kwargs.get("version"))
+        dep = SystemDep(name, required=required, version=kwargs.get("version"), method=kwargs.get("method"))
         # meson's wrap fallback: a dependency the system does not answer drops
         # into subprojects/ when the tree carries it there — pango spelling
         # dependency('glib-2.0') falls back to subprojects/glib exactly so, and
@@ -3952,9 +3952,10 @@ class SystemDep:
     as a system library spelling, which is correct for pkg-config-visible
     libs on the host and honestly wrong (like cmake) when absent."""
 
-    def __init__(self, name, check=True, required=True, version=None):
+    def __init__(self, name, check=True, required=True, version=None, method=None):
         self.name = name
         self.required = required
+        self.method = method
         self.version_constraint = None
         if version:
             ver = version[0] if isinstance(version, list) and version else version
@@ -3986,6 +3987,24 @@ class SystemDep:
 
     def _resolve(self):
         import shutil
+        if self.method == "config-tool":
+            tool = self._config_tool_path()
+            if tool is None or not self.found():
+                return
+            try:
+                proc = subprocess.run([tool, "--cflags"], capture_output=True, timeout=15, text=True)
+                if proc.returncode == 0:
+                    for token in (proc.stdout or "").split():
+                        if token.startswith("-I"):
+                            self.include_dirs.append(token[2:])
+                proc = subprocess.run([tool, "--libs"], capture_output=True, timeout=15, text=True)
+                if proc.returncode == 0:
+                    for token in (proc.stdout or "").split():
+                        if token.startswith("-l"):
+                            self.link_libs.append(token[2:])
+            except Exception:
+                pass
+            return
         pkgconfig = shutil.which("pkg-config")
         if pkgconfig is None or not self.found():
             return
@@ -4012,6 +4031,46 @@ class SystemDep:
 
     _found_cache = {}
 
+    def _config_tool_path(self):
+        import shutil
+        return shutil.which("%s-config" % self.name)
+
+    def _config_tool_found(self):
+        tool = self._config_tool_path()
+        if tool is None:
+            return False
+        cache_key = ("config-tool", self.name, self.version_constraint)
+        if cache_key in SystemDep._found_cache:
+            return SystemDep._found_cache[cache_key]
+        try:
+            proc = subprocess.run([tool, "--version"], capture_output=True, timeout=15, text=True)
+            if proc.returncode != 0:
+                SystemDep._found_cache[cache_key] = False
+                return False
+            actual = (proc.stdout or "").strip().split()[0] if proc.stdout.strip() else ""
+            ok = True
+            if self.version_constraint and actual:
+                m = _re.match(r"^(>=|<=|=|<|>)\s*(.+)$", self.version_constraint)
+                if m:
+                    op, want = m.group(1), m.group(2).strip()
+                    def _v(s):
+                        return tuple(int(x) for x in _re.findall(r"\d+", s)[:3])
+                    have_t, want_t = _v(actual), _v(want)
+                    if op == ">=":
+                        ok = have_t >= want_t
+                    elif op == "<=":
+                        ok = have_t <= want_t
+                    elif op == ">":
+                        ok = have_t > want_t
+                    elif op == "<":
+                        ok = have_t < want_t
+                    elif op == "=":
+                        ok = have_t == want_t
+            SystemDep._found_cache[cache_key] = ok
+            return ok
+        except Exception:
+            return False
+
     def found(self):
         if self._found_override is not None:
             return self._found_override
@@ -4023,6 +4082,8 @@ class SystemDep:
         if cache_key in SystemDep._found_cache:
             return SystemDep._found_cache[cache_key]
         import shutil
+        if self.method == "config-tool":
+            return self._config_tool_found()
         pkgconfig = shutil.which("pkg-config")
         if pkgconfig is None:
             return False
