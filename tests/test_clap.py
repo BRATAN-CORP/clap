@@ -24796,3 +24796,24 @@ def test_meson_declare_dependency_objects_embed_donor_archive(tmp_path):
     link_args = consumer_row.get("link_flags") or []
     joined = " ".join(str(a) for a in link_args)
     assert "whole-archive" in joined and "libdonor.a" in joined
+
+
+def test_meson_generated_output_nested_in_build_subdir_compiles(tmp_path):
+    # codegen tools writing into a self-made subdirectory (qapi-gen -o qapi
+    # inside the qapi build dir exactly so) materialize outputs one level
+    # deeper than the declared name — the extraction existence probe must
+    # find them inside the target's build tree or every generated unit
+    # silently drops off the compile list.
+    interp = _meson_interp(tmp_path, (
+        "project('nestedgen', 'c')\n"
+        "ct = custom_target('gen', output: 'genunit.c', command: [find_program('echo')])\n"
+        "static_library('util', sources: ct)\n"
+    ))
+    from clap_compiler.meson_parse import extract_targets
+    bdir = interp.build_dir_for(tmp_path)
+    deep = bdir / "qapi"
+    deep.mkdir(parents=True, exist_ok=True)
+    (deep / "genunit.c").write_text("int gen_sym;\n")
+    rows = extract_targets(interp)
+    util = next(row for row in rows if row.get("name") == "util")
+    assert any(str(s).endswith("genunit.c") for s in util["sources"])
