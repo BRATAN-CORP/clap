@@ -5235,6 +5235,34 @@ def extract_targets(interp: Interpreter):
                 # is missing without them.
                 if str(item.output_name).endswith(_SOURCE_SUFFIXES):
                     out_path = Path(item.build_dir) / str(item.output_name)
+                    if not out_path.exists():
+                        # codegen tools writing into a self-made subdirectory
+                        # (qapi-gen -o qapi inside the qapi build dir exactly
+                        # so) materialize the output one level deeper than the
+                        # declared name — meson wires the declared graph, the
+                        # file is wherever the tool put it inside the target's
+                        # build tree. bounded recursive probe, memoized per
+                        # directory since a gtk-scale composition otherwise
+                        # pays the walk per consumer.
+                        probe_cache = getattr(interp, "_gen_probe_cache", None)
+                        if probe_cache is None:
+                            probe_cache = interp._gen_probe_cache = {}
+                        cache_key = (str(item.build_dir), str(item.output_name))
+                        if cache_key in probe_cache:
+                            found = probe_cache[cache_key]
+                        else:
+                            found = None
+                            base = os.path.basename(str(item.output_name))
+                            try:
+                                for dirpath, _dirs, files_here in os.walk(str(item.build_dir)):
+                                    if base in files_here:
+                                        found = Path(dirpath) / base
+                                        break
+                            except Exception:
+                                found = None
+                            probe_cache[cache_key] = found
+                        if found is not None:
+                            out_path = found
                     if out_path.exists():
                         try:
                             rel = out_path.resolve().relative_to(root).as_posix()
