@@ -24864,3 +24864,26 @@ def test_meson_has_header_uses_dependency_include_surface(tmp_path):
         "  assert(r, 'drm_fourcc.h must probe through the dependency include surface')\n"
         "endif\n"
     ))
+
+
+def test_meson_backslash_continued_method_chain_evaluates(tmp_path):
+    # meson truth: backslash-newline is a line continuation at any depth —
+    # qemu spells enable_modules as a five-line feature-method chain
+    # `get_option('modules') \` + `.require(...)` with the dot opening each
+    # next line, and ending the statement at the backslash stranded the
+    # chain: the assignment never happened, every later read of the variable
+    # answered the undefined-variable empty string, and config-host.h gained
+    # a defined-but-empty CONFIG_MODULES that compiled the gmodule call in
+    # while the linker never carried -lgmodule.
+    (tmp_path / "meson_options.txt").write_text(
+        "option('modules', type: 'feature', value: 'disabled')\n"
+    )
+    interp = _meson_interp(tmp_path, (
+        "project('chain', 'c')\n"
+        "enable_modules = get_option('modules') \\\n"
+        "  .require(true, error_message: 'one') \\\n"
+        "  .require(true, error_message: 'two') \\\n"
+        "  .allowed()\n"
+        "assert(enable_modules == false, 'disabled feature chain must answer false')\n"
+    ))
+    assert interp.variables["enable_modules"] is False
