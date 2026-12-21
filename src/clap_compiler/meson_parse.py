@@ -5503,6 +5503,21 @@ def extract_targets(interp: Interpreter):
                             if lib not in link_libs:
                                 link_libs.append(lib)
                 elif isinstance(entry, InternalDep):
+                    inner_obj = entry.kwargs.get("objects")
+                    if inner_obj is not None:
+                        # meson truth: declare_dependency(objects:) embeds the
+                        # donor's compiled objects into every consumer exactly
+                        # like the objects: kwarg on target creation — qemu's
+                        # qom dep carries libqom.extract_all_objects() and every
+                        # system binary links the qom objects through exactly
+                        # this channel. the donor's archive links whole at the
+                        # consumer's final link, same as objects: spelled
+                        # directly on the target.
+                        whole_static = target.kwargs.setdefault("_whole_static_donors", [])
+                        for sub_obj in _flatten(inner_obj if isinstance(inner_obj, list) else [inner_obj]):
+                            if isinstance(sub_obj, MesonTarget) and sub_obj.kind == "static_library":
+                                if sub_obj not in whole_static:
+                                    whole_static.append(sub_obj)
                     inner = entry.kwargs.get("link_with")
                     if inner is not None:
                         for sub in _flatten(inner if isinstance(inner, list) else [inner]):
