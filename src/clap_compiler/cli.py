@@ -4836,6 +4836,39 @@ def _adopt_meson_tree(directory: Path, toml_path: Path, project_name: str, force
         meson_build_dir = directory / ".clap-meson"
         if meson_build_dir.is_dir():
             _shutil.rmtree(meson_build_dir, ignore_errors=True)
+    # hybrid configure+meson trees (qemu exactly so) read config-host.mak —
+    # the output of their ./configure shell script — before any target truth,
+    # and die without it exactly like real meson does. clap's zero-setup
+    # truth: when the tree carries a configure script next to meson.build,
+    # synthesize the default host-native configuration so the system
+    # emulation universe exists at all. the values mirror what ./configure
+    # writes for a default invocation; TARGET_DIRS carries the host cpu's
+    # softmmu and linux-user targets, the sane product default.
+    configure_script = directory / "configure"
+    meson_dir = directory / ".clap-meson"
+    config_host_mak = meson_dir / "config-host.mak"
+    meson_text = ""
+    try:
+        meson_text = (directory / "meson.build").read_text(errors="replace")
+    except Exception:
+        pass
+    if (
+        configure_script.is_file()
+        and os.access(configure_script, os.X_OK)
+        and "config-host.mak" in meson_text
+        and not config_host_mak.exists()
+    ):
+        import platform
+        cpu = platform.machine() or "x86_64"
+        mkvenv = directory / "python" / "scripts" / "mkvenv.py"
+        ensuregroup = "python3 %s ensuregroup" % mkvenv if mkvenv.is_file() else ""
+        meson_dir.mkdir(parents=True, exist_ok=True)
+        config_host_mak.write_text(
+            "TARGET_DIRS=%s-softmmu %s-linux-user\n" % (cpu, cpu)
+            + "MESON=meson\n"
+            + "MKVENV_ENSUREGROUP=%s\n" % ensuregroup
+            + "GENISOIMAGE=\n"
+        )
     interp = Interpreter(directory)
     try:
         interp.run()
