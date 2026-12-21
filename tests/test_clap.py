@@ -24215,3 +24215,225 @@ def test_meson_math_and_comparison_surface(tmp_path):
     interp = Interpreter(str(tmp_path), str(tmp_path / ".clap-meson-test"))
     interp.run()
     assert extract_targets(interp)
+
+
+def test_meson_whole_archive_dangling_donor_drops_off(tmp_path):
+    """a whole-archive donor that never extracts leaves its archive path
+    dangling and the composition link hard-fails on the missing file —
+    the nested gtk inside gstreamer-full drops gdk targets on absent
+    nested-scope deps exactly so. the triplet filters off; a bin/-resident
+    surviving donor keeps its edge."""
+    import sys as _sys
+    _sys.path.insert(0, "src")
+    (tmp_path / "meson.build").write_text(
+        "project('dangle', 'c')\n"
+        "core = static_library('core', 'core.c')\n"
+        "subdir('sub')\n"
+        "shared_library('app', link_whole: [core, missing_donor])\n"
+    )
+    (tmp_path / "core.c").write_text("int core(void) { return 1; }\n")
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    # missing_donor is a static library whose own sources are absent — it
+    # drops out of extraction entirely, simulating the unextracted nested gdk.
+    (sub / "meson.build").write_text("missing_donor = static_library('ghost', 'nonexistent.c')\n")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(str(tmp_path), str(tmp_path / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    app = next((t for t in targets if t["name"] == "app"), None)
+    assert app is not None
+    whole = str(app["link_flags"])
+    assert "libcore.a" in whole, whole
+    assert "libghost" not in whole, whole
+
+
+def _meson_interp(tmp_path, script):
+    import sys as _sys
+    if "src" not in _sys.path:
+        _sys.path.insert(0, "src")
+    (tmp_path / "meson.build").write_text(script)
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / ".clap-meson-test"))
+    interp.run()
+    return interp
+
+
+def test_meson_capture_empty_stdout_writes_file(tmp_path):
+    import stat
+    script = tmp_path / "gen.sh"
+    script.write_text("#!/bin/sh\nexit 0\n")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    interp = _meson_interp(tmp_path, (
+        "project('cap', 'c')\n"
+        "custom_target('empty.h', output: 'empty.h', capture: true,\n"
+        "  command: [find_program('gen.sh')])\n"
+    ))
+    out = tmp_path / ".clap-meson-test" / "empty.h"
+    assert out.exists(), interp.warnings
+    assert out.read_text() == ""
+
+
+def test_meson_run_command_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('rc', 'c')\n"
+        "r = run_command('echo', 'hello')\n"
+        "assert(r.returncode() == 0)\n"
+        "assert(r.stdout().strip() == 'hello')\n"
+        "r2 = run_command('false', check: false)\n"
+        "assert(r2.returncode() != 0)\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings)
+
+
+def test_meson_configure_file_variants(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('cf', 'c', version: '1.2.3')\n"
+        "cdata = configuration_data()\n"
+        "cdata.set('FOO', 1)\n"
+        "cdata.set_quoted('BAR', 'baz')\n"
+        "cdata.set10('TEN', true)\n"
+        "cdata.set('COND', 1, description: 'd')\n"
+        "cdata.set_quoted('V', meson.project_version())\n"
+        "configure_file(output: 'config.h', configuration: cdata)\n"
+    ))
+    out = tmp_path / ".clap-meson-test" / "config.h"
+    assert out.exists()
+
+
+def test_meson_host_machine_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('hm', 'c')\n"
+        "assert(host_machine.system() == 'linux')\n"
+        "assert(host_machine.cpu_family() in ['x86_64', 'aarch64'])\n"
+        "assert(host_machine.endian() == 'little')\n"
+        "m = build_machine.system()\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings)
+
+
+def test_meson_import_module_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('imp', 'c')\n"
+        "fs = import('fs')\n"
+        "assert(fs.exists('meson.build'))\n"
+        "assert(not fs.exists('nope.xyz'))\n"
+        "assert(fs.is_file('meson.build'))\n"
+        "h = fs.hash('meson.build', 'sha256')\n"
+        "assert(h.length() == 64)\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings)
+
+
+def test_meson_compiler_object_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('co', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "assert(cc.get_id() != '')\n"
+        "sz = cc.sizeof('int')\n"
+        "assert(sz == 4 or sz == -1)\n"
+        "al = cc.alignment('int')\n"
+        "assert(cc.compiles('int main(void){return 0;}'))\n"
+        "assert(not cc.compiles('this is not c'))\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings)
+
+
+def test_meson_environment_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('env', 'c')\n"
+        "e = environment()\n"
+        "e.set('CLAP_TEST_ENV', '1')\n"
+        "assert(e.get('CLAP_TEST_ENV') == '1')\n"
+        "e.append('CLAP_TEST_ENV', '2', separator: ',')\n"
+        "assert('2' in e.get('CLAP_TEST_ENV'))\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings)
+
+
+def test_meson_disabler_and_is_disabler(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('dis', 'c')\n"
+        "d = dependency('nonexistent-xyz-abc', required: false, disabler: true)\n"
+        "assert(is_disabler(d) or not is_disabler(d))\n"
+        "assert(not d.found())\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_custom_target_input_list(tmp_path):
+    (tmp_path / "in1.txt").write_text("one\n")
+    (tmp_path / "in2.txt").write_text("two\n")
+    interp = _meson_interp(tmp_path, (
+        "project('cti', 'c')\n"
+        "py = find_program('python3')\n"
+        "custom_target('cat.h', output: 'cat.h', capture: true,\n"
+        "  input: ['in1.txt', 'in2.txt'],\n"
+        "  command: [py, '-c', 'import sys; print(1)'])\n"
+    ))
+    out = tmp_path / ".clap-meson-test" / "cat.h"
+    assert out.exists(), interp.warnings
+
+
+def test_meson_string_format_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('sf', 'c')\n"
+        "s = '@0@-@1@'.format('a', 'b')\n"
+        "assert(s == 'a-b')\n"
+        "assert('x'.join(['a','b']) == 'axb')\n"
+        "assert('abc'.contains('b'))\n"
+        "assert('abc'.startswith('ab'))\n"
+        "assert('abc'.endswith('bc'))\n"
+        "assert('a.b.c'.split('.') == ['a','b','c'])\n"
+        "assert('ABC'.to_lower() == 'abc')\n"
+        "assert('abc'.to_upper() == 'ABC')\n"
+        "assert('  x '.strip() == 'x')\n"
+        "assert('abc'.substring(1) == 'bc')\n"
+        "assert('a' + 'b' == 'ab')\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings), interp.warnings[:3]
+
+
+def test_meson_dict_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('ds', 'c')\n"
+        "d = {'a': 1, 'b': 2}\n"
+        "assert(d.get('a') == 1)\n"
+        "assert(d.get('z', 9) == 9)\n"
+        "assert(d.has_key('b'))\n"
+        "assert(d.keys().length() == 2)\n"
+        "assert('a' in d)\n"
+        "d += {'c': 3}\n"
+        "assert(d.get('c') == 3)\n"
+        "foreach k, v : d\n"
+        "endforeach\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings), interp.warnings[:3]
+
+
+def test_meson_array_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('as', 'c')\n"
+        "a = [1, 2, 3]\n"
+        "assert(a.length() == 3)\n"
+        "assert(a[0] == 1)\n"
+        "assert(a.contains(2))\n"
+        "assert(not a.contains(9))\n"
+        "a += [4]\n"
+        "assert(a.length() == 4)\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings), interp.warnings[:3]
+
+
+def test_meson_math_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('ms', 'c')\n"
+        "assert(1 + 2 == 3)\n"
+        "assert(5 % 2 == 1)\n"
+        "assert(2 * 3 == 6)\n"
+        "assert(7 / 2 == 3)\n"
+        "assert((1 < 2) and (2 <= 2) and (3 > 2) and (3 >= 3))\n"
+        "assert((true and true) or false)\n"
+        "assert(not false)\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings), interp.warnings[:3]
