@@ -646,14 +646,30 @@ class Compiler:
         kwargs = kwargs or {}
         if kwargs.get("required") is False or True:
             pass
-        source = "#include <%s>\nint main(void){return 0;}\n" % header
-        # meson truth: the probe compiles with the dependency's compile
-        # surface — gst-plugins-base gates libdrm's dma allocators on
-        # has_header('drm_fourcc.h', dependencies: libdrm_dep) exactly so,
-        # and the header lives in the pkg-config include dir the probe
-        # never carried.
+        # meson truth: has_header is a PREPROCESS-only existence check —
+        # meson's own template is exactly the __has_include spell below and
+        # its docstring promises true whenever the file exists, even when the
+        # header cannot compile semantically. EGL/eglext.h is the canonical
+        # case: it references EGLDisplay without including egl.h first, so a
+        # full compile probe always fails while every real meson consumer
+        # (gst-plugins-base's entire egl detection chain among them) answers
+        # true. the prefix kwarg rides ahead exactly like meson.
+        prefix = _prefix_text(kwargs.get("prefix"))
+        source = (
+            (prefix + "\n") if prefix else ""
+        ) + (
+            '#ifdef __has_include\n'
+            ' #if !__has_include("%s")\n'
+            '  #error "Header \'%s\' could not be found"\n'
+            ' #endif\n'
+            '#else\n'
+            ' #include <%s>\n'
+            '#endif\n'
+        ) % (header, header, header)
         probe_args = [str(a) for a in _flatten(kwargs.get("args") or [])]
-        return self._probe_compile(source, args=probe_args + self._dep_compile_flags(kwargs))
+        return self.interp.probe_preprocess(
+            source, self.lang, args=probe_args + self._dep_compile_flags(kwargs)
+        )
 
     def has_function(self, func, args=None, kwargs=None):
         kwargs = kwargs or {}
@@ -1386,7 +1402,15 @@ class Interpreter:
         self.probe_cache[key] = result
         return result
 
-    def _run_probe(self, source, lang, args, link):
+    def probe_preprocess(self, source, lang="c", args=None):
+        key = hashlib.sha256((source + lang + "|".join(args or []) + "p").encode()).hexdigest()
+        if key in self.probe_cache:
+            return self.probe_cache[key]
+        result = self._run_probe(source, lang, args or [], link=False, preprocess=True)
+        self.probe_cache[key] = result
+        return result
+
+    def _run_probe(self, source, lang, args, link, preprocess=False):
         import tempfile
         suffix = ".cpp" if lang in ("cpp", "c++") else ".c"
         driver_args = [self.zig, "c++" if suffix == ".cpp" else "cc"]
@@ -1396,7 +1420,9 @@ class Interpreter:
                 src.write_text(source, encoding="utf-8")
                 out = Path(tmp) / "probe.out"
                 cmd = driver_args + list(args) + [str(src), "-o", str(out)]
-                if not link:
+                if preprocess:
+                    cmd = driver_args + list(args) + ["-E", str(src), "-o", str(out)]
+                elif not link:
                     cmd = driver_args + list(args) + ["-c", str(src), "-o", str(out)]
                 proc = subprocess.run(cmd, capture_output=True, timeout=60)
                 return proc.returncode == 0
@@ -4835,9 +4861,16 @@ def _normalize(value):
 
 
 def _flatten(items):
+    # meson truth: scalar-or-list kwargs are spelled interchangeably —
+    # cc.has_header('x.h', args: '-I/foo') is a single argument, and a bare
+    # string iterated as a sequence explodes into characters.
+    if isinstance(items, str):
+        return [items]
     out = []
     for item in items:
-        if isinstance(item, (list, tuple)):
+        if isinstance(item, str):
+            out.append(item)
+        elif isinstance(item, (list, tuple)):
             out.extend(_flatten(item))
         else:
             out.append(item)
@@ -5305,7 +5338,13 @@ def extract_targets(interp: Interpreter):
         for item in _flatten(target.sources):
             if isinstance(item, GeneratedFile):
                 try:
-                    gen_rel = Path(item.build_dir).resolve().relative_to(root).as_posix()
+                    # meson truth: the generated include surface is where the
+                    # file materially lives, not the declared build directory —
+                    # qemu's qapi outputs land in qapi/qapi/ through the
+                    # generator's own -o spelling and every consumer compiles
+                    # against the nested directory exactly so.
+                    gen_home = Path(item.path()).parent.resolve()
+                    gen_rel = gen_home.relative_to(root).as_posix()
                     if gen_rel not in gen_inc and gen_rel != ".":
                         gen_inc.append(gen_rel)
                 except ValueError:

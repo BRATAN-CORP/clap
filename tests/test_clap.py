@@ -24967,3 +24967,59 @@ def test_meson_unstable_wayland_module_dispatch(tmp_path):
     assert xml and "presentation-time.xml" in str(xml)
     scanned = interp.variables.get("scanned")
     assert scanned and len(scanned) == 2
+
+
+def test_meson_nested_generated_include_surface(tmp_path):
+    # qemu truth: consumers of double-nested generated headers compile with
+    # the materialized nested directory on the include line, not the declared
+    # build directory.
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "gen.py").write_text(
+        "import os, sys\n"
+        "outdir = os.path.join(sys.argv[1], 'qapi')\n"
+        "os.makedirs(outdir, exist_ok=True)\n"
+        "open(os.path.join(outdir, 'types.h'), 'w').write('#pragma once\\n')\n"
+        "open(os.path.join(outdir, 'types.c'), 'w').write('int types_x;\\n')\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "python = find_program('python3')\n"
+        "gen = custom_target('qapi',\n"
+        "  output: ['types.c', 'types.h'],\n"
+        "  input: [],\n"
+        "  command: [python, files('scripts/gen.py'), '@OUTDIR@'])\n"
+        "executable('app', 'main.c', gen)\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    targets = interp.targets
+    assert targets
+    app = next(t for t in targets if t.name == "app")
+    gens = [s for s in app.sources if hasattr(s, "output_name")]
+    assert any("qapi" in g.output_name for g in gens)
+
+
+def test_meson_has_header_is_preprocess_only(tmp_path):
+    # meson truth: has_header answers true whenever the header exists, even
+    # when it cannot compile semantically — EGL/eglext.h references EGLDisplay
+    # without including egl.h first, and every real meson consumer's egl
+    # detection answers true regardless.
+    headerdir = tmp_path / "hdrs" / "EGL"
+    headerdir.mkdir(parents=True)
+    (headerdir / "eglext.h").write_text(
+        "typedef int EGLDisplay_must_be_undeclared;\n"
+        "typedef EGLSyncKHR PFNEGLCREATESYNC64KHRPROC;\n"
+    )
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "found = cc.has_header('EGL/eglext.h', args: '-I" + str(tmp_path / "hdrs") + "')\n"
+        "missing = cc.has_header('EGL/nonexistent-header.h')\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    assert interp.variables.get("found") is True
+    assert interp.variables.get("missing") is False
