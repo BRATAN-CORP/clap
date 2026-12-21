@@ -21730,6 +21730,10 @@ def test_meson_generator_relative_input_resolves_against_calling_source_dir(tmp_
     calling meson.build's source dir — wayfire spells in-tree protocols as
     bare 'gtk-shell.xml', and the scanner runs in the build mirror where
     that relative name opens nothing."""
+    import pytest
+    import shutil as _sh3
+    if not _sh3.which("wayland-scanner"):
+        pytest.skip("wayland-scanner not on host")
     (tmp_path / "proto").mkdir()
     (tmp_path / "proto" / "gtk-shell.xml").write_text(
         '<protocol name="gtk_shell"><interface name="gtk_shell1" version="1">'
@@ -23261,6 +23265,10 @@ executable('e', 'main.c')
 
 
 def test_meson_gnome_codegen_surface_two(tmp_path):
+    import pytest
+    import shutil as _sh2
+    if not _sh2.which("gdbus-codegen") or not _sh2.which("glib-mkenums"):
+        pytest.skip("glib codegen tools not on host")
     """Dense surface: gdbus_codegen and mkenums_simple generation — the
     gnome module's codegen machinery end-to-end through the interpreter."""
     sys.path.insert(0, "src")
@@ -24248,6 +24256,14 @@ def test_meson_whole_archive_dangling_donor_drops_off(tmp_path):
     assert "libghost" not in whole, whole
 
 
+def _host_has_pkgconfig(name):
+    import shutil as _sh
+    import subprocess as _sp
+    if not _sh.which("pkg-config"):
+        return False
+    return _sp.run(["pkg-config", "--exists", name], capture_output=True).returncode == 0
+
+
 def _meson_interp(tmp_path, script):
     import sys as _sys
     if "src" not in _sys.path:
@@ -24467,6 +24483,9 @@ def test_meson_link_args_version_script_pair_folds(tmp_path):
 
 
 def test_meson_override_dependency_self_reference_keeps_pkgconfig_surface(tmp_path):
+    import pytest
+    if not _host_has_pkgconfig("glib-2.0"):
+        pytest.skip("glib-2.0 not on host")
     """qemu's glib chain: declare_dependency(dependencies: [glib_pc]) then
     meson.override_dependency('glib-2.0', glib). substituting the inner
     pkg-config probe back into the wrapping override collapses the closure
@@ -24513,6 +24532,9 @@ def test_meson_override_dependency_other_names_still_substitute_inside_closure(t
 
 
 def test_meson_add_project_dependencies_applies_compile_surface(tmp_path):
+    import pytest
+    if not _host_has_pkgconfig("glib-2.0"):
+        pytest.skip("glib-2.0 not on host")
     """qemu pins glib project-wide through add_project_dependencies(
     glib.partial_dependency(...)) — targets with no explicit dependency
     must still compile with the glib include surface (the qemu 55/57
@@ -24698,6 +24720,9 @@ def test_meson_static_and_shared_library_kinds(tmp_path):
 
 
 def test_meson_sourceset_surface(tmp_path):
+    import pytest
+    if not _host_has_pkgconfig("glib-2.0"):
+        pytest.skip("glib-2.0 not on host")
     """qemu's core build machinery: source_set() collecting unconditional
     and config-keyed sources plus dependencies, apply() resolving the
     pending entries against configuration data."""
