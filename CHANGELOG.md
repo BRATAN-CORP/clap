@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.231.0
+
+The object truth epoch — the wave-111 rearchitecture finally lands: whole-linked static donors contribute their objects, compiled inside the donor with the donor's own flags, never recompiled units inside the consumer. validated end-to-end on the deepest composition fleet yet: **wlroots 146/146, weston 159/159, wayfire 198/198** all stable through the rearchitecture, **cairo 24/24, dav1d 15/15, orc 38/38, pixman 63/63, seatd 7/7, wayland 33/33** revalidated green, **xkbcommon 68/68 and epoxy 20/20 perfect first try**, **glib 477/479 first try** (the entire base library of the GNOME stack converts — both remainders are documented harness noise), pipewire 723/725 at its documented noise ceiling:
+
+- **link_whole/objects: embed donor archives whole** — `-Wl,--whole-archive` triplets replace the source splice entirely. x264's depth libraries compile the same sources twice with different -DBIT_DEPTH exactly so; the splice both lost the depth flags and collided duplicate units onto one object, and libx264.so materializes for the first time. static libraries compile position-independent by default (meson b_staticpic=true) exactly because their objects may end inside shared libraries
+- **zero-source composition targets are real** — openh264 spells library() with nothing but link_whole of its four donor archives, gtk-4 composes libgtk-4.so the same way. extraction keeps them when the whole-archive channel carries their substance, and the manifest validator accepts whole-archive compositions
+- **whole-archive donors are ordering edges** — the build orders topologically by link entries alone, so a composition consumer whose only reference was the archive path could link before the donor existed; the plain archive joining the link line beside the whole-archive reference pulls nothing. donor archive naming mirrors the builder exactly — no doubled lib prefix
+- **both_libraries answer get_static_lib()/get_shared_lib()** — vmaf spells link_with: libvmaf.get_static_lib() for every test harness, and library() under default_library=both resolves the static flavor
+- **static library dependencies propagate link truth transitively** — libnice's crypto dependency cascades through 43 gstreamer targets exactly so
+- **override-registered codegen tools fall back to host binaries of the same name** — glib-compile-resources is a full libglib link uncompilable mid-configure in any ordering, and gtk's entire xml→gresource→resources.c/h→blob objcopy chain materializes through the host tool
+- **dependencies: of static libraries propagate through the static closure** — meson truth: archives never link anything inside themselves, so every consumer of the closure needs the leaf libraries
+
+Suite: 1437 tests green.
+
+
 ## 0.230.0
 
 The linker truth epoch — nine waves closing the variable-binding, dependency-splice and shared-link visibility surfaces, measured end-to-end: **weston 55 → 155/159** (remaining four are documented host noise — epoxy too old for one gl-renderer typedef, freerdp/systemd optional features honestly absent), **wayfire 198/198 absolutely complete again**, **gstreamer 1122 → 1900/2096**, **pipewire 722/724** (both remainders documented host-truth noise), **wlroots 146/146**, gtk 2005/2446 mid-composition. the host itself is now partially provisioned by clap-built artifacts — wayland 1.26.90 system libraries and the wayland-protocols enum headers were built by clap and installed from clap's own output:
