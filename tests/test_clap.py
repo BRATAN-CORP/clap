@@ -24746,3 +24746,31 @@ def test_zig_unwind_library_spelling_bypasses_runtime_interception():
     assert library_flag(tc, "-lm") == "-lm"
     gcc = Toolchain(name="gcc", compiler="gcc")
     assert library_flag(gcc, "unwind") == "-lunwind"
+
+
+def test_meson_empty_name_dependency_never_poisons_cache(tmp_path):
+    # meson truth: dependency('', required: false) is the documented
+    # always-not-found idiom, and dependency('', fallback: [...]) forces the
+    # fallback with the empty name as a placeholder — never a cache key. in
+    # compositions the fallback binding wrote dep_registry[''], and every
+    # later empty-name spelling (cairo boilerplate, libnice crypto, gstgl
+    # x11/wayland/egl, giounix) silently answered that foreign dep as found.
+    interp = _meson_interp(tmp_path, (
+        "project('emptydep', 'c')\n"
+        "placeholder = declare_dependency()\n"
+        "dep1 = dependency('', required: false)\n"
+        "assert(not dep1.found(), 'empty name must be not-found')\n"
+    ))
+    sub = tmp_path / "subprojects" / "glibstub"
+    sub.mkdir(parents=True)
+    (sub / "meson.build").write_text(
+        "project('glibstub', 'c')\n"
+        "libglib_dep = declare_dependency()\n"
+    )
+    interp2 = _meson_interp(tmp_path, (
+        "project('emptydep2', 'c')\n"
+        "forced = dependency('', fallback: ['glibstub', 'libglib_dep'])\n"
+        "assert(forced.found(), 'fallback must answer the binding')\n"
+        "later = dependency('', required: false)\n"
+        "assert(not later.found(), 'empty name must stay not-found after a fallback binding')\n"
+    ))
