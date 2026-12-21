@@ -265,3 +265,60 @@ def test_cmake_object_library_shared_composition(tmp_path):
     )
     doc = adopt(tmp_path)
     assert "targets" in doc
+
+
+def test_automake_version_header_gitdescribe_shape(tmp_path):
+    (tmp_path / "main.c").write_text('#include "version.h"\nint main(void) { return 0; }\n')
+    (tmp_path / "configure.ac").write_text("AC_INIT([demo], [4.2])\nAC_OUTPUT\n")
+    (tmp_path / "Makefile").write_text(
+        "all: main.o\n"
+        "version.h:\n"
+        "\t@if git describe >/dev/null 2>&1; then \\\n"
+        "\t  echo version git; \\\n"
+        "\telse \\\n"
+        "\t  awk '/AC_INIT\\(demo/ { print }' configure.ac | sed 's/^/\"/' > /dev/null; \\\n"
+        "\t  echo '#define DEMO_VERSION' x; \\\n"
+        "\tfi\n"
+        "main.o: main.c version.h\n\tcc -c main.c\n"
+    )
+    doc = adopt(tmp_path)
+    assert doc is not None
+
+
+def test_automake_embedded_sed_stringification(tmp_path):
+    (tmp_path / "main.c").write_text('#include "embedded.h"\nint main(void) { return 0; }\n')
+    (tmp_path / "data.txt").write_text("line one\nline two\n")
+    (tmp_path / "Makefile").write_text(
+        "all: embedded.h main.o\n"
+        "embedded.h: data.txt\n"
+        "\tsed -e 's/^/\"/' -e 's/$/\\n\"/' data.txt > $@\n"
+        "main.o: main.c embedded.h\n\tcc -c main.c\n"
+    )
+    doc = adopt(tmp_path)
+    assert doc is not None
+
+
+def test_automake_buildflags_printf_shape(tmp_path):
+    (tmp_path / "main.c").write_text('#include "buildflags.h"\nint main(void) { return 0; }\n')
+    (tmp_path / "Makefile").write_text(
+        "all: buildflags.h main.o\n"
+        "buildflags.h:\n"
+        "\tprintf '#define BUILD_CFLAGS\\s' > $@\n"
+        "\tprintf '#define BUILD_HOST\\s' >> $@\n"
+        "main.o: main.c buildflags.h\n\tcc -c main.c\n"
+    )
+    doc = adopt(tmp_path)
+    assert doc is not None
+
+
+def test_automake_fallback_define_shape(tmp_path):
+    (tmp_path / "main.c").write_text('#include "revision.h"\nint main(void) { return 0; }\n')
+    (tmp_path / "Makefile").write_text(
+        "all: revision.h main.o\n"
+        "revision.h:\n"
+        "\t@if git rev-parse 2>/dev/null; then echo x; else echo \"unknown\"; fi\n"
+        "\techo '#define REVISION' x > $@\n"
+        "main.o: main.c revision.h\n\tcc -c main.c\n"
+    )
+    doc = adopt(tmp_path)
+    assert doc is not None
