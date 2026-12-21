@@ -24887,3 +24887,29 @@ def test_meson_backslash_continued_method_chain_evaluates(tmp_path):
         "assert(enable_modules == false, 'disabled feature chain must answer false')\n"
     ))
     assert interp.variables["enable_modules"] is False
+
+
+def test_meson_wayland_protocols_versioned_wrap_directory(tmp_path):
+    # meson truth: a wrap materializes under its directory name — mesa carries
+    # wayland-protocols as subprojects/wayland-protocols-1.50, and probing only
+    # the bare spelling found no xml universe at all, so find_protocol answered
+    # empty and scan_xml generated nothing: every wayland consumer in the mesa
+    # composition died on missing presentation-time-client-protocol.h.
+    proto_dir = (
+        tmp_path / "subprojects" / "wayland-protocols-1.50"
+        / "stable" / "presentation-time"
+    )
+    proto_dir.mkdir(parents=True)
+    (proto_dir / "presentation-time.xml").write_text(
+        '<?xml version="1.0"?>\n'
+        '<protocol name="presentation_time">'
+        '<interface name="wp_presentation" version="1"><request name="feedback"/></interface>'
+        '</protocol>\n'
+    )
+    _meson_interp(tmp_path, (
+        "project('wlp', 'c')\n"
+        "mod_wl = import('wayland')\n"
+        "xml = mod_wl.find_protocol('presentation-time')\n"
+        "assert(xml != '', 'versioned wrap directory must answer')\n"
+        "assert('presentation-time.xml' in xml, 'resolved path must be the xml')\n"
+    ))
