@@ -24817,3 +24817,25 @@ def test_meson_generated_output_nested_in_build_subdir_compiles(tmp_path):
     rows = extract_targets(interp)
     util = next(row for row in rows if row.get("name") == "util")
     assert any(str(s).endswith("genunit.c") for s in util["sources"])
+
+
+def test_meson_has_header_uses_dependency_include_surface(tmp_path):
+    # meson truth: header probes compile with the dependency's compile
+    # surface — gst-plugins-base gates libdrm dma allocators on exactly
+    # has_header('drm_fourcc.h', dependencies: libdrm_dep), and without
+    # the pkg-config include dir on the probe line the gate answered false
+    # while HAVE_LIBDRM stayed defined — every gstgl dma unit compiled
+    # with the drm code paths enabled and no way to resolve drm_fourcc.h.
+    import shutil
+    if not shutil.which("pkg-config"):
+        import pytest
+        pytest.skip("pkg-config required")
+    _meson_interp(tmp_path, (
+        "project('hdrdep', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "ld = dependency('libdrm', required: false)\n"
+        "if ld.found()\n"
+        "  r = cc.has_header('drm_fourcc.h', dependencies: ld)\n"
+        "  assert(r, 'drm_fourcc.h must probe through the dependency include surface')\n"
+        "endif\n"
+    ))

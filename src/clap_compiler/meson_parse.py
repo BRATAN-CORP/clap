@@ -639,7 +639,13 @@ class Compiler:
         if kwargs.get("required") is False or True:
             pass
         source = "#include <%s>\nint main(void){return 0;}\n" % header
-        return self._probe_compile(source)
+        # meson truth: the probe compiles with the dependency's compile
+        # surface — gst-plugins-base gates libdrm's dma allocators on
+        # has_header('drm_fourcc.h', dependencies: libdrm_dep) exactly so,
+        # and the header lives in the pkg-config include dir the probe
+        # never carried.
+        probe_args = [str(a) for a in _flatten(kwargs.get("args") or [])]
+        return self._probe_compile(source, args=probe_args + self._dep_compile_flags(kwargs))
 
     def has_function(self, func, args=None, kwargs=None):
         kwargs = kwargs or {}
@@ -662,6 +668,34 @@ class Compiler:
         probe_args = [str(a) for a in _flatten(kwargs.get("args") or [])]
         return self.interp.probe_link(source, self.lang, args=probe_args + self._dep_flags(kwargs))
 
+    def _dep_compile_flags(self, kwargs):
+        # the compile half of a dependency surface: include dirs only —
+        # a compile-only probe dies on stray -l tokens the linker never
+        # consumes, so the two channels stay separate.
+        flags = []
+        deps = (kwargs or {}).get("dependencies")
+        if deps is None:
+            return flags
+        if not isinstance(deps, list):
+            deps = [deps]
+        for dep in _flatten(deps):
+            if isinstance(dep, SystemDep):
+                dep._resolve()
+                for inc in dep.include_dirs:
+                    text = str(inc)
+                    if text and text not in flags:
+                        flags.append("-I" + text if not text.startswith("-I") else text)
+            elif isinstance(dep, InternalDep):
+                inner_inc = dep.kwargs.get("include_directories")
+                if inner_inc is not None:
+                    for sub in _flatten(inner_inc if isinstance(inner_inc, list) else [inner_inc]):
+                        if isinstance(sub, IncludeDirs):
+                            for inc_path in sub.paths:
+                                text = str(inc_path)
+                                if text and ("-I" + text) not in flags:
+                                    flags.append("-I" + text)
+        return flags
+
     def _dep_flags(self, kwargs):
         flags = []
         deps = (kwargs or {}).get("dependencies")
@@ -678,7 +712,9 @@ class Compiler:
                         flags.append(text)
                     elif text:
                         flags.append("-l" + text)
-        return flags
+        # link probes compile first — the include surface rides along or
+        # the probe never even reaches the link stage.
+        return self._dep_compile_flags(kwargs) + flags
 
     def has_header_symbol(self, header, symbol, args=None, kwargs=None):
         kwargs = kwargs or {}
