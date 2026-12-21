@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.232.0
+
+The probe truth epoch — six waves closing the deepest standing composition mysteries, measured end-to-end: **gstreamer 1920/1955** (1865 before — the egl detection cascade dead), **qemu 143/174** (9 two days ago — the qapi/tracetool chain fully alive), **mesa 147/186** with the loader and vtn classes collapsing. validation fleet stable through every wave: wlroots 146/146, wayfire 198/198, weston 159/159, pipewire at ceiling:
+
+- **has_header is a preprocess-only existence probe** — meson's own template is the __has_include spell and its docstring promises true whenever the file exists, even when the header cannot compile semantically. EGL/eglext.h references EGLDisplay without including egl.h first, so the full-compile probe always failed and every egl detection chain in every composition answered false — the root of the gstgl 45-target class and the gtk egl cascade, the deepest standing composition mystery. check_header keeps the compile semantics — the pair are meson truth in opposite directions
+- **generator outputs reconcile with their materialized location** — qemu's qapi-gen spells `-o qapi` and writes every declared output one directory deeper than meson declares; the tracetool chain reading qapi_files[i] trace-events resolved the declared path, silently never ran, and no per-module trace header ever materialized. generated include surfaces derive from the materialized location exactly so — the crypto/block class behind 32 cascading targets
+- **the wayland scanner helpers are the unstable-wayland module** — mesa imports exactly that spelling and every find_protocol/scan_xml call answered a noop; no client-protocol header ever materialized, the entire 50-target loader_wayland_helper class
+- **get_supported_function_attributes probes with meson's TU shapes** — mesa derives its entire HAVE_FUNC_ATTRIBUTE_* define surface from exactly this method, and without HAVE_FUNC_ATTRIBUTE_NORETURN every switch-defaulting vtn unit dies on -Werror=return-type. probes carry the autoconf-archive spellings verbatim and all fourteen mesa attributes answer true under zig exactly as clang
+- **scalar-or-list kwargs normalize** — a bare-string args: '-I/foo' iterated character-wise through the flatten and probes carried garbage flags
+- **backslash-newline continuation applies at any depth** — qemu chains feature methods across five lines as `get_option('modules') \` + `.require(...)` with the dot opening the next line; the depth-0 newline ended the statement and enable_modules never assigned, flowing an empty CONFIG_MODULES into config-host.h
+- **wraps materialize under their directory key** — mesa's wayland-protocols lives in subprojects/wayland-protocols-1.50, not the bare project name
+- **CI provisioning truth** — glib's codegen tools on ubuntu-24.04 ship in libglib2.0-dev-bin, verified against packages.ubuntu.com filelists; the coverage gate measures green at 75%
+
+Suite: 1525 tests green.
+
+
 ## 0.231.0
 
 The object truth epoch — the wave-111 rearchitecture finally lands: whole-linked static donors contribute their objects, compiled inside the donor with the donor's own flags, never recompiled units inside the consumer. validated end-to-end on the deepest composition fleet yet: **wlroots 146/146, weston 159/159, wayfire 198/198** all stable through the rearchitecture, **cairo 24/24, dav1d 15/15, orc 38/38, pixman 63/63, seatd 7/7, wayland 33/33** revalidated green, **xkbcommon 68/68 and epoxy 20/20 perfect first try**, **glib 477/479 first try** (the entire base library of the GNOME stack converts — both remainders are documented harness noise), pipewire 723/725 at its documented noise ceiling:
