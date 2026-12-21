@@ -2657,6 +2657,20 @@ class Interpreter:
         if isinstance(first, MesonTarget):
             tool = self._build_codegen_tool(first)
             if tool is None:
+                # meson truth: override-registered host-shape tools are
+                # build-time artifacts, but their behavior is identical to
+                # the host-installed binary of the same name — glib's
+                # glib-compile-resources is a full link against the just-
+                # built libglib, uncompilable mid-configure in any ordering,
+                # while its output depends only on the xml input. gtk's
+                # objcopy resource chain dead-ended here in every nested
+                # composition: compile fails, deferral retries the same
+                # compile, gtkresources.c never materializes. falling back
+                # to the host tool is exactly what _resolve_gnome_tool does
+                # for the gnome module spellings of the same chain.
+                import shutil as _shutil
+                tool = _shutil.which(first.name)
+            if tool is None:
                 # meson truth: compilation is build-time truth — a tree
                 # spelling configure_file after its subdir() lines leaves
                 # the tool uncompilable at the moment of use (orc writes
@@ -5179,6 +5193,23 @@ def extract_targets(interp: Interpreter):
                     nested_lw = item.kwargs.get("link_with")
                     if nested_lw is not None:
                         for sub in _flatten(nested_lw if isinstance(nested_lw, list) else [nested_lw]):
+                            if isinstance(sub, MesonTarget) and sub.kind == "static_library" and id(sub) not in static_seen:
+                                static_queue.append(sub)
+                    # meson truth: a static library's `dependencies:` carry
+                    # link truth transitively too — nothing resolves inside
+                    # an archive, so -lcrypto spelled on libstun must reach
+                    # the final executable link. libnice spells crypto_dep
+                    # only on the static libstun while stund links the bare
+                    # archive — without carrying the dependency edges every
+                    # consumer dies on undefined RAND_bytes (the 43-target
+                    # libnice crypto cascade in gstreamer-full).
+                    nested_deps = item.kwargs.get("dependencies")
+                    if nested_deps is not None:
+                        for sub in _flatten(nested_deps if isinstance(nested_deps, list) else [nested_deps]):
+                            if id(sub) in seen_entries:
+                                continue
+                            seen_entries.add(id(sub))
+                            expanded.append(sub)
                             if isinstance(sub, MesonTarget) and sub.kind == "static_library" and id(sub) not in static_seen:
                                 static_queue.append(sub)
             closure = expanded
