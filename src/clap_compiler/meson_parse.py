@@ -4307,15 +4307,38 @@ class SourceSet:
                 return False
         return bool(when)
 
+    def _when_parts(self, when):
+        # meson sourceset truth: a when condition mixes string config keys
+        # with dependency objects, and the dependencies are BOTH conditions
+        # and content — collect() answers them into the dependency set of
+        # every consumer when the rule passes. qemu spells exactly
+        # add(when: [gio, pixman], if_true: ...) in the dbus audio module.
+        items = when if isinstance(when, list) else [when]
+        keys = [item for item in items if isinstance(item, str)]
+        deps = [item for item in items if not isinstance(item, str) and item is not None]
+        return keys, deps
+
+    def _when_passes(self, when):
+        keys, deps = self._when_parts(when)
+        if keys:
+            # string keys stay pending for apply(); eager evaluation never
+            # reaches this path with them.
+            return False
+        return all(self._truthy(dep) for dep in deps) if deps else bool(when)
+
     def add(self, *args, **kwargs):
         when = kwargs.get("when")
         if_true = kwargs.get("if_true")
         if when is not None or if_true is not None:
-            if isinstance(when, str):
+            if isinstance(when, str) or (isinstance(when, list) and any(isinstance(item, str) for item in when)):
                 if if_true is not None:
                     self._pending.append((when, if_true))
                 return
-            if when is None or self._truthy(when):
+            if when is None or self._when_passes(when):
+                _, when_deps = self._when_parts(when) if when is not None else ([], [])
+                for dep in when_deps:
+                    if self._is_dep(dep):
+                        self._entries.append(dep)
                 for item in _flatten(if_true if isinstance(if_true, list) else [if_true]):
                     self._entries.append(item)
             return

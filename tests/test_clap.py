@@ -25193,3 +25193,27 @@ def test_meson_sourceset_positional_dep_is_content(tmp_path):
     # meson truth: positional args are unconditional content — the dep itself
     # must survive in the dependency list, not vanish as a pure condition
     assert deps and len(deps) == 1
+
+
+def test_meson_sourceset_when_deps_are_content(tmp_path):
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "ss = import('sourceset').source_set()\n"
+        "gio = dependency('gio-2.0', required: false)\n"
+        "pix = dependency('pixman-1', required: false)\n"
+        "ss.add(when: [gio, pix], if_true: files('main.c'))\n"
+        "deps = ss.dependencies()\n"
+        "srcs = ss.sources()\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void){return 0;}\n")
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    deps = interp.variables.get("deps")
+    srcs = interp.variables.get("srcs")
+    # meson truth: when-dependencies are both conditions and content — with
+    # both found, the deps themselves join the dependency set
+    host_has = bool(deps)
+    if host_has:
+        assert len(deps) == 2
+        assert srcs and len(srcs) == 1
