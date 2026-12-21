@@ -5526,7 +5526,16 @@ def extract_targets(interp: Interpreter):
         boundary_build = ".clap-meson" if boundary_rel == "." else ".clap-meson/" + boundary_rel
         for out_path, out_dir in interp.configure_outputs:
             try:
-                cfg_rel = Path(out_dir).resolve().relative_to(root).as_posix()
+                # resolution is target-independent and configure outputs are
+                # tree-wide: a gtk-scale composition otherwise pays a
+                # realpath syscall storm of outputs x targets for identical
+                # answers. memoize per extract_targets call.
+                cache_key = str(out_dir)
+                if cache_key in configure_rel_cache:
+                    cfg_rel = configure_rel_cache[cache_key]
+                else:
+                    cfg_rel = Path(out_dir).resolve().relative_to(root).as_posix()
+                    configure_rel_cache[cache_key] = cfg_rel
                 if cfg_rel != "." and boundary_build != ".clap-meson":
                     # outside the project boundary: only keep entries inside
                     # the target's own project build tree — cross-project
