@@ -22888,6 +22888,47 @@ def test_shared_library_link_bakes_unwind_symbols(tmp_path, monkeypatch):
     assert main(["build", "."]) == 0
 
 
+def test_meson_static_library_dependencies_propagate_link_libs(tmp_path):
+    """wave 136: a static library's `dependencies:` carry link truth
+    transitively — nothing resolves inside an archive, so -lcrypto spelled
+    on libstun must reach the final executable link. libnice spells
+    crypto_dep only on the static libstun while its tools link the bare
+    archive; without carrying the edges every consumer dies on undefined
+    crypto symbols (the 43-target libnice cascade in gstreamer-full)."""
+    import subprocess
+    import sys
+
+    (tmp_path / "meson.build").write_text(
+        "project('nice', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "m_dep = cc.find_library('m', required: false)\n"
+        "libstun = static_library('stun', 'stun.c', dependencies: [m_dep])\n"
+        "executable('stund', 'main.c', link_with: libstun)\n"
+    )
+    (tmp_path / "stun.c").write_text(
+        "#include <math.h>\n"
+        "double stun_scale(double x) { return floor(x) + 1.0; }\n"
+    )
+    (tmp_path / "main.c").write_text(
+        "extern double stun_scale(double);\n"
+        "int main(void) { return stun_scale(2.5) == 3.0 ? 0 : 1; }\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+    build = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "build", "--json", "."],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert build.returncode == 0, build.stderr[-400:]
+    import json as jsonlib
+    data = jsonlib.loads(build.stdout[build.stdout.find("{"):])
+    stund = [t for t in data["targets"] if t["name"] == "stund"]
+    assert stund and stund[0]["exit_code"] == 0
+
+
 def test_meson_custom_target_override_head_falls_back_to_host_tool(tmp_path):
     """wave 135: a custom_target command head spelling an absolute mirror path
     that does not exist yet (override-registered codegen tools are build-time
