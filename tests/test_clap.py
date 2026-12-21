@@ -25060,3 +25060,27 @@ def test_meson_check_header_requires_compilation(tmp_path):
     interp.run()
     assert interp.variables.get("checked") is False
     assert interp.variables.get("checked_ok") is True
+
+
+def test_meson_rust_subproject_dependency_not_found(tmp_path):
+    # rust truth: a cargo-era subproject can never materialize without a rust
+    # toolchain — dependency answers not-found exactly as meson answers when
+    # rustc is absent, and blkio.c-style gated units never compile.
+    sub = tmp_path / "subprojects" / "libblkio"
+    sub.mkdir(parents=True)
+    (sub / "meson.build").write_text(
+        "project('libblkio', ['c', 'rust'])\n"
+        "libblkio_dep = declare_dependency()\n"
+    )
+    (tmp_path / "subprojects" / "libblkio.wrap").write_text(
+        "[wrap-git]\nurl = https://example.invalid/x\n\n[provide]\nblkio = libblkio_dep\n"
+    )
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "dep = dependency('blkio', required: false)\n"
+        "found = dep.found()\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    assert interp.variables.get("found") is False
