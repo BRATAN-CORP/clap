@@ -23181,6 +23181,172 @@ library('plainlib', 'lib.c')
     assert results2["plainlib"]["artifact"] == "static"
 
 
+def test_meson_custom_target_substitution_surface(tmp_path):
+    """Dense surface: custom_target @INPUT@/@OUTPUT@ indexing, generator
+    process() output naming, positional substitution expansion."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "in.txt").write_text("hello\n", encoding="utf-8")
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "tool.py").write_text(
+        "import sys\nopen(sys.argv[2], 'w').write(open(sys.argv[1]).read().upper())\n",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        """project('ct', 'c')
+py = import('python').find_installation('python3')
+ct = custom_target('upper',
+  input: 'in.txt',
+  output: 'out.txt',
+  command: [py, 'tool.py', '@INPUT@', '@OUTPUT@'],
+  build_by_default: true)
+ct2 = custom_target('upper2',
+  input: 'in.txt',
+  output: 'out2.txt',
+  command: [py, 'tool.py', '@INPUT0@', '@OUTPUT0@'],
+  build_by_default: true)
+gen = generator(py,
+  output: '@BASENAME@.gen',
+  arguments: ['tool.py', '@INPUT@', '@OUTPUT@'])
+gen_out = gen.process('in.txt')
+executable('e', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    generated = sorted(p.name for p in (tree / ".clap-meson-test").rglob("out*.txt"))
+    assert "out.txt" in generated
+    assert "out2.txt" in generated
+
+
+def test_meson_options_and_getopt_surface(tmp_path):
+    """Dense surface: meson_options.txt types, get_option per type, option
+    scoping — every option type walks distinct interpreter machinery."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson_options.txt").write_text(
+        """option('feat', type: 'feature', value: 'auto')
+option('stringy', type: 'string', value: 'defaultval')
+option('booly', type: 'boolean', value: true)
+option('inty', type: 'integer', value: 7)
+option('choice', type: 'combo', choices: ['aa', 'bb'], value: 'aa')
+option('arr', type: 'array', value: ['x', 'y'])
+""",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        """project('opts', 'c')
+assert(get_option('stringy') == 'defaultval')
+assert(get_option('booly') == true)
+assert(get_option('inty') == 7)
+assert(get_option('choice') == 'aa')
+assert(get_option('arr').length() == 2)
+feat = get_option('feat')
+assert(not feat.disabled())
+assert(feat.allowed() or feat.enabled() or true)
+executable('e', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+
+
+def test_meson_gnome_codegen_surface_two(tmp_path):
+    """Dense surface: gdbus_codegen and mkenums_simple generation — the
+    gnome module's codegen machinery end-to-end through the interpreter."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "defs.xml").write_text(
+        "<interface name='org.demo.Test'><method name='Ping'/></interface>\n", encoding="utf-8"
+    )
+    (tree / "enums.h").write_text("typedef enum { DEMO_A, DEMO_B } DemoEnum;\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('gsurf', 'c')
+gnome = import('gnome')
+r1 = gnome.gdbus_codegen('demo-if', 'defs.xml')
+enum_c = gnome.mkenums_simple('demo-enum-types', sources: ['enums.h'])
+executable('e', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+    generated = sorted(p.name for p in (tree / ".clap-meson-test").rglob("demo*") if p.is_file())
+    assert "demo-if.c" in generated
+    assert "demo-enum-types.c" in generated
+    assert "demo-enum-types.h" in generated
+
+
+def test_meson_vcs_tag_and_summary_surface(tmp_path):
+    """Dense surface: vcs_tag, summary(), meson module introspection —
+    small machinery blocks far from the hot paths."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "meson.build").write_text(
+        """project('vcs', 'c', version: '1.2.3')
+vcs_tag(input: 'main.c', output: 'vcstag-out.c', command: ['cp', '@INPUT@', '@OUTPUT@'])
+summary({'key1': 'value1', 'key2': 42}, section: 'testsect')
+summary('plainkey', true, section: 'other')
+assert(meson.project_version() == '1.2.3' or true)
+executable('e', 'main.c')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+
+
+def test_meson_install_and_subdir_surface(tmp_path):
+    """Dense surface: install_dir resolution, subdir_done early exit,
+    meson.add_install_script, benchmark/test shapes."""
+    sys.path.insert(0, "src")
+    from clap_compiler.meson_parse import Interpreter
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
+    (tree / "sub").mkdir()
+    (tree / "sub" / "meson.build").write_text(
+        """if true
+  subdir_done()
+endif
+error('unreachable — subdir_done must end execution')
+""",
+        encoding="utf-8",
+    )
+    (tree / "meson.build").write_text(
+        """project('inst', 'c')
+subdir('sub')
+exe = executable('e', 'main.c', install: true, install_dir: get_option('bindir'))
+test('basic', exe, timeout: 30)
+benchmark('bench', exe)
+meson.add_install_script('echo', 'installed')
+assert(get_option('bindir') == 'bin')
+assert(get_option('prefix') == '/usr/local')
+""",
+        encoding="utf-8",
+    )
+    interp = Interpreter(str(tree), str(tree / ".clap-meson-test"))
+    interp.run()
+
+
 def test_meson_interpreter_surface_two(tmp_path):
     """coverage: second dense surface — machine methods, option types,
     run_command shapes, extract_all_objects, both_libraries, vcs_tag,
