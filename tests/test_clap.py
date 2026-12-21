@@ -25084,3 +25084,16 @@ def test_meson_rust_subproject_dependency_not_found(tmp_path):
     interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
     interp.run()
     assert interp.variables.get("found") is False
+
+
+def test_meson_first_supported_link_argument(tmp_path):
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "picked = cc.first_supported_link_argument(['-Wl,--definitely-not-a-real-flag-zzz', '-Wl,-z,now'])\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    picked = interp.variables.get("picked")
+    assert picked in ("-Wl,-z,now", "")
