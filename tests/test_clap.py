@@ -24287,7 +24287,7 @@ def test_meson_run_command_surface(tmp_path):
 
 
 def test_meson_configure_file_variants(tmp_path):
-    interp = _meson_interp(tmp_path, (
+    _meson_interp(tmp_path, (
         "project('cf', 'c', version: '1.2.3')\n"
         "cdata = configuration_data()\n"
         "cdata.set('FOO', 1)\n"
@@ -24510,3 +24510,239 @@ def test_meson_override_dependency_other_names_still_substitute_inside_closure(t
     targets = extract_targets(interp)
     app = next(t for t in targets if t["name"] == "app")
     assert "pcre2inner" in (app.get("link") or []), app.get("link")
+
+
+def test_meson_add_project_dependencies_applies_compile_surface(tmp_path):
+    """qemu pins glib project-wide through add_project_dependencies(
+    glib.partial_dependency(...)) — targets with no explicit dependency
+    must still compile with the glib include surface (the qemu 55/57
+    glib.h class)."""
+    interp = _meson_interp(tmp_path, (
+        "project('qd', 'c')\n"
+        "glib_pc = dependency('glib-2.0', method: 'pkg-config')\n"
+        "glib = declare_dependency(dependencies: [glib_pc])\n"
+        "meson.override_dependency('glib-2.0', glib)\n"
+        "add_project_dependencies(glib.partial_dependency(compile_args: true, includes: true), language: 'c')\n"
+        "executable('app', 'main.c')\n"
+    ))
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    from clap_compiler.meson_parse import extract_targets
+    targets = extract_targets(interp)
+    sysinc = targets[0].get("system_includes") or []
+    assert any("glib-2.0" in p for p in sysinc), sysinc
+
+
+def test_meson_summary_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('sum', 'c')\n"
+        "summary({'foo': 1, 'bar': 'x'}, section: 's1')\n"
+        "summary('key', 'value', section: 's2')\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_vcs_tag_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('vcs', 'c', version: '1.0')\n"
+        "vcs_tag(input: 'vc.h.in', output: 'vc.h', command: ['echo'])\n"
+    ))
+    (tmp_path / "vc.h.in").write_text("#define VCS_TAG @VCS_TAG@\n")
+    assert interp is not None
+
+
+def test_meson_configure_file_input_subst(tmp_path):
+    (tmp_path / "in.h.in").write_text("#define VER @V@\n#define Q \"@Q@\"\n")
+    _meson_interp(tmp_path, (
+        "project('cfi', 'c')\n"
+        "cdata = configuration_data()\n"
+        "cdata.set('V', '42')\n"
+        "cdata.set_quoted('Q', 'str')\n"
+        "configure_file(input: 'in.h.in', output: 'in.h', configuration: cdata)\n"
+    ))
+    out = tmp_path / ".clap-meson-test" / "in.h"
+    assert out.exists()
+    content = out.read_text()
+    assert "42" in content
+
+
+def test_meson_install_headers_data(tmp_path):
+    (tmp_path / "a.h").write_text("// h\n")
+    interp = _meson_interp(tmp_path, (
+        "project('ih', 'c')\n"
+        "install_headers('a.h')\n"
+        "install_data('a.h', install_dir: 'share')\n"
+        "install_subdir('sub', install_dir: 'share')\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_test_and_benchmark_registration(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('tb', 'c')\n"
+        "exe = executable('t', 't.c')\n"
+        "test('t1', exe)\n"
+        "test('t2', exe, args: ['x'], timeout: 5, should_fail: false)\n"
+        "benchmark('b1', exe)\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_custom_target_multi_output(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('cmo', 'c')\n"
+        "py = find_program('python3')\n"
+        "ct = custom_target('multi', output: ['o1.h', 'o2.h'],\n"
+        "  command: [py, '-c', 'import sys\\nopen(sys.argv[1],\"w\").write(\"//a\")\\nopen(sys.argv[2],\"w\").write(\"//b\")', '@OUTPUT@'])\n"
+        "ct1 = ct[1]\n"
+        "executable('app', 'main.c', ct)\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_get_option_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('go', 'c', default_options: ['c_std=c11'])\n"
+        "x = get_option('c_std')\n"
+        "assert(x == 'c11')\n"
+        "y = get_option('buildtype')\n"
+        "z = get_option('nonexistent_opt_xyz')\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_join_paths_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('jp', 'c')\n"
+        "p = join_paths('a', 'b', 'c')\n"
+        "assert(p == 'a/b/c')\n"
+        "q = join_paths('a/b', '../c')\n"
+        "r = join_paths('/abs', 'x')\n"
+    ))
+    assert not any("assert" in w for w in interp.warnings)
+
+
+
+
+def test_meson_gnome_compile_resources_surface(tmp_path):
+    (tmp_path / "r.xml").write_text('<gresources><gresource prefix="/x"><file>a.txt</file></gresource></gresources>\n')
+    (tmp_path / "a.txt").write_text("data\n")
+    interp = _meson_interp(tmp_path, (
+        "project('gr', 'c')\n"
+        "gnome = import('gnome')\n"
+        "r = gnome.compile_resources('res', 'r.xml', c_name: 'my_res')\n"
+        "executable('app', 'main.c', r)\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_gnome_genmarshal_surface(tmp_path):
+    (tmp_path / "m.list").write_text("VOID:INT\n")
+    interp = _meson_interp(tmp_path, (
+        "project('gm', 'c')\n"
+        "gnome = import('gnome')\n"
+        "r = gnome.genmarshal('marshal', sources: 'm.list', prefix: 'my_marshal')\n"
+        "executable('app', 'main.c', r)\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_gnome_mkenums_surface(tmp_path):
+    (tmp_path / "e.h").write_text("typedef enum { X_ONE } XEnum;\n")
+    interp = _meson_interp(tmp_path, (
+        "project('gme', 'c')\n"
+        "gnome = import('gnome')\n"
+        "r = gnome.mkenums('enums', sources: 'e.h')\n"
+        "executable('app', 'main.c', r)\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_gnome_gdbus_codegen_surface(tmp_path):
+    (tmp_path / "if.xml").write_text('<node><interface name="org.x"/></node>\n')
+    interp = _meson_interp(tmp_path, (
+        "project('gdb', 'c')\n"
+        "gnome = import('gnome')\n"
+        "r = gnome.gdbus_codegen('ifc', 'if.xml')\n"
+        "executable('app', 'main.c', r)\n"
+    ))
+    assert interp is not None
+
+
+def test_meson_generator_process_surface(tmp_path):
+    interp = _meson_interp(tmp_path, (
+        "project('gp', 'c')\n"
+        "py = find_program('python3')\n"
+        "gen = generator(py, output: '@BASENAME@.h', arguments: ['-c', 'import sys'])\n"
+        "(tmp)\n"
+    ).replace("(tmp)\n", ""))
+    (tmp_path / "in.txt").write_text("x\n")
+    assert interp is not None
+
+
+def test_meson_static_and_shared_library_kinds(tmp_path):
+    for f in ("a.c",):
+        (tmp_path / f).write_text("int a(void) { return 1; }\n")
+    interp = _meson_interp(tmp_path, (
+        "project('kinds', 'c')\n"
+        "static_library('s', 'a.c')\n"
+        "shared_library('sh', 'a.c')\n"
+        "shared_module('sm', 'a.c')\n"
+        "library('l', 'a.c')\n"
+        "both_libraries('bl', 'a.c')\n"
+        "executable('e', 'a.c')\n"
+    ))
+    from clap_compiler.meson_parse import extract_targets
+    targets = extract_targets(interp)
+    names = [t["name"] for t in targets]
+    assert "s" in names and "sh" in names
+
+
+def test_meson_sourceset_surface(tmp_path):
+    """qemu's core build machinery: source_set() collecting unconditional
+    and config-keyed sources plus dependencies, apply() resolving the
+    pending entries against configuration data."""
+    for f in "abcd":
+        (tmp_path / ("%s.c" % f)).write_text("int %s(void) { return 0; }\n" % f)
+    interp = _meson_interp(tmp_path, (
+        "project('sst', 'c')\n"
+        "ss_mod = import('sourceset')\n"
+        "util_ss = ss_mod.source_set()\n"
+        "util_ss.add(files('a.c'))\n"
+        "util_ss.add('b.c')\n"
+        "dep = dependency('glib-2.0', required: false)\n"
+        "util_ss.add(dep)\n"
+        "cdata = configuration_data()\n"
+        "cdata.set('CONFIG_X', 1)\n"
+        "util_ss.add(when: 'CONFIG_X', if_true: files('c.c'))\n"
+        "util_ss.add(when: 'CONFIG_MISSING', if_true: files('d.c'))\n"
+        "applied = util_ss.apply(cdata)\n"
+        "static_library('util', sources: applied.sources(), dependencies: applied.dependencies())\n"
+    ))
+    from clap_compiler.meson_parse import extract_targets
+    targets = extract_targets(interp)
+    t = targets[0]
+    srcs = sorted(str(s) for s in t["sources"])
+    assert "a.c" in srcs and "b.c" in srcs and "c.c" in srcs, srcs
+    assert "d.c" not in srcs, srcs
+    assert "glib-2.0" in (t.get("libraries") or [])
+
+
+def test_zig_unwind_library_spelling_bypasses_runtime_interception():
+    """zig intercepts -lunwind with its own runtime archive whose unw_*
+    entries are hidden and which never carries _Ux86_64_getcontext — every
+    tree linking the system libunwind (sysprof inside glib, transitively
+    the whole gtk composition) died with the symbol undefined while gcc
+    linked the identical line. the -l: exact-filename form carries the
+    same linker semantics and zig does not intercept it."""
+    import sys as _sys
+    if "src" not in _sys.path:
+        _sys.path.insert(0, "src")
+    from clap_compiler.builder import library_flag
+    from clap_compiler.models import Toolchain
+    tc = Toolchain(name="zig", compiler="zig")
+    assert library_flag(tc, "unwind") == "-l:libunwind.so"
+    assert library_flag(tc, "unwind-generic") == "-l:libunwind-generic.so"
+    assert library_flag(tc, "m") == "-lm"
+    assert library_flag(tc, "-lm") == "-lm"
+    gcc = Toolchain(name="gcc", compiler="gcc")
+    assert library_flag(gcc, "unwind") == "-lunwind"

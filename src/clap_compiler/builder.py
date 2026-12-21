@@ -622,7 +622,18 @@ def define_flag(toolchain: Toolchain, definition: str) -> str:
 def library_flag(toolchain: Toolchain, library: str) -> str:
     if toolchain.name == "msvc":
         return library if library.lower().endswith(".lib") else library + ".lib"
-    return library if library.startswith("-l") else "-l" + library
+    if library.startswith("-l"):
+        return library
+    # zig intercepts -lunwind with its own runtime archive — compiler-runtime
+    # ownership is zig's truth, but its archive keeps the unw_* entry points
+    # hidden and never carries _Ux86_64_getcontext at all, so any tree linking
+    # the system libunwind (sysprof inside glib, transitively everything in
+    # the gtk composition) dies with the symbol undefined while gcc links the
+    # exact same line cleanly. the -l: exact-filename form carries identical
+    # linker semantics for the system library and zig does not intercept it.
+    if toolchain.name == "zig" and library in ("unwind", "unwind-generic"):
+        return "-l:lib" + library + ".so"
+    return "-l" + library
 
 
 def library_path_flag(toolchain: Toolchain, path: str) -> str:
