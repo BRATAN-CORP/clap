@@ -23353,7 +23353,7 @@ def test_meson_project_version_from_file(tmp_path):
     repr otherwise leaks into every soname and target name composed
     from the version."""
     sys.path.insert(0, "src")
-    from clap_compiler.meson_parse import Interpreter, extract_targets
+    from clap_compiler.meson_parse import Interpreter
 
     tree = tmp_path / "tree"
     tree.mkdir()
@@ -23954,7 +23954,6 @@ def test_multi_target_composition_failure_surfaces_in_report(tmp_path, monkeypat
 def test_multi_target_json_report_preserves_manifest_order(tmp_path, monkeypatch):
     """json output stays deterministic in manifest order even when the
     parallel scheduler completes leaves before their dependencies."""
-    import json as _json
     for idx in range(4):
         (tmp_path / f"u{idx}.c").write_text(f"int main(void) {{ return {idx} == {idx} ? 0 : 1; }}\n")
     entries = "\n".join(
@@ -24027,3 +24026,192 @@ def test_meson_whole_archive_donor_references_follow_positional_renaming(tmp_pat
     assert any("libcore-2.a" in str(f) for f in whole), whole
     assert not any(str(f).endswith("libcore.a") for f in whole), whole
     assert "core-2" in app["link"]
+
+
+def test_cmake_genex_evaluation_surface(tmp_path):
+    """generator-expression shapes cmake trees actually spell: BOOL conditionals,
+    nested angle brackets, CONFIG stitches, TARGET_PROPERTY lookups, quoted
+    literal payloads — the evaluator must answer or pass through honestly."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    (tmp_path / "unit.c").write_text("int unit(void) { return 1; }\n")
+    text = (
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(gx C)\n"
+        "add_library(core STATIC unit.c)\n"
+        "target_compile_options(core PRIVATE $<$<BOOL:1>:-Wall> $<$<CONFIG:Debug>:-O0>)\n"
+        'target_include_directories(core PRIVATE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}> $<INSTALL_INTERFACE:include>)\n'
+        "target_compile_definitions(core PRIVATE $<$<BOOL:OFF>:DISABLED> $<$<NOT:$<BOOL:0>>:ENABLED>)\n"
+        "add_executable(app unit.c)\n"
+        "target_link_libraries(app PRIVATE core $<$<BOOL:1>:m>)\n"
+    )
+    targets = parse_cmake_targets(text, base_dir=tmp_path)
+    assert any(t["name"] == "core" for t in targets)
+    assert any(t["name"] == "app" for t in targets)
+
+
+def test_cmake_conditional_and_loop_surface(tmp_path):
+    """if/elseif/else truthiness, foreach over lists and ranges, while loops,
+    string comparison operators — the control-flow vocabulary of real trees."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    (tmp_path / "a.c").write_text("int a(void) { return 1; }\n")
+    (tmp_path / "b.c").write_text("int b(void) { return 2; }\n")
+    text = (
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(cf C)\n"
+        "set(PICKED a.c)\n"
+        "if(DEFINED PICKED AND NOT PICKED STREQUAL \"\")\n"
+        "  set(SRCS ${PICKED})\n"
+        "elseif(EXISTS b.c)\n"
+        "  set(SRCS b.c)\n"
+        "else()\n"
+        "  set(SRCS none.c)\n"
+        "endif()\n"
+        "foreach(extra IN ITEMS b.c)\n"
+        "  list(APPEND SRCS ${extra})\n"
+        "endforeach()\n"
+        "set(idx 0)\n"
+        "while(idx LESS 1)\n"
+        "  math(EXPR idx \"${idx} + 1\")\n"
+        "endwhile()\n"
+        "add_library(cf STATIC ${SRCS})\n"
+    )
+    targets = parse_cmake_targets(text, base_dir=tmp_path)
+    cf = next((t for t in targets if t["name"] == "cf"), None)
+    assert cf is not None
+    sources = " ".join(str(s) for s in cf.get("sources", []))
+    assert "a.c" in sources
+
+
+def test_cmake_string_manipulation_surface(tmp_path):
+    """string(REPLACE/REGEX/SUBSTRING/TOUPPER), list operations, variable
+    expansion forms — the text-munging backbone of configure-time cmake."""
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    (tmp_path / "x.c").write_text("int x(void) { return 1; }\n")
+    text = (
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(sm C)\n"
+        "set(NAME x)\n"
+        "string(TOUPPER ${NAME} NAME_UP)\n"
+        "string(REPLACE \"X\" \"x\" NAME_LOW ${NAME_UP})\n"
+        "set(FULL \"${NAME_LOW}.c\")\n"
+        "list(LENGTH FULL count)\n"
+        "list(GET FULL 0 first)\n"
+        "string(SUBSTRING ${FULL} 0 1 initial)\n"
+        "add_library(sm STATIC ${FULL})\n"
+        "set_target_properties(sm PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR})\n"
+    )
+    targets = parse_cmake_targets(text, base_dir=tmp_path)
+    assert any(t["name"] == "sm" for t in targets)
+
+
+def test_cmake_install_and_alias_surface(tmp_path):
+    from clap_compiler.cmake_parse import parse_cmake_targets
+    (tmp_path / "lib.c").write_text("int lib(void) { return 1; }\n")
+    text = (
+        "cmake_minimum_required(VERSION 3.16)\n"
+        "project(ia C)\n"
+        "add_library(real STATIC lib.c)\n"
+        "add_library(aliased ALIAS real)\n"
+        "install(TARGETS real ARCHIVE DESTINATION lib)\n"
+        "install(FILES lib.h DESTINATION include)\n"
+        "add_executable(consumer lib.c)\n"
+        "target_link_libraries(consumer PRIVATE aliased)\n"
+        "enable_testing()\n"
+        "add_test(NAME smoke COMMAND consumer)\n"
+    )
+    targets = parse_cmake_targets(text, base_dir=tmp_path)
+    names = [t["name"] for t in targets]
+    assert "real" in names and "consumer" in names
+
+
+def test_meson_conditional_and_foreach_surface(tmp_path):
+    """if/elif/else truthiness over options and version_compare, foreach over
+    arrays and dicts, continue/break — control flow real trees spell."""
+    import sys as _sys
+    _sys.path.insert(0, "src")
+    (tmp_path / "meson.build").write_text(
+        "project('cf', 'c', version: '1.2.3')\n"
+        "srcs = []\n"
+        "if true\n  srcs += 'a.c'\nendif\n"
+        "foreach x : ['b.c', 'skip.c', 'd.c']\n"
+        "  if x == 'skip.c'\n    continue\n  endif\n"
+        "  srcs += x\nendforeach\n"
+        "version = '1.2.3'\n"
+        "if version_compare(version, '>=1.0')\n  srcs += 'e.c'\nendif\n"
+        "executable('app', srcs)\n"
+    )
+    for name in ("a.c", "b.c", "d.c", "e.c"):
+        (tmp_path / name).write_text("int main(void) { return 0; }\n")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(str(tmp_path), str(tmp_path / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    app = targets[0]
+    joined = " ".join(app["sources"])
+    assert "a.c" in joined and "b.c" in joined and "d.c" in joined
+    assert "skip.c" not in joined
+
+
+def test_meson_string_methods_surface(tmp_path):
+    """split/join/contains/startswith/endswith/replace/underscorify/to_upper/
+    to_lower/substring — the string method vocabulary."""
+    import sys as _sys
+    _sys.path.insert(0, "src")
+    (tmp_path / "meson.build").write_text(
+        "project('sm', 'c')\n"
+        "name = 'Hello-World.c'\n"
+        "low = name.to_lower()\n"
+        "under = low.underscorify()\n"
+        "if under.contains('_world') and under.startswith('hello')\n"
+        "  parts = under.split('_')\n"
+        "  joined = parts[0]\n"
+        "endif\n"
+        "upper = name.to_upper()\n"
+        "rep = name.replace('-', '_')\n"
+        "executable('app', 'main.c')\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(str(tmp_path), str(tmp_path / ".clap-meson-test"))
+    interp.run()
+    assert extract_targets(interp)
+
+
+def test_meson_dict_and_array_methods_surface(tmp_path):
+    import sys as _sys
+    _sys.path.insert(0, "src")
+    (tmp_path / "meson.build").write_text(
+        "project('da', 'c')\n"
+        "d = {'a': '1', 'b': '2'}\n"
+        "keys = d.keys()\n"
+        "if d.has_key('a')\n  val = d.get('a', 'x')\nendif\n"
+        "arr = [1, 2, 3]\n"
+        "if arr.length() == 3\n  first = arr[0]\nendif\n"
+        "arr += 4\n"
+        "if arr.contains(4)\n  srcs = ['main.c']\nendif\n"
+        "executable('app', srcs)\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(str(tmp_path), str(tmp_path / ".clap-meson-test"))
+    interp.run()
+    assert extract_targets(interp)
+
+
+def test_meson_math_and_comparison_surface(tmp_path):
+    import sys as _sys
+    _sys.path.insert(0, "src")
+    (tmp_path / "meson.build").write_text(
+        "project('mc', 'c')\n"
+        "x = 5\n"
+        "y = x * 2 + 1\n"
+        "if y == 11 and x != 4\n  z = y / 2\nendif\n"
+        "if x >= 5 and x <= 10\n  w = x % 3\nendif\n"
+        "big = x > 3 ? 'yes' : 'no'\n"
+        "executable('app', 'main.c')\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(str(tmp_path), str(tmp_path / ".clap-meson-test"))
+    interp.run()
+    assert extract_targets(interp)
