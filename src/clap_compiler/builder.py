@@ -252,6 +252,37 @@ def _ninja_value(value: str) -> str:
     return value.replace("$", "$$")
 
 
+def _zig_isystem_resolution_shim(flags):
+    """zig cc include resolution diverges from gcc/clang in two ways: its
+    builtin system directories precede user -isystem directories, and the
+    mere presence of -isystem for a path poisons even a plain -I of the
+    same path — the vendored copy is never found. qemu's vendored
+    linux-headers lose to the host's older kernel headers under zig where
+    gcc honors the tree's intent in both orders. the only spelling zig
+    resolves like gcc is a plain -I with the -isystem form removed
+    entirely, so the shim rewrites: warning suppression for those paths is
+    the cost, and no tree in the validation fleet compiles fatal warnings
+    out of its vendored kernel headers.
+    """
+    out = []
+    idx = 0
+    changed = False
+    while idx < len(flags):
+        token = flags[idx]
+        if token == "-isystem" and idx + 1 < len(flags):
+            out.append("-I" + flags[idx + 1])
+            idx += 2
+            changed = True
+            continue
+        if token.startswith("-isystem") and len(token) > len("-isystem"):
+            out.append("-I" + token[len("-isystem"):])
+            changed = True
+        else:
+            out.append(token)
+        idx += 1
+    return out if changed else list(flags)
+
+
 def _compile_command(
     source: Path,
     object_file: Path,
@@ -264,6 +295,8 @@ def _compile_command(
     assembly: bool = False,
     preprocess: bool = False,
 ) -> List[str]:
+    if toolchain.name == "zig":
+        flags = _zig_isystem_resolution_shim(list(flags))
     command = _base_command(toolchain, cpp, target)
     if assembly:
         if toolchain.name == "msvc":

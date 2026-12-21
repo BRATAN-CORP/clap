@@ -25163,3 +25163,13 @@ def test_adoption_synthesizes_config_host_mak(tmp_path):
     mak = tmp_path / ".clap-meson" / "config-host.mak"
     assert mak.exists()
     assert "TARGET_DIRS=" in mak.read_text()
+
+
+def test_zig_isystem_resolution_shim():
+    from clap_compiler.builder import _zig_isystem_resolution_shim
+    # pair form rewrites to joined -I, dropping the -isystem spelling
+    assert _zig_isystem_resolution_shim(["-isystem", "/x/y", "-c"]) == ["-I/x/y", "-c"]
+    # joined form rewrites in place
+    assert _zig_isystem_resolution_shim(["-isystem/z", "-O2"]) == ["-I/z", "-O2"]
+    # no isystem tokens — identity
+    assert _zig_isystem_resolution_shim(["-O2", "-Wall"]) == ["-O2", "-Wall"]
