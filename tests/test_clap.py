@@ -24437,3 +24437,76 @@ def test_meson_math_surface(tmp_path):
         "assert(not false)\n"
     ))
     assert not any("assert" in w for w in interp.warnings), interp.warnings[:3]
+
+
+def test_meson_link_args_version_script_pair_folds(tmp_path):
+    """meson spells link_args: ['-Wl,--version-script', join_paths(...)]
+    as two tokens; the linker consumes the next argv as the value, but the
+    zig driver inspects bare path tokens as compile inputs first and dies
+    on .sym extensions. extraction folds the pair into comma-joined form."""
+    interp = _meson_interp(tmp_path, (
+        "project('vs', 'c')\n"
+        "shared_library('foo', 'foo.c',\n"
+        "  link_args: ['-Wl,--version-script', meson.current_source_dir() / 'foo.sym',\n"
+        "              '-Wl,--wrap', 'malloc',\n"
+        "              '-Wl,-z,now'])\n"
+    ))
+    (tmp_path / "foo.c").write_text("int foo(void) { return 1; }\n")
+    from clap_compiler.meson_parse import extract_targets
+    targets = extract_targets(interp)
+    foo = next((t for t in targets if t["name"] == "foo"), None)
+    assert foo is not None
+    flags = foo.get("link_flags") or []
+    joined = [f for f in flags if f.startswith("-Wl,--version-script,")]
+    assert joined, flags
+    assert joined[0].endswith("/foo.sym")
+    assert "-Wl,--wrap,malloc" in flags
+    assert "-Wl,-z,now" in flags
+    # no lone bare .sym token survives as a separate flag entry
+    assert not any(f.endswith("foo.sym") and not f.startswith("-Wl,") for f in flags)
+
+
+def test_meson_override_dependency_self_reference_keeps_pkgconfig_surface(tmp_path):
+    """qemu's glib chain: declare_dependency(dependencies: [glib_pc]) then
+    meson.override_dependency('glib-2.0', glib). substituting the inner
+    pkg-config probe back into the wrapping override collapses the closure
+    into a self-loop — the SystemDep never enters as itself and every
+    consumer compiles without the glib include surface (qemu 56/57)."""
+    interp = _meson_interp(tmp_path, (
+        "project('qd', 'c')\n"
+        "glib_pc = dependency('glib-2.0', method: 'pkg-config')\n"
+        "glib = declare_dependency(dependencies: [glib_pc], version: glib_pc.version())\n"
+        "meson.override_dependency('glib-2.0', glib)\n"
+        "consumer = dependency('glib-2.0')\n"
+        "executable('app', 'main.c', dependencies: [consumer])\n"
+    ))
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    from clap_compiler.meson_parse import extract_targets
+    targets = extract_targets(interp)
+    app = targets[0]
+    sysinc = app.get("system_includes") or []
+    assert any("glib-2.0" in p for p in sysinc), sysinc
+    assert "glib-2.0" in (app.get("libraries") or [])
+
+
+def test_meson_override_dependency_other_names_still_substitute_inside_closure(tmp_path):
+    """the circularity guard suppresses only the override's own name: a
+    dep nested inside an override whose name differs must still ride its
+    override object, exactly like glib depending on a tree-overridden pcre2."""
+    interp = _meson_interp(tmp_path, (
+        "project('qd2', 'c')\n"
+        "inner_lib = static_library('pcre2inner', 'p.c')\n"
+        "pc_idep = declare_dependency(link_with: inner_lib)\n"
+        "meson.override_dependency('pcre2-8', pc_idep)\n"
+        "glib_pc = dependency('pcre2-8', required: false)\n"
+        "wrap = declare_dependency(dependencies: [glib_pc])\n"
+        "meson.override_dependency('glib-2.0', wrap)\n"
+        "consumer = dependency('glib-2.0')\n"
+        "executable('app', 'main.c', 'p.c', dependencies: [consumer])\n"
+    ))
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    (tmp_path / "p.c").write_text("int p(void) { return 1; }\n")
+    from clap_compiler.meson_parse import extract_targets
+    targets = extract_targets(interp)
+    app = next(t for t in targets if t["name"] == "app")
+    assert "pcre2inner" in (app.get("link") or []), app.get("link")

@@ -5299,7 +5299,21 @@ def extract_targets(interp: Interpreter):
             # surface. walk the closure breadth-first instead of the flat list.
             overrides = getattr(interp, "_dep_overrides", {})
 
-            def _substitute_overridden(item):
+            # circularity guard: the substitution must never fire for the
+            # very name whose override object contains the probe — qemu's
+            # glib declare_dependency wraps the pkg-config probe for
+            # glib-2.0 and then overrides glib-2.0 with itself; substituting
+            # the inner probe back into the wrapping dep collapses the
+            # closure into a self-loop and the real pkg-config include
+            # surface never reaches any consumer. other names inside the
+            # closure substitute normally: glib depending on a pcre2 the
+            # tree overrides must still ride the pcre2 override.
+            override_names_by_id = {}
+            for _oname, _odep in overrides.items():
+                if _odep is not None:
+                    override_names_by_id.setdefault(id(_odep), set()).add(_oname)
+
+            def _substitute_overridden(item, suppressed_names=frozenset()):
                 # composition truth: a probe that answered from the host before
                 # the tree's own override registered is circularity fallout —
                 # gtk's glib → gobject-introspection → cairo → gobject chain
@@ -5307,7 +5321,7 @@ def extract_targets(interp: Interpreter):
                 # even order the evaluation. once the tree materializes the
                 # dependency, the override is the only honest answer for every
                 # consumer, regardless of when the probe fired.
-                if isinstance(item, SystemDep) and item.name in overrides and overrides[item.name] is not None:
+                if isinstance(item, SystemDep) and item.name in overrides and overrides[item.name] is not None and item.name not in suppressed_names:
                     return overrides[item.name]
                 return item
 
@@ -5323,8 +5337,9 @@ def extract_targets(interp: Interpreter):
                 if isinstance(item, InternalDep):
                     nested = item.kwargs.get("dependencies")
                     if nested is not None:
+                        suppressed = override_names_by_id.get(id(item), frozenset())
                         worklist.extend(
-                            _substitute_overridden(entry)
+                            _substitute_overridden(entry, suppressed_names=suppressed)
                             for entry in _flatten(nested if isinstance(nested, list) else [nested])
                         )
             # meson truth: a static library's link edges propagate
@@ -5741,6 +5756,38 @@ def extract_targets(interp: Interpreter):
                 for la in _flatten(raw_link_args if isinstance(raw_link_args, list) else [raw_link_args]):
                     if isinstance(la, str) and la:
                         target_link_args.append(la)
+            # meson truth: link_args reaches the linker verbatim, where
+            # `--version-script FILE` consumes its value as the NEXT argv
+            # token regardless of spelling. the zig driver inspects every
+            # bare path token as a compile input first and dies on the
+            # extension — mesa's vulkan.sym chain exactly so — while the
+            # comma-joined single-token form carries identical linker
+            # semantics. fold the pair at extraction so the value never
+            # surfaces as a lone path on the link line.
+            _value_taking_linker_flags = (
+                "-Wl,--version-script",
+                "-Wl,-soname",
+                "-Wl,--out-implib",
+                "-Wl,-rpath",
+                "-Wl,--dynamic-linker",
+                "-Wl,--defsym",
+                "-Wl,--wrap",
+            )
+            folded = []
+            idx = 0
+            while idx < len(target_link_args):
+                tok = target_link_args[idx]
+                if (
+                    tok in _value_taking_linker_flags
+                    and idx + 1 < len(target_link_args)
+                    and not target_link_args[idx + 1].startswith("-")
+                ):
+                    folded.append(tok + "," + target_link_args[idx + 1])
+                    idx += 2
+                    continue
+                folded.append(tok)
+                idx += 1
+            target_link_args = folded
             # meson truth: link_whole accepts generated archive files too —
             # accesskit-c builds its rust staticlib through cargo in a custom
             # target and spells link_whole: rust_artifacts[0] exactly so. the
