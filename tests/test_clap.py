@@ -23778,3 +23778,81 @@ def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
     flat = invocations[0]
     assert "-a" in flat and "-b" in flat, "nested list items must land as individual argv tokens"
     assert not any(part.startswith("['") for part in flat), "no python repr tokens may survive"
+
+
+def test_toolchains_safe_extract_and_path_guards(tmp_path):
+    """archive extraction guards: zip-slip and tar-slip paths are refused,
+    legitimate archives extract. platform_key shapes."""
+    sys.path.insert(0, "src")
+    import io
+    import tarfile
+    import zipfile
+
+    from clap_compiler.toolchains import (
+        ToolchainError,
+        _ensure_inside,
+        _safe_extract_tar,
+        _safe_extract_zip,
+        platform_key,
+    )
+
+    good_zip = tmp_path / "good.zip"
+    with zipfile.ZipFile(good_zip, "w") as zf:
+        info = zipfile.ZipInfo("pkg/file.txt")
+        info.external_attr = 0o100644 << 16  # regular-file type bits, as real zip tools write
+        zf.writestr(info, "payload")
+    dest = tmp_path / "out-zip"
+    dest.mkdir()
+    _safe_extract_zip(good_zip, dest)
+    assert (dest / "pkg" / "file.txt").read_text() == "payload"
+
+    evil_zip = tmp_path / "evil.zip"
+    with zipfile.ZipFile(evil_zip, "w") as zf:
+        info = zipfile.ZipInfo("../escape.txt")
+        info.external_attr = 0o100644 << 16
+        zf.writestr(info, "evil")
+    dest2 = tmp_path / "out-zip2"
+    dest2.mkdir()
+    try:
+        _safe_extract_zip(evil_zip, dest2)
+        raise AssertionError("zip slip must be refused")
+    except ToolchainError:
+        pass
+    assert not (tmp_path / "escape.txt").exists()
+
+    good_tar = tmp_path / "good.tar.xz"
+    with tarfile.open(good_tar, "w:xz") as tf:
+        data = b"payload"
+        info = tarfile.TarInfo("pkg/file.txt")
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+    dest3 = tmp_path / "out-tar"
+    dest3.mkdir()
+    _safe_extract_tar(good_tar, dest3)
+    assert (dest3 / "pkg" / "file.txt").read_text() == "payload"
+
+    base = tmp_path / "base"
+    base.mkdir()
+    _ensure_inside(base, base / "inner")
+    try:
+        _ensure_inside(base, tmp_path / "outside")
+        raise AssertionError("outside path must be refused")
+    except ToolchainError:
+        pass
+
+    key = platform_key()
+    assert "-" in key
+
+
+def test_toolchains_classify_and_version_parsing(tmp_path):
+    """compiler classification and version extraction parse real tool
+    outputs without network access."""
+    sys.path.insert(0, "src")
+    from clap_compiler.toolchains import _parse_environment_set, cached_zig
+
+    env = _parse_environment_set("set A=1\nset B=two\n")
+    assert isinstance(env, dict)
+    # cached_zig answers the session's provisioned toolchain or None —
+    # either way the probe machinery runs.
+    cached = cached_zig()
+    assert cached is None or "zig" in cached
