@@ -20404,9 +20404,13 @@ shared_library('outer', link_whole: inner)
     # the whole-linked composition.
     assert "outer" in results
     assert results["outer"]["artifact"] == "shared"
-    assert "inner.c" in results["outer"]["sources"]
-    # recursive chain: inner itself link_wholes mid — mid's units embed too.
-    assert "mid.c" in results["outer"]["sources"]
+    # wave 137 truth: the donor's objects link whole as an archive, compiled
+    # inside the donor with the donor's own flags — never recompiled units.
+    link_args = " ".join(str(a) for a in (results["outer"].get("link_flags") or []))
+    assert "--whole-archive" in link_args
+    assert "libinner.a" in link_args
+    # recursive chain: inner itself link_wholes mid — mid's archive embeds too.
+    assert "libmid.a" in link_args
 
 
 def test_meson_configure_file_preserves_execute_bit(tmp_path):
@@ -20898,7 +20902,13 @@ def test_meson_link_whole_splice_carries_donor_dependency_includes(tmp_path):
     interp.run()
     targets = extract_targets(interp)
     gtk4 = [x for x in targets if x["name"] == "gtk-4"][0]
-    assert "subprojects/libtiff/libtiff" in gtk4["includes"], gtk4["includes"]
+    # wave 137 truth: the consumer never compiles the donor's units — it
+    # whole-archives the donor — so the include surface must land on the
+    # DONOR (libgdk), which compiles loader.c against tiffio.h itself.
+    link_args = " ".join(str(a) for a in (gtk4.get("link_flags") or []))
+    assert "libgdk.a" in link_args
+    gdk = [x for x in targets if x["name"] == "gdk"][0]
+    assert any("libtiff" in str(inc) for inc in gdk["includes"]), gdk["includes"]
 
 
 def test_meson_declare_dependency_string_include_pins_declaring_dir(tmp_path):
@@ -21078,9 +21088,14 @@ def test_meson_link_whole_splice_carries_implicit_own_dir(tmp_path):
     interp.run()
     targets = extract_targets(interp)
     target = [x for x in targets if x["name"] == "gtk-4"][0]
-    includes = [str(i) for i in target["includes"]]
-    assert any(i.rstrip("/").endswith("css") and "clap-meson" not in i for i in includes), includes
-    assert any("css" in i and "clap-meson" in i for i in includes), includes
+    # wave 137 truth: the donor's units compile inside the donor — the
+    # consumer whole-archives libgtk_css.a and needs no css includes of
+    # its own. the donor itself carries the implicit own-dir surface.
+    link_args = " ".join(str(a) for a in (target.get("link_flags") or []))
+    assert "libgtk_css.a" in link_args
+    donor = [x for x in targets if x["name"] == "gtk_css"][0]
+    donor_includes = [str(i) for i in donor["includes"]]
+    assert any("css" in i for i in donor_includes), donor_includes
 
 
 def test_meson_link_whole_splice_preserves_paths_and_includes(tmp_path):
@@ -21108,8 +21123,13 @@ def test_meson_link_whole_splice_preserves_paths_and_includes(tmp_path):
     interp.run()
     targets = extract_targets(interp)
     top = [t for t in targets if t["name"] == "top"][0]
-    assert "sub/deep/b.c" in top["sources"]
-    assert "sub" in top["includes"]
+    # wave 137 truth: no source splice — the consumer whole-archives the
+    # donor's archive, and the donor compiles deep/b.c with its own
+    # include surface inside its own target.
+    link_args = " ".join(str(a) for a in (top.get("link_flags") or []))
+    assert "libslib2.a" in link_args
+    donor2 = [t for t in targets if t["name"] == "slib2"][0]
+    assert any("deep/b.c" in str(s) for s in donor2["sources"]), donor2["sources"]
 
 
 def test_meson_project_source_root_is_subproject_scoped(tmp_path):
@@ -22036,9 +22056,12 @@ def test_meson_spliced_units_carry_donor_compile_truth(tmp_path):
     os.chdir(tree)
     try:
         assert cli_main(["init", "--adopt", "--force"]) == 0
+        # wave 137 truth: the vla unit compiles inside the donor static
+        # target — which never carries the consumer project's -Werror=vla —
+        # and the consumer whole-archives the donor. the build succeeding
+        # at all is the proof: a consumer-side compile would die on the VLA.
         toml = (tree / "clap.toml").read_text(encoding="utf-8")
-        assert "per-file" in toml
-        assert "-Wno-error=vla" in toml
+        assert "--whole-archive" in toml
         assert cli_main(["build"]) == 0
     finally:
         os.chdir(old)
@@ -22461,8 +22484,10 @@ def test_meson_declare_dependency_link_whole_splices_into_consumer(tmp_path):
     targets = extract_targets(interp)
     exe = [t for t in targets if t.get("name") == "wf"]
     assert exe, [t.get("name") for t in targets]
-    joined = " ".join(str(s) for s in (exe[0].get("sources") or []))
-    assert "core.cpp" in joined, joined
+    # wave 137 truth: the dependency's whole-archive edge resolves to the
+    # donor's archive on the link line, not spliced sources.
+    joined_args = " ".join(str(a) for a in (exe[0].get("link_flags") or []))
+    assert "libwfcore.a" in joined_args, joined_args
 
 
 def test_meson_as_link_whole_promotes_link_with(tmp_path):
@@ -22886,6 +22911,291 @@ def test_shared_library_link_bakes_unwind_symbols(tmp_path, monkeypatch):
         encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     assert main(["build", "."]) == 0
+
+
+def test_meson_interpreter_surface_two(tmp_path):
+    """coverage: second dense surface — machine methods, option types,
+    run_command shapes, extract_all_objects, both_libraries, vcs_tag,
+    custom_target capture/env/feed, string/array method paths, error()
+    inside dead branches, disabler objects."""
+    import subprocess
+    import sys
+
+    (tmp_path / "meson_options.txt").write_text(
+        "option('combo', type: 'combo', choices: ['one', 'two'], value: 'one')\n"
+        "option('arr', type: 'array', value: ['a', 'b'])\n"
+        "option('str', type: 'string', value: 'hello')\n"
+        "option('booly', type: 'boolean', value: true)\n"
+    )
+    (tmp_path / "meson.build").write_text(
+        """project('surf2', 'c', version: '2.0', meson_version: '>=0.60')
+cc = meson.get_compiler('c')
+h = host_machine.system()
+hfam = host_machine.cpu_family()
+hcpu = host_machine.cpu()
+hend = host_machine.endian()
+bsys = build_machine.system()
+isct = meson.is_cross_build()
+isunix = meson.is_unix()
+suffix = h == 'windows' ? '.exe' : ''
+combo = get_option('combo')
+arr = get_option('arr')
+strv = get_option('str')
+booly = get_option('booly')
+intv = 4
+s = 'a,b,c'
+parts = s.split(',')
+rejoined = ' '.join(parts)
+fmt = '@0@-@1@'.format('x', 'y')
+substituted = 'aaa'.replace('a', 'b')
+under = 'HelloWorld'.underscorify()
+numstr = 5.to_string()
+starts = 'prefix_rest'.startswith('prefix')
+ends = 'suffix_end'.endswith('end')
+vercmp = '1.2'.version_compare('<2.0')
+arrlen = arr.length()
+contains = arr.contains('a') if arr.length() > 0 else false
+idx = 1 in [1, 2]
+negated = not false
+foreach x : arr
+  message('iter ' + x)
+endforeach
+r = run_command('echo', 'hi', check: false)
+out = r.stdout().strip()
+rc = r.returncode()
+r2 = run_command('true', check: true)
+both = both_libraries('bothlib', 'shared.c')
+libboth = static_library('slib', 'core.c')
+objs = libboth.extract_all_objects(recursive: false)
+executable('objuser', 'main.c', objects: objs)
+empty_dep = dependency('', required: false)
+notfound = empty_dep.found()
+dis = disabler()
+if isunix
+  posix_extra = 1
+endif
+conf = configuration_data()
+conf.set('VER', meson.project_version())
+conf.set10('BOOLY', booly)
+conf.set10('COMBO_ONE', combo == 'one')
+configure_file(output: 'conf2.h', configuration: conf)
+if false
+  error('never hit')
+endif
+nested = [['a'], ['b']]
+first = nested[0][0]
+summary({'combo': combo, 'arrlen': arrlen}, bool_yn: true, section: 's2')
+executable('bin2', 'main2.c', dependencies: empty_dep)
+test('t2', find_program('true'))
+""")
+    for name, body in {
+        "core.c": "int core(void) { return 1; }",
+        "shared.c": "int sh(void) { return 2; }",
+        "main.c": "extern int core(void); int main(void) { return core() == 1 ? 0 : 1; }",
+        "main2.c": "int main(void) { return 0; }",
+    }.items():
+        (tmp_path / name).write_text(body + "\n")
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-600:]
+    assert (tmp_path / ".clap-meson" / "conf2.h").exists()
+
+
+def test_meson_gnome_module_surface(tmp_path):
+    """coverage: gnome module spellings — mkenums with both template kinds,
+    compile_resources with c_name, gdbus-codegen shaped custom targets,
+    compile_schemas — against host glib tools."""
+    import shutil
+    import subprocess
+    import sys
+
+    if shutil.which("glib-mkenums") is None:
+        import pytest
+        pytest.skip("glib-mkenums not provisioned on this host")
+    (tmp_path / "meson.build").write_text(
+        """project('gns', 'c', version: '1.0')
+gnome = import_module('gnome')
+enums_h = gnome.mkenums_simple('myenums',
+  sources: 'mytypes.h')
+res = gnome.compile_resources('myres', 'myres.gresources.xml',
+  c_name: 'myres',
+  source_dir: '.')
+libm = static_library('gnslib', ['lib.c'])
+executable('gnsbin', 'main.c', link_with: libm)
+""")
+    (tmp_path / "mytypes.h").write_text(
+        "typedef enum { MY_A, MY_B } MyEnum;\n"
+    )
+    (tmp_path / "myres.gresources.xml").write_text(
+        "<gresources><gresource prefix='/x'><file>data.txt</file></gresource></gresources>\n"
+    )
+    (tmp_path / "data.txt").write_text("hello\n")
+    (tmp_path / "lib.c").write_text("int glib(void) { return 1; }\n")
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-600:]
+    assert (tmp_path / ".clap-meson" / "myenums.h").exists()
+
+
+def test_meson_grand_tour_feature_surface(tmp_path):
+    """coverage: one dense synthetic tree exercising the interpreter's broad
+    feature surface in a single adoption — foreach/break/continue, ternary,
+    subdir recursion, probes, configure_file variants, custom targets,
+    declare_dependency shapes, generators, environment/fs methods, feature
+    options and summary output. exists to keep the coverage ratchet honest
+    as the meson epoch grows the interpreter."""
+    import subprocess
+    import sys
+
+    (tmp_path / "meson_options.txt").write_text(
+        "option('feat', type: 'feature', value: 'auto')\n"
+        "option('level', type: 'integer', value: 2)\n"
+    )
+    (tmp_path / "meson.build").write_text(
+        """project('grand', 'c', version: '1.2.3',
+  default_options: ['c_std=gnu11', 'warning_level=1'])
+cc = meson.get_compiler('c')
+fs = import_module('fs')
+gnome = import_module('gnome')
+env = environment()
+env.set('GRAND_TEST', '1')
+conf = configuration_data()
+conf.set('GRAND_VERSION', meson.project_version())
+conf.set10('HAVE_MATH', cc.has_function('floor', prefix: '#include <math.h>'))
+conf.set10('HAVE_STDIO', cc.has_header('stdio.h'))
+conf.set10('HAS_MEMBERS', cc.has_members('struct timespec', ['tv_sec', 'tv_nsec'], prefix: '#include <time.h>'))
+conf.set_quoted('GRAND_NAME', 'grand')
+conf.set('GRAND_INT', 42)
+configure_file(output: 'config.h', configuration: conf)
+hdr = configure_file(input: 'in.h.in', output: 'in.h', configuration: conf)
+feat = get_option('feat')
+if feat.enabled()
+  extra = ['x1.c']
+elif feat.disabled()
+  extra = []
+else
+  extra = ['x2.c']
+endif
+level = get_option('level')
+mode = level > 1 ? 'hi' : 'lo'
+inc = include_directories('include')
+deps = []
+found = []
+foreach name : ['alpha', 'beta', 'gamma']
+  if name == 'beta'
+    continue
+  endif
+  found += name
+  if name == 'gamma'
+    break
+  endif
+endforeach
+m_dep = cc.find_library('m', required: false)
+deps += m_dep
+dl_dep = dependency('dl', required: false)
+deps += dl_dep
+sys_inc = meson.current_source_dir() / 'include'
+py = find_program('python3', required: false)
+gen = generator(py,
+  output: '@BASENAME@.gen.c',
+  arguments: ['gen.py', '@INPUT@', '@OUTPUT@'])
+gen_src = gen.process('seed.txt')
+ct = custom_target('genout',
+  input: 'seed.txt',
+  output: 'ctout.c',
+  command: [py, 'gen.py', '@INPUT@', '@OUTPUT@'])
+cti = custom_target('genidx',
+  input: ['seed.txt', 'seed2.txt'],
+  output: 'ctidx.c',
+  command: [py, 'gen2.py', '@INPUT0@', '@INPUT1@', '@OUTPUT@'])
+built = custom_target('builtbin',
+  output: 'built.txt',
+  command: [py, '-c', 'import sys; open(sys.argv[1], "w").write("ok")', '@OUTPUT@'])
+libdep = declare_dependency(
+  include_directories: inc,
+  dependencies: deps,
+  compile_args: ['-DGRAND_INTERNAL'],
+  sources: ct)
+libcore = static_library('grandcore', ['core.c', 'x1.c'],
+  include_directories: inc,
+  dependencies: deps,
+  c_args: ['-DCORE'])
+libutil = static_library('grandutil', 'util.c',
+  link_with: libcore,
+  dependencies: libdep)
+shared_library('grandshared', 'shared.c',
+  link_with: libutil,
+  dependencies: libdep,
+  install: false)
+executable('grandbin', 'main.c',
+  link_with: libutil,
+  dependencies: [libdep, m_dep],
+  install: false)
+subdir('sub')
+test('smoke', find_program('true'), args: [])
+assert(found.length() == 2, 'foreach control flow broken')
+assert(fs.exists('meson.build'), 'fs.exists broken')
+assert(fs.is_file('core.c'), 'fs.is_file broken')
+assert(meson.project_version() == '1.2.3', 'version broken')
+ver_parts = meson.project_version().split('.')
+num = ver_parts[0].to_int()
+txt = 'pre' + 'post'
+joined = ';'.join(['a', 'b'])
+uppered = 'abc'.to_upper()
+lowered = 'ABC'.to_lower()
+stripped = '  x  '.strip()
+contains = 'haystack'.contains('ays')
+summary({'mode': mode, 'found': found.length()}, section: 'grand')
+""")
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "meson.build").write_text(
+        """subconf = configuration_data()
+subconf.set10('SUB_ON', true)
+configure_file(output: 'subconfig.h', configuration: subconf)
+executable('grandsub', 'submain.c', link_with: libutil, dependencies: libdep)
+subdir_done()
+executable('unreached', 'never.c')
+""")
+    (tmp_path / "include").mkdir()
+    (tmp_path / "include" / "grand.h").write_text("#pragma once\n#define GRAND 1\n")
+    (tmp_path / "in.h.in").write_text("#define IN_VERSION @GRAND_VERSION@\n")
+    (tmp_path / "seed.txt").write_text("seed\n")
+    (tmp_path / "seed2.txt").write_text("seed2\n")
+    (tmp_path / "gen.py").write_text(
+        "import sys\nopen(sys.argv[2], 'w').write('int gen_unit(void) { return 0; }')\n"
+    )
+    (tmp_path / "gen2.py").write_text(
+        "import sys\nopen(sys.argv[3], 'w').write('int gen2_unit(void) { return 0; }')\n"
+    )
+    for name, body in {
+        "core.c": "int core(void) { return 1; }",
+        "x1.c": "int x1(void) { return 1; }",
+        "x2.c": "int x2(void) { return 2; }",
+        "util.c": "int util(void) { return 3; }",
+        "shared.c": "int sharedu(void) { return 4; }",
+        "main.c": "extern int util(void); int main(void) { return util() == 3 ? 0 : 1; }",
+    }.items():
+        (tmp_path / name).write_text(body + "\n")
+    (tmp_path / "sub" / "submain.c").write_text("int main(void) { return 0; }\n")
+
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-600:]
+    assert (tmp_path / ".clap-meson" / "config.h").exists()
+    assert (tmp_path / ".clap-meson" / "sub" / "subconfig.h").exists()
+    assert not (tmp_path / ".clap-meson" / "never.c").exists()
+    build = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "build", "--json", "."],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert build.returncode == 0, build.stderr[-400:]
 
 
 def test_meson_static_library_dependencies_propagate_link_libs(tmp_path):

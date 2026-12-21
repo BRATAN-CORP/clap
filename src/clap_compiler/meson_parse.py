@@ -2143,6 +2143,19 @@ class Interpreter:
         if obj_entries is not None:
             import os as _os2
             for entry in _flatten(obj_entries if isinstance(obj_entries, list) else [obj_entries]):
+                if isinstance(entry, MesonTarget) and entry.kind == "static_library":
+                    # meson truth: objects: embeds the donor's compiled
+                    # objects — compiled inside the donor with the donor's
+                    # flags, never recompiled in the consumer. x264 spells
+                    # libx264 out of x264-8/x264-10 objects exactly so: the
+                    # same sources compile twice with different -DBIT_DEPTH
+                    # in the donors, and a source splice both loses the
+                    # compile truth and collides the duplicate units. the
+                    # donor's archive links whole at the consumer's link.
+                    whole_static = kwargs.setdefault("_whole_static_donors", [])
+                    if entry.name not in whole_static:
+                        whole_static.append(entry.name)
+                    continue
                 if isinstance(entry, MesonTarget):
                     for donor_src in entry.sources:
                         if isinstance(donor_src, str) and not _os2.path.isabs(donor_src):
@@ -4751,6 +4764,44 @@ def extract_targets(interp: Interpreter):
         for entry in _flatten(whole if isinstance(whole, list) else [whole]):
             if not isinstance(entry, MesonTarget):
                 continue
+            if entry.kind == "static_library":
+                # meson truth: a whole-linked static library contributes its
+                # OBJECTS, compiled inside the donor with the donor's own
+                # flags — never recompiled units inside the consumer. x264's
+                # depth libraries compile the same sources twice with
+                # different -DBIT_DEPTH exactly so; a source splice both
+                # loses the donor's compile truth and collides the duplicate
+                # units onto one object. the donor's archive links whole at
+                # the consumer's final link — the emission resolves the
+                # archive path. include/flag-carry machinery below exists for
+                # the legacy splice of non-static entries only.
+                whole_static = target.kwargs.setdefault("_whole_static_donors", [])
+                if entry.name not in whole_static:
+                    whole_static.append(entry.name)
+                # meson truth: link edges propagate transitively through
+                # static libraries — liba spelling link_with: libb means every
+                # final link embedding liba also links libb. the archive
+                # channel carries liba's objects whole; libb joins the
+                # consumer's link_with closure exactly as meson carries it.
+                donor_lw2 = entry.kwargs.get("link_with")
+                if donor_lw2 is not None:
+                    consumer_lw2 = target.kwargs.setdefault("link_with", [])
+                    if not isinstance(consumer_lw2, list):
+                        consumer_lw2 = [consumer_lw2]
+                        target.kwargs["link_with"] = consumer_lw2
+                    for lw_entry2 in _flatten(donor_lw2 if isinstance(donor_lw2, list) else [donor_lw2]):
+                        if isinstance(lw_entry2, MesonTarget) and lw_entry2.kind == "static_library":
+                            if lw_entry2 not in consumer_lw2 and lw_entry2 is not target:
+                                consumer_lw2.append(lw_entry2)
+                # nested whole-edges propagate transitively: archives never
+                # embed archives, so the donor's own whole donors join the
+                # consumer's final link exactly as meson carries them.
+                _splice_link_whole(entry, depth + 1)
+                nested_donors = entry.kwargs.get("_whole_static_donors") or []
+                for nested_name in nested_donors:
+                    if nested_name not in whole_static:
+                        whole_static.append(nested_name)
+                continue
             for src in entry.sources:
                 # path-provenance truth: the whole-linked target spells its
                 # sources relative to ITS OWN source dir, and the consumer
@@ -5419,6 +5470,13 @@ def extract_targets(interp: Interpreter):
             finally:
                 interp.current_dir = saved_dir
             artifact = "static" if default_library == "static" else "shared"
+        # meson truth: static libraries compile position-independent by
+        # default (b_staticpic=true) exactly because their objects may end
+        # up inside shared libraries — x264's depth archives link into
+        # libx264.so, gtk's libgsk_static into libgtk-4.so. without PIC the
+        # archive objects are useless to every shared consumer.
+        if artifact == "static" and "-fPIC" not in flags:
+            flags.append("-fPIC")
         # configure outputs land in a handful of canonical build dirs tree-
         # wide; meson's own dependency edges would spell exactly which, and
         # the conservative union never breaks a compile — graphene-config.h
@@ -5471,7 +5529,10 @@ def extract_targets(interp: Interpreter):
                     parent = Path(parent).parent.as_posix()
             except ValueError:
                 pass
-        if sources:
+        if sources or target.kwargs.get("_whole_static_donors"):
+            # meson truth: a zero-source composition target is real — gtk-4
+            # spells shared_library with nothing but link_whole, and the
+            # whole-archive channel carries its entire substance.
             # meson compile-line truth: the target's own build dir precedes
             # the tree-wide union, and the ancestor walk stops at the target's
             # own PROJECT boundary — real meson puts the subproject's build
@@ -5586,6 +5647,34 @@ def extract_targets(interp: Interpreter):
                             whole_file_entries.extend(_flatten(dep_wf if isinstance(dep_wf, list) else [dep_wf]))
             for donor_path in _whole_archive_donors(whole_file_entries):
                 target_link_args.extend(["-Wl,--whole-archive", donor_path, "-Wl,--no-whole-archive"])
+            # extract_all_objects(recursive: true) truth: a donor's own
+            # objects:-embedded static donors join the whole-archive set —
+            # x264-8 spells objects: asm_genx_objs from 8-static-special,
+            # and libx264 consuming x264-8's objects recursively needs the
+            # nasm objects exactly as meson embeds them.
+            whole_static_expanded = []
+            whole_static_queue = list(target.kwargs.get("_whole_static_donors") or [])
+            while whole_static_queue:
+                donor_item = whole_static_queue.pop(0)
+                donor_name = donor_item if isinstance(donor_item, str) else getattr(donor_item, "name", None)
+                if donor_name is None or donor_name in whole_static_expanded:
+                    continue
+                whole_static_expanded.append(donor_name)
+                donor_target = next((t for t in interp.targets if t.name == donor_name), None)
+                if donor_target is not None:
+                    nested_obj = donor_target.kwargs.get("objects")
+                    if nested_obj is not None:
+                        for sub in _flatten(nested_obj if isinstance(nested_obj, list) else [nested_obj]):
+                            if isinstance(sub, MesonTarget) and sub.kind == "static_library" and sub.name not in whole_static_expanded:
+                                whole_static_queue.append(sub)
+            for donor_name in whole_static_expanded:
+                # the archive path is positional truth: bin/lib<name>.a exactly
+                # as the static target emits it. the donor builds earlier in
+                # manifest order — meson registers donors before consumers in
+                # every tree observed — and a missing archive fails the link
+                # loudly rather than silently dropping objects.
+                whole_static_path = str((root / "bin" / ("lib" + donor_name + ".a")).resolve())
+                target_link_args.extend(["-Wl,--whole-archive", whole_static_path, "-Wl,--no-whole-archive"])
             for gen_obj in generated_objects:
                 target_link_args.append(gen_obj)
             for dep_file in dep_link_files:
