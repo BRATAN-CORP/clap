@@ -2217,6 +2217,14 @@ class Interpreter:
         # which have never heard of 2_90 — collapsed the availability macros
         # into a thousand-line cascade.
         target.project_args = list(self.variables.get("__project_args", []))
+        project_deps = self.variables.get("__project_deps", [])
+        if project_deps:
+            merged = target.kwargs.get("dependencies")
+            merged = list(_flatten(merged if isinstance(merged, list) else [merged])) if merged is not None else []
+            for dep in project_deps:
+                if all(dep is not existing for existing in merged):
+                    merged.append(dep)
+            target.kwargs["dependencies"] = merged
         self.targets.append(target)
         return target
 
@@ -2243,6 +2251,7 @@ class Interpreter:
         # starts with none of the parent's, exactly meson's scoping.
         self.variables.pop("__project_args", None)
         self.variables.pop("__project_link_args", None)
+        self.variables.pop("__project_deps", None)
         try:
             self.execute_file(str(path))
         finally:
@@ -3447,6 +3456,19 @@ class Interpreter:
         existing.extend(stringify(a) for a in _flatten(args))
         self.variables["__project_args"] = existing
 
+    def fn_add_project_dependencies(self, args, kwargs):
+        # meson truth: project dependencies apply their compile surface to
+        # every target the project declares after the call — qemu pins glib
+        # project-wide exactly so, and without it every target relying on
+        # the project-wide application compiles without glib.h (the qemu
+        # 55/57 class). the merge happens at target creation, which is
+        # exactly meson's after-the-call scoping.
+        existing = self.variables.get("__project_deps", [])
+        for dep in _flatten(args):
+            if dep not in existing:
+                existing.append(dep)
+        self.variables["__project_deps"] = existing
+
     def fn_add_project_link_arguments(self, args, kwargs):
         # scoped exactly like add_project_arguments; the manifest carries no
         # raw link-flag channel yet, so these are recorded for scoping truth
@@ -3930,6 +3952,92 @@ def _cmake_bridge_extract(interp, sub_dir):
         interp.targets.append(target)
         targets_by_name[tname] = target
     return targets_by_name
+
+
+class SourceSet:
+    """meson sourceset module truth: an unordered container collecting
+    sources and dependencies, conditionally through when/if_true pairs.
+    qemu's entire build composes through these — util_ss.add(files(...))
+    unconditional, add(when: 'CONFIG_X', if_true: ...) against the target
+    configuration, and dependencies ride the same container. conditions
+    spelled as booleans or dependency objects evaluate eagerly at add time;
+    string config keys stay pending until apply(config) resolves them."""
+
+    def __init__(self):
+        self._entries = []
+        self._pending = []
+
+    def _truthy(self, when):
+        if hasattr(when, "found"):
+            try:
+                return bool(when.found())
+            except Exception:
+                return False
+        return bool(when)
+
+    def add(self, *args, **kwargs):
+        when = kwargs.get("when")
+        if_true = kwargs.get("if_true")
+        if when is not None or if_true is not None:
+            if isinstance(when, str):
+                if if_true is not None:
+                    self._pending.append((when, if_true))
+                return
+            if when is None or self._truthy(when):
+                for item in _flatten(if_true if isinstance(if_true, list) else [if_true]):
+                    self._entries.append(item)
+            return
+        if len(args) >= 2 and not isinstance(args[0], (list,)):
+            first, rest = args[0], args[1:]
+            if isinstance(first, str):
+                for item in rest:
+                    self._pending.append((first, item))
+                return
+            if hasattr(first, "found") or isinstance(first, bool):
+                if self._truthy(first):
+                    for item in _flatten(list(rest)):
+                        self._entries.append(item)
+                return
+        for arg in args:
+            for item in _flatten(arg if isinstance(arg, list) else [arg]):
+                self._entries.append(item)
+
+    def add_all(self, *others):
+        for other in others:
+            if isinstance(other, SourceSet):
+                self._entries.extend(other._entries)
+                self._pending.extend(other._pending)
+
+    def _is_dep(self, item):
+        return isinstance(item, (SystemDep, InternalDep)) or hasattr(item, "link_libs") and hasattr(item, "include_dirs")
+
+    def sources(self):
+        return [item for item in self._entries if item is not None and not self._is_dep(item)]
+
+    def dependencies(self):
+        return [item for item in self._entries if self._is_dep(item)]
+
+    def apply(self, config, **kwargs):
+        # resolve pending string-keyed entries against the configuration —
+        # cdata carries CONFIG_X symbols as set()/set10 values; a key is on
+        # when the value is truthy and not the meson false-ish zero/undef.
+        values = getattr(config, "values", None) or (config if isinstance(config, dict) else {})
+        applied = SourceSet()
+        applied._entries = list(self._entries)
+        applied._pending = []
+        for key, items in self._pending:
+            val = values.get(key)
+            if val in (None, False, 0, "0", ""):
+                continue
+            for item in _flatten(items if isinstance(items, list) else [items]):
+                applied._entries.append(item)
+        return applied
+
+    def all_sources(self):
+        return self.sources()
+
+    def all_dependencies(self):
+        return self.dependencies()
 
 
 class ImportModule:
@@ -4482,6 +4590,8 @@ class ImportModule:
         return [gen_c, gen_h]
 
     def __getattr__(self, item):
+        if self._module_name == "sourceset" and item == "source_set":
+            return lambda *a, **k: SourceSet()
         if self._module_name == "python" and item == "find_installation":
             return lambda *a, **k: _PythonInstallation()
             return lambda *a, **k: _PythonInstallation()
