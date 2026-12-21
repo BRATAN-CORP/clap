@@ -2365,7 +2365,7 @@ class Interpreter:
             cached = self.dep_registry[cache_key]
             if cached is not None and (not hasattr(cached, "found") or cached.found()):
                 return cached
-        if name in self.dep_registry and ver_key == "":
+        if name and name in self.dep_registry and ver_key == "":
             cached = self.dep_registry[name]
             if cached is not None and hasattr(cached, "found") and cached.found() and type(cached).__name__ != "SystemDep":
                 return cached
@@ -2482,7 +2482,8 @@ class Interpreter:
                         sub_scope = scopes.get(sp_key, self.variables)
                         bound = sub_scope.get(str(explicit_fb[1]))
                         if bound is not None:
-                            self.dep_registry[name] = bound
+                            if name:
+                                self.dep_registry[name] = bound
                             return _stamp(bound)
                     if provide is not None and provide[1]:
                         # meson truth: the [provide] binding answers the
@@ -2503,7 +2504,8 @@ class Interpreter:
                             # the [provide] variable binding is the answer —
                             # pangocairo resolves to whatever the subproject
                             # exported under that name.
-                            self.dep_registry[name] = bound
+                            if name:
+                                self.dep_registry[name] = bound
                             return _stamp(bound)
                     # the subproject may register under a different spelling
                     # only; the original dep object keeps its system answer.
@@ -2516,7 +2518,7 @@ class Interpreter:
         if name not in ovs:
             if found:
                 self.dep_registry[cache_key] = dep
-                if ver_key == "":
+                if ver_key == "" and name:
                     self.dep_registry[name] = dep
         return dep
 
