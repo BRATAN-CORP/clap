@@ -5,8 +5,8 @@ const https = require('https');
 const path = require('path');
 
 const version = require('../package.json').version;
-const url = 'https://files.pythonhosted.org/packages/e8/3a/1614382ef6e2e19f29514bada57bedd4ef33bd2343f3855bb8be2e7e5f4f/clap_compiler-0.231.0-py3-none-any.whl';
-const expectedSha256 = 'a339cb96e78a730679c188be5b1c021ba08451367289b912e4bbb22149fb75e4';
+const url = 'https://files.pythonhosted.org/packages/03/8d/9330c3f6dfa95ab7044d2eea795f237b0aa3c436258857d5981a19a23a52/clap_compiler-0.232.0-py3-none-any.whl';
+const expectedSha256 = '5e5e9b3e9fce6cc1813753b00b2357411cdd8068f02e2325a9bf7d4f283c831c';
 const vendor = path.join(__dirname, '..', 'vendor');
 const output = path.join(vendor, `clap_compiler-${version}-py3-none-any.whl`);
 
