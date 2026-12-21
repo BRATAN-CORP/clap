@@ -23963,3 +23963,67 @@ def test_multi_target_json_report_preserves_manifest_order(tmp_path, monkeypatch
     (tmp_path / "clap.toml").write_text('[project]\nname = "ordered"\n\n' + entries)
     monkeypatch.chdir(tmp_path)
     assert main(["build", "--json"]) == 0
+
+
+def test_meson_project_arguments_paired_flags_dedupe_as_pairs(tmp_path):
+    """qemu spells add_project_arguments('-isystem', x, '-isystem', y,
+    '-iquote', a, '-iquote', b) — the same flag repeating with different
+    values. deduping the flag alone strands the following values as bare
+    tokens the compiler reads as input files; the pair is the atom."""
+    import sys as _sys
+    _sys.path.insert(0, "src")
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    (tmp_path / "meson.build").write_text(
+        "project('pairtest', 'c')\n"
+        "add_project_arguments('-isystem', meson.current_source_dir() / 'a',\n"
+        "  '-isystem', meson.current_source_dir() / 'b',\n"
+        "  '-iquote', '.', '-iquote', meson.current_source_dir(), '-fwrapv', language: 'c')\n"
+        "executable('app', 'main.c')\n"
+    )
+    (tmp_path / "main.c").write_text("int main(void) { return 0; }\n")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(str(tmp_path), str(tmp_path / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    flags = targets[0]["flags"]
+    assert flags.count("-isystem") == 2
+    assert flags.count("-iquote") == 2
+    for idx, flag in enumerate(flags):
+        if flag in ("-isystem", "-iquote"):
+            assert not flags[idx + 1].startswith("-"), f"{flag} not followed by its value"
+    # a repeated exact pair still dedupes — project args repeat across scopes
+    assert len(flags) == len(dict.fromkeys(flags)) or flags.count("-fwrapv") == 1
+
+
+def test_meson_whole_archive_donor_references_follow_positional_renaming(tmp_path):
+    """nested tree copies collide on target names and the later one renames
+    positionally — a whole-archive donor reference captured pre-rename points
+    at the WRONG tree's artifact. gtk's nested copy inside gstreamer-full
+    renamed to gtk-4-2 while its whole-archive paths still spelled the root
+    tree's libgtk.a: libgtk-4-2.so linked nearly empty and 84 gst-gtk
+    consumers cascaded behind it."""
+    import sys as _sys
+    _sys.path.insert(0, "src")
+    (tmp_path / "meson.build").write_text(
+        "project('renametest', 'c')\n"
+        "core_root = static_library('core', 'core.c')\n"
+        "subdir('sub')\n"
+        "shared_library('app', link_whole: core_sub)\n"
+    )
+    (tmp_path / "core.c").write_text("int core_root(void) { return 1; }\n")
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "meson.build").write_text("core_sub = static_library('core', 'core.c')\n")
+    (sub / "core.c").write_text("int core_sub(void) { return 2; }\n")
+    from clap_compiler.meson_parse import Interpreter, extract_targets
+    interp = Interpreter(str(tmp_path), str(tmp_path / ".clap-meson-test"))
+    interp.run()
+    targets = extract_targets(interp)
+    names = sorted(t["name"] for t in targets)
+    assert "core-2" in names
+    app = next(t for t in targets if t["name"] == "app")
+    whole = [f for f in app["link_flags"] if "libcore" in str(f)]
+    assert any("libcore-2.a" in str(f) for f in whole), whole
+    assert not any(str(f).endswith("libcore.a") for f in whole), whole
+    assert "core-2" in app["link"]

@@ -2182,8 +2182,12 @@ class Interpreter:
                     # compile truth and collides the duplicate units. the
                     # donor's archive links whole at the consumer's link.
                     whole_static = kwargs.setdefault("_whole_static_donors", [])
-                    if entry.name not in whole_static:
-                        whole_static.append(entry.name)
+                    # the donor rides as the object itself, never its name:
+                    # positional renaming rewrites target.name in place, and
+                    # a name string captured here goes stale exactly when two
+                    # tree copies collide (nested gtk inside gstreamer-full).
+                    if entry not in whole_static:
+                        whole_static.append(entry)
                     continue
                 if isinstance(entry, MesonTarget):
                     for donor_src in entry.sources:
@@ -4817,8 +4821,8 @@ def extract_targets(interp: Interpreter):
                 # archive path. include/flag-carry machinery below exists for
                 # the legacy splice of non-static entries only.
                 whole_static = target.kwargs.setdefault("_whole_static_donors", [])
-                if entry.name not in whole_static:
-                    whole_static.append(entry.name)
+                if entry not in whole_static:
+                    whole_static.append(entry)
                 # meson truth: link edges propagate transitively through
                 # static libraries — liba spelling link_with: libb means every
                 # final link embedding liba also links libb. the archive
@@ -5046,6 +5050,14 @@ def extract_targets(interp: Interpreter):
                 target.name = "%s-art%d" % (target.name, anchor[0])
             else:
                 seen_names[key] = [1]
+    # renaming is a complete first pass: whole-archive donor references are
+    # name strings captured at interpretation time, and emission reads them
+    # against the final namespace — gtk's nested copy inside gstreamer-full
+    # renames to gtk-4-2/gtk_css-2/..., and a donor renamed only when its own
+    # emission turn arrived left the consumer's whole-archive paths pointing
+    # at the ROOT tree's artifacts: the nested libgtk-4-2.so linked nearly
+    # empty and every gst-gtk consumer cascaded behind it.
+    for target in interp.targets:
         sources = []
         missing = []
         gen_inc = []
@@ -5433,26 +5445,45 @@ def extract_targets(interp: Interpreter):
         # the units handling user format strings; with the wrong order the
         # error flag re-enables what the suppression disabled.
         proj_flags = []
-        for arg in target_project_args:
+        # pair-aware dedupe: qemu spells add_project_arguments('-isystem', x,
+        # '-isystem', y, '-iquote', a, '-iquote', b) — flag+value pairs where
+        # the SAME flag legitimately repeats with different values. deduping
+        # the flag alone drops every repeat and strands the following values
+        # as bare tokens the compiler reads as input files. the pair is the
+        # atom: a (flag, value) pair dedupes only as a whole, a lone flag
+        # dedupes alone.
+        proj_args_list = [str(a) for a in target_project_args]
+        seen_pairs = set()
+        idx = 0
+        while idx < len(proj_args_list):
+            arg = proj_args_list[idx]
             if arg.startswith("-D"):
-                if arg[2:] not in defines:
+                if arg[2:] and arg[2:] not in defines:
                     defines.append(arg[2:])
-            elif arg.startswith("-"):
-                # non-define project arguments are compile flags in their
-                # own right — libdrm force-includes its config.h into every
-                # unit with add_project_arguments('-include', builddir /
-                # 'config.h'), and dropping everything that is not a -D
-                # strips the forced include away: glibc's feature visibility
-                # (O_CLOEXEC, open_memstream, asprintf) never arrives in the
-                # translation unit.
-                if arg not in proj_flags:
-                    proj_flags.append(arg)
-            elif proj_flags and not proj_flags[-1].startswith("-D"):
+                idx += 1
+                continue
+            if arg.startswith("-"):
                 # paired-argument truth: '-include' and its path arrive as
                 # two array entries — the value token must ride along or the
-                # flag consumes whatever the compile line offers next.
-                if arg not in proj_flags:
-                    proj_flags.append(arg)
+                # flag consumes whatever the compile line offers next. the
+                # value is any non-dash token directly following.
+                if idx + 1 < len(proj_args_list) and not proj_args_list[idx + 1].startswith("-"):
+                    pair = (arg, proj_args_list[idx + 1])
+                    if pair not in seen_pairs:
+                        seen_pairs.add(pair)
+                        proj_flags.extend(pair)
+                    idx += 2
+                else:
+                    if arg not in proj_flags:
+                        proj_flags.append(arg)
+                    idx += 1
+                continue
+            # a bare value whose flag was deduped away in an earlier pair or
+            # never existed — dropping it is exactly the bug this rewrite
+            # fixes, but keeping it verbatim would strand it equally; the
+            # pair walk above already consumed every legitimately-paired
+            # value, so reaching here means the token was never a value.
+            idx += 1
         flags = proj_flags + [f for f in flags if f not in proj_flags]
         # meson truth: a dependency() that does not resolve hard-errors the
         # configure when required (the default). the adoption cannot fail
