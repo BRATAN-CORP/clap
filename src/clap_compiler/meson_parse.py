@@ -3661,9 +3661,18 @@ class SystemDep:
         # the glib wrap on a host whose glib satisfied every constraint.
         return "pkgconfig" if self.found() else "not-found"
 
+    _found_cache = {}
+
     def found(self):
         if self._found_override is not None:
             return self._found_override
+        # probe results are constant for the interpreter's lifetime, and a
+        # composition the size of gtk asks the same dependency's existence
+        # once per consuming target — thousands of identical pkg-config
+        # subprocesses of pure waste. memoize on the probe identity.
+        cache_key = (self.name, self.version_constraint)
+        if cache_key in SystemDep._found_cache:
+            return SystemDep._found_cache[cache_key]
         import shutil
         pkgconfig = shutil.which("pkg-config")
         if pkgconfig is None:
@@ -3675,7 +3684,9 @@ class SystemDep:
             # fallback. pkg-config carries the constraint in the spec itself.
             spec = self.name if not self.version_constraint else "%s %s" % (self.name, self.version_constraint)
             proc = subprocess.run([pkgconfig, "--exists", spec], capture_output=True, timeout=15)
-            return proc.returncode == 0
+            answer = proc.returncode == 0
+            SystemDep._found_cache[cache_key] = answer
+            return answer
         except Exception:
             return False
 
@@ -4739,6 +4750,7 @@ def extract_targets(interp: Interpreter):
     """Map interpreted meson targets into clap-shaped target dicts."""
     results = []
     root = interp.root.resolve()
+    configure_rel_cache = {}
     # meson permits a library and an executable to share a name (libdav1d.so
     # and dav1d never collide on disk); the clap manifest keys targets by
     # name, so the executable yields with a -cli suffix like distros spell it.
