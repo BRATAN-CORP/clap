@@ -2814,6 +2814,19 @@ class Interpreter:
         if flat_gen and not isinstance(first, MesonTarget):
             head_prog = flat_gen[0]
             resolved_head = head_prog if os.path.isabs(head_prog) and os.path.exists(head_prog) else __import__("shutil").which(head_prog)
+            if resolved_head is None and os.path.isabs(head_prog):
+                # meson truth: an override-registered codegen tool is a
+                # build-time artifact — the composition glib overrides
+                # glib-compile-resources onto its own compiled binary, which
+                # does not exist while the configure surface still executes.
+                # the mirror path is unresolvable at adoption time by
+                # construction; the honest fallback is the host tool of the
+                # same name, exactly what _resolve_gnome_tool does. gtk's
+                # objcopy resource chain inside the nested gstreamer copy
+                # spelled the override path verbatim and every glib-compile-
+                # resources custom target silently never ran — gtkresources
+                # and the entire blob chain missing.
+                resolved_head = __import__("shutil").which(os.path.basename(head_prog))
             already = head_prog in ("python3", "python", "perl", "sh") or head_prog.endswith(".py")
             if resolved_head and not already and outputs:
                 input_files2 = _input_paths(inputs, self.current_dir)

@@ -22888,6 +22888,45 @@ def test_shared_library_link_bakes_unwind_symbols(tmp_path, monkeypatch):
     assert main(["build", "."]) == 0
 
 
+def test_meson_custom_target_override_head_falls_back_to_host_tool(tmp_path):
+    """wave 135: a custom_target command head spelling an absolute mirror path
+    that does not exist yet (override-registered codegen tools are build-time
+    artifacts — the composition glib overrides glib-compile-resources onto its
+    own compiled binary) falls back to the host tool of the same basename —
+    gtk's objcopy resource chain inside the nested gstreamer copy silently
+    never ran otherwise and gtkresources.h never generated."""
+    import subprocess
+    import sys
+
+    (tmp_path / "genxml.py").write_text(
+        "import sys\n"
+        "open(sys.argv[1], 'w').write(\"<gresources><gresource prefix='/x'><file>data.txt</file></gresource></gresources>\")\n"
+    )
+    (tmp_path / "data.txt").write_text("hello\n")
+    (tmp_path / "meson.build").write_text(
+        "project('ovr', 'c')\n"
+        "xml = configure_file(output: 'test.gresources.xml',\n"
+        "  command: ['python3', 'genxml.py', '@OUTPUT@'])\n"
+        "blob = custom_target('test.gresource',\n"
+        "  input: xml, output: 'test.gresource',\n"
+        "  command: ['/nonexistent-mirror/glib-compile-resources', '--generate',\n"
+        "            '--internal', '--target=@OUTPUT@',\n"
+        "            '--sourcedir=' + meson.current_source_dir(), '@INPUT@'])\n"
+        "static_library('dummy', 'd.c')\n"
+    )
+    (tmp_path / "d.c").write_text("int d(void) { return 0; }\n")
+    import shutil
+    if shutil.which("glib-compile-resources") is None:
+        import pytest
+        pytest.skip("host glib-compile-resources required")
+    proc = subprocess.run(
+        [sys.executable, "-m", "clap_compiler.cli", "init", "--adopt", "--force"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+    assert (tmp_path / ".clap-meson" / "test.gresource").exists()
+
+
 def test_meson_generator_arguments_flatten_nested_lists(tmp_path):
     """wave 125: generator() arguments flatten nested lists — x264 spells
     arguments: [asflags, '-DBIT_DEPTH=...'] with asflags itself a list; an
