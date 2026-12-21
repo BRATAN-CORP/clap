@@ -697,6 +697,17 @@ class Compiler:
         # a compile-only probe dies on stray -l tokens the linker never
         # consumes, so the two channels stay separate.
         flags = []
+        # meson truth: the include_directories kwarg itself rides the probe —
+        # gst-plugins-base spells has_header('EGL/eglext.h',
+        # include_directories: compat_includes) exactly so.
+        incdir_kwarg = (kwargs or {}).get("include_directories")
+        if incdir_kwarg is not None:
+            for sub in _flatten(incdir_kwarg if isinstance(incdir_kwarg, list) else [incdir_kwarg]):
+                if isinstance(sub, IncludeDirs):
+                    for inc_path in sub.paths:
+                        text = str(inc_path)
+                        if text and ("-I" + text) not in flags:
+                            flags.append("-I" + text)
         deps = (kwargs or {}).get("dependencies")
         if deps is None:
             return flags
@@ -1161,7 +1172,14 @@ class Compiler:
         return False
 
     def check_header(self, header, **kwargs):
-        return self.has_header(header, kwargs=kwargs)
+        # meson truth: check_header is the COMPILE-semantics sibling of
+        # has_header — the header must not only exist but compile, which is
+        # exactly the probe has_header deliberately is not.
+        kwargs = kwargs or {}
+        prefix = _prefix_text(kwargs.get("prefix"))
+        source = (prefix + "\n" if prefix else "") + "#include <%s>\nint main(void){return 0;}\n" % header
+        probe_args = [str(a) for a in _flatten(kwargs.get("args") or [])]
+        return self._probe_compile(source, args=probe_args + self._dep_compile_flags(kwargs))
 
     def alignment(self, typename, **kwargs):
         return -1

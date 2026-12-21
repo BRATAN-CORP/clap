@@ -25041,3 +25041,22 @@ def test_meson_get_supported_function_attributes(tmp_path):
     assert "noreturn" in attrs
     assert "format" in attrs
     assert "packed" in attrs
+
+
+def test_meson_check_header_requires_compilation(tmp_path):
+    # meson truth: check_header is compile semantics — a header that exists
+    # but cannot compile answers false, exactly opposite of has_header.
+    headerdir = tmp_path / "hdrs" / "EGL"
+    headerdir.mkdir(parents=True)
+    (headerdir / "broken.h").write_text("typedef undeclared_type x;\n")
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "cc = meson.get_compiler('c')\n"
+        "checked = cc.check_header('EGL/broken.h', args: '-I" + str(tmp_path / "hdrs") + "')\n"
+        "checked_ok = cc.check_header('EGL/broken.h', args: '-I" + str(tmp_path / "hdrs") + "', prefix: 'typedef int undeclared_type;')\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    assert interp.variables.get("checked") is False
+    assert interp.variables.get("checked_ok") is True
