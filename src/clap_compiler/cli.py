@@ -15425,7 +15425,20 @@ def _build_or_run(args, program_args, project_override=None, siblings=None, conf
             # the consumer's own (gstreamer's core config.h was winning over
             # gst-plugins-base units inside their own compilation).
             for sibling_include in propagated_includes:
-                flag = include_flag(toolchain, str(sibling_include))
+                # the sibling's manifest entries are tree-relative exactly like
+                # the consumer's own — passing them verbatim hands zig a path
+                # it resolves against the process cwd, which is whatever
+                # directory the user invoked from. wave-138 made this load-
+                # bearing: whole-archive donors joined the link closure, and
+                # glib-2.0 compiles only because its donor libcharset's
+                # private include reaches the compile line.
+                sibling_include_text = str(sibling_include)
+                rooted_sibling_include = (
+                    sibling_include_text
+                    if Path(sibling_include_text).is_absolute()
+                    else str((Path(project.root) / sibling_include_text).resolve())
+                )
+                flag = include_flag(toolchain, rooted_sibling_include)
                 if flag not in flags and flag not in deferred_sibling_includes:
                     deferred_sibling_includes.append(flag)
             # system libraries propagate exactly like the archives do: lld
