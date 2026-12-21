@@ -890,7 +890,7 @@ class Compiler:
                     capture_output=True, timeout=90,
                     cwd=str(interp.current_dir),
                 )
-                if proc.returncode == 0 and proc.stdout:
+                if proc.returncode == 0:
                     # linemarkers are noise for downstream grammar tools:
                     # gperf re-emits them inline inside the declarations it
                     # generates (const # 1 "file" * — a syntax error), while
@@ -1599,7 +1599,7 @@ class Interpreter:
             try:
                 if kwargs.get("capture"):
                     proc = subprocess.run(argv, cwd=str(build_dir), timeout=120, capture_output=True)
-                    if proc.returncode == 0 and proc.stdout:
+                    if proc.returncode == 0:
                         out_file.write_bytes(proc.stdout)
                 else:
                     subprocess.run(argv, cwd=str(build_dir), timeout=120, capture_output=True)
@@ -2767,7 +2767,7 @@ class Interpreter:
                     try:
                         if kwargs.get("capture"):
                             proc = subprocess.run(argv, cwd=str(build_dir), timeout=120, capture_output=True)
-                            if proc.returncode == 0 and proc.stdout:
+                            if proc.returncode == 0:
                                 out_file.write_bytes(proc.stdout)
                         else:
                             subprocess.run(argv, cwd=str(build_dir), timeout=120, capture_output=True)
@@ -2816,7 +2816,7 @@ class Interpreter:
                         try:
                             if kwargs.get("capture"):
                                 proc = subprocess.run([head, script] + resolved, cwd=str(build_dir), timeout=180, capture_output=True)
-                                if proc.returncode == 0 and proc.stdout:
+                                if proc.returncode == 0:
                                     out_file.write_bytes(proc.stdout)
                             else:
                                 subprocess.run([head, script] + resolved, cwd=str(build_dir), timeout=180, capture_output=True)
@@ -2855,7 +2855,7 @@ class Interpreter:
                     try:
                         if kwargs.get("capture"):
                             proc = subprocess.run(["python3", script] + resolved, cwd=str(build_dir), timeout=120, capture_output=True)
-                            if proc.returncode == 0 and proc.stdout:
+                            if proc.returncode == 0:
                                 out_file.write_bytes(proc.stdout)
                             elif proc.returncode != 0:
                                 self.warnings.append("codegen %s rc=%d: %s" % (os.path.basename(script), proc.returncode, (proc.stderr or b"")[:200]))
@@ -2919,7 +2919,7 @@ class Interpreter:
                     try:
                         if kwargs.get("capture"):
                             proc = subprocess.run([resolved_head] + resolved_args, cwd=str(build_dir), timeout=120, capture_output=True)
-                            if proc.returncode == 0 and proc.stdout:
+                            if proc.returncode == 0:
                                 missing_out[0].write_bytes(proc.stdout)
                         else:
                             subprocess.run([resolved_head] + resolved_args, cwd=str(build_dir), timeout=120, capture_output=True)
@@ -3585,7 +3585,41 @@ class Interpreter:
         return _Prog(args[0] if args else "", fallbacks=list(args[1:]) if len(args) > 1 else [])
 
     def fn_environment(self, args, kwargs):
-        return {}
+        # meson truth: environment() is a mutable string-map object spelling
+        # set/append/prepend/get/unset for test() and run_command env kwarg
+        # consumption — a bare dict answers no methods and every assertion
+        # the tree makes on it silently misfires.
+        class _Environment:
+            # composition, not a dict subclass: the interpreter dispatches
+            # dict methods before instance attributes, so subclassing would
+            # shadow every one of these spellings behind the generic
+            # dict-handler answers.
+            def __init__(self):
+                self._vars = {}
+
+            def set(self, name, value, *a, **k):
+                self._vars[str(name)] = str(value)
+
+            def append(self, name, value, separator=":", **k):
+                cur = self._vars.get(str(name), "")
+                self._vars[str(name)] = (cur + str(separator) + str(value)) if cur else str(value)
+
+            def prepend(self, name, value, separator=":", **k):
+                cur = self._vars.get(str(name), "")
+                self._vars[str(name)] = (str(value) + str(separator) + cur) if cur else str(value)
+
+            def unset(self, name, *a, **k):
+                self._vars.pop(str(name), None)
+
+            def get(self, name, default="", *a, **k):
+                return self._vars.get(str(name), default)
+
+            def keys(self, *a, **k):
+                return list(self._vars.keys())
+
+            def has_key(self, name, *a, **k):
+                return str(name) in self._vars
+        return _Environment()
 
     def fn_build_target(self, args, kwargs):
         return self._make_target(args, kwargs, str(kwargs.get("target_type", "library")))
@@ -4013,7 +4047,7 @@ class ImportModule:
                     [tool] + mode_args + [mode] + lst,
                     capture_output=True, timeout=120,
                 )
-                if proc.returncode == 0 and proc.stdout:
+                if proc.returncode == 0:
                     (build_dir / out_name).write_bytes(proc.stdout)
                     produced.append(GeneratedFile(out_name, str(interp.current_dir), str(build_dir)))
             except (OSError, subprocess.SubprocessError):
@@ -4065,7 +4099,7 @@ class ImportModule:
                         [mkenums_tool] + passthrough + hdrs,
                         capture_output=True, timeout=120,
                     )
-                    if proc.returncode == 0 and proc.stdout:
+                    if proc.returncode == 0:
                         (build_dir / str(name)).write_bytes(proc.stdout)
                         produced.append(GeneratedFile(str(name), str(interp.current_dir), str(build_dir)))
             except (OSError, subprocess.SubprocessError):
@@ -4116,7 +4150,7 @@ class ImportModule:
                     [mkenums_tool, "--template", str(tpath)] + prefix_flags + hdrs,
                     capture_output=True, timeout=120,
                 )
-                if proc.returncode == 0 and proc.stdout:
+                if proc.returncode == 0:
                     (build_dir / out_name).write_bytes(proc.stdout)
                     produced.append(GeneratedFile(out_name, str(interp.current_dir), str(build_dir)))
             except (OSError, subprocess.SubprocessError):
@@ -4196,7 +4230,7 @@ class ImportModule:
         for cmd, out_name in ((c_cmd, body_filename), (h_cmd, hdr_filename)):
             try:
                 proc = subprocess.run(cmd, capture_output=True, timeout=120)
-                if proc.returncode == 0 and proc.stdout:
+                if proc.returncode == 0:
                     (build_dir / out_name).write_bytes(proc.stdout)
                     produced.append(GeneratedFile(out_name, str(interp.current_dir), str(build_dir)))
             except (OSError, subprocess.SubprocessError):
@@ -4492,6 +4526,18 @@ class ImportModule:
                 return [_pathof(a) for a in arg]
             return str(arg)
 
+        if item == "hash":
+            def fs_hash(p, algo):
+                import hashlib as _hl
+                interp = self._interp
+                candidate = Path(str(p))
+                if not candidate.exists() and interp is not None:
+                    candidate = interp.current_dir / str(p)
+                try:
+                    return _hl.new(str(algo), candidate.read_bytes()).hexdigest()
+                except Exception:
+                    return ""
+            return fs_hash
         if item == "name":
             return lambda p: _os.path.basename(_pathof(p))
         if item == "parent":
@@ -5817,6 +5863,45 @@ def extract_targets(interp: Interpreter):
     extracted_names = {entry["name"] for entry in results}
     for entry in results:
         entry["link"] = [name for name in entry["link"] if name in extracted_names]
+    # whole-archive donor paths must survive the same referential integrity:
+    # a donor that never extracted (the nested gtk inside gstreamer-full
+    # drops its gdk targets on absent nested-scope deps) leaves its archive
+    # path dangling, and the composition link hard-fails on the missing file
+    # — worse than the honest degradation of linking without those objects.
+    extracted_stems = set()
+    for name in extracted_names:
+        extracted_stems.add(name if name.startswith("lib") else "lib" + name)
+        extracted_stems.add(name)
+    for entry in results:
+        flags = entry.get("link_flags") or []
+        if "--whole-archive" not in str(flags):
+            continue
+        filtered = []
+        idx = 0
+        while idx < len(flags):
+            flag = flags[idx]
+            if (
+                flag == "-Wl,--whole-archive"
+                and idx + 2 < len(flags)
+                and flags[idx + 2] == "-Wl,--no-whole-archive"
+            ):
+                archive_path = str(flags[idx + 1])
+                stem = archive_path.rsplit("/", 1)[-1]
+                if stem.endswith(".a"):
+                    stem = stem[:-2]
+                # only static-donor archives filter: they materialize as
+                # bin/lib<name>.a through the target build itself. file
+                # donors (accesskit's cargo-built rust archive) materialize
+                # through custom targets outside bin/ and keep their edge
+                # unconditionally exactly as wave-126 taught.
+                in_bin = "/bin/" in archive_path
+                if not in_bin or stem in extracted_stems:
+                    filtered.extend(flags[idx:idx + 3])
+                idx += 3
+                continue
+            filtered.append(flag)
+            idx += 1
+        entry["link_flags"] = filtered
     # meson truth: the build directory mirrors the whole source tree from
     # configure time — every -I into a build mirror resolves whether or not
     # anything was generated there yet. zig errors on a missing include
