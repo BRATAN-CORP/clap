@@ -25097,3 +25097,32 @@ def test_meson_first_supported_link_argument(tmp_path):
     interp.run()
     picked = interp.variables.get("picked")
     assert picked in ("-Wl,-z,now", "")
+
+
+def test_meson_config_tool_dependency(tmp_path):
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "dep_llvm = dependency('llvm', method: 'config-tool', required: false)\n"
+        "dep_missing = dependency('nonexistent-tool-zzz', method: 'config-tool', required: false)\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    llvm = interp.variables.get("dep_llvm")
+    missing = interp.variables.get("dep_missing")
+    assert missing is not None and not missing.found()
+    # llvm presence depends on host; either answer is honest but must not error
+    assert llvm is not None
+
+
+def test_meson_config_tool_version_constraint(tmp_path):
+    (tmp_path / "meson.build").write_text(
+        "project('x', 'c')\n"
+        "dep = dependency('llvm', method: 'config-tool', version: '>= 999.0.0', required: false)\n"
+    )
+    from clap_compiler.meson_parse import Interpreter
+    interp = Interpreter(str(tmp_path), str(tmp_path / "b"))
+    interp.run()
+    dep = interp.variables.get("dep")
+    # no host carries llvm 999 — the constraint must force not-found
+    assert dep is not None and not dep.found()
