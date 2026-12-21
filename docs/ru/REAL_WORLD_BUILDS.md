@@ -69,6 +69,14 @@ WiredTiger  WiredTiger.basecfg  WiredTiger.lock  WiredTiger.turtle  ...
 байт-в-байт, и python-lzma декодирует вывод собранного clap'ом xz —
 интероперабельность формата, не самосогласованность.
 
+- **gtk в полной композиции** (meson) — доказательство композиционного потолка: gtk master несёт ВСЮ вселенную зависимостей во вложенных сабпроектах (glib, pango, harfbuzz, cairo, fontconfig, fribidi, gdk-pixbuf, epoxy, gobject-introspection плюс вложенное мета-дерево gstreamer-full со своей вселенной внутри) и конвертирует 2332 из 2372 таргетов за одну адопцию. Все корневые библиотеки композиции зелёные: libgtk-4.so, оба gdk-бэкенда (wayland и x11), gsk, весь стек glib/gio/pango/harfbuzz/cairo и gstreamer-core в том же дереве. Остаток — задокументированный хостовый шум.
+
+- **qemu в полной композиции** (meson) — доказательство hybrid configure+meson: meson.build qemu читает keyval.load(config-host.mak) — выход ./configure — на строке 32 до любой таргетной правды, и адопция синтезирует host-native TARGET_DIRS чтобы вселенная системной эмуляции вообще существовала. 219 из 232 таргетов: цепь qemuutil/qom/system полная, qemu-img/qemu-io/qemu-nbd линкуются. Остаток — машинерия per-target композиции и листовой шум.
+
+- **gstreamer** (meson) — 1928 из 1955 таргетов за одну адопцию, ядро и вселенная плагинов зелёные; остаток — задокументированный шум.
+
+- **wayfire** (meson) — снова абсолютно полный: 198 из 198, ревалидирован через обе эпохи. **weston** — 159 из 159. **wlroots** — 146 из 146, эталонное регрессионное дерево.
+
 - **flatbuffers** (flatc компилирует схемы в C++ codegen — полное дерево несёт JNI и self-hosting test codegen которых на хосте нет, но сам компилятор функционален)
 - **libxml2** (ноль правок, xmllint парсит и отвечает math-версией — file(READ)/math(EXPR) configure-цепочка convictится)
 - **lz4** (ноль правок, CLI roundtrip байт-в-байт — variable-held option defaults convictтся)
